@@ -1,0 +1,56 @@
+{
+  "formations": {
+    "line": {
+      "id": "line",
+      "name_zh": "横列阵",
+      "spacing_x": 1.65,
+      "spacing_z": 1.65,
+      "default_columns": 8,
+      "defense_mult": 1.0,
+      "move_speed_mult": 1.0,
+      "charge_resist_mult": 1.0,
+      "ranged_vuln_mult": 1.0,
+      "charge_damage_mult": 1.0,
+      "shape": "rect"
+    },
+    "shield_wall": {
+      "id": "shield_wall",
+      "name_zh": "盾墙阵",
+      "spacing_x": 1.15,
+      "spacing_z": 1.25,
+      "default_columns": 10,
+      "defense_mult": 1.35,
+      "move_speed_mult": 0.62,
+      "charge_resist_mult": 1.65,
+      "ranged_vuln_mult": 0.65,
+      "charge_damage_mult": 0.75,
+      "shape": "rect"
+    },
+    "loose": {
+      "id": "loose",
+      "name_zh": "散兵阵",
+      "spacing_x": 2.6,
+      "spacing_z": 2.5,
+      "default_columns": 8,
+      "defense_mult": 0.85,
+      "move_speed_mult": 1.08,
+      "charge_resist_mult": 0.55,
+      "ranged_vuln_mult": 0.55,
+      "charge_damage_mult": 0.9,
+      "shape": "rect"
+    },
+    "wedge": {
+      "id": "wedge",
+      "name_zh": "楔形冲锋阵",
+      "spacing_x": 2.2,
+      "spacing_z": 2.35,
+      "default_columns": 4,
+      "defense_mult": 0.9,
+      "move_speed_mult": 1.05,
+      "charge_resist_mult": 0.85,
+      "ranged_vuln_mult": 1.15,
+      "charge_damage_mult": 1.4,
+      "shape": "wedge"
+    }
+  }
+}

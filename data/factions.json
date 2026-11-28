@@ -1,0 +1,58 @@
+{
+  "factions": {
+    "aurelia": {
+      "id": "aurelia",
+      "name_zh": "奥瑞恩王国",
+      "name_en": "Kingdom of Aurelia",
+      "primary_color": "#9E2A2B",
+      "secondary_color": "#D4A338",
+      "archetype": "heavy_cavalry_balanced",
+      "description_zh": "以重甲骑士冲锋为核心的封建骑士王国，辅以坚固的盾步兵军士与精准的连射弩手，兵种均衡且擅长平原决战。"
+    },
+    "greystone": {
+      "id": "greystone",
+      "name_zh": "格雷石共和国",
+      "name_en": "Greystone Republic",
+      "primary_color": "#2D5A3D",
+      "secondary_color": "#4A525A",
+      "archetype": "anti_cavalry_crossbow",
+      "description_zh": "依山而建的山地共和国，以严密的长枪方阵、厚重塔盾军士与高穿甲重弩闻名，是重骑兵与丘陵攻防战的噩梦。"
+    },
+    "valgard": {
+      "id": "valgard",
+      "name_zh": "瓦尔加盟邦",
+      "name_en": "Valgard Clans",
+      "primary_color": "#3B6E8C",
+      "secondary_color": "#C8D1D9",
+      "archetype": "elite_shield_infantry",
+      "description_zh": "严寒海岸的劫掠部族联盟，不设骑兵，凭借天下无双的重甲盾步兵与强韧盾墙在近身肉搏与攻城战中碾压敌军。"
+    },
+    "frostmarch": {
+      "id": "frostmarch",
+      "name_zh": "霜原公国",
+      "name_en": "Frostmarch Principality",
+      "primary_color": "#5B3758",
+      "secondary_color": "#E6E8E6",
+      "archetype": "longbow_poleaxe",
+      "description_zh": "北方林海与雪原的古老公国，以高射速长弓集群和破甲双手战斧禁卫著称，擅长远程齐射压制与正面破甲突击。"
+    },
+    "ashland": {
+      "id": "ashland",
+      "name_zh": "阿什兰汗国",
+      "name_en": "Ashland Khanate",
+      "primary_color": "#B55233",
+      "secondary_color": "#D9B46A",
+      "archetype": "nomad_horse_archers",
+      "description_zh": "纵横赤土大草原的游牧汗国，全军高度机动，以漫天箭雨的弓骑兵与迅捷草原枪骑牵制并分割敌阵。"
+    },
+    "solari": {
+      "id": "solari",
+      "name_zh": "日轮苏丹国",
+      "name_en": "Solari Sultanate",
+      "primary_color": "#C97A2B",
+      "secondary_color": "#EDE4D3",
+      "archetype": "armored_shock_cavalry",
+      "description_zh": "炙热沙海与绿洲城邦的富庶苏丹国，凭借披甲重装马穆鲁克冲击骑兵与沙漠精锐射手在开阔沙原中一锤定音。"
+    }
+  }
+}

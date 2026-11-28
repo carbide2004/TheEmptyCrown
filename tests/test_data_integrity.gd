@@ -1,0 +1,553 @@
+extends SceneTree
+
+const FACTIONS_PATH: String = "res://data/factions.json"
+const FORMATIONS_PATH: String = "res://data/formations.json"
+const UNITS_PATH: String = "res://data/units.json"
+
+const REQUIRED_FACTIONS: Array[String] = [
+	"aurelia",
+	"greystone",
+	"valgard",
+	"frostmarch",
+	"ashland",
+	"solari",
+]
+
+const REQUIRED_FORMATIONS: Array[String] = [
+	"line",
+	"shield_wall",
+	"loose",
+	"wedge",
+]
+
+const VALID_ROLES: Array[String] = [
+	"levy",
+	"shield_infantry",
+	"pikeman",
+	"crossbowman",
+	"archer",
+	"heavy_cavalry",
+	"horse_archer",
+]
+
+const RANGED_ROLES: Array[String] = [
+	"crossbowman",
+	"archer",
+	"horse_archer",
+]
+
+const MOUNTED_ROLES: Array[String] = [
+	"heavy_cavalry",
+	"horse_archer",
+]
+
+const FACTION_REQUIRED_KEYS: Array[String] = [
+	"id",
+	"name_zh",
+	"name_en",
+	"primary_color",
+	"secondary_color",
+	"archetype",
+	"description_zh",
+]
+
+const FORMATION_REQUIRED_KEYS: Array[String] = [
+	"id",
+	"name_zh",
+	"spacing_x",
+	"spacing_z",
+	"default_columns",
+	"defense_mult",
+	"move_speed_mult",
+	"charge_resist_mult",
+	"ranged_vuln_mult",
+	"charge_damage_mult",
+	"shape",
+]
+
+const UNIT_REQUIRED_KEYS: Array[String] = [
+	"id",
+	"name_zh",
+	"name_en",
+	"faction",
+	"tier",
+	"role",
+	"mounted",
+	"upgrade_to",
+	"wage",
+	"hp",
+	"armor",
+	"move_speed",
+	"attack_damage",
+	"attack_cooldown",
+	"attack_range",
+	"shield_block_front",
+	"anti_cavalry_mult",
+	"charge_bonus",
+	"mass",
+	"morale_base",
+	"ammo",
+	"projectile_speed",
+	"ranged_accuracy",
+	"armor_pierce",
+	"default_squad_size",
+	"sprite_path",
+	"sprite_world_height",
+]
+
+const MVP_UNIT_SPECS: Dictionary = {
+	"aurelia_levy": {
+		"sprite_path": "res://assets/sprites/units/aurelia_levy.png",
+		"sprite_world_height": 1.95,
+		"mounted": false,
+	},
+	"aurelia_sergeant": {
+		"sprite_path": "res://assets/sprites/units/aurelia_sergeant.png",
+		"sprite_world_height": 2.10,
+		"mounted": false,
+	},
+	"aurelia_crossbowman": {
+		"sprite_path": "res://assets/sprites/units/aurelia_crossbowman.png",
+		"sprite_world_height": 2.05,
+		"mounted": false,
+	},
+	"aurelia_knight": {
+		"sprite_path": "res://assets/sprites/units/aurelia_knight.png",
+		"sprite_world_height": 2.95,
+		"mounted": true,
+	},
+	"greystone_sergeant": {
+		"sprite_path": "res://assets/sprites/units/greystone_sergeant.png",
+		"sprite_world_height": 2.15,
+		"mounted": false,
+	},
+	"greystone_pikeman": {
+		"sprite_path": "res://assets/sprites/units/greystone_pikeman.png",
+		"sprite_world_height": 2.15,
+		"mounted": false,
+	},
+	"greystone_sharpshooter": {
+		"sprite_path": "res://assets/sprites/units/greystone_sharpshooter.png",
+		"sprite_world_height": 2.10,
+		"mounted": false,
+	},
+}
+
+var _errors: Array[String] = []
+
+
+func _init() -> void:
+	print("=== Calardia Data Integrity Test ===")
+	var factions_root: Dictionary = _load_json_dict(FACTIONS_PATH)
+	var formations_root: Dictionary = _load_json_dict(FORMATIONS_PATH)
+	var units_root: Dictionary = _load_json_dict(UNITS_PATH)
+
+	var factions: Dictionary = _extract_subdict(factions_root, "factions", FACTIONS_PATH)
+	var formations: Dictionary = _extract_subdict(formations_root, "formations", FORMATIONS_PATH)
+	var units: Dictionary = _extract_subdict(units_root, "units", UNITS_PATH)
+
+	if not factions.is_empty():
+		_validate_factions(factions)
+	if not formations.is_empty():
+		_validate_formations(formations)
+	if not units.is_empty():
+		_validate_units(units, factions)
+
+	if _errors.is_empty():
+		_print_troop_tree_summary(factions, units)
+		print("\n[PASS] All data integrity checks succeeded (%d factions, %d formations, %d units)." % [
+			factions.size(),
+			formations.size(),
+			units.size(),
+		])
+		quit(0)
+	else:
+		printerr("\n[FAIL] %d data integrity error(s) found:" % _errors.size())
+		for err: String in _errors:
+			printerr("  - %s" % err)
+		quit(1)
+
+
+func _add_error(msg: String) -> void:
+	_errors.append(msg)
+
+
+func _load_json_dict(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		_add_error("Missing JSON file: %s" % path)
+		return {}
+	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		_add_error("Failed to open JSON file: %s" % path)
+		return {}
+	var raw_text: String = file.get_as_text()
+	file.close()
+
+	var json: JSON = JSON.new()
+	var parse_err: Error = json.parse(raw_text)
+	if parse_err != OK:
+		_add_error("JSON parse error in %s (line %d): %s" % [path, json.get_error_line(), json.get_error_message()])
+		return {}
+	if typeof(json.data) != TYPE_DICTIONARY:
+		_add_error("Root JSON element in %s must be a Dictionary." % path)
+		return {}
+	return json.data as Dictionary
+
+
+func _extract_subdict(root: Dictionary, key: String, source_path: String) -> Dictionary:
+	if root.is_empty():
+		return {}
+	if not root.has(key):
+		_add_error("Missing root key '%s' in %s" % [key, source_path])
+		return {}
+	if typeof(root[key]) != TYPE_DICTIONARY:
+		_add_error("Root key '%s' in %s must map to a Dictionary." % [key, source_path])
+		return {}
+	return root[key] as Dictionary
+
+
+func _is_number(value: Variant) -> bool:
+	var t: int = typeof(value)
+	return t == TYPE_INT or t == TYPE_FLOAT
+
+
+func _is_whole_int(value: Variant) -> bool:
+	var t: int = typeof(value)
+	if t == TYPE_INT:
+		return true
+	if t == TYPE_FLOAT:
+		var f: float = float(value)
+		return is_equal_approx(f, roundf(f))
+	return false
+
+
+func _validate_factions(factions: Dictionary) -> void:
+	for req_id: String in REQUIRED_FACTIONS:
+		if not factions.has(req_id):
+			_add_error("factions.json missing required faction '%s'." % req_id)
+
+	for faction_key: Variant in factions.keys():
+		var fid: String = str(faction_key)
+		if typeof(factions[faction_key]) != TYPE_DICTIONARY:
+			_add_error("Faction '%s' entry must be a Dictionary." % fid)
+			continue
+		var fdata: Dictionary = factions[faction_key] as Dictionary
+		for req_key: String in FACTION_REQUIRED_KEYS:
+			if not fdata.has(req_key):
+				_add_error("Faction '%s' missing required field '%s'." % [fid, req_key])
+			elif typeof(fdata[req_key]) != TYPE_STRING or str(fdata[req_key]).strip_edges().is_empty():
+				_add_error("Faction '%s' field '%s' must be a non-empty String." % [fid, req_key])
+
+		if fdata.has("id") and str(fdata["id"]) != fid:
+			_add_error("Faction key '%s' does not match internal id '%s'." % [fid, str(fdata["id"])])
+		if fdata.has("primary_color") and not Color.html_is_valid(str(fdata["primary_color"])):
+			_add_error("Faction '%s' has invalid primary_color '%s'." % [fid, str(fdata["primary_color"])])
+		if fdata.has("secondary_color") and not Color.html_is_valid(str(fdata["secondary_color"])):
+			_add_error("Faction '%s' has invalid secondary_color '%s'." % [fid, str(fdata["secondary_color"])])
+
+
+func _validate_formations(formations: Dictionary) -> void:
+	for req_id: String in REQUIRED_FORMATIONS:
+		if not formations.has(req_id):
+			_add_error("formations.json missing required formation '%s'." % req_id)
+
+	for form_key: Variant in formations.keys():
+		var fid: String = str(form_key)
+		if typeof(formations[form_key]) != TYPE_DICTIONARY:
+			_add_error("Formation '%s' entry must be a Dictionary." % fid)
+			continue
+		var fdata: Dictionary = formations[form_key] as Dictionary
+		for req_key: String in FORMATION_REQUIRED_KEYS:
+			if not fdata.has(req_key):
+				_add_error("Formation '%s' missing required field '%s'." % [fid, req_key])
+
+		if fdata.has("id") and str(fdata["id"]) != fid:
+			_add_error("Formation key '%s' does not match internal id '%s'." % [fid, str(fdata["id"])])
+		if fdata.has("name_zh") and (typeof(fdata["name_zh"]) != TYPE_STRING or str(fdata["name_zh"]).is_empty()):
+			_add_error("Formation '%s' field 'name_zh' must be a non-empty String." % fid)
+
+		var shape_val: String = str(fdata.get("shape", ""))
+		if shape_val != "rect" and shape_val != "wedge":
+			_add_error("Formation '%s' has invalid shape '%s' (expected 'rect' or 'wedge')." % [fid, shape_val])
+
+		var positive_floats: Array[String] = [
+			"spacing_x",
+			"spacing_z",
+			"defense_mult",
+			"move_speed_mult",
+			"charge_resist_mult",
+			"ranged_vuln_mult",
+			"charge_damage_mult",
+		]
+		for num_key: String in positive_floats:
+			if fdata.has(num_key):
+				if not _is_number(fdata[num_key]) or float(fdata[num_key]) <= 0.0:
+					_add_error("Formation '%s' field '%s' must be a positive number." % [fid, num_key])
+
+		if fdata.has("default_columns"):
+			if not _is_whole_int(fdata["default_columns"]) or int(fdata["default_columns"]) < 1:
+				_add_error("Formation '%s' field 'default_columns' must be an integer >= 1." % fid)
+
+
+func _validate_units(units: Dictionary, factions: Dictionary) -> void:
+	if units.size() < 30:
+		_add_error("units.json has only %d units; expected at least 30 across 6 factions." % units.size())
+
+	# Check required MVP unit IDs and exact sprite specs
+	for mvp_id: Variant in MVP_UNIT_SPECS.keys():
+		var uid: String = str(mvp_id)
+		if not units.has(uid):
+			_add_error("units.json missing required MVP unit '%s'." % uid)
+			continue
+		var udata: Dictionary = units[uid] as Dictionary
+		var spec: Dictionary = MVP_UNIT_SPECS[uid] as Dictionary
+		if str(udata.get("sprite_path", "")) != str(spec["sprite_path"]):
+			_add_error("MVP unit '%s' sprite_path mismatch: got '%s', expected '%s'." % [
+				uid,
+				str(udata.get("sprite_path", "")),
+				str(spec["sprite_path"]),
+			])
+		var expected_height: float = float(spec["sprite_world_height"])
+		if not is_equal_approx(float(udata.get("sprite_world_height", 0.0)), expected_height):
+			_add_error("MVP unit '%s' sprite_world_height mismatch: got %.2f, expected %.2f." % [
+				uid,
+				float(udata.get("sprite_world_height", 0.0)),
+				expected_height,
+			])
+		if bool(udata.get("mounted", false)) != bool(spec["mounted"]):
+			_add_error("MVP unit '%s' mounted mismatch: expected %s." % [uid, str(spec["mounted"])])
+
+	var incoming_counts: Dictionary = {}
+	var faction_unit_counts: Dictionary = {}
+	var faction_tier1_counts: Dictionary = {}
+	var faction_tier5_counts: Dictionary = {}
+
+	for unit_key: Variant in units.keys():
+		var uid: String = str(unit_key)
+		if typeof(units[unit_key]) != TYPE_DICTIONARY:
+			_add_error("Unit '%s' entry must be a Dictionary." % uid)
+			continue
+		var u: Dictionary = units[unit_key] as Dictionary
+
+		# Required keys check
+		var missing_any: bool = false
+		for req_key: String in UNIT_REQUIRED_KEYS:
+			if not u.has(req_key):
+				_add_error("Unit '%s' missing required field '%s'." % [uid, req_key])
+				missing_any = true
+		if missing_any:
+			continue
+
+		if str(u["id"]) != uid:
+			_add_error("Unit key '%s' does not match internal id '%s'." % [uid, str(u["id"])])
+		if typeof(u["name_zh"]) != TYPE_STRING or str(u["name_zh"]).strip_edges().is_empty():
+			_add_error("Unit '%s' field 'name_zh' must be a non-empty String." % uid)
+		if typeof(u["name_en"]) != TYPE_STRING or str(u["name_en"]).strip_edges().is_empty():
+			_add_error("Unit '%s' field 'name_en' must be a non-empty String." % uid)
+
+		var faction_id: String = str(u["faction"])
+		if not factions.has(faction_id):
+			_add_error("Unit '%s' references unknown faction '%s'." % [uid, faction_id])
+		else:
+			faction_unit_counts[faction_id] = int(faction_unit_counts.get(faction_id, 0)) + 1
+
+		# Tier validation
+		if not _is_whole_int(u["tier"]):
+			_add_error("Unit '%s' field 'tier' must be an integer." % uid)
+			continue
+		var tier: int = int(u["tier"])
+		if tier < 1 or tier > 5:
+			_add_error("Unit '%s' tier %d out of range [1..5]." % [uid, tier])
+		if tier == 1:
+			faction_tier1_counts[faction_id] = int(faction_tier1_counts.get(faction_id, 0)) + 1
+		if tier == 5:
+			faction_tier5_counts[faction_id] = int(faction_tier5_counts.get(faction_id, 0)) + 1
+
+		# Role & mounted validation
+		var role: String = str(u["role"])
+		if not VALID_ROLES.has(role):
+			_add_error("Unit '%s' has invalid role '%s'." % [uid, role])
+		if typeof(u["mounted"]) != TYPE_BOOL:
+			_add_error("Unit '%s' field 'mounted' must be a bool." % uid)
+		else:
+			var is_mounted: bool = bool(u["mounted"])
+			var should_be_mounted: bool = MOUNTED_ROLES.has(role)
+			if is_mounted != should_be_mounted:
+				_add_error("Unit '%s' role '%s' expects mounted=%s but got %s." % [
+					uid,
+					role,
+					str(should_be_mounted),
+					str(is_mounted),
+				])
+
+		# Upgrade path validation
+		if typeof(u["upgrade_to"]) != TYPE_ARRAY:
+			_add_error("Unit '%s' field 'upgrade_to' must be an Array." % uid)
+		else:
+			var upgrades: Array = u["upgrade_to"] as Array
+			if tier == 5 and not upgrades.is_empty():
+				_add_error("Tier 5 unit '%s' must have empty 'upgrade_to'." % uid)
+			for target_var: Variant in upgrades:
+				var target_id: String = str(target_var)
+				if not units.has(target_id):
+					_add_error("Unit '%s' upgrade target '%s' does not exist in units.json." % [uid, target_id])
+					continue
+				var target_u: Dictionary = units[target_id] as Dictionary
+				var target_tier: int = int(target_u.get("tier", -1))
+				if target_tier != tier + 1:
+					_add_error("Unit '%s' (T%d) upgrades to '%s' (T%d); expected tier %d." % [
+						uid,
+						tier,
+						target_id,
+						target_tier,
+						tier + 1,
+					])
+				if str(target_u.get("faction", "")) != faction_id:
+					_add_error("Unit '%s' (%s) upgrades across faction to '%s' (%s)." % [
+						uid,
+						faction_id,
+						target_id,
+						str(target_u.get("faction", "")),
+					])
+				incoming_counts[target_id] = int(incoming_counts.get(target_id, 0)) + 1
+
+		# Numeric range validation
+		_validate_unit_numbers(uid, u, role)
+
+		# Sprite path validation
+		var sprite_path: String = str(u["sprite_path"])
+		if not sprite_path.begins_with("res://assets/sprites/units/") or not sprite_path.ends_with(".png"):
+			_add_error("Unit '%s' has invalid sprite_path '%s'." % [uid, sprite_path])
+
+	# Verify every faction has units from T1 to T5 and no orphaned non-T1 units
+	for fid: String in REQUIRED_FACTIONS:
+		if int(faction_unit_counts.get(fid, 0)) < 5:
+			_add_error("Faction '%s' has fewer than 5 units." % fid)
+		if int(faction_tier1_counts.get(fid, 0)) < 1:
+			_add_error("Faction '%s' has no Tier 1 starting recruit unit." % fid)
+		if int(faction_tier5_counts.get(fid, 0)) < 1:
+			_add_error("Faction '%s' has no Tier 5 elite unit." % fid)
+
+	for unit_key: Variant in units.keys():
+		var uid: String = str(unit_key)
+		var u: Dictionary = units[unit_key] as Dictionary
+		var tier: int = int(u.get("tier", 0))
+		if tier > 1 and int(incoming_counts.get(uid, 0)) == 0:
+			_add_error("Orphan unit '%s' (T%d): no lower-tier unit upgrades into it." % [uid, tier])
+
+
+func _validate_unit_numbers(uid: String, u: Dictionary, role: String) -> void:
+	if not _is_whole_int(u["wage"]) or int(u["wage"]) <= 0:
+		_add_error("Unit '%s' wage must be an integer > 0." % uid)
+	if not _is_number(u["hp"]) or float(u["hp"]) <= 0.0:
+		_add_error("Unit '%s' hp must be > 0." % uid)
+	if not _is_number(u["armor"]) or float(u["armor"]) < 0.0:
+		_add_error("Unit '%s' armor must be >= 0." % uid)
+	if not _is_number(u["move_speed"]) or float(u["move_speed"]) <= 0.0:
+		_add_error("Unit '%s' move_speed must be > 0." % uid)
+	if not _is_number(u["attack_damage"]) or float(u["attack_damage"]) <= 0.0:
+		_add_error("Unit '%s' attack_damage must be > 0." % uid)
+	if not _is_number(u["attack_cooldown"]) or float(u["attack_cooldown"]) <= 0.0:
+		_add_error("Unit '%s' attack_cooldown must be > 0." % uid)
+	if not _is_number(u["attack_range"]) or float(u["attack_range"]) <= 0.0:
+		_add_error("Unit '%s' attack_range must be > 0." % uid)
+
+	var shield_block: float = float(u["shield_block_front"])
+	if not _is_number(u["shield_block_front"]) or shield_block < 0.0 or shield_block > 0.85:
+		_add_error("Unit '%s' shield_block_front (%.2f) must be in [0.0, 0.85]." % [uid, shield_block])
+
+	var anti_cav: float = float(u["anti_cavalry_mult"])
+	if not _is_number(u["anti_cavalry_mult"]) or anti_cav < 1.0:
+		_add_error("Unit '%s' anti_cavalry_mult (%.2f) must be >= 1.0." % [uid, anti_cav])
+
+	if not _is_number(u["charge_bonus"]) or float(u["charge_bonus"]) < 0.0:
+		_add_error("Unit '%s' charge_bonus must be >= 0." % uid)
+	if not _is_number(u["mass"]) or float(u["mass"]) <= 0.0:
+		_add_error("Unit '%s' mass must be > 0." % uid)
+
+	var morale: float = float(u["morale_base"])
+	if not _is_number(u["morale_base"]) or morale < 10.0 or morale > 100.0:
+		_add_error("Unit '%s' morale_base (%.2f) must be in [10.0, 100.0]." % [uid, morale])
+
+	var armor_pierce: float = float(u["armor_pierce"])
+	if not _is_number(u["armor_pierce"]) or armor_pierce < 0.0 or armor_pierce > 0.75:
+		_add_error("Unit '%s' armor_pierce (%.2f) must be in [0.0, 0.75]." % [uid, armor_pierce])
+
+	if not _is_whole_int(u["default_squad_size"]) or int(u["default_squad_size"]) < 4:
+		_add_error("Unit '%s' default_squad_size must be an integer >= 4." % uid)
+
+	var world_h: float = float(u["sprite_world_height"])
+	if not _is_number(u["sprite_world_height"]) or world_h < 1.2 or world_h > 4.0:
+		_add_error("Unit '%s' sprite_world_height (%.2f) must be in [1.2, 4.0]." % [uid, world_h])
+
+	# Ranged vs Melee invariants
+	var ammo: int = int(u["ammo"])
+	var proj_speed: float = float(u["projectile_speed"])
+	var accuracy: float = float(u["ranged_accuracy"])
+	var atk_range: float = float(u["attack_range"])
+
+	if RANGED_ROLES.has(role):
+		if not _is_whole_int(u["ammo"]) or ammo < 24 or ammo > 36:
+			_add_error("Ranged unit '%s' ammo (%d) must be in [24, 36]." % [uid, ammo])
+		if not _is_number(u["projectile_speed"]) or proj_speed < 32.0 or proj_speed > 44.0:
+			_add_error("Ranged unit '%s' projectile_speed (%.1f) must be in [32.0, 44.0]." % [uid, proj_speed])
+		if not _is_number(u["ranged_accuracy"]) or accuracy <= 0.0 or accuracy > 1.0:
+			_add_error("Ranged unit '%s' ranged_accuracy (%.2f) must be in (0.0, 1.0]." % [uid, accuracy])
+		if atk_range < 20.0:
+			_add_error("Ranged unit '%s' attack_range (%.1f) must be >= 20.0." % [uid, atk_range])
+	else:
+		if not _is_whole_int(u["ammo"]) or ammo != 0:
+			_add_error("Melee unit '%s' ammo (%d) must be 0." % [uid, ammo])
+		if not _is_number(u["projectile_speed"]) or not is_equal_approx(proj_speed, 0.0):
+			_add_error("Melee unit '%s' projectile_speed (%.1f) must be 0.0." % [uid, proj_speed])
+		if not _is_number(u["ranged_accuracy"]) or not is_equal_approx(accuracy, 0.0):
+			_add_error("Melee unit '%s' ranged_accuracy (%.2f) must be 0.0." % [uid, accuracy])
+		if atk_range > 5.0:
+			_add_error("Melee unit '%s' attack_range (%.1f) must be <= 5.0." % [uid, atk_range])
+
+
+func _print_troop_tree_summary(factions: Dictionary, units: Dictionary) -> void:
+	print("\n--- Calardia Faction Troop Trees ---")
+	for fid: String in REQUIRED_FACTIONS:
+		var fdata: Dictionary = factions[fid] as Dictionary
+		var faction_units: Array[Dictionary] = []
+		var tier1_ids: Array[String] = []
+		for uid_var: Variant in units.keys():
+			var u: Dictionary = units[uid_var] as Dictionary
+			if str(u["faction"]) == fid:
+				faction_units.append(u)
+				if int(u["tier"]) == 1:
+					tier1_ids.append(str(u["id"]))
+		tier1_ids.sort()
+		print("\n[%s] %s (%s) - %d units" % [
+			fid,
+			str(fdata["name_zh"]),
+			str(fdata["name_en"]),
+			faction_units.size(),
+		])
+		for root_id: String in tier1_ids:
+			_print_unit_branch(root_id, units, "  ", true)
+
+
+func _print_unit_branch(uid: String, units: Dictionary, prefix: String, is_last: bool) -> void:
+	var u: Dictionary = units[uid] as Dictionary
+	var connector: String = "`-- " if is_last else "|-- "
+	var mounted_tag: String = " [Mounted]" if bool(u["mounted"]) else ""
+	print("%s%sT%d %s (%s) | %s%s | HP:%.0f ARM:%.0f DMG:%.0f WAGE:%d" % [
+		prefix,
+		connector,
+		int(u["tier"]),
+		uid,
+		str(u["name_zh"]),
+		str(u["role"]),
+		mounted_tag,
+		float(u["hp"]),
+		float(u["armor"]),
+		float(u["attack_damage"]),
+		int(u["wage"]),
+	])
+	var upgrades: Array = u["upgrade_to"] as Array
+	var child_prefix: String = prefix + ("    " if is_last else "|   ")
+	for i: int in range(upgrades.size()):
+		var next_id: String = str(upgrades[i])
+		_print_unit_branch(next_id, units, child_prefix, i == upgrades.size() - 1)

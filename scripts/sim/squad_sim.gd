@@ -1,0 +1,363 @@
+class_name SquadSim
+extends RefCounted
+## Pure simulation state for a tactical formation squad.
+## Supports Total War-style orders, adjustable columns, formations (rect/wedge), bracing, and morale.
+
+enum Order {
+	HOLD,
+	MOVE,
+	ATTACK_SQUAD,
+	CHARGE,
+	ROUTING,
+}
+
+var id: int = 0
+var team: int = 0
+var unit_id: String = ""
+var unit_def: Dictionary = {}
+var formation_id: String = "line"
+var formation_def: Dictionary = {}
+
+var order: Order = Order.HOLD
+var target_pos: Vector2 = Vector2.ZERO
+var target_facing: Vector2 = Vector2(0.0, -1.0)
+var target_squad_id: int = -1
+var columns: int = 8
+
+var morale: float = 80.0
+var morale_max: float = 100.0
+var is_commander_squad: bool = false
+
+var hold_buff_timer: float = 0.0
+var charge_buff_timer: float = 0.0
+var fire_at_will: bool = true
+
+var soldiers: Array[SoldierSim] = []
+var initial_count: int = 0
+
+# Dynamic morale pressure trackers
+var recent_casualties: float = 0.0
+var flank_pressure: float = 0.0
+var rear_pressure: float = 0.0
+var shock_penalty: float = 0.0
+var rout_triggered: bool = false
+
+# Cached per-step metrics
+var cached_centroid: Vector2 = Vector2.ZERO
+var cached_alive_count: int = 0
+var cached_avg_speed: float = 0.0
+var engaged_in_melee: bool = false
+
+
+func setup(
+	p_id: int,
+	p_team: int,
+	p_unit_id: String,
+	p_unit_def: Dictionary,
+	p_formation_id: String,
+	p_formation_def: Dictionary,
+	p_count: int,
+	p_pos: Vector2,
+	p_facing: Vector2,
+	p_is_commander: bool,
+	start_soldier_id: int,
+	rng: RandomNumberGenerator
+) -> int:
+	id = p_id
+	team = p_team
+	unit_id = p_unit_id
+	unit_def = p_unit_def
+	formation_id = p_formation_id
+	formation_def = p_formation_def
+	target_pos = p_pos
+	target_facing = p_facing.normalized() if p_facing.length_squared() > 0.0001 else Vector2(0.0, -1.0)
+	is_commander_squad = p_is_commander
+	order = Order.HOLD
+
+	var def_cols: int = int(formation_def.get("default_columns", 8))
+	columns = clampi(def_cols, 2, maxi(2, p_count))
+	morale = clampf(float(unit_def.get("morale_base", 75.0)) + (10.0 if is_commander_squad else 0.0), 20.0, 100.0)
+	morale_max = 100.0
+	initial_count = p_count
+	soldiers.clear()
+
+	var is_unit_mounted: bool = bool(unit_def.get("mounted", false))
+	var slots: Array[Vector2] = compute_formation_slots(target_pos, target_facing, columns, formation_def, p_count)
+	var base_hp: float = float(unit_def.get("hp", 100.0))
+	var base_ammo: int = int(unit_def.get("ammo", 0))
+	var next_id: int = start_soldier_id
+
+	for i in range(p_count):
+		var s: SoldierSim = SoldierSim.new()
+		s.id = next_id
+		next_id += 1
+		s.squad_id = id
+		s.team = team
+		s.slot_index = i
+		s.is_commander = is_commander_squad and (i == 0)
+		s.mounted = is_unit_mounted
+		s.max_hp = base_hp * (1.8 if s.is_commander else 1.0)
+		s.hp = s.max_hp
+		s.ammo = base_ammo
+		s.pos = slots[i] if i < slots.size() else target_pos
+		s.target_slot = s.pos
+		s.facing = target_facing
+		s.anim_phase = rng.randf_range(0.0, TAU)
+		s.attack_timer = rng.randf_range(0.0, 0.45)
+		s.death_fall_dir = 1.0 if rng.randf() >= 0.5 else -1.0
+		soldiers.append(s)
+
+	refresh_cache()
+	return next_id
+
+
+func set_formation(new_form_id: String, new_form_def: Dictionary, preserve_columns: bool = false) -> void:
+	formation_id = new_form_id
+	formation_def = new_form_def
+	if not preserve_columns:
+		var def_cols: int = int(formation_def.get("default_columns", 8))
+		var alive_n: int = maxi(2, get_alive_count())
+		columns = clampi(def_cols, 2, alive_n)
+	assign_slots_to_soldiers()
+
+
+func issue_move(pos: Vector2, facing: Vector2, custom_columns: int = -1) -> void:
+	if order == Order.ROUTING:
+		return
+	target_pos = pos
+	if facing.length_squared() > 0.0001:
+		target_facing = facing.normalized()
+	if custom_columns > 0:
+		var alive_n: int = maxi(2, get_alive_count())
+		columns = clampi(custom_columns, 2, alive_n)
+	target_squad_id = -1
+	order = Order.MOVE
+	assign_slots_to_soldiers()
+
+
+func issue_attack(enemy_squad_id: int, charge: bool = false) -> void:
+	if order == Order.ROUTING:
+		return
+	target_squad_id = enemy_squad_id
+	order = Order.CHARGE if charge else Order.ATTACK_SQUAD
+
+
+func issue_hold() -> void:
+	if order == Order.ROUTING:
+		return
+	target_pos = get_centroid()
+	target_squad_id = -1
+	order = Order.HOLD
+	assign_slots_to_soldiers()
+
+
+func assign_slots_to_soldiers() -> void:
+	var active_soldiers: Array[SoldierSim] = []
+	for s in soldiers:
+		if s.alive and not s.routing:
+			active_soldiers.append(s)
+	if active_soldiers.is_empty():
+		return
+	var slots: Array[Vector2] = compute_formation_slots(target_pos, target_facing, columns, formation_def, active_soldiers.size())
+	for i in range(active_soldiers.size()):
+		active_soldiers[i].slot_index = i
+		active_soldiers[i].target_slot = slots[i]
+
+
+func compute_formation_slots(
+	center: Vector2 = Vector2.INF,
+	facing: Vector2 = Vector2.INF,
+	cols: int = -1,
+	form_def: Dictionary = {},
+	slot_count: int = -1
+) -> Array[Vector2]:
+	var use_center: Vector2 = target_pos if center == Vector2.INF else center
+	var use_facing: Vector2 = target_facing if facing == Vector2.INF else facing
+	var use_cols: int = columns if cols <= 0 else cols
+	var use_form: Dictionary = formation_def if form_def.is_empty() else form_def
+	var use_count: int = get_alive_count() if slot_count < 0 else slot_count
+	return compute_slots_static(use_center, use_facing, use_cols, use_form, use_count, is_mounted())
+
+
+static func compute_slots_static(
+	center: Vector2,
+	facing: Vector2,
+	cols: int,
+	form_def: Dictionary,
+	slot_count: int,
+	mounted: bool
+) -> Array[Vector2]:
+	var slots: Array[Vector2] = []
+	if slot_count <= 0:
+		return slots
+
+	var fwd: Vector2 = facing.normalized() if facing.length_squared() > 0.0001 else Vector2(0.0, -1.0)
+	# Right vector in XZ plane (Y is Z): rotating fwd clockwise by 90 deg gives (-fwd.y, fwd.x)
+	var right: Vector2 = Vector2(-fwd.y, fwd.x)
+
+	var mount_scale_x: float = 1.24 if mounted else 1.0
+	var mount_scale_z: float = 1.28 if mounted else 1.0
+	var sx: float = float(form_def.get("spacing_x", 1.65)) * mount_scale_x
+	var sz: float = float(form_def.get("spacing_z", 1.65)) * mount_scale_z
+	var shape: String = String(form_def.get("shape", "rect"))
+
+	if shape == "wedge":
+		# Triangular cavalry/assault spearhead: row 0 = 1 (or 2 if wide), row r = min(max_w, start + r)
+		var max_row_w: int = maxi(3, cols + 2)
+		var placed: int = 0
+		var row_counts: Array[int] = []
+		var r: int = 0
+		while placed < slot_count:
+			var rc: int = mini(slot_count - placed, mini(max_row_w, 1 + r))
+			row_counts.append(rc)
+			placed += rc
+			r += 1
+		var total_rows: int = row_counts.size()
+		var depth_offset: float = float(total_rows - 1) * 0.45 * sz
+		for row_idx in range(total_rows):
+			var rc: int = row_counts[row_idx]
+			var z_local: float = depth_offset - float(row_idx) * sz
+			for col_idx in range(rc):
+				var x_local: float = (float(col_idx) - (float(rc - 1) * 0.5)) * sx
+				slots.append(center + right * x_local + fwd * z_local)
+	else:
+		# Rectangle formation centered at center
+		var safe_cols: int = clampi(cols, 1, maxi(1, slot_count))
+		var total_rows: int = int(ceil(float(slot_count) / float(safe_cols)))
+		var depth_offset: float = float(total_rows - 1) * 0.5 * sz
+		for i in range(slot_count):
+			var row_idx: int = i / safe_cols
+			var col_idx: int = i % safe_cols
+			var row_len: int = mini(safe_cols, slot_count - row_idx * safe_cols)
+			var x_local: float = (float(col_idx) - (float(row_len - 1) * 0.5)) * sx
+			var z_local: float = depth_offset - float(row_idx) * sz
+			slots.append(center + right * x_local + fwd * z_local)
+
+	return slots
+
+
+func refresh_cache() -> void:
+	var sum_pos: Vector2 = Vector2.ZERO
+	var sum_speed: float = 0.0
+	var count: int = 0
+	var any_melee: bool = false
+	for s in soldiers:
+		if s.alive and not s.exited_map:
+			sum_pos += s.pos
+			sum_speed += s.vel.length()
+			count += 1
+			if s.in_melee:
+				any_melee = true
+	cached_alive_count = count
+	engaged_in_melee = any_melee
+	if count > 0:
+		cached_centroid = sum_pos / float(count)
+		cached_avg_speed = sum_speed / float(count)
+	else:
+		cached_avg_speed = 0.0
+
+
+func get_alive_count() -> int:
+	return cached_alive_count
+
+
+func get_fighting_count() -> int:
+	if order == Order.ROUTING:
+		return 0
+	return cached_alive_count
+
+
+func get_routed_count() -> int:
+	var n: int = 0
+	for s in soldiers:
+		if s.alive and s.routing:
+			n += 1
+	return n
+
+
+func get_casualty_count() -> int:
+	var n: int = 0
+	for s in soldiers:
+		if not s.alive:
+			n += 1
+	return n
+
+
+func get_total_kills() -> int:
+	var k: int = 0
+	for s in soldiers:
+		k += s.kills
+	return k
+
+
+func get_centroid() -> Vector2:
+	return cached_centroid
+
+
+func get_average_speed() -> float:
+	return cached_avg_speed
+
+
+func is_mounted() -> bool:
+	return bool(unit_def.get("mounted", false))
+
+
+func is_ranged() -> bool:
+	return int(unit_def.get("ammo", 0)) > 0 and float(unit_def.get("attack_range", 2.0)) > 5.0
+
+
+func has_ammo() -> bool:
+	if not is_ranged():
+		return false
+	for s in soldiers:
+		if s.alive and not s.routing and s.ammo > 0:
+			return true
+	return false
+
+
+func is_braced() -> bool:
+	## Stationary or slow infantry/pikemen holding formation are braced against frontal cavalry charges.
+	if order == Order.ROUTING or is_mounted() or cached_alive_count <= 0:
+		return false
+	var speed_limit: float = 2.1 if order == Order.HOLD else 1.45
+	if cached_avg_speed > speed_limit:
+		return false
+	var anti_cav: float = float(unit_def.get("anti_cavalry_mult", 1.0))
+	if order == Order.HOLD or formation_id == "shield_wall":
+		return true
+	if anti_cav >= 1.5 and cached_centroid.distance_to(target_pos) < 5.5:
+		return true
+	return false
+
+
+func has_living_commander() -> bool:
+	if not is_commander_squad:
+		return false
+	for s in soldiers:
+		if s.is_commander and s.alive and not s.routing and not s.exited_map:
+			return true
+	return false
+
+
+func get_commander_position() -> Vector2:
+	if not is_commander_squad:
+		return cached_centroid
+	for s in soldiers:
+		if s.is_commander and s.alive:
+			return s.pos
+	return cached_centroid
+
+
+func get_order_label_zh() -> String:
+	match order:
+		Order.HOLD:
+			return "驻守"
+		Order.MOVE:
+			return "行军"
+		Order.ATTACK_SQUAD:
+			return "接战"
+		Order.CHARGE:
+			return "冲锋"
+		Order.ROUTING:
+			return "溃逃"
+	return "待命"
