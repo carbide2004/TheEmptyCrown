@@ -22,6 +22,7 @@ var order: Order = Order.HOLD
 var target_pos: Vector2 = Vector2.ZERO
 var target_facing: Vector2 = Vector2(0.0, -1.0)
 var target_squad_id: int = -1
+var pursue_routing: bool = false
 var columns: int = 8
 
 var morale: float = 80.0
@@ -35,17 +36,22 @@ var fire_at_will: bool = true
 var soldiers: Array[SoldierSim] = []
 var initial_count: int = 0
 
-# Dynamic morale pressure trackers
+# Dynamic morale & rally trackers
 var recent_casualties: float = 0.0
 var flank_pressure: float = 0.0
 var rear_pressure: float = 0.0
 var shock_penalty: float = 0.0
 var rout_triggered: bool = false
+var shattered: bool = false
+var rout_count: int = 0
+var rout_elapsed: float = 0.0
+var rally_count: int = 0
 
 # Cached per-step metrics
 var cached_centroid: Vector2 = Vector2.ZERO
 var cached_alive_count: int = 0
 var cached_avg_speed: float = 0.0
+var cached_avg_stamina: float = 100.0
 var engaged_in_melee: bool = false
 
 
@@ -73,6 +79,13 @@ func setup(
 	target_facing = p_facing.normalized() if p_facing.length_squared() > 0.0001 else Vector2(0.0, -1.0)
 	is_commander_squad = p_is_commander
 	order = Order.HOLD
+	pursue_routing = false
+	shattered = false
+	rout_count = 0
+	rout_elapsed = 0.0
+	rally_count = 0
+	rout_triggered = false
+	cached_avg_stamina = 100.0
 
 	var def_cols: int = int(formation_def.get("default_columns", 8))
 	columns = clampi(def_cols, 2, maxi(2, p_count))
@@ -98,6 +111,8 @@ func setup(
 		s.mounted = is_unit_mounted
 		s.max_hp = base_hp * (1.8 if s.is_commander else 1.0)
 		s.hp = s.max_hp
+		s.stamina = 100.0
+		s.recent_fire_timer = 0.0
 		s.ammo = base_ammo
 		s.pos = slots[i] if i < slots.size() else target_pos
 		s.target_slot = s.pos
@@ -131,14 +146,16 @@ func issue_move(pos: Vector2, facing: Vector2, custom_columns: int = -1) -> void
 		var alive_n: int = maxi(2, get_alive_count())
 		columns = clampi(custom_columns, 2, alive_n)
 	target_squad_id = -1
+	pursue_routing = false
 	order = Order.MOVE
 	assign_slots_to_soldiers()
 
 
-func issue_attack(enemy_squad_id: int, charge: bool = false) -> void:
+func issue_attack(enemy_squad_id: int, charge: bool = false, allow_pursue_routing: bool = false) -> void:
 	if order == Order.ROUTING:
 		return
 	target_squad_id = enemy_squad_id
+	pursue_routing = allow_pursue_routing
 	order = Order.CHARGE if charge else Order.ATTACK_SQUAD
 
 
@@ -147,6 +164,7 @@ func issue_hold() -> void:
 		return
 	target_pos = get_centroid()
 	target_squad_id = -1
+	pursue_routing = false
 	order = Order.HOLD
 	assign_slots_to_soldiers()
 
@@ -154,7 +172,7 @@ func issue_hold() -> void:
 func assign_slots_to_soldiers() -> void:
 	var active_soldiers: Array[SoldierSim] = []
 	for s in soldiers:
-		if s.alive and not s.routing:
+		if s.alive and not s.routing and not s.exited_map:
 			active_soldiers.append(s)
 	if active_soldiers.is_empty():
 		return
@@ -239,12 +257,14 @@ static func compute_slots_static(
 func refresh_cache() -> void:
 	var sum_pos: Vector2 = Vector2.ZERO
 	var sum_speed: float = 0.0
+	var sum_stamina: float = 0.0
 	var count: int = 0
 	var any_melee: bool = false
 	for s in soldiers:
 		if s.alive and not s.exited_map:
 			sum_pos += s.pos
 			sum_speed += s.vel.length()
+			sum_stamina += s.stamina
 			count += 1
 			if s.in_melee:
 				any_melee = true
@@ -253,8 +273,10 @@ func refresh_cache() -> void:
 	if count > 0:
 		cached_centroid = sum_pos / float(count)
 		cached_avg_speed = sum_speed / float(count)
+		cached_avg_stamina = sum_stamina / float(count)
 	else:
 		cached_avg_speed = 0.0
+		cached_avg_stamina = 0.0
 
 
 func get_alive_count() -> int:
@@ -298,6 +320,27 @@ func get_average_speed() -> float:
 	return cached_avg_speed
 
 
+func get_average_stamina() -> float:
+	return cached_avg_stamina
+
+
+func get_fatigue_tier() -> int:
+	return SoldierSim.get_fatigue_tier(cached_avg_stamina)
+
+
+func get_fatigue_label_zh() -> String:
+	return SoldierSim.get_fatigue_label_zh(cached_avg_stamina)
+
+
+func can_rally() -> bool:
+	if order != Order.ROUTING or shattered:
+		return false
+	if cached_alive_count < 3:
+		return false
+	var alive_ratio: float = float(cached_alive_count) / float(maxi(1, initial_count))
+	return alive_ratio >= 0.25
+
+
 func is_mounted() -> bool:
 	return bool(unit_def.get("mounted", false))
 
@@ -310,7 +353,7 @@ func has_ammo() -> bool:
 	if not is_ranged():
 		return false
 	for s in soldiers:
-		if s.alive and not s.routing and s.ammo > 0:
+		if s.alive and not s.routing and not s.exited_map and s.ammo > 0:
 			return true
 	return false
 
@@ -343,7 +386,7 @@ func get_commander_position() -> Vector2:
 	if not is_commander_squad:
 		return cached_centroid
 	for s in soldiers:
-		if s.is_commander and s.alive:
+		if s.is_commander and s.alive and not s.exited_map:
 			return s.pos
 	return cached_centroid
 
@@ -359,5 +402,5 @@ func get_order_label_zh() -> String:
 		Order.CHARGE:
 			return "冲锋"
 		Order.ROUTING:
-			return "溃逃"
+			return "溃散" if shattered else "溃逃"
 	return "待命"

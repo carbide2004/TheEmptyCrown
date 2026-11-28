@@ -171,48 +171,36 @@ func resolve_movement(prev_pos: Vector2, next_pos: Vector2, mounted: bool) -> Ve
 
 	# 1. Started on elevated Front Rampart (West or East wing)
 	if prev_on_rampart:
-		if prev_pos.x < 0.0:
-			p.x = clampf(p.x, -43.2, -5.2)
-			var in_ladder_exit: bool = _is_near_raised_ladder_x(p.x, ladder_corridor_half_width)
-			var in_inner_exit: bool = p.x >= (west_ramp_x_min + 0.4) and p.x <= (west_ramp_x_max - 0.4)
-			if p.y > -15.2 and not in_ladder_exit:
-				p.y = -15.2
-			if p.y < -20.8 and not in_inner_exit:
-				p.y = -20.8
-		else:
-			p.x = clampf(p.x, 5.2, 43.2)
-			var in_ladder_exit: bool = _is_near_raised_ladder_x(p.x, ladder_corridor_half_width)
-			var in_inner_exit: bool = p.x >= (east_ramp_x_min + 0.4) and p.x <= (east_ramp_x_max - 0.4)
-			if p.y > -15.2 and not in_ladder_exit:
-				p.y = -15.2
-			if p.y < -20.8 and not in_inner_exit:
-				p.y = -20.8
+		var is_west: bool = prev_pos.x < 0.0
+		p.x = clampf(p.x, -43.2, -5.2) if is_west else clampf(p.x, 5.2, 43.2)
+		var in_ladder_exit: bool = _is_near_raised_ladder_x(p.x, ladder_corridor_half_width)
+		var r_min: float = west_ramp_x_min if is_west else east_ramp_x_min
+		var r_max: float = west_ramp_x_max if is_west else east_ramp_x_max
+		var in_inner_exit: bool = p.x >= (r_min + 0.4) and p.x <= (r_max - 0.4)
+		if p.y > -15.2 and not in_ladder_exit:
+			p.y = -15.2
+		if p.y < -20.8 and not in_inner_exit:
+			p.y = -20.8
 		return p
 
 	# 2. Started climbing an actively raised Assault Ladder (z in [-15.2, -10.5])
 	if prev_on_ladder:
 		if p.y < -10.8 and p.y > -15.2:
-			var lx: float = _nearest_raised_ladder_x(prev_pos.x)
+			var lx: float = _find_nearest_ladder_x(prev_pos.x, true)
 			p.x = clampf(p.x, lx - (ladder_corridor_half_width - 0.1), lx + (ladder_corridor_half_width - 0.1))
 		if p.y <= -15.0:
-			if prev_pos.x < 0.0:
-				p.x = clampf(p.x, -43.2, -5.2)
-			else:
-				p.x = clampf(p.x, 5.2, 43.2)
+			p.x = clampf(p.x, -43.2, -5.2) if prev_pos.x < 0.0 else clampf(p.x, 5.2, 43.2)
 		return p
 
 	# 3. Started on West or East Inner Courtyard Stone Stair (z in [-28.0, -21.0])
 	if prev_on_inner_stair:
+		var is_west_s: bool = prev_pos.x < 0.0
 		if p.y > -26.0 and p.y < -20.8:
-			if prev_pos.x < 0.0:
-				p.x = clampf(p.x, west_ramp_x_min + 0.4, west_ramp_x_max - 0.4)
-			else:
-				p.x = clampf(p.x, east_ramp_x_min + 0.4, east_ramp_x_max - 0.4)
+			var s_min: float = west_ramp_x_min if is_west_s else east_ramp_x_min
+			var s_max: float = west_ramp_x_max if is_west_s else east_ramp_x_max
+			p.x = clampf(p.x, s_min + 0.4, s_max - 0.4)
 		if p.y >= -21.0:
-			if prev_pos.x < 0.0:
-				p.x = clampf(p.x, -43.2, -5.2)
-			else:
-				p.x = clampf(p.x, 5.2, 43.2)
+			p.x = clampf(p.x, -43.2, -5.2) if is_west_s else clampf(p.x, 5.2, 43.2)
 		return p
 
 	# 4. Started inside Courtyard
@@ -275,7 +263,7 @@ func get_assault_waypoint(from_pos: Vector2, target_pos: Vector2, mounted: bool)
 
 		# Already climbing a raised ladder -> push cleanly onto battlements!
 		if is_climbing_ladder(from_pos):
-			var climb_lx: float = _nearest_raised_ladder_x(from_pos.x)
+			var climb_lx: float = _find_nearest_ladder_x(from_pos.x, true)
 			if is_on_rampart(target_pos) and (from_pos.x * target_pos.x > 0.0) and from_pos.y < -13.2:
 				return target_pos
 			return Vector2(climb_lx, -17.5)
@@ -283,13 +271,13 @@ func get_assault_waypoint(from_pos: Vector2, target_pos: Vector2, mounted: bool)
 		# Target is on West or East Front Rampart -> prefer nearest raised ladder on that wing, else nearest raisable ladder on that wing
 		if is_on_rampart(target_pos):
 			var target_west: bool = target_pos.x < 0.0
+			var wing_filter: int = -1 if target_west else 1
 			if is_wing_ladder_raised(target_west):
-				var lx: float = _nearest_raised_ladder_on_wing(from_pos.x, target_west)
+				var lx: float = _find_nearest_ladder_x(from_pos.x, true, wing_filter)
 				if from_pos.y > -10.2 or absf(from_pos.x - lx) > 2.0:
 					return Vector2(lx, -9.8)
 				return Vector2(lx, -17.5)
-			var near_wing_lx: float = _nearest_ladder_on_wing(from_pos.x, target_west)
-			return Vector2(near_wing_lx, -11.4)
+			return Vector2(_find_nearest_ladder_x(from_pos.x, false, wing_filter), -11.4)
 
 		# Target is inside Courtyard (or behind wall) -> route via best raised ladder, else nearest raisable ladder
 		if is_any_ladder_raised():
@@ -298,8 +286,7 @@ func get_assault_waypoint(from_pos: Vector2, target_pos: Vector2, mounted: bool)
 				return Vector2(best_lx, -9.8)
 			return Vector2(best_lx, -17.5)
 
-		var nearest_lx: float = _nearest_any_ladder_x(from_pos.x)
-		return Vector2(nearest_lx, -11.4)
+		return Vector2(_find_nearest_ladder_x(from_pos.x, false), -11.4)
 
 	# Case 2: Infantry currently on Rampart trying to reach Courtyard, South, or Opposite Rampart
 	if not mounted and is_on_rampart(from_pos):
@@ -312,7 +299,7 @@ func get_assault_waypoint(from_pos: Vector2, target_pos: Vector2, mounted: bool)
 			return Vector2(wing_x, -29.2)
 		if target_pos.y > -14.5:
 			if is_wing_ladder_raised(is_west):
-				var lx: float = _nearest_raised_ladder_on_wing(from_pos.x, is_west)
+				var lx: float = _find_nearest_ladder_x(from_pos.x, true, -1 if is_west else 1)
 				if absf(from_pos.x - lx) > 2.0:
 					return Vector2(lx, -16.2)
 				return Vector2(lx, -9.8)
@@ -421,38 +408,16 @@ func _is_near_raised_ladder_x(x: float, half_w: float = 2.2) -> bool:
 	return false
 
 
-func _nearest_raised_ladder_x(x: float) -> float:
-	var best_x: float = west_ramp_center_x if x < 0.0 else east_ramp_center_x
+func _find_nearest_ladder_x(x: float, raised_only: bool = false, wing_filter: int = 0) -> float:
+	## wing_filter: -1 = west (indices 0..1), 1 = east (indices 2..3), 0 = all ladders
+	var start_idx: int = 2 if wing_filter > 0 else 0
+	var end_idx: int = 2 if wing_filter < 0 else ladder_xs.size()
+	var count: int = mini(end_idx, mini(ladder_xs.size(), ladder_raised.size()))
+	var best_x: float = west_ramp_center_x if (wing_filter < 0 or (wing_filter == 0 and x < 0.0)) else east_ramp_center_x
 	var best_d: float = INF
-	for i in range(mini(ladder_xs.size(), ladder_raised.size())):
-		if ladder_raised[i]:
-			var d: float = absf(x - ladder_xs[i])
-			if d < best_d:
-				best_d = d
-				best_x = ladder_xs[i]
-	return best_x
-
-
-func _nearest_raised_ladder_on_wing(x: float, is_west: bool) -> float:
-	var start_idx: int = 0 if is_west else 2
-	var end_idx: int = 2 if is_west else 4
-	var best_x: float = west_ramp_center_x if is_west else east_ramp_center_x
-	var best_d: float = INF
-	for i in range(start_idx, mini(end_idx, mini(ladder_xs.size(), ladder_raised.size()))):
-		if ladder_raised[i]:
-			var d: float = absf(x - ladder_xs[i])
-			if d < best_d:
-				best_d = d
-				best_x = ladder_xs[i]
-	return best_x
-
-
-func _nearest_ladder_on_wing(x: float, is_west: bool) -> float:
-	var start_idx: int = 0 if is_west else 2
-	var end_idx: int = 2 if is_west else 4
-	var best_x: float = ladder_xs[start_idx]
-	var best_d: float = INF
-	for i in range(start_idx, mini(end_idx, ladder_xs.size())):
+	for i in range(start_idx, count):
+		if raised_only and not ladder_raised[i]:
+			continue
 		var d: float = absf(x - ladder_xs[i])
 		if d < best_d:
 			best_d = d
@@ -460,19 +425,8 @@ func _nearest_ladder_on_wing(x: float, is_west: bool) -> float:
 	return best_x
 
 
-func _nearest_any_ladder_x(x: float) -> float:
-	var best_x: float = ladder_xs[0]
-	var best_d: float = INF
-	for lx in ladder_xs:
-		var d: float = absf(x - lx)
-		if d < best_d:
-			best_d = d
-			best_x = lx
-	return best_x
-
-
 func _best_raised_ladder_for_courtyard(from_pos: Vector2, target_pos: Vector2) -> float:
-	var best_lx: float = _nearest_raised_ladder_x(from_pos.x)
+	var best_lx: float = _find_nearest_ladder_x(from_pos.x, true)
 	var best_cost: float = INF
 	for i in range(mini(ladder_xs.size(), ladder_raised.size())):
 		if not ladder_raised[i]:

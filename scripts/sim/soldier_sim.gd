@@ -2,6 +2,14 @@ class_name SoldierSim
 extends RefCounted
 ## Pure simulation state for a single soldier on the 2D tactical plane (height sampled from TerrainHeightField).
 
+enum FatigueTier {
+	FRESH = 0,
+	ACTIVE = 1,
+	TIRED = 2,
+	VERY_TIRED = 3,
+	EXHAUSTED = 4,
+}
+
 var id: int = 0
 var squad_id: int = 0
 var team: int = 0
@@ -14,7 +22,9 @@ var target_slot: Vector2 = Vector2.ZERO
 
 var hp: float = 100.0
 var max_hp: float = 100.0
+var stamina: float = 100.0 # 0.0 .. 100.0
 var attack_timer: float = 0.0
+var recent_fire_timer: float = 0.0
 var ammo: int = 0
 var charge_momentum: float = 0.0 # 0.0 .. 1.0
 
@@ -45,5 +55,49 @@ func get_radius() -> float:
 	return 0.72 if mounted else 0.44
 
 
+const FATIGUE_SPEED_MULTS: PackedFloat32Array = [1.00, 0.94, 0.85, 0.74, 0.62]
+const FATIGUE_MELEE_MULTS: PackedFloat32Array = [1.00, 0.95, 0.87, 0.77, 0.66]
+const FATIGUE_COOLDOWN_MULTS: PackedFloat32Array = [1.00, 1.06, 1.16, 1.30, 1.45]
+const FATIGUE_CHARGE_MULTS: PackedFloat32Array = [1.00, 0.92, 0.78, 0.62, 0.45]
+const FATIGUE_MORALE_PENALTIES: PackedFloat32Array = [0.0, 3.0, 7.0, 13.0, 20.0]
+const FATIGUE_LABELS_ZH: PackedStringArray = ["充沛", "轻疲", "疲惫", "极疲", "力竭"]
+
+
 func is_active() -> bool:
 	return alive and not exited_map
+
+
+static func get_fatigue_tier(stam: float) -> int:
+	if stam >= 75.0:
+		return FatigueTier.FRESH
+	if stam >= 50.0:
+		return FatigueTier.ACTIVE
+	if stam >= 25.0:
+		return FatigueTier.TIRED
+	if stam >= 10.0:
+		return FatigueTier.VERY_TIRED
+	return FatigueTier.EXHAUSTED
+
+
+static func get_fatigue_speed_mult(stam: float) -> float:
+	return FATIGUE_SPEED_MULTS[get_fatigue_tier(stam)]
+
+
+static func get_fatigue_melee_mult(stam: float) -> float:
+	return FATIGUE_MELEE_MULTS[get_fatigue_tier(stam)]
+
+
+static func get_fatigue_cooldown_mult(stam: float) -> float:
+	return FATIGUE_COOLDOWN_MULTS[get_fatigue_tier(stam)]
+
+
+static func get_fatigue_charge_mult(stam: float) -> float:
+	return FATIGUE_CHARGE_MULTS[get_fatigue_tier(stam)]
+
+
+static func get_fatigue_morale_penalty(stam: float) -> float:
+	return FATIGUE_MORALE_PENALTIES[get_fatigue_tier(stam)]
+
+
+static func get_fatigue_label_zh(stam: float) -> String:
+	return FATIGUE_LABELS_ZH[get_fatigue_tier(stam)]

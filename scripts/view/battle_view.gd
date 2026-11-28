@@ -388,97 +388,24 @@ func _preload_unit_textures() -> void:
 
 
 func _generate_fallback_unit_texture(udef: Dictionary) -> ImageTexture:
-	## Painterly dark-ink silhouette fallback if a unit's PNG sprite is not yet on disk.
-	var w: int = 256
-	var h: int = 256
-	var img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	## Compact dark-ink silhouette fallback if a unit PNG sprite is missing on disk.
+	var img: Image = Image.create(128, 128, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
-
 	var fdef: Dictionary = registry.get_faction(String(udef.get("faction", "aurelia")))
 	var primary: Color = Color.from_string(String(fdef.get("primary_color", "#9E2A2B")), Color(0.62, 0.16, 0.17))
 	var secondary: Color = Color.from_string(String(fdef.get("secondary_color", "#D4A338")), Color(0.83, 0.64, 0.22))
 	var ink: Color = Color(0.10, 0.09, 0.08, 1.0)
-	var steel: Color = Color(0.68, 0.71, 0.74, 1.0)
-	var leather: Color = Color(0.36, 0.25, 0.17, 1.0)
 	var mounted: bool = bool(udef.get("mounted", false))
-	var is_ranged: bool = int(udef.get("ammo", 0)) > 0
-	var is_pike: bool = float(udef.get("anti_cavalry_mult", 1.0)) >= 1.8
-
-	if mounted:
-		# Horse legs
-		_fill_rect(img, 76, 178, 92, 242, leather, ink)
-		_fill_rect(img, 102, 182, 116, 242, leather, ink)
-		_fill_rect(img, 148, 178, 164, 242, leather, ink)
-		_fill_rect(img, 170, 182, 184, 242, leather, ink)
-		# Armored horse body & caparison
-		_fill_rect(img, 68, 122, 192, 186, primary, ink)
-		_fill_rect(img, 84, 152, 176, 176, secondary, ink)
-		# Horse neck & armored head (facing right)
-		_fill_rect(img, 166, 78, 206, 134, primary, ink)
-		_fill_rect(img, 184, 72, 224, 108, steel, ink)
-		# Rider torso & helm
-		_fill_rect(img, 106, 62, 154, 134, steel, ink)
-		_fill_rect(img, 112, 74, 148, 122, primary, ink)
-		_fill_rect(img, 114, 30, 148, 66, steel, ink)
-		# Lance angled forward-right
-		_draw_thick_line(img, Vector2(124, 96), Vector2(246, 52), 5, secondary, ink)
-	else:
-		# Boots & legs
-		_fill_rect(img, 96, 182, 118, 242, leather, ink)
-		_fill_rect(img, 134, 182, 156, 242, leather, ink)
-		# Tunic / gambeson / armor torso
-		_fill_rect(img, 86, 104, 166, 188, primary, ink)
-		_fill_rect(img, 96, 114, 156, 158, steel.lerp(primary, 0.45), ink)
-		# Belt
-		_fill_rect(img, 86, 156, 166, 168, secondary, ink)
-		# Helmet & head
-		_fill_rect(img, 102, 58, 150, 106, steel, ink)
-		if is_ranged:
-			# Crossbow facing right
-			_draw_thick_line(img, Vector2(138, 128), Vector2(214, 118), 6, leather, ink)
-			_draw_thick_line(img, Vector2(194, 96), Vector2(194, 146), 4, steel, ink)
-		elif is_pike:
-			# Long vertical/angled pike
-			_draw_thick_line(img, Vector2(158, 232), Vector2(204, 12), 5, leather, ink)
-			_fill_rect(img, 196, 8, 212, 34, steel, ink)
-		else:
-			# Heater/Pavise shield on right front + sword
-			_fill_rect(img, 142, 108, 192, 196, primary, ink)
-			_fill_rect(img, 150, 116, 184, 188, secondary, ink)
-			_draw_thick_line(img, Vector2(118, 118), Vector2(196, 62), 5, steel, ink)
-
-	return ImageTexture.create_from_image(img)
-
-
-func _fill_rect(img: Image, x0: int, y0: int, x1: int, y1: int, fill_c: Color, border_c: Color) -> void:
-	var w: int = img.get_width()
-	var h: int = img.get_height()
-	for y in range(maxi(0, y0), mini(h, y1)):
-		for x in range(maxi(0, x0), mini(w, x1)):
+	var x0: int = 24 if mounted else 40
+	var x1: int = 104 if mounted else 88
+	var y0: int = 26 if mounted else 32
+	var y1: int = 120
+	for y in range(y0, y1):
+		for x in range(x0, x1):
 			var is_border: bool = (x - x0 < 3) or (x1 - 1 - x < 3) or (y - y0 < 3) or (y1 - 1 - y < 3)
-			img.set_pixel(x, y, border_c if is_border else fill_c)
-
-
-func _draw_thick_line(img: Image, a: Vector2, b: Vector2, radius: int, fill_c: Color, border_c: Color) -> void:
-	var steps: int = maxi(1, int(a.distance_to(b)))
-	var w: int = img.get_width()
-	var h: int = img.get_height()
-	for i in range(steps + 1):
-		var p: Vector2 = a.lerp(b, float(i) / float(steps))
-		var cx: int = int(p.x)
-		var cy: int = int(p.y)
-		for dy in range(-radius - 2, radius + 3):
-			for dx in range(-radius - 2, radius + 3):
-				var px: int = cx + dx
-				var py: int = cy + dy
-				if px < 0 or px >= w or py < 0 or py >= h:
-					continue
-				var d2: int = dx * dx + dy * dy
-				if d2 <= radius * radius:
-					img.set_pixel(px, py, fill_c)
-				elif d2 <= (radius + 2) * (radius + 2):
-					if img.get_pixel(px, py).a < 0.5:
-						img.set_pixel(px, py, border_c)
+			var is_stripe: bool = (y >= 72 and y <= 84)
+			img.set_pixel(x, y, ink if is_border else (secondary if is_stripe else primary))
+	return ImageTexture.create_from_image(img)
 
 
 func _spawn_all_visuals() -> void:
@@ -858,7 +785,7 @@ func _apply_formation_to_selected(form_id: String) -> void:
 func _trigger_player_skill(skill_id: String) -> void:
 	if world.trigger_commander_skill(0, skill_id):
 		if skill_id == "hold":
-			hud.show_callout("🛡 统帅战吼：坚守阵线！（全军士气与防御大幅提升）", Color(0.98, 0.86, 0.42), 2.5)
+			hud.show_callout("🛡 统帅战吼：坚守阵线！（提振士气、恢复体力并鼓舞溃逃部队重整）", Color(0.98, 0.86, 0.42), 2.6)
 		elif skill_id == "charge":
 			hud.show_callout("⚔ 统帅战吼：全军冲锋！（移速、冲锋与近战威力暴增）", Color(1.0, 0.56, 0.34), 2.5)
 
@@ -954,8 +881,9 @@ func _handle_right_click(screen_pos: Vector2) -> void:
 		enemy_sq = _pick_squad_near_world(ground_xz, 1, 7.0)
 
 	if enemy_sq != null:
+		var pursue_routed: bool = (enemy_sq.order == SquadSim.Order.ROUTING)
 		for sq in active_selected:
-			sq.issue_attack(enemy_sq.id, sq.is_mounted())
+			sq.issue_attack(enemy_sq.id, sq.is_mounted(), pursue_routed)
 		var ec: Vector2 = enemy_sq.get_centroid()
 		_spawn_ground_ring_vfx(Vector3(ec.x, world.terrain.get_height(ec.x, ec.y) + 0.12, ec.y), Color(0.95, 0.28, 0.22), 4.5, 0.55)
 		return
@@ -1088,22 +1016,30 @@ func _update_formation_drag_preview() -> void:
 	for j in range(arrow_idx, _preview_arrows.size()):
 		_preview_arrows[j].visible = false
 
-	# Update floating HUD elevation pill for the dragged formation midpoint
+	# Update floating HUD elevation & terrain pill for the dragged formation midpoint
 	if not plan.is_empty():
 		var mid_xz: Vector2 = world.terrain.clamp_position(_rmb_start_ground.lerp(_rmb_current_ground, 0.5), 5.0)
 		var mid_h: float = world.terrain.get_height(mid_xz.x, mid_xz.y)
-		var elev_tag: String = ""
-		if world.siege_layout != null and world.siege_layout.is_on_rampart(mid_xz):
-			elev_tag = "🏰 城墙之上"
-		elif world.terrain.is_in_water(mid_xz.x, mid_xz.y):
-			elev_tag = "🌊 浅滩涉水"
-		elif mid_h >= 6.5:
-			elev_tag = "▲ 高地优势"
-		elif mid_h <= -0.5:
-			elev_tag = "▼ 河谷低地"
-		hud.set_drag_elevation_pill(true, get_viewport().get_mouse_position(), mid_h, elev_tag)
+		hud.set_drag_elevation_pill(true, get_viewport().get_mouse_position(), mid_h, _format_drag_terrain_tag(mid_xz, mid_h))
 	else:
 		hud.set_drag_elevation_pill(false)
+
+
+func _format_drag_terrain_tag(pos_xz: Vector2, elev_m: float) -> String:
+	var tag: String = ""
+	if world.siege_layout != null and world.siege_layout.is_on_rampart(pos_xz):
+		return "🏰 城墙之上"
+	if world.terrain.is_in_water(pos_xz.x, pos_xz.y):
+		return "🌊 浅滩涉水"
+	if world.terrain.is_in_forest(pos_xz.x, pos_xz.y):
+		tag = "🌲 密林掩护"
+	elif elev_m >= 6.5:
+		tag = "▲ 高地优势"
+	elif elev_m <= -0.5:
+		tag = "▼ 河谷低地"
+	if world.terrain.is_in_snow(pos_xz.x, pos_xz.y):
+		tag = (tag + " · ❄雪地") if not tag.is_empty() else "❄ 雪地减速"
+	return tag
 
 
 func _commit_formation_drag_order() -> void:
@@ -1260,11 +1196,12 @@ func _sync_soldier_visuals(delta: float) -> void:
 			if speed > 0.4:
 				bob_y = absf(sin(s.anim_phase * 2.3)) * clampf(speed * 0.055, 0.0, 0.36)
 				tilt_z = sin(s.anim_phase * 2.3) * 0.06 - safe_flip * clampf(s.charge_momentum * 0.18, 0.0, 0.18)
-			# Spawn hoof dust puffs while charging fast
+			# Spawn hoof dust (or frosty snow puffs in snow biome) while charging fast
 			var dtimer: float = float(v["dust_timer"]) - delta
 			if s.charge_momentum > 0.48 and dtimer <= 0.0:
 				dtimer = 0.14
-				_spawn_dust_puff(Vector3(s.pos.x, ground_y + 0.25, s.pos.y), 0.55)
+				var puff_col: Color = Color(0.86, 0.91, 0.96, 0.62) if world.terrain.is_in_snow(s.pos.x, s.pos.y) else Color(0.68, 0.62, 0.50, 0.55)
+				_spawn_dust_puff(Vector3(s.pos.x, ground_y + 0.25, s.pos.y), 0.55, puff_col)
 			v["dust_timer"] = dtimer
 		else:
 			# Infantry marching bob + playful side-tilt wobble
@@ -1324,30 +1261,18 @@ func _sync_squad_banners() -> void:
 		var hover_h: float = 4.4 if sq.is_mounted() else 3.6
 		root.position = Vector3(c.x, gy + hover_h, c.y)
 
-		var unit_name: String = String(sq.unit_def.get("name_zh", sq.unit_id))
-		var star: String = "★ " if sq.is_commander_squad else ""
 		var is_routing: bool = (sq.order == SquadSim.Order.ROUTING)
 		var is_sel: bool = selected_squad_ids.has(sq.id)
-
-		var next_text: String = ""
+		var next_text: String = _format_squad_banner_text(sq, alive_n, c, gy)
 		if is_routing:
-			next_text = "🏳 %s (%d) 溃逃!" % [unit_name, alive_n]
-			label.modulate = Color(1.0, 0.96, 0.92).lerp(Color(1.0, 0.45, 0.42), pulse)
-			crest_mat.albedo_color = Color(0.95, 0.95, 0.95).lerp(Color(0.75, 0.75, 0.75), pulse)
-		else:
-			var braced_tag: String = " [架枪]" if (sq.is_braced() and float(sq.unit_def.get("anti_cavalry_mult", 1.0)) >= 1.8) else ""
-			var terrain_tag: String = ""
-			if world.siege_layout != null and world.siege_layout.is_on_rampart(c):
-				terrain_tag = " 🏰城头"
-			elif world.terrain.is_in_water(c.x, c.y):
-				terrain_tag = " 🌊涉水"
-			elif world.siege_layout == null and gy >= 6.5:
-				terrain_tag = " ▲高地"
-			next_text = "%s%s (%d)%s%s" % [star, unit_name, alive_n, braced_tag, terrain_tag]
-			if is_sel:
-				label.modulate = Color(1.0, 0.92, 0.50)
+			if sq.shattered:
+				label.modulate = Color(0.72, 0.42, 0.42)
+				crest_mat.albedo_color = Color(0.45, 0.45, 0.45)
 			else:
-				label.modulate = (b["secondary"] as Color) if sq.team == 0 else Color(0.74, 0.92, 0.78)
+				label.modulate = Color(1.0, 0.96, 0.92).lerp(Color(1.0, 0.45, 0.42), pulse)
+				crest_mat.albedo_color = Color(0.95, 0.95, 0.95).lerp(Color(0.75, 0.75, 0.75), pulse)
+		else:
+			label.modulate = Color(1.0, 0.92, 0.50) if is_sel else ((b["secondary"] as Color) if sq.team == 0 else Color(0.74, 0.92, 0.78))
 			crest_mat.albedo_color = Color(1.0, 0.85, 0.35) if is_sel else (b["primary"] as Color)
 
 		if next_text != String(b["last_text"]):
@@ -1370,6 +1295,27 @@ func _sync_squad_banners() -> void:
 				var ring_r: float = clampf(sqrt(float(alive_n)) * (1.35 if sq.is_mounted() else 1.05), 2.4, 8.5)
 				ring.position = Vector3(c.x, gy + 0.12, c.y)
 				ring.scale = Vector3(ring_r, 0.25, ring_r)
+
+
+func _format_squad_banner_text(sq: SquadSim, alive_n: int, c: Vector2, gy: float) -> String:
+	var unit_name: String = String(sq.unit_def.get("name_zh", sq.unit_id))
+	if sq.order == SquadSim.Order.ROUTING:
+		return ("💀 %s (%d) 溃散!" if sq.shattered else "🏳 %s (%d) 溃逃!") % [unit_name, alive_n]
+	var star: String = "★ " if sq.is_commander_squad else ""
+	var braced_tag: String = " [架枪]" if (sq.is_braced() and float(sq.unit_def.get("anti_cavalry_mult", 1.0)) >= 1.8) else ""
+	var terrain_tag: String = ""
+	if world.siege_layout != null and world.siege_layout.is_on_rampart(c):
+		terrain_tag = " 🏰城头"
+	elif world.terrain.is_in_water(c.x, c.y):
+		terrain_tag = " 🌊涉水"
+	elif world.terrain.is_in_forest(c.x, c.y):
+		terrain_tag = " 🌲密林"
+	elif world.siege_layout == null and gy >= 6.5:
+		terrain_tag = " ▲高地"
+	elif world.terrain.is_in_snow(c.x, c.y):
+		terrain_tag = " ❄雪地"
+	var fatigue_tag: String = (" [%s]" % sq.get_fatigue_label_zh()) if sq.get_fatigue_tier() >= SoldierSim.FatigueTier.TIRED else ""
+	return "%s%s (%d)%s%s%s" % [star, unit_name, alive_n, braced_tag, terrain_tag, fatigue_tag]
 
 
 func _sync_projectiles(_delta: float) -> void:
@@ -1410,8 +1356,9 @@ func _consume_sim_events() -> void:
 	for hit in world.recent_melee_hits:
 		var pos: Vector3 = hit["pos"] as Vector3
 		var blocked: bool = bool(hit.get("blocked", false))
+		var canopy_blocked: bool = bool(hit.get("canopy_blocked", false))
 		var heavy: bool = bool(hit.get("heavy", false))
-		var col: Color = Color(1.0, 0.85, 0.35, 0.95) if blocked else (Color(1.0, 0.45, 0.30, 0.95) if heavy else Color(0.95, 0.94, 0.86, 0.85))
+		var col: Color = Color(0.45, 0.78, 0.36, 0.92) if canopy_blocked else (Color(1.0, 0.85, 0.35, 0.95) if blocked else (Color(1.0, 0.45, 0.30, 0.95) if heavy else Color(0.95, 0.94, 0.86, 0.85)))
 		_spawn_slash_vfx(pos, col, 1.35 if heavy else 0.95)
 
 	for ch in world.recent_charge_impacts:
@@ -1436,6 +1383,18 @@ func _consume_sim_events() -> void:
 			"ladder_pushed":
 				_spawn_ground_ring_vfx(Vector3(pos.x, pos.y + 0.18, pos.z), Color(1.0, 0.48, 0.26), 4.6, 0.78)
 				hud.show_callout("⚠ 守军推倒了一架云梯！", Color(1.0, 0.52, 0.28), 3.0)
+
+	for rev in world.recent_rally_events:
+		var r_team: int = int(rev.get("team", 0))
+		var r_pos: Vector3 = rev.get("pos", Vector3.ZERO) as Vector3
+		var r_name: String = String(rev.get("name_zh", "部队"))
+		var r_cnt: int = int(rev.get("alive_count", 0))
+		var ring_col: Color = Color(0.98, 0.86, 0.36) if r_team == 0 else Color(0.50, 0.88, 0.56)
+		_spawn_ground_ring_vfx(r_pos, ring_col, 7.2, 0.90)
+		if r_team == 0:
+			hud.show_callout("📯 部队重整！%s (%d人) 重返战阵！" % [r_name, r_cnt], Color(0.98, 0.86, 0.38), 2.6)
+		else:
+			hud.show_callout("⚠ 敌军重整：%s (%d人) 停止溃逃！" % [r_name, r_cnt], Color(0.96, 0.64, 0.32), 2.4)
 
 	for sk in world.recent_skill_events:
 		var t: int = int(sk.get("team", 0))
@@ -1477,13 +1436,13 @@ func _spawn_slash_vfx(pos: Vector3, color: Color, scale_mult: float) -> void:
 	})
 
 
-func _spawn_dust_puff(pos: Vector3, scale_mult: float) -> void:
+func _spawn_dust_puff(pos: Vector3, scale_mult: float, puff_color: Color = Color(0.68, 0.62, 0.50, 0.55)) -> void:
 	if _vfx_items.size() > 85:
 		return
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	mi.mesh = _dust_mesh
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = Color(0.68, 0.62, 0.50, 0.55)
+	mat.albedo_color = puff_color
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mi.material_override = mat

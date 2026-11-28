@@ -43,6 +43,7 @@ var recent_melee_hits: Array[Dictionary] = []
 var recent_charge_impacts: Array[Dictionary] = []
 var recent_skill_events: Array[Dictionary] = []
 var recent_siege_events: Array[Dictionary] = []
+var recent_rally_events: Array[Dictionary] = []
 
 var _spatial_grid: Dictionary = {} # Vector2i -> Array[SoldierSim]
 var _next_projectile_id: int = 1
@@ -83,6 +84,7 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 	recent_charge_impacts.clear()
 	recent_skill_events.clear()
 	recent_siege_events.clear()
+	recent_rally_events.clear()
 
 	elapsed_time = 0.0
 	battle_over = false
@@ -170,6 +172,7 @@ func clear_visual_events() -> void:
 	recent_charge_impacts.clear()
 	recent_skill_events.clear()
 	recent_siege_events.clear()
+	recent_rally_events.clear()
 
 
 func get_siege_engine(engine_id: int) -> SiegeEngineSim:
@@ -227,10 +230,29 @@ func trigger_commander_skill(team: int, skill_id: String) -> bool:
 
 	if skill_id == "hold":
 		team_cds["hold"] = HOLD_SKILL_COOLDOWN
+		var cmd_has_pos: bool = false
+		var cmd_pos_v: Vector2 = Vector2.ZERO
 		for sq in squads:
-			if sq.team == team and sq.get_fighting_count() > 0:
+			if sq.team == team and sq.is_commander_squad and sq.has_living_commander():
+				cmd_has_pos = true
+				cmd_pos_v = sq.get_commander_position()
+				break
+		for sq in squads:
+			if sq.team != team:
+				continue
+			if sq.get_fighting_count() > 0:
 				sq.hold_buff_timer = HOLD_SKILL_DURATION
 				sq.morale = minf(sq.morale_max, sq.morale + 14.0)
+				for s in sq.soldiers:
+					if s.alive and not s.exited_map:
+						s.stamina = minf(100.0, s.stamina + 12.0)
+				sq.refresh_cache()
+			elif sq.can_rally():
+				# Commander horn inspires non-shattered routing squads to rally!
+				var near_cmd: bool = cmd_has_pos and sq.get_centroid().distance_to(cmd_pos_v) <= 42.0
+				var rally_boost: float = 24.0 if near_cmd else 14.0
+				sq.hold_buff_timer = HOLD_SKILL_DURATION
+				sq.morale = minf(65.0, sq.morale + rally_boost)
 		_push_event(recent_skill_events, {"team": team, "skill": "hold"})
 		return true
 	elif skill_id == "charge":
@@ -413,26 +435,19 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 	var form_def: Dictionary = sq.formation_def
 
 	var base_speed: float = float(unit_def.get("move_speed", 4.0))
-	var form_speed_mult: float = float(form_def.get("move_speed_mult", 1.0))
-	var charge_speed_mult: float = 1.22 if sq.charge_buff_timer > 0.0 else 1.0
-	var order_speed_mult: float = 1.15 if (sq.order == SquadSim.Order.CHARGE) else 1.0
+	var squad_speed_mult: float = (
+		float(form_def.get("move_speed_mult", 1.0))
+		* (1.22 if sq.charge_buff_timer > 0.0 else 1.0)
+		* (1.15 if sq.order == SquadSim.Order.CHARGE else 1.0)
+	)
 	var atk_range: float = float(unit_def.get("attack_range", 2.0))
 	var atk_cooldown: float = maxf(0.25, float(unit_def.get("attack_cooldown", 1.2)))
+	var armor_load: float = 0.88 + clampf(float(unit_def.get("armor", 15.0)) / 80.0, 0.0, 0.48)
 	var is_ranged_unit: bool = sq.is_ranged()
 	var is_mounted_unit: bool = sq.is_mounted()
 
-	# Resolve target enemy squad if attacking/charging
-	var target_enemy_sq: SquadSim = null
-	if sq.order == SquadSim.Order.ATTACK_SQUAD or sq.order == SquadSim.Order.CHARGE:
-		target_enemy_sq = get_squad(sq.target_squad_id)
-		if target_enemy_sq == null or target_enemy_sq.get_fighting_count() <= 0:
-			target_enemy_sq = _find_nearest_enemy_squad(sq)
-			if target_enemy_sq != null:
-				sq.target_squad_id = target_enemy_sq.id
-			else:
-				sq.order = SquadSim.Order.HOLD
-				sq.target_squad_id = -1
-
+	var target_enemy_sq: SquadSim = _resolve_squad_attack_target(sq)
+	var pursue_target_id: int = target_enemy_sq.id if (sq.pursue_routing and target_enemy_sq != null) else -1
 	var all_arrived: bool = true
 
 	for s in sq.soldiers:
@@ -446,93 +461,55 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 		s.hit_flash = maxf(0.0, s.hit_flash - dt * 5.0)
 		s.attack_lunge = maxf(0.0, s.attack_lunge - dt * 5.5)
 		s.attack_timer = maxf(0.0, s.attack_timer - dt)
+		s.recent_fire_timer = maxf(0.0, s.recent_fire_timer - dt)
 		s.impact_cooldown = maxf(0.0, s.impact_cooldown - dt)
 		s.stun_timer = maxf(0.0, s.stun_timer - dt)
 		s.anim_phase += dt * (2.6 + s.vel.length() * (1.15 if is_mounted_unit else 1.55))
 
-		# ROUTING behavior: flee toward home map boundary
+		var in_water: bool = terrain.is_in_water(s.pos.x, s.pos.y)
+		var forest_cover: float = terrain.get_forest_cover(s.pos.x, s.pos.y)
+		var snow_depth: float = terrain.get_snow_depth(s.pos.x, s.pos.y)
+
 		if s.routing or sq.order == SquadSim.Order.ROUTING:
-			s.routing = true
-			s.in_melee = false
-			var flee_dir: Vector2 = Vector2(0.0, 1.0 if sq.team == 0 else -1.0)
-			# Drift slightly away from center if near side edges
-			if absf(s.pos.x) > 52.0:
-				flee_dir = Vector2(signf(s.pos.x), flee_dir.y * 0.5).normalized()
-			var flee_speed: float = base_speed * 1.18
-			if terrain.is_in_water(s.pos.x, s.pos.y):
-				flee_speed *= 0.65
-			s.vel = s.vel.lerp(flee_dir * flee_speed, minf(1.0, dt * 6.0))
-			var prev_flee: Vector2 = s.pos
-			var next_flee: Vector2 = s.pos + (s.vel + s.knockback) * dt
-			if siege_layout != null:
-				next_flee = siege_layout.resolve_movement(prev_flee, next_flee, is_mounted_unit)
-			s.pos = next_flee
-			s.knockback = s.knockback.lerp(Vector2.ZERO, minf(1.0, dt * 7.0))
-			if s.vel.length_squared() > 0.05:
-				s.facing = s.vel.normalized()
-			if terrain.is_outside_bounds(s.pos, 1.5):
-				s.exited_map = true
+			_step_routing_soldier(s, sq, dt, base_speed, armor_load, in_water, forest_cover, snow_depth)
 			continue
 
-		# STUNNED behavior (Breach Shock or Boulder Knockback): reel back, cannot steer or attack
 		if s.stun_timer > 0.0:
-			s.in_melee = false
-			s.vel = s.vel.lerp(Vector2.ZERO, minf(1.0, dt * 7.5))
-			var prev_stun: Vector2 = s.pos
-			var next_stun: Vector2 = terrain.clamp_position(s.pos + (s.vel + s.knockback) * dt, 2.5)
-			if siege_layout != null:
-				next_stun = siege_layout.resolve_movement(prev_stun, next_stun, is_mounted_unit)
-			s.pos = next_stun
-			s.knockback = s.knockback.lerp(Vector2.ZERO, minf(1.0, dt * 6.0))
+			_step_stunned_soldier(s, dt, is_mounted_unit)
 			all_arrived = false
 			continue
 
-		# Query nearby enemies for melee engagement
 		var melee_detect_radius: float = maxf(3.4, atk_range + 1.4) if not is_ranged_unit else 3.2
-		var nearest_enemy: SoldierSim = _find_nearest_enemy_soldier(s.pos, sq.team, melee_detect_radius)
+		var nearest_enemy: SoldierSim = _find_nearest_enemy_soldier(s.pos, sq.team, melee_detect_radius, pursue_target_id)
 		var melee_reach: float = (atk_range if not is_ranged_unit else 1.85) + s.get_radius() + 0.45
-
-		var dist_to_nearest: float = INF
-		if nearest_enemy != null:
-			dist_to_nearest = s.pos.distance_to(nearest_enemy.pos)
-
+		var dist_to_nearest: float = s.pos.distance_to(nearest_enemy.pos) if nearest_enemy != null else INF
 		s.in_melee = (nearest_enemy != null and dist_to_nearest <= melee_reach + 0.65)
 
-		# Desired movement vector
+		# Desired goal & facing
 		var desired_pos: Vector2 = s.target_slot
 		var desired_facing: Vector2 = sq.target_facing
 		var engaging_close: bool = false
-
 		if sq.order == SquadSim.Order.ATTACK_SQUAD or sq.order == SquadSim.Order.CHARGE:
 			if nearest_enemy != null and dist_to_nearest < 10.5:
+				desired_facing = (nearest_enemy.pos - s.pos).normalized()
 				if is_ranged_unit and s.ammo > 0 and dist_to_nearest > 3.2:
-					# Ranged ordered to attack stays at firing distance until out of ammo
 					desired_pos = s.pos
-					desired_facing = (nearest_enemy.pos - s.pos).normalized()
 				else:
 					desired_pos = nearest_enemy.pos
-					desired_facing = (nearest_enemy.pos - s.pos).normalized()
 					engaging_close = true
 			elif target_enemy_sq != null:
 				var enemy_center: Vector2 = target_enemy_sq.get_centroid()
-				var dist_sq: float = s.pos.distance_to(enemy_center)
-				if is_ranged_unit and s.ammo > 0 and dist_sq <= atk_range * 0.88:
+				desired_facing = (enemy_center - s.pos).normalized()
+				if is_ranged_unit and s.ammo > 0 and s.pos.distance_to(enemy_center) <= atk_range * 0.88:
 					desired_pos = s.pos
-					desired_facing = (enemy_center - s.pos).normalized()
 				else:
-					# Offset each soldier slightly by slot index so squad advances in broad front
-					var slot_offset: Vector2 = s.target_slot - sq.target_pos
-					desired_pos = enemy_center + slot_offset * 0.65
-					desired_facing = (enemy_center - s.pos).normalized()
-		else:
-			# HOLD or MOVE: stay in formation, only step/turn toward enemies in front/flank or already in melee
-			if nearest_enemy != null and dist_to_nearest < melee_reach + 0.75 and not is_ranged_unit:
-				var to_e_dir: Vector2 = (nearest_enemy.pos - s.pos).normalized()
-				var enemy_in_front: bool = s.facing.dot(to_e_dir) >= -0.15
-				if enemy_in_front or dist_to_nearest <= melee_reach:
-					desired_pos = s.target_slot.lerp(nearest_enemy.pos, 0.52)
-					desired_facing = to_e_dir
-					engaging_close = true
+					desired_pos = enemy_center + (s.target_slot - sq.target_pos) * 0.65
+		elif nearest_enemy != null and dist_to_nearest < melee_reach + 0.75 and not is_ranged_unit:
+			var to_e_dir: Vector2 = (nearest_enemy.pos - s.pos).normalized()
+			if s.facing.dot(to_e_dir) >= -0.15 or dist_to_nearest <= melee_reach:
+				desired_pos = s.target_slot.lerp(nearest_enemy.pos, 0.52)
+				desired_facing = to_e_dir
+				engaging_close = true
 
 		var raw_desired_pos: Vector2 = desired_pos
 		if siege_layout != null and not engaging_close:
@@ -543,109 +520,266 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 		if s.pos.distance_to(raw_desired_pos) > 1.2:
 			all_arrived = false
 
-		var max_spd: float = base_speed * form_speed_mult * charge_speed_mult * order_speed_mult
-		var in_water: bool = terrain.is_in_water(s.pos.x, s.pos.y)
-		if in_water:
-			max_spd *= 0.65
-		if siege_layout != null and not is_mounted_unit and siege_layout.is_climbing_ladder(s.pos):
-			max_spd *= 0.58
-		# Slope speed modifier
 		var move_dir: Vector2 = to_goal / dist_goal if dist_goal > 0.001 else Vector2.ZERO
-		if dist_goal > 0.15:
-			var slope_dir: float = terrain.get_directional_slope(s.pos.x, s.pos.y, move_dir)
-			var slope_mult: float = clampf(1.0 - slope_dir * 0.65, 0.66, 1.16)
-			max_spd *= slope_mult
+		var slope_dir: float = terrain.get_directional_slope(s.pos.x, s.pos.y, move_dir) if dist_goal > 0.15 else 0.0
+		var climbing_ladder: bool = (siege_layout != null and not is_mounted_unit and siege_layout.is_climbing_ladder(s.pos))
+		var max_spd: float = _compute_soldier_max_speed(
+			s, base_speed * squad_speed_mult, in_water, forest_cover, snow_depth, climbing_ladder, slope_dir
+		)
 
 		var desired_vel: Vector2 = Vector2.ZERO
 		if dist_goal > 0.22:
 			var arrive_scale: float = 1.0 if engaging_close else clampf(dist_goal / 1.4, 0.2, 1.0)
 			desired_vel = move_dir * (max_spd * arrive_scale)
-
-		# Neighbor separation force via spatial hash grid
-		var sep_force: Vector2 = _compute_separation(s)
-		desired_vel += sep_force
-
-		# Limit speed
+		desired_vel += _compute_separation(s)
 		if desired_vel.length() > max_spd * 1.15:
 			desired_vel = desired_vel.normalized() * (max_spd * 1.15)
 
-		var accel: float = 5.5 if is_mounted_unit else 9.0
-		s.vel = s.vel.lerp(desired_vel, minf(1.0, dt * accel))
+		s.vel = s.vel.lerp(desired_vel, minf(1.0, dt * (5.5 if is_mounted_unit else 9.0)))
+		_apply_soldier_motion(s, dt, is_mounted_unit)
+		_step_soldier_facing(s, sq, dt, desired_facing, engaging_close, nearest_enemy, dist_to_nearest, melee_reach)
+		_step_soldier_charge_momentum(s, sq, dt, base_speed, in_water, forest_cover, snow_depth)
+		_step_soldier_stamina(s, sq, dt, armor_load, slope_dir, in_water, forest_cover, snow_depth, climbing_ladder)
 
-		# Apply velocity + knockback with terrain clamp and siege wall collision resolution
-		var prev_pos: Vector2 = s.pos
-		var raw_next_pos: Vector2 = terrain.clamp_position(s.pos + (s.vel + s.knockback) * dt, 2.5)
-		var next_pos: Vector2 = raw_next_pos
-		if siege_layout != null:
-			next_pos = siege_layout.resolve_movement(prev_pos, raw_next_pos, is_mounted_unit)
-			if absf(next_pos.x - raw_next_pos.x) > 0.01:
-				s.vel.x *= 0.2
-			if absf(next_pos.y - raw_next_pos.y) > 0.01:
-				s.vel.y *= 0.2
-		s.pos = next_pos
-		s.knockback = s.knockback.lerp(Vector2.ZERO, minf(1.0, dt * 6.5))
-
-		# Update facing with realistic angular turn rate (shield_wall turns slowly, preventing instant 180-spins)
-		var target_face: Vector2 = desired_facing
-		if s.vel.length() > 0.75 and not engaging_close:
-			target_face = s.vel.normalized()
-		elif nearest_enemy != null and dist_to_nearest < 4.5:
-			var to_near: Vector2 = (nearest_enemy.pos - s.pos).normalized()
-			var allow_turn: bool = (
-				sq.order == SquadSim.Order.ATTACK_SQUAD
-				or sq.order == SquadSim.Order.CHARGE
-				or dist_to_nearest <= melee_reach
-				or s.facing.dot(to_near) >= -0.15
-			)
-			if allow_turn:
-				target_face = to_near
-		if target_face.length_squared() > 0.001:
-			var turn_rate: float = 1.65 if sq.formation_id == "shield_wall" else (3.0 if is_mounted_unit else 3.4)
-			var ang_diff: float = s.facing.angle_to(target_face.normalized())
-			var max_step: float = turn_rate * dt
-			s.facing = s.facing.rotated(clampf(ang_diff, -max_step, max_step)).normalized()
-
-		# Update cavalry charge momentum (river wading caps charge momentum at 60%)
-		if is_mounted_unit:
-			var momentum_cap: float = 0.60 if in_water else 1.0
-			var speed_ratio: float = s.vel.length() / maxf(1.0, base_speed)
-			if speed_ratio >= 0.55 and not s.in_melee:
-				var build_rate: float = 0.62 * (0.65 if in_water else 1.0)
-				if sq.formation_id == "wedge":
-					build_rate *= 1.25
-				if sq.charge_buff_timer > 0.0 or sq.order == SquadSim.Order.CHARGE:
-					build_rate *= 1.3
-				if s.charge_momentum < momentum_cap:
-					s.charge_momentum = minf(momentum_cap, s.charge_momentum + dt * build_rate)
-				elif s.charge_momentum > momentum_cap:
-					s.charge_momentum = maxf(momentum_cap, s.charge_momentum - dt * 1.8)
-			else:
-				s.charge_momentum = maxf(0.0, s.charge_momentum - dt * 1.35)
-		else:
-			s.charge_momentum = 0.0
-
-		# Cavalry Charge Impact Check!
+		# Combat actions: charge impact, melee, ranged
 		if is_mounted_unit and s.charge_momentum >= 0.42 and s.impact_cooldown <= 0.0:
-			var impact_target: SoldierSim = _find_nearest_enemy_soldier(s.pos, sq.team, 1.9)
+			var impact_target: SoldierSim = _find_nearest_enemy_soldier(s.pos, sq.team, 1.9, pursue_target_id)
 			if impact_target != null:
 				_resolve_cavalry_charge_impact(s, sq, impact_target)
 
-		# Melee Attack
 		if nearest_enemy != null and dist_to_nearest <= melee_reach and s.attack_timer <= 0.0:
 			_resolve_melee_attack(s, sq, nearest_enemy)
-			s.attack_timer = atk_cooldown * rng.randf_range(0.88, 1.14)
-		# Ranged Fire (if not in melee, has ammo, and fire_at_will or attacking)
+			s.attack_timer = atk_cooldown * SoldierSim.get_fatigue_cooldown_mult(s.stamina) * rng.randf_range(0.88, 1.14)
 		elif is_ranged_unit and s.ammo > 0 and not s.in_melee and s.attack_timer <= 0.0 and sq.fire_at_will:
 			if s.vel.length() < 1.8:
 				var fired: bool = _try_fire_ranged(s, sq, target_enemy_sq)
 				if fired:
-					s.attack_timer = atk_cooldown * rng.randf_range(0.9, 1.15)
+					var ranged_cd_mult: float = lerpf(1.0, SoldierSim.get_fatigue_cooldown_mult(s.stamina), 0.55)
+					s.attack_timer = atk_cooldown * ranged_cd_mult * rng.randf_range(0.9, 1.15)
 				else:
 					s.attack_timer = 0.35
 
-	# Transition MOVE -> HOLD once squad arrives near destination
 	if sq.order == SquadSim.Order.MOVE and all_arrived:
 		sq.order = SquadSim.Order.HOLD
+
+
+func _resolve_squad_attack_target(sq: SquadSim) -> SquadSim:
+	if sq.order != SquadSim.Order.ATTACK_SQUAD and sq.order != SquadSim.Order.CHARGE:
+		return null
+	var target_sq: SquadSim = get_squad(sq.target_squad_id)
+	if target_sq != null:
+		if target_sq.get_fighting_count() > 0:
+			# Clear pursuit flag if a previously chased routing squad rallied back into combat
+			sq.pursue_routing = false
+			return target_sq
+		if sq.pursue_routing and target_sq.get_alive_count() > 0:
+			return target_sq
+
+	sq.pursue_routing = false
+	target_sq = _find_nearest_enemy_squad(sq)
+	if target_sq != null:
+		sq.target_squad_id = target_sq.id
+		return target_sq
+	sq.order = SquadSim.Order.HOLD
+	sq.target_squad_id = -1
+	return null
+
+
+func _step_routing_soldier(
+	s: SoldierSim,
+	sq: SquadSim,
+	dt: float,
+	base_speed: float,
+	armor_load: float,
+	in_water: bool,
+	forest_cover: float,
+	snow_depth: float
+) -> void:
+	s.routing = true
+	s.in_melee = false
+	var flee_dir: Vector2 = Vector2(0.0, 1.0 if sq.team == 0 else -1.0)
+	if absf(s.pos.x) > 52.0:
+		flee_dir = Vector2(signf(s.pos.x), flee_dir.y * 0.5).normalized()
+	var flee_speed: float = base_speed * 1.18 * maxf(0.75, SoldierSim.get_fatigue_speed_mult(s.stamina))
+	if in_water:
+		flee_speed *= 0.65
+	if forest_cover >= 0.25:
+		flee_speed *= lerpf(1.0, 0.72 if s.mounted else 0.92, forest_cover)
+	if snow_depth >= 0.50:
+		flee_speed *= lerpf(1.0, 0.78 if s.mounted else 0.86, snow_depth)
+	s.vel = s.vel.lerp(flee_dir * flee_speed, minf(1.0, dt * 6.0))
+	var next_flee: Vector2 = s.pos + (s.vel + s.knockback) * dt
+	if siege_layout != null:
+		next_flee = siege_layout.resolve_movement(s.pos, next_flee, s.mounted)
+	s.pos = next_flee
+	s.knockback = s.knockback.lerp(Vector2.ZERO, minf(1.0, dt * 7.0))
+	if s.vel.length_squared() > 0.05:
+		s.facing = s.vel.normalized()
+	var snow_drain: float = 1.2 * snow_depth if snow_depth >= 0.50 else 0.0
+	s.stamina = maxf(0.0, s.stamina - (1.8 * armor_load + snow_drain) * dt)
+	if terrain.is_outside_bounds(s.pos, 1.5):
+		s.exited_map = true
+
+
+func _step_stunned_soldier(s: SoldierSim, dt: float, is_mounted_unit: bool) -> void:
+	s.in_melee = false
+	s.vel = s.vel.lerp(Vector2.ZERO, minf(1.0, dt * 7.5))
+	var next_stun: Vector2 = terrain.clamp_position(s.pos + (s.vel + s.knockback) * dt, 2.5)
+	if siege_layout != null:
+		next_stun = siege_layout.resolve_movement(s.pos, next_stun, is_mounted_unit)
+	s.pos = next_stun
+	s.knockback = s.knockback.lerp(Vector2.ZERO, minf(1.0, dt * 6.0))
+
+
+func _compute_soldier_max_speed(
+	s: SoldierSim,
+	base_squad_speed: float,
+	in_water: bool,
+	forest_cover: float,
+	snow_depth: float,
+	climbing_ladder: bool,
+	slope_dir: float
+) -> float:
+	var spd: float = base_squad_speed * SoldierSim.get_fatigue_speed_mult(s.stamina)
+	if in_water:
+		spd *= 0.65
+	if forest_cover >= 0.25:
+		spd *= lerpf(1.0, 0.66 if s.mounted else 0.90, forest_cover)
+	if snow_depth >= 0.50:
+		spd *= lerpf(1.0, 0.70 if s.mounted else 0.82, snow_depth)
+	if climbing_ladder:
+		spd *= 0.58
+	if slope_dir != 0.0:
+		spd *= clampf(1.0 - slope_dir * 0.65, 0.66, 1.16)
+	return spd
+
+
+func _apply_soldier_motion(s: SoldierSim, dt: float, is_mounted_unit: bool) -> void:
+	var raw_next: Vector2 = terrain.clamp_position(s.pos + (s.vel + s.knockback) * dt, 2.5)
+	var next_pos: Vector2 = raw_next
+	if siege_layout != null:
+		next_pos = siege_layout.resolve_movement(s.pos, raw_next, is_mounted_unit)
+		if absf(next_pos.x - raw_next.x) > 0.01:
+			s.vel.x *= 0.2
+		if absf(next_pos.y - raw_next.y) > 0.01:
+			s.vel.y *= 0.2
+	s.pos = next_pos
+	s.knockback = s.knockback.lerp(Vector2.ZERO, minf(1.0, dt * 6.5))
+
+
+func _step_soldier_facing(
+	s: SoldierSim,
+	sq: SquadSim,
+	dt: float,
+	desired_facing: Vector2,
+	engaging_close: bool,
+	nearest_enemy: SoldierSim,
+	dist_to_nearest: float,
+	melee_reach: float
+) -> void:
+	var target_face: Vector2 = desired_facing
+	if s.vel.length() > 0.75 and not engaging_close:
+		target_face = s.vel.normalized()
+	elif nearest_enemy != null and dist_to_nearest < 4.5:
+		var to_near: Vector2 = (nearest_enemy.pos - s.pos).normalized()
+		var allow_turn: bool = (
+			sq.order == SquadSim.Order.ATTACK_SQUAD
+			or sq.order == SquadSim.Order.CHARGE
+			or dist_to_nearest <= melee_reach
+			or s.facing.dot(to_near) >= -0.15
+		)
+		if allow_turn:
+			target_face = to_near
+	if target_face.length_squared() > 0.001:
+		var turn_rate: float = 1.65 if sq.formation_id == "shield_wall" else (3.0 if s.mounted else 3.4)
+		var max_step: float = turn_rate * dt
+		s.facing = s.facing.rotated(clampf(s.facing.angle_to(target_face.normalized()), -max_step, max_step)).normalized()
+
+
+func _step_soldier_charge_momentum(
+	s: SoldierSim,
+	sq: SquadSim,
+	dt: float,
+	base_speed: float,
+	in_water: bool,
+	forest_cover: float,
+	snow_depth: float
+) -> void:
+	if not s.mounted:
+		s.charge_momentum = 0.0
+		return
+	var fatigue_charge_mult: float = SoldierSim.get_fatigue_charge_mult(s.stamina)
+	var momentum_cap: float = fatigue_charge_mult
+	var build_rate: float = 0.62 * fatigue_charge_mult
+	if in_water:
+		momentum_cap = minf(momentum_cap, 0.60)
+		build_rate *= 0.65
+	if forest_cover >= 0.25:
+		momentum_cap = minf(momentum_cap, lerpf(1.0, 0.45, forest_cover))
+		build_rate *= lerpf(1.0, 0.48, forest_cover)
+	if snow_depth >= 0.50:
+		momentum_cap = minf(momentum_cap, lerpf(1.0, 0.72, snow_depth))
+		build_rate *= lerpf(1.0, 0.74, snow_depth)
+	if s.vel.length() / maxf(1.0, base_speed) >= 0.55 and not s.in_melee:
+		if sq.formation_id == "wedge":
+			build_rate *= 1.25
+		if sq.charge_buff_timer > 0.0 or sq.order == SquadSim.Order.CHARGE:
+			build_rate *= 1.3
+		if s.charge_momentum < momentum_cap:
+			s.charge_momentum = minf(momentum_cap, s.charge_momentum + dt * build_rate)
+		elif s.charge_momentum > momentum_cap:
+			s.charge_momentum = maxf(momentum_cap, s.charge_momentum - dt * 1.8)
+	else:
+		s.charge_momentum = maxf(0.0, s.charge_momentum - dt * 1.35)
+
+
+func _step_soldier_stamina(
+	s: SoldierSim,
+	sq: SquadSim,
+	dt: float,
+	armor_load: float,
+	slope_dir: float,
+	in_water: bool,
+	forest_cover: float,
+	snow_depth: float,
+	climbing_ladder: bool
+) -> void:
+	var in_snow: bool = snow_depth >= 0.50
+	var in_forest: bool = forest_cover >= 0.25
+	var stam_delta: float = 0.0
+	if s.in_melee:
+		stam_delta = -2.6 * armor_load
+		if in_snow:
+			stam_delta -= 0.9 * snow_depth
+		if in_water:
+			stam_delta -= 1.0
+	elif s.vel.length() >= 0.45:
+		var is_charging_now: bool = (
+			sq.order == SquadSim.Order.CHARGE
+			or sq.charge_buff_timer > 0.0
+			or s.charge_momentum >= 0.45
+		)
+		stam_delta = -(4.1 if is_charging_now else 1.15) * armor_load
+		if slope_dir > 0.05:
+			stam_delta -= slope_dir * 4.5 * armor_load
+		if in_water:
+			stam_delta -= 2.4
+		if in_snow:
+			stam_delta -= (2.3 if s.mounted else 1.45) * snow_depth
+		if in_forest:
+			stam_delta -= (1.65 if s.mounted else 0.35) * forest_cover
+		if climbing_ladder:
+			stam_delta -= 3.2
+	else:
+		var rec_rate: float = 5.4 if sq.order == SquadSim.Order.HOLD else 4.2
+		if s.recent_fire_timer > 0.0:
+			rec_rate *= 0.18
+		if in_water:
+			rec_rate *= 0.50
+		if in_snow:
+			rec_rate *= lerpf(1.0, 0.72, snow_depth)
+		stam_delta = rec_rate
+	s.stamina = clampf(s.stamina + stam_delta * dt, 0.0, 100.0)
 
 
 func _resolve_cavalry_charge_impact(attacker: SoldierSim, atk_sq: SquadSim, defender: SoldierSim) -> void:
@@ -661,7 +795,8 @@ func _resolve_cavalry_charge_impact(attacker: SoldierSim, atk_sq: SquadSim, defe
 	# Hard counter: Frontal Braced Pikemen (anti_cavalry_mult >= 1.95) impale the charging horse!
 	if def_sq.is_braced() and dot_front >= 0.15 and def_anti_cav >= 1.95:
 		var def_atk: float = float(def_sq.unit_def.get("attack_damage", 16.0))
-		var counter_raw: float = def_atk * def_anti_cav * (1.1 + attacker.charge_momentum * 0.95) * def_form_charge_res
+		var def_fatigue_mult: float = lerpf(1.0, SoldierSim.get_fatigue_melee_mult(defender.stamina), 0.5)
+		var counter_raw: float = def_atk * def_anti_cav * (1.1 + attacker.charge_momentum * 0.95) * def_form_charge_res * def_fatigue_mult
 		var counter_ap: float = float(def_sq.unit_def.get("armor_pierce", 0.35)) + 0.18
 		_apply_damage(defender, def_sq, attacker, atk_sq, counter_raw, counter_ap, false, false, 1.0)
 
@@ -671,6 +806,7 @@ func _resolve_cavalry_charge_impact(attacker: SoldierSim, atk_sq: SquadSim, defe
 		attacker.vel *= 0.12
 		attacker.charge_momentum = 0.0
 		attacker.impact_cooldown = 1.6
+		attacker.stamina = maxf(0.0, attacker.stamina - 4.0)
 		defender.attack_lunge = 1.0
 		defender.attack_dir = to_attacker
 
@@ -699,7 +835,10 @@ func _resolve_cavalry_charge_impact(attacker: SoldierSim, atk_sq: SquadSim, defe
 	var charge_bonus: float = float(atk_sq.unit_def.get("charge_bonus", 24.0))
 	var form_charge_mult: float = float(atk_sq.formation_def.get("charge_damage_mult", 1.0))
 	var buff_mult: float = 1.3 if atk_sq.charge_buff_timer > 0.0 else 1.0
-	var raw_dmg: float = charge_bonus * attacker.charge_momentum * form_charge_mult * dir_mult * buff_mult
+	var fatigue_charge_dmg: float = lerpf(1.0, SoldierSim.get_fatigue_melee_mult(attacker.stamina), 0.65)
+	var def_forest_cov: float = terrain.get_forest_cover(defender.pos.x, defender.pos.y)
+	var forest_charge_damp: float = lerpf(1.0, 0.75, def_forest_cov) if def_forest_cov >= 0.25 else 1.0
+	var raw_dmg: float = charge_bonus * attacker.charge_momentum * form_charge_mult * dir_mult * buff_mult * fatigue_charge_dmg * forest_charge_damp
 	# Reduce damage slightly if enemy is in dense shield_wall frontally
 	if dot_front >= 0.35 and def_form_charge_res > 1.0:
 		raw_dmg /= (1.0 + (def_form_charge_res - 1.0) * 0.55)
@@ -714,7 +853,7 @@ func _resolve_cavalry_charge_impact(attacker: SoldierSim, atk_sq: SquadSim, defe
 	defender.knockback += push_dir * clampf((5.2 * atk_mass / def_mass) * attacker.charge_momentum, 2.2, 9.5)
 
 	# Morale shock to impacted infantry (devastating from flank/rear!)
-	var shock: float = (2.8 + 2.4 * attacker.charge_momentum) * dir_mult
+	var shock: float = (2.8 + 2.4 * attacker.charge_momentum) * dir_mult * forest_charge_damp
 	def_sq.shock_penalty = minf(40.0, def_sq.shock_penalty + shock)
 	if dot_front < -0.35:
 		def_sq.rear_pressure = minf(2.0, def_sq.rear_pressure + 0.75)
@@ -725,6 +864,7 @@ func _resolve_cavalry_charge_impact(attacker: SoldierSim, atk_sq: SquadSim, defe
 	attacker.attack_dir = push_dir
 	attacker.charge_momentum *= 0.32
 	attacker.impact_cooldown = 1.2
+	attacker.stamina = maxf(0.0, attacker.stamina - 3.5)
 
 	var world_pos: Vector3 = Vector3(
 		defender.pos.x,
@@ -768,6 +908,15 @@ func _resolve_melee_attack(attacker: SoldierSim, atk_sq: SquadSim, defender: Sol
 	if dh > 0.4:
 		base_dmg *= (1.0 + clampf(dh * 0.05, 0.0, 0.15))
 
+	# Fatigue melee penalty
+	base_dmg *= SoldierSim.get_fatigue_melee_mult(attacker.stamina)
+
+	# Mounted troops lose melee leverage inside dense forest woods
+	if attacker.mounted:
+		var atk_forest: float = terrain.get_forest_cover(attacker.pos.x, attacker.pos.y)
+		if atk_forest >= 0.25:
+			base_dmg *= lerpf(1.0, 0.78, atk_forest)
+
 	var raw_dmg: float = base_dmg * dir_mult * rng.randf_range(0.9, 1.1)
 	var ap: float = float(atk_sq.unit_def.get("armor_pierce", 0.2))
 
@@ -775,6 +924,7 @@ func _resolve_melee_attack(attacker: SoldierSim, atk_sq: SquadSim, defender: Sol
 
 	attacker.attack_lunge = 1.0
 	attacker.attack_dir = (defender.pos - attacker.pos).normalized()
+	attacker.stamina = maxf(0.0, attacker.stamina - 1.1)
 
 	# Track flank/rear morale pressure
 	if dot_front < -0.35:
@@ -798,9 +948,13 @@ func _try_fire_ranged(shooter: SoldierSim, sq: SquadSim, preferred_sq: SquadSim)
 	var base_range: float = float(sq.unit_def.get("attack_range", 36.0))
 	var shooter_y: float = terrain.get_height(shooter.pos.x, shooter.pos.y)
 
-	# Pick target squad (preferred if in range, otherwise nearest enemy squad in range)
+	# Pick target squad (preferred if in range, including explicitly pursued routing squads)
 	var target_sq: SquadSim = null
-	if preferred_sq != null and preferred_sq.get_fighting_count() > 0:
+	var pref_valid: bool = preferred_sq != null and (
+		preferred_sq.get_fighting_count() > 0
+		or (sq.pursue_routing and preferred_sq.get_alive_count() > 0)
+	)
+	if pref_valid:
 		var pref_c: Vector2 = preferred_sq.get_centroid()
 		var pref_dh: float = shooter_y - terrain.get_height(pref_c.x, pref_c.y)
 		var eff_range: float = base_range + clampf(pref_dh * 1.6, -4.0, 12.0)
@@ -844,9 +998,11 @@ func _try_fire_ranged(shooter: SoldierSim, sq: SquadSim, preferred_sq: SquadSim)
 	var proj_speed: float = maxf(18.0, float(sq.unit_def.get("projectile_speed", 34.0)))
 	var flight_t: float = clampf(horiz_dist / proj_speed, 0.15, 2.8)
 
-	# Lead moving target + accuracy dispersion
+	# Lead moving target + accuracy dispersion (slight obstruction when shooting from dense woods)
 	var accuracy: float = clampf(float(sq.unit_def.get("ranged_accuracy", 0.72)), 0.2, 0.98)
 	var spread_rad: float = (1.0 - accuracy) * horiz_dist * 0.095
+	if terrain.is_in_forest(shooter.pos.x, shooter.pos.y):
+		spread_rad *= 1.18
 	var aim_2d: Vector2 = target.pos + target.vel * (flight_t * 0.68) + Vector2(
 		rng.randf_range(-spread_rad, spread_rad),
 		rng.randf_range(-spread_rad, spread_rad)
@@ -885,6 +1041,8 @@ func _try_fire_ranged(shooter: SoldierSim, sq: SquadSim, preferred_sq: SquadSim)
 
 	projectiles.append(p)
 	shooter.ammo = maxi(0, shooter.ammo - 1)
+	shooter.stamina = maxf(0.0, shooter.stamina - 2.0)
+	shooter.recent_fire_timer = 1.6
 	shooter.attack_lunge = 0.45
 	shooter.attack_dir = shooter.facing
 	return true
@@ -925,11 +1083,27 @@ func _step_projectiles(dt: float) -> void:
 			var src_soldier: SoldierSim = soldier_by_id.get(p.source_soldier_id, null) as SoldierSim
 			if def_sq != null:
 				var incoming_2d: Vector2 = Vector2(-p.vel.x, -p.vel.z).normalized()
+				# Forest canopy cover intercepts incoming bolts/arrows and softens glancing hits
+				var def_forest_cov: float = terrain.get_forest_cover(hit_soldier.pos.x, hit_soldier.pos.y)
+				if def_forest_cov >= 0.25 and rng.randf() < (0.35 * def_forest_cov):
+					_push_event(recent_melee_hits, {
+						"pos": p.pos,
+						"dir": -incoming_2d,
+						"blocked": true,
+						"canopy_blocked": true,
+						"heavy": false,
+						"team": p.team,
+					})
+					p.alive = false
+					continue
+
 				var dot_front: float = hit_soldier.facing.dot(incoming_2d)
 				var is_frontal: bool = dot_front >= 0.25
 				var dir_mult: float = 1.0 if is_frontal else (1.35 if dot_front >= -0.35 else 1.6)
 				var ranged_vuln: float = float(def_sq.formation_def.get("ranged_vuln_mult", 1.0))
 				var raw_dmg: float = p.damage * dir_mult * ranged_vuln
+				if def_forest_cov >= 0.25:
+					raw_dmg *= lerpf(1.0, 0.82, def_forest_cov)
 				# Siege rampart crenellations grant 45% incoming frontal ranged cover reduction
 				if siege_layout != null and is_frontal and siege_layout.is_on_rampart(hit_soldier.pos):
 					raw_dmg *= 0.55
@@ -1056,16 +1230,20 @@ func _step_morale(dt: float) -> void:
 			base_morale += 10.0
 
 		var alive_ratio: float = float(sq.get_alive_count()) / float(maxi(1, sq.initial_count))
-		var target_m: float = base_morale
+		var has_cmd_alive: bool = bool(cmd_alive.get(sq.team, false))
+		var in_cmd_aura: bool = has_cmd_alive and sq.get_centroid().distance_to(cmd_pos[sq.team] as Vector2) <= COMMANDER_AURA_RADIUS
+		var team_cmd_dead: bool = bool(_team_has_commander_setup.get(sq.team, false)) and not has_cmd_alive
 
-		# Casualty loss penalty
+		if sq.order == SquadSim.Order.ROUTING:
+			_step_routing_morale(sq, dt, base_morale, alive_ratio, in_cmd_aura, team_cmd_dead)
+			continue
+
+		var target_m: float = base_morale
 		target_m -= (1.0 - alive_ratio) * 60.0
-		# Rapid casualty shock
 		target_m -= sq.recent_casualties * 5.2
-		# Direct combat shock (charges, flank hits, commander loss)
 		target_m -= sq.shock_penalty
-		# Flank & rear pressure
 		target_m -= sq.flank_pressure * 12.0 + sq.rear_pressure * 22.0
+		target_m -= SoldierSim.get_fatigue_morale_penalty(sq.cached_avg_stamina)
 
 		# Nearby friendly routing panic (capped to avoid instant chain-rout on fresh elites)
 		var near_routs: int = 0
@@ -1075,26 +1253,16 @@ func _step_morale(dt: float) -> void:
 					near_routs += 1
 		target_m -= float(mini(2, near_routs)) * 9.0
 
-		# Commander aura or dead commander penalty (only if team actually fielded a commander)
-		if bool(cmd_alive.get(sq.team, false)):
-			var cpos: Vector2 = cmd_pos[sq.team] as Vector2
-			if sq.get_centroid().distance_to(cpos) <= COMMANDER_AURA_RADIUS:
-				target_m += COMMANDER_AURA_BONUS
-		elif bool(_team_has_commander_setup.get(sq.team, false)):
+		if in_cmd_aura:
+			target_m += COMMANDER_AURA_BONUS
+		elif team_cmd_dead:
 			target_m -= 12.0
-
-		# Active commander skills
 		if sq.hold_buff_timer > 0.0:
 			target_m += 24.0
 		if sq.charge_buff_timer > 0.0:
 			target_m += 10.0
 
 		target_m = clampf(target_m, 0.0, 100.0)
-
-		if sq.order == SquadSim.Order.ROUTING:
-			# Routed squads rarely rally unless hold buff is triggered with high alive count
-			sq.morale = maxf(0.0, sq.morale - dt * 5.0)
-			continue
 
 		var rate: float = 0.85 if target_m < sq.morale else 0.55
 		sq.morale = lerpf(sq.morale, target_m, minf(1.0, dt * rate))
@@ -1103,9 +1271,94 @@ func _step_morale(dt: float) -> void:
 		if sq.morale <= 12.0:
 			sq.order = SquadSim.Order.ROUTING
 			sq.rout_triggered = true
+			sq.rout_count += 1
+			sq.rout_elapsed = 0.0
+			sq.pursue_routing = false
+			sq.shattered = (sq.rout_count >= 2 or alive_ratio < 0.25 or sq.get_alive_count() < 3)
 			for s in sq.soldiers:
 				if s.alive:
 					s.routing = true
+
+
+func _step_routing_morale(
+	sq: SquadSim,
+	dt: float,
+	base_morale: float,
+	alive_ratio: float,
+	in_cmd_aura: bool,
+	team_cmd_dead: bool
+) -> void:
+	sq.rout_elapsed += dt
+	if not sq.shattered and (alive_ratio < 0.25 or sq.get_alive_count() < 3):
+		sq.shattered = true
+	if sq.shattered:
+		sq.morale = maxf(0.0, sq.morale - dt * 6.0)
+		return
+
+	var baseline_resolve: float = base_morale - (1.0 - alive_ratio) * 60.0
+	if in_cmd_aura:
+		baseline_resolve += COMMANDER_AURA_BONUS
+	elif team_cmd_dead:
+		baseline_resolve -= 12.0
+	if sq.hold_buff_timer > 0.0:
+		baseline_resolve += 24.0
+
+	if _find_nearest_enemy_soldier(sq.get_centroid(), sq.team, 14.0) != null:
+		sq.morale = maxf(0.0, sq.morale - dt * 3.5)
+		return
+	if baseline_resolve < 16.0:
+		sq.morale = maxf(0.0, sq.morale - dt * 2.5)
+		return
+
+	var rec_rate: float = 5.5
+	if in_cmd_aura:
+		rec_rate += 7.5
+	if alive_ratio >= 0.55:
+		rec_rate += 2.5
+	if base_morale >= 78.0:
+		rec_rate += 2.0
+	if sq.hold_buff_timer > 0.0:
+		rec_rate += 8.0
+	if sq.cached_avg_stamina < 25.0:
+		rec_rate *= 0.65
+	if team_cmd_dead:
+		rec_rate *= 0.65
+	sq.morale = minf(65.0, sq.morale + dt * rec_rate)
+
+	var min_rout_t: float = 1.2 if sq.hold_buff_timer > 0.0 else 3.2
+	if sq.rout_elapsed >= min_rout_t and sq.morale >= 34.0:
+		_rally_squad(sq)
+
+
+func _rally_squad(sq: SquadSim) -> void:
+	sq.order = SquadSim.Order.HOLD
+	sq.rally_count += 1
+	sq.rout_elapsed = 0.0
+	sq.morale = maxf(sq.morale, 42.0)
+	sq.shock_penalty *= 0.25
+	sq.flank_pressure = 0.0
+	sq.rear_pressure = 0.0
+	sq.recent_casualties *= 0.35
+	for s in sq.soldiers:
+		if s.alive and not s.exited_map:
+			s.routing = false
+			s.stamina = minf(100.0, s.stamina + 12.0)
+	var c: Vector2 = sq.get_centroid()
+	sq.target_pos = terrain.clamp_position(c, 5.0)
+	var nearest_e_sq: SquadSim = _find_nearest_enemy_squad(sq)
+	if nearest_e_sq != null:
+		var to_e: Vector2 = nearest_e_sq.get_centroid() - c
+		if to_e.length_squared() > 0.01:
+			sq.target_facing = to_e.normalized()
+	sq.assign_slots_to_soldiers()
+	_push_event(recent_rally_events, {
+		"squad_id": sq.id,
+		"team": sq.team,
+		"unit_id": sq.unit_id,
+		"name_zh": String(sq.unit_def.get("name_zh", sq.unit_id)),
+		"pos": Vector3(c.x, terrain.get_height(c.x, c.y) + 0.2, c.y),
+		"alive_count": sq.get_alive_count(),
+	})
 
 
 func _step_siege_systems(dt: float) -> void:
@@ -1277,7 +1530,7 @@ func _compute_separation(s: SoldierSim) -> Vector2:
 	return push
 
 
-func _find_nearest_enemy_soldier(pos: Vector2, my_team: int, max_radius: float) -> SoldierSim:
+func _find_nearest_enemy_soldier(pos: Vector2, my_team: int, max_radius: float, pursue_squad_id: int = -1) -> SoldierSim:
 	var best: SoldierSim = null
 	var best_d2: float = max_radius * max_radius
 	var cell: Vector2i = _pos_to_cell(pos)
@@ -1292,7 +1545,9 @@ func _find_nearest_enemy_soldier(pos: Vector2, my_team: int, max_radius: float) 
 			var bucket: Array = _spatial_grid[key] as Array
 			for o_var in bucket:
 				var o: SoldierSim = o_var as SoldierSim
-				if o.team == my_team or not o.alive or o.exited_map or o.routing:
+				if o.team == my_team or not o.alive or o.exited_map:
+					continue
+				if o.routing and o.squad_id != pursue_squad_id:
 					continue
 				var d2: float = pos.distance_squared_to(o.pos)
 				if d2 >= best_d2:

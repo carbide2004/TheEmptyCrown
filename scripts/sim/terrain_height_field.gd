@@ -25,6 +25,9 @@ var _south_ridge_center: Vector2 = Vector2(24.0, 30.0)
 var _west_knoll_center: Vector2 = Vector2(-42.0, 4.0)
 var _east_knoll_center: Vector2 = Vector2(44.0, -14.0)
 var _height_grid: PackedFloat32Array = PackedFloat32Array()
+## Deterministic tactical forest copses (pure simulation source of truth, rendered 1:1 by TerrainMeshView).
+## Each entry: {"center": Vector2, "radius": float, "density": float}
+var forest_zones: Array[Dictionary] = []
 
 
 func _init(seed_value: int = 104729, p_params: BattleSceneParams = null) -> void:
@@ -82,6 +85,7 @@ func init_seed(seed_value: int) -> void:
 		rng.randf_range(-20.0, -6.0)
 	)
 	_bake_height_grid()
+	_generate_forest_zones()
 
 
 func _bake_height_grid() -> void:
@@ -140,6 +144,135 @@ func is_in_water(x: float, z: float) -> bool:
 	if siege_layout != null and z < -1.0:
 		return false
 	return get_height(x, z) < (WATER_LEVEL - 0.04)
+
+
+func get_snow_depth(x: float, z: float) -> float:
+	## Returns snow cover depth in [0.0, 1.0]. 0.0 outside snow biome or in river water.
+	if params == null or params.biome != "snow":
+		return 0.0
+	if is_in_water(x, z):
+		return 0.0
+	if siege_layout != null and siege_layout.is_on_rampart(Vector2(x, z)):
+		return 0.35
+	return clampf(0.82 + 0.14 * sin(x * 0.06 + _phase_a) * cos(z * 0.06 + _phase_b), 0.65, 1.0)
+
+
+func is_in_snow(x: float, z: float) -> bool:
+	return get_snow_depth(x, z) >= 0.50
+
+
+func get_forest_cover(x: float, z: float) -> float:
+	## Returns canopy/woods cover intensity in [0.0, 1.0] at world XZ position.
+	if forest_zones.is_empty():
+		return 0.0
+	if is_in_water(x, z):
+		return 0.0
+	if siege_layout != null:
+		var p2: Vector2 = Vector2(x, z)
+		if siege_layout.is_on_rampart(p2) or siege_layout.is_inside_courtyard(p2):
+			return 0.0
+	var p: Vector2 = Vector2(x, z)
+	var best_cover: float = 0.0
+	for zone in forest_zones:
+		var c: Vector2 = zone["center"] as Vector2
+		var r: float = float(zone["radius"])
+		var d2: float = p.distance_squared_to(c)
+		if d2 >= r * r:
+			continue
+		var dist: float = sqrt(d2)
+		var dens: float = float(zone.get("density", 1.0))
+		var cover: float = dens
+		var core_r: float = r * 0.72
+		if dist > core_r:
+			var edge_t: float = clampf((dist - core_r) / maxf(0.01, r - core_r), 0.0, 1.0)
+			cover = dens * lerpf(1.0, 0.35, edge_t)
+		if cover > best_cover:
+			best_cover = cover
+	return clampf(best_cover, 0.0, 1.0)
+
+
+func is_in_forest(x: float, z: float) -> bool:
+	return get_forest_cover(x, z) >= 0.25
+
+
+func add_forest_zone(center: Vector2, radius: float, density_val: float = 1.0) -> void:
+	forest_zones.append({
+		"center": center,
+		"radius": maxf(1.5, radius),
+		"density": clampf(density_val, 0.25, 1.0),
+	})
+
+
+func clear_forest_zones() -> void:
+	forest_zones.clear()
+
+
+func get_forest_zones() -> Array[Dictionary]:
+	return forest_zones
+
+
+func _generate_forest_zones() -> void:
+	forest_zones.clear()
+	if params == null:
+		return
+	var density: float = clampf(params.forest_density, 0.0, 1.0)
+	if density <= 0.01:
+		return
+	var biome: String = params.biome
+	var steppe_mult: float = 0.36 if biome == "steppe" else 1.0
+	var is_siege: bool = (siege_layout != null)
+	var target_copses: int = int(round((2.0 + density * 6.5) * steppe_mult))
+	if is_siege:
+		target_copses = mini(target_copses, 4)
+	if target_copses <= 0:
+		return
+
+	var f_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	f_rng.seed = terrain_seed * 41 + 29
+
+	var max_attempts: int = target_copses * 8
+	for _attempt in range(max_attempts):
+		if forest_zones.size() >= target_copses:
+			break
+		var cx: float = f_rng.randf_range(-58.0, 58.0)
+		var cz: float = f_rng.randf_range(-56.0, 56.0)
+		if not is_siege and absf(cx) < 28.0 and absf(cz) < 24.0:
+			cx = (35.0 + f_rng.randf_range(0.0, 21.0)) * (-1.0 if f_rng.randf() < 0.5 else 1.0)
+		if _is_blocked_for_forest_zone(cx, cz, is_siege):
+			continue
+		var cand: Vector2 = Vector2(cx, cz)
+		var too_close: bool = false
+		for existing in forest_zones:
+			var ec: Vector2 = existing["center"] as Vector2
+			if cand.distance_squared_to(ec) < 100.0:
+				too_close = true
+				break
+		if too_close:
+			continue
+		var rad: float = f_rng.randf_range(7.0, 10.2) * lerpf(0.86, 1.12, density)
+		var zone_dens: float = clampf(0.55 + density * 0.45, 0.55, 1.0)
+		forest_zones.append({
+			"center": cand,
+			"radius": rad,
+			"density": zone_dens,
+		})
+
+
+func _is_blocked_for_forest_zone(x: float, z: float, is_siege: bool) -> bool:
+	if params != null and params.has_river and absf(z - river_center_z(x)) < 9.5:
+		return true
+	if is_siege:
+		if absf(x) < 51.0 and z > -56.0 and z < 39.0:
+			return true
+	else:
+		# Keep spawn rectangles and central clash corridor clear of dense forest copses
+		if absf(x) < 43.0 and z > 15.0 and z < 48.0:
+			return true
+		if absf(x) < 41.0 and z > -44.0 and z < -13.0:
+			return true
+		if absf(x) < 26.0 and absf(z) <= 17.0:
+			return true
+	return false
 
 
 func _eval_height_exact(x: float, z: float) -> float:

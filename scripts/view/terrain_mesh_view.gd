@@ -295,35 +295,32 @@ func _scatter_batched_props(terrain: TerrainHeightField, params: BattleScenePara
 		pine_ratio = 0.10
 		steppe_tree_mult = 0.36
 
-	# 1. Outer Scenic Perimeter Trees (always frames horizon softly without obstructing play)
+	# 1. Outer Scenic Horizon Trees (pushed onto outer basin rim >= 65.5m so playable tactical woods match forest_zones 1:1)
 	var outer_tree_attempts: int = int(round((115.0 + density * 120.0) * steppe_tree_mult))
 	for _i in range(outer_tree_attempts):
 		var x: float = rng.randf_range(-half, half)
 		var z: float = rng.randf_range(-half, half)
 		var dist_edge: float = maxf(absf(x), absf(z))
-		if dist_edge < 53.5:
+		if dist_edge < 65.5:
 			continue
 		if _is_blocked_for_tree(terrain, params, x, z, is_siege):
 			continue
 		_append_tree_instance(terrain, rng, x, z, pine_ratio, pine_transforms, oak_transforms, shadow_transforms)
 
-	# 2. Interior Hillside Copses (scaled by forest_density, strictly clear of spawns/river/castle/center lane)
-	var copse_count: int = int(round((2.0 + density * 6.5) * steppe_tree_mult))
-	for _c in range(copse_count):
-		var cx: float = rng.randf_range(-56.0, 56.0)
-		var cz: float = rng.randf_range(-54.0, 54.0)
-		# Prefer flanking ridges outside central combat lanes
-		if absf(cx) < 28.0 and absf(cz) < 24.0:
-			cx = (36.0 + rng.randf_range(0.0, 20.0)) * (-1.0 if rng.randf() < 0.5 else 1.0)
-		if _is_blocked_for_tree(terrain, params, cx, cz, is_siege):
-			continue
-		var trees_in_copse: int = rng.randi_range(4, int(round(6.0 + density * 8.0)))
-		for _t in range(trees_in_copse):
+	# 2. Interior Hillside Copses (1:1 synced to TerrainHeightField.forest_zones simulation source of truth!)
+	for zone in terrain.get_forest_zones():
+		var zc: Vector2 = zone["center"] as Vector2
+		var zr: float = float(zone["radius"])
+		var zdens: float = float(zone.get("density", 1.0))
+		var trees_in_copse: int = maxi(5, int(round(5.0 + zr * 1.15 * zdens)))
+		# Place a core canopy tree near center so every simulation forest zone is unmistakably readable
+		_append_tree_instance(terrain, rng, clampf(zc.x, -half, half), clampf(zc.y, -half, half), pine_ratio, pine_transforms, oak_transforms, shadow_transforms)
+		for _t in range(trees_in_copse - 1):
 			var ang: float = rng.randf_range(0.0, TAU)
-			var rad: float = rng.randf_range(0.5, 9.5)
-			var tx: float = clampf(cx + cos(ang) * rad, -half, half)
-			var tz: float = clampf(cz + sin(ang) * rad, -half, half)
-			if _is_blocked_for_tree(terrain, params, tx, tz, is_siege):
+			var rad: float = sqrt(rng.randf()) * (zr * 0.92)
+			var tx: float = clampf(zc.x + cos(ang) * rad, -half, half)
+			var tz: float = clampf(zc.y + sin(ang) * rad, -half, half)
+			if terrain.is_in_water(tx, tz):
 				continue
 			_append_tree_instance(terrain, rng, tx, tz, pine_ratio, pine_transforms, oak_transforms, shadow_transforms)
 

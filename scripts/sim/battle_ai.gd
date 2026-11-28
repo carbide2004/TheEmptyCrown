@@ -62,22 +62,33 @@ func update(world: Variant, dt: float) -> void:
 	if enemy_all.is_empty():
 		return
 
-	# Branch into Siege AI when a SiegeLayout is active
+	# Branch into Siege AI or Field AI
 	if world.siege_layout != null:
 		if team == 1:
-			_update_siege_defense(world, own_ranged, own_pikes, own_infantry, own_cavalry, enemy_all, enemy_cav)
+			_update_siege_defense(world, own_ranged, own_pikes, own_infantry, own_cavalry, enemy_all)
 		else:
 			_update_siege_assault(world, own_ranged, own_pikes, own_infantry, own_cavalry, enemy_all)
-		_trigger_commander_skills(world)
-		return
+	else:
+		_update_field_battle(world, own_ranged, own_pikes, own_infantry, own_cavalry, enemy_all, enemy_cav, enemy_ranged)
 
-	# Compute enemy center of mass
+	_trigger_commander_skills(world)
+
+
+func _update_field_battle(
+	world: Variant,
+	own_ranged: Array[SquadSim],
+	own_pikes: Array[SquadSim],
+	own_infantry: Array[SquadSim],
+	own_cavalry: Array[SquadSim],
+	enemy_all: Array[SquadSim],
+	enemy_cav: Array[SquadSim],
+	enemy_ranged: Array[SquadSim]
+) -> void:
 	var enemy_center: Vector2 = Vector2.ZERO
 	for esq in enemy_all:
 		enemy_center += esq.get_centroid()
 	enemy_center /= float(enemy_all.size())
 
-	# Preferred defensive Z band (North for team 1, South for team 0)
 	var home_z_sign: float = -1.0 if team == 1 else 1.0
 	var z_min: float = -52.0 if team == 1 else 10.0
 	var z_max: float = -10.0 if team == 1 else 52.0
@@ -86,8 +97,7 @@ func update(world: Variant, dt: float) -> void:
 	var ranged_center: Vector2 = Vector2.ZERO
 	for rsq in own_ranged:
 		if not _ranged_anchors.has(rsq.id):
-			var crest: Vector2 = world.terrain.find_high_ground_near(rsq.get_centroid(), 16.0, z_min, z_max)
-			_ranged_anchors[rsq.id] = crest
+			_ranged_anchors[rsq.id] = world.terrain.find_high_ground_near(rsq.get_centroid(), 16.0, z_min, z_max)
 
 		var anchor: Vector2 = _ranged_anchors[rsq.id] as Vector2
 		var nearest_enemy: SquadSim = _find_nearest_squad(rsq.get_centroid(), enemy_all)
@@ -95,31 +105,21 @@ func update(world: Variant, dt: float) -> void:
 		if face_dir.length_squared() < 0.001:
 			face_dir = Vector2(0.0, -home_z_sign)
 
+		var eff_range: float = float(rsq.unit_def.get("attack_range", 36.0)) * 0.90
 		var dist_threat: float = rsq.get_centroid().distance_to(nearest_enemy.get_centroid())
+		_ensure_formation(rsq, world, "loose")
 		if dist_threat < 12.0 and not rsq.engaged_in_melee:
-			# Step back toward home edge behind screen
 			var retreat_pos: Vector2 = world.terrain.clamp_position(rsq.get_centroid() - face_dir * 10.0, 9.0)
-			if rsq.formation_id != "loose":
-				rsq.set_formation("loose", world.registry.get_formation("loose"))
 			rsq.issue_move(retreat_pos, face_dir)
-		elif dist_threat > 48.0 and world.elapsed_time > 22.0:
-			# Advance slightly toward ridge edge if enemy stays out of crossbow range
-			var advance_pos: Vector2 = world.terrain.clamp_position(rsq.get_centroid().lerp(nearest_enemy.get_centroid(), 0.28), 9.0)
+		elif dist_threat > eff_range and world.elapsed_time > 20.0:
+			var advance_pos: Vector2 = world.terrain.clamp_position(rsq.get_centroid().lerp(nearest_enemy.get_centroid(), 0.35), 9.0)
+			_ranged_anchors[rsq.id] = advance_pos
 			rsq.issue_move(advance_pos, face_dir)
 		else:
-			if rsq.formation_id != "loose":
-				rsq.set_formation("loose", world.registry.get_formation("loose"))
-			if rsq.get_centroid().distance_to(anchor) > 4.0:
-				rsq.issue_move(anchor, face_dir)
-			else:
-				rsq.target_facing = face_dir
-				rsq.order = SquadSim.Order.HOLD
+			_move_or_hold(rsq, anchor, face_dir, 4.0, false)
 		ranged_center += rsq.get_centroid()
 
-	if not own_ranged.is_empty():
-		ranged_center /= float(own_ranged.size())
-	else:
-		ranged_center = Vector2(0.0, home_z_sign * 26.0)
+	ranged_center = (ranged_center / float(own_ranged.size())) if not own_ranged.is_empty() else Vector2(0.0, home_z_sign * 26.0)
 
 	# 2. Shield Sergeants (Main Line): screen ranged units in shield_wall, engage close threats
 	var screen_idx: int = 0
@@ -127,96 +127,61 @@ func update(world: Variant, dt: float) -> void:
 		var nearest_e: SquadSim = _find_nearest_squad(isq.get_centroid(), enemy_all)
 		var dist_e: float = isq.get_centroid().distance_to(nearest_e.get_centroid())
 		var to_e: Vector2 = (nearest_e.get_centroid() - isq.get_centroid()).normalized()
+		_ensure_formation(isq, world, "shield_wall")
 
-		if isq.engaged_in_melee or dist_e < 15.0:
-			if isq.formation_id != "shield_wall":
-				isq.set_formation("shield_wall", world.registry.get_formation("shield_wall"))
-			isq.issue_attack(nearest_e.id, false)
-		elif own_ranged.is_empty() or (dist_e > 44.0 and world.elapsed_time > 25.0):
-			# No ranged left or stalemate: advance steadily to engage
-			if isq.formation_id != "shield_wall":
-				isq.set_formation("shield_wall", world.registry.get_formation("shield_wall"))
+		var commit_attack: bool = (
+			isq.engaged_in_melee
+			or dist_e < 15.0
+			or own_ranged.is_empty()
+			or (world.elapsed_time > 25.0 and (dist_e > 34.0 or isq.order == SquadSim.Order.ATTACK_SQUAD))
+		)
+		if commit_attack:
 			isq.issue_attack(nearest_e.id, false)
 		else:
-			# Screen 12m in front of ranged center, spaced left/right
 			var to_enemy_center: Vector2 = (enemy_center - ranged_center).normalized()
 			var right_vec: Vector2 = Vector2(-to_enemy_center.y, to_enemy_center.x)
 			var lateral: float = (float(screen_idx) - float(own_infantry.size() - 1) * 0.5) * 21.0
-			var screen_pos: Vector2 = ranged_center + to_enemy_center * 13.0 + right_vec * lateral
-			screen_pos = world.terrain.clamp_position(screen_pos, 9.0)
-			if isq.formation_id != "shield_wall":
-				isq.set_formation("shield_wall", world.registry.get_formation("shield_wall"))
-			if isq.get_centroid().distance_to(screen_pos) > 3.5:
-				isq.issue_move(screen_pos, to_e)
-			else:
-				isq.target_pos = screen_pos
-				isq.target_facing = to_e
-				isq.order = SquadSim.Order.HOLD
-				isq.assign_slots_to_soldiers()
+			var screen_pos: Vector2 = world.terrain.clamp_position(ranged_center + to_enemy_center * 13.0 + right_vec * lateral, 9.0)
+			_move_or_hold(isq, screen_pos, to_e, 3.5, true)
 		screen_idx += 1
 
 	# 3. Pikemen: Anti-cavalry interceptors! Pivot and brace directly facing approaching cavalry
 	var pike_idx: int = 0
 	for psq in own_pikes:
+		_ensure_formation(psq, world, "line")
 		if not enemy_cav.is_empty():
-			# Pick the enemy cavalry squad closest to this pikeman squad (or threatening our flank)
 			var target_cav: SquadSim = _find_nearest_squad(psq.get_centroid(), enemy_cav)
 			var cav_pos: Vector2 = target_cav.get_centroid()
 			var protect_anchor: Vector2 = ranged_center if not own_ranged.is_empty() else Vector2(0.0, home_z_sign * 20.0)
 			var dist_cav: float = psq.get_centroid().distance_to(cav_pos)
 			var face_cav: Vector2 = (cav_pos - psq.get_centroid()).normalized()
 
-			if psq.formation_id != "line":
-				psq.set_formation("line", world.registry.get_formation("line"))
-
 			if dist_cav < 18.0:
-				# BRACE! Hold ground facing straight into the incoming knights without shuffling slots!
-				var already_aligned: bool = (
-					psq.order == SquadSim.Order.HOLD
-					and psq.target_facing.dot(face_cav) >= 0.85
-				)
+				# BRACE! Hold ground facing straight into incoming knights without shuffling slots
+				var already_aligned: bool = (psq.order == SquadSim.Order.HOLD and psq.target_facing.dot(face_cav) >= 0.85)
+				psq.target_facing = face_cav
+				psq.order = SquadSim.Order.HOLD
 				if not already_aligned:
 					psq.target_pos = psq.get_centroid()
-					psq.target_facing = face_cav
-					psq.order = SquadSim.Order.HOLD
 					psq.assign_slots_to_soldiers()
-				else:
-					psq.target_facing = face_cav
-					psq.order = SquadSim.Order.HOLD
 			else:
-				# Position along the intercept line between enemy cavalry and our vulnerable ranged/flank
 				var intercept_dir: Vector2 = (cav_pos - protect_anchor).normalized()
-				var intercept_pos: Vector2 = protect_anchor + intercept_dir * clampf(protect_anchor.distance_to(cav_pos) * 0.45, 13.0, 26.0)
-				# Slight lateral offset if multiple pike squads target same cavalry
 				var side_vec: Vector2 = Vector2(-intercept_dir.y, intercept_dir.x)
+				var intercept_pos: Vector2 = protect_anchor + intercept_dir * clampf(protect_anchor.distance_to(cav_pos) * 0.45, 13.0, 26.0)
 				intercept_pos += side_vec * ((float(pike_idx) - float(own_pikes.size() - 1) * 0.5) * 9.0)
 				intercept_pos = world.terrain.clamp_position(intercept_pos, 9.0)
-				var face_from_intercept: Vector2 = (cav_pos - intercept_pos).normalized()
-				if psq.get_centroid().distance_to(intercept_pos) > 3.5:
-					psq.issue_move(intercept_pos, face_from_intercept)
-				else:
-					psq.target_pos = intercept_pos
-					psq.target_facing = face_from_intercept
-					psq.order = SquadSim.Order.HOLD
-					psq.assign_slots_to_soldiers()
+				_move_or_hold(psq, intercept_pos, (cav_pos - intercept_pos).normalized(), 3.5, true)
 		else:
-			# No enemy cavalry left -> flank or attack nearest enemy infantry/ranged
 			var target_e: SquadSim = _find_nearest_squad(psq.get_centroid(), enemy_all)
-			if psq.formation_id != "line":
-				psq.set_formation("line", world.registry.get_formation("line"))
 			psq.issue_attack(target_e.id, false)
 		pike_idx += 1
 
-	# 4. AI Cavalry (if any in custom setups): flank toward enemy ranged or rear
+	# 4. AI Cavalry: flank toward enemy ranged or rear
 	for csq in own_cavalry:
 		var target_pool: Array[SquadSim] = enemy_ranged if not enemy_ranged.is_empty() else enemy_all
 		var target_e: SquadSim = _find_nearest_squad(csq.get_centroid(), target_pool)
-		if csq.formation_id != "wedge":
-			csq.set_formation("wedge", world.registry.get_formation("wedge"))
+		_ensure_formation(csq, world, "wedge")
 		csq.issue_attack(target_e.id, true)
-
-	# 5. AI Commander Skills
-	_trigger_commander_skills(world)
 
 
 func _update_siege_defense(
@@ -225,8 +190,7 @@ func _update_siege_defense(
 	own_pikes: Array[SquadSim],
 	own_infantry: Array[SquadSim],
 	own_cavalry: Array[SquadSim],
-	enemy_all: Array[SquadSim],
-	_enemy_cav: Array[SquadSim]
+	enemy_all: Array[SquadSim]
 ) -> void:
 	var siege: SiegeLayout = world.siege_layout as SiegeLayout
 
@@ -255,8 +219,7 @@ func _update_siege_defense(
 		if face_dir.length_squared() < 0.001:
 			face_dir = Vector2(0.0, 1.0)
 
-		if rsq.formation_id != "line":
-			rsq.set_formation("line", world.registry.get_formation("line"))
+		_ensure_formation(rsq, world, "line")
 
 		var e_pos: Vector2 = nearest_e.get_centroid()
 		var enemy_on_same_wall: bool = (
@@ -282,25 +245,16 @@ func _update_siege_defense(
 		var choke: Vector2 = _ramp_anchors[isq.id] as Vector2
 		var is_west: bool = choke.x < 0.0
 		var wing_threats: Array[SquadSim] = west_wall_enemies if is_west else east_wall_enemies
+		_ensure_formation(isq, world, "shield_wall")
 
-		if isq.formation_id != "shield_wall":
-			isq.set_formation("shield_wall", world.registry.get_formation("shield_wall"))
-
-		# Priority A: Attackers actually on this rampart wing or cresting its ladders
 		if not wing_threats.is_empty():
 			var threat: SquadSim = _find_nearest_squad(ipos, wing_threats)
 			var tpos: Vector2 = threat.get_centroid()
 			var face_t: Vector2 = (tpos - ipos).normalized()
 			if ipos.distance_to(tpos) < 9.0 and tpos.y <= -12.5:
 				isq.issue_attack(threat.id, false)
-			elif ipos.distance_to(choke) > 3.2:
-				isq.issue_move(choke, Vector2(0.0, 1.0))
 			else:
-				isq.target_pos = choke
-				isq.target_facing = face_t if face_t.length_squared() > 0.001 else Vector2(0.0, 1.0)
-				isq.order = SquadSim.Order.HOLD
-				isq.assign_slots_to_soldiers()
-		# Priority B: Step onto an uncontested raised ladder top on this wing to push it back down!
+				_move_or_hold(isq, choke, face_t if face_t.length_squared() > 0.001 else Vector2(0.0, 1.0), 3.2, true)
 		elif siege.is_wing_ladder_raised(is_west):
 			var start_i: int = 0 if is_west else 2
 			var lad_x: float = siege.ladder_xs[start_i] if siege.ladder_raised[start_i] else siege.ladder_xs[start_i + 1]
@@ -311,47 +265,26 @@ func _update_siege_defense(
 				isq.target_pos = lad_top
 				isq.target_facing = Vector2(0.0, 1.0)
 				isq.order = SquadSim.Order.HOLD
-		# Priority C: Courtyard intruders when this rampart wing is clear
 		elif not courtyard_enemies.is_empty():
-			var intruder: SquadSim = _find_nearest_squad(ipos, courtyard_enemies)
-			isq.issue_attack(intruder.id, false)
+			isq.issue_attack(_find_nearest_squad(ipos, courtyard_enemies).id, false)
 		else:
-			if ipos.distance_to(choke) > 3.2:
-				isq.issue_move(choke, Vector2(0.0, 1.0))
-			else:
-				isq.target_pos = choke
-				isq.target_facing = Vector2(0.0, 1.0)
-				isq.order = SquadSim.Order.HOLD
-				isq.assign_slots_to_soldiers()
+			_move_or_hold(isq, choke, Vector2(0.0, 1.0), 3.2, true)
 
 	# 3. Pikemen: guard the symmetric inner courtyard stairs & Courtyard Keep Flag!
 	var pike_idx: int = 0
 	for psq in own_pikes:
 		var ppos: Vector2 = psq.get_centroid()
-		if psq.formation_id != "line":
-			psq.set_formation("line", world.registry.get_formation("line"))
-
-		var desired_post: Vector2 = Vector2(0.0, -28.0) if pike_idx == 0 else Vector2(0.0, -34.5)
-		var desired_face: Vector2 = Vector2(0.0, 1.0)
-		var handled: bool = false
+		_ensure_formation(psq, world, "line")
 
 		if not courtyard_enemies.is_empty():
-			var tgt: SquadSim = _find_nearest_squad(ppos, courtyard_enemies)
-			psq.issue_attack(tgt.id, false)
-			handled = true
-		elif pike_idx == 0 and not west_wall_enemies.is_empty() and east_wall_enemies.is_empty():
-			desired_post = Vector2(siege.west_ramp_center_x, -28.6)
-		elif pike_idx == 0 and not east_wall_enemies.is_empty() and west_wall_enemies.is_empty():
-			desired_post = Vector2(siege.east_ramp_center_x, -28.6)
-
-		if not handled:
-			if ppos.distance_to(desired_post) > 3.2:
-				psq.issue_move(desired_post, desired_face)
-			else:
-				psq.target_pos = desired_post
-				psq.target_facing = desired_face
-				psq.order = SquadSim.Order.HOLD
-				psq.assign_slots_to_soldiers()
+			psq.issue_attack(_find_nearest_squad(ppos, courtyard_enemies).id, false)
+		else:
+			var desired_post: Vector2 = Vector2(0.0, -28.0) if pike_idx == 0 else Vector2(0.0, -34.5)
+			if pike_idx == 0 and not west_wall_enemies.is_empty() and east_wall_enemies.is_empty():
+				desired_post = Vector2(siege.west_ramp_center_x, -28.6)
+			elif pike_idx == 0 and not east_wall_enemies.is_empty() and west_wall_enemies.is_empty():
+				desired_post = Vector2(siege.east_ramp_center_x, -28.6)
+			_move_or_hold(psq, desired_post, Vector2(0.0, 1.0), 3.2, true)
 		pike_idx += 1
 
 	# 4. Any defending cavalry counter-charges courtyard intruders
@@ -457,18 +390,50 @@ func _update_siege_assault(
 
 func _trigger_commander_skills(world: Variant) -> void:
 	var low_morale_engaged: bool = false
+	var fatigued_engaged: bool = false
+	var any_rallyable: bool = false
 	var any_engaged: bool = false
 	for sq_var in world.squads:
 		var sq: SquadSim = sq_var as SquadSim
-		if sq.team == team and sq.get_fighting_count() > 0:
+		if sq.team != team:
+			continue
+		if sq.can_rally():
+			any_rallyable = true
+		elif sq.get_fighting_count() > 0:
 			if sq.engaged_in_melee:
 				any_engaged = true
 				if sq.morale < 58.0:
 					low_morale_engaged = true
-	if low_morale_engaged:
+				if sq.cached_avg_stamina < 30.0:
+					fatigued_engaged = true
+	if low_morale_engaged or any_rallyable or fatigued_engaged:
 		world.trigger_commander_skill(team, "hold")
 	elif any_engaged and world.elapsed_time > 18.0:
 		world.trigger_commander_skill(team, "charge")
+
+
+func _ensure_formation(sq: SquadSim, world: Variant, form_id: String) -> void:
+	if sq.formation_id != form_id:
+		sq.set_formation(form_id, world.registry.get_formation(form_id))
+
+
+func _move_or_hold(sq: SquadSim, dst: Vector2, face: Vector2, tol: float, reassign_slots: bool) -> void:
+	if sq.get_centroid().distance_to(dst) > tol:
+		sq.issue_move(dst, face)
+	else:
+		var safe_face: Vector2 = face.normalized() if face.length_squared() > 0.0001 else sq.target_facing
+		var needs_update: bool = (
+			sq.order != SquadSim.Order.HOLD
+			or sq.target_pos.distance_to(dst) > 1.5
+			or sq.target_facing.dot(safe_face) < 0.94
+		)
+		sq.order = SquadSim.Order.HOLD
+		if reassign_slots and needs_update:
+			sq.target_pos = dst
+			sq.target_facing = safe_face
+			sq.assign_slots_to_soldiers()
+		elif not reassign_slots:
+			sq.target_facing = safe_face
 
 
 func _find_nearest_squad(origin: Vector2, candidates: Array[SquadSim]) -> SquadSim:

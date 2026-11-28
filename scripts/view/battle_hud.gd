@@ -82,6 +82,9 @@ var _style_card_normal: StyleBoxFlat
 var _style_card_selected: StyleBoxFlat
 var _style_card_routing: StyleBoxFlat
 var _style_card_dead: StyleBoxFlat
+var _style_stamina_fresh: StyleBoxFlat
+var _style_stamina_tired: StyleBoxFlat
+var _style_stamina_exhausted: StyleBoxFlat
 var _last_active_form: String = "__init__"
 
 # Help card
@@ -120,6 +123,9 @@ func _ready() -> void:
 	_style_card_selected = _make_panel_style(Color(0.26, 0.21, 0.13, 0.96), COLOR_BORDER_GOLD, 3)
 	_style_card_routing = _make_panel_style(Color(0.28, 0.14, 0.14, 0.92), Color(0.92, 0.88, 0.82, 0.95), 2)
 	_style_card_dead = _make_panel_style(Color(0.10, 0.09, 0.09, 0.65), COLOR_BORDER_MUTED, 1)
+	_style_stamina_fresh = _make_bar_fill_style(Color(0.32, 0.78, 0.62))
+	_style_stamina_tired = _make_bar_fill_style(Color(0.92, 0.68, 0.24))
+	_style_stamina_exhausted = _make_bar_fill_style(Color(0.88, 0.30, 0.25))
 	_build_ui()
 
 
@@ -185,8 +191,12 @@ func set_drag_elevation_pill(active: bool, screen_pos: Vector2 = Vector2.ZERO, e
 		_elev_pill_label.text = next_txt
 		if tag.find("高地") >= 0 or tag.find("城墙") >= 0:
 			_elev_pill_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.38))
+		elif tag.find("密林") >= 0:
+			_elev_pill_label.add_theme_color_override("font_color", Color(0.54, 0.92, 0.52))
 		elif tag.find("涉水") >= 0:
 			_elev_pill_label.add_theme_color_override("font_color", Color(0.55, 0.88, 1.0))
+		elif tag.find("雪地") >= 0:
+			_elev_pill_label.add_theme_color_override("font_color", Color(0.76, 0.92, 1.0))
 		else:
 			_elev_pill_label.add_theme_color_override("font_color", COLOR_TEXT_MAIN)
 
@@ -252,7 +262,13 @@ func refresh_state(
 	paused: bool,
 	time_scale: float
 ) -> void:
-	# 1. Top war balance bar
+	_refresh_top_bar(world, paused, time_scale)
+	_refresh_siege_bar(world)
+	_refresh_action_bar(world, selected_ids)
+	_refresh_squad_cards(world, selected_ids)
+
+
+func _refresh_top_bar(world: BattleWorld, paused: bool, time_scale: float) -> void:
 	var t0_alive: int = world.get_team_alive_count(0)
 	var t1_alive: int = world.get_team_alive_count(1)
 	var t0_init: int = maxi(1, world.get_team_initial_count(0))
@@ -276,25 +292,27 @@ func refresh_state(
 	_btn_pause.text = "▶ 继续" if paused else "⏸ 暂停"
 	_btn_speed.text = "2x 速度" if time_scale > 1.5 else "1x 速度"
 
-	# 1b. Siege mode live status bar (2-item bar: Ladders Raised + Keep Capture)
-	var is_siege: bool = (world.siege_layout != null)
-	if is_siege and _siege_bar_anchor != null:
-		var siege: SiegeLayout = world.siege_layout
-		_siege_bar_anchor.visible = true
 
-		var raised_cnt: int = siege.ladders_raised_count
-		var lad_txt: String = "🪜 已架云梯: %d / 4" % raised_cnt
-		var lad_col: Color = Color(1.0, 0.86, 0.36) if raised_cnt > 0 else COLOR_TEXT_MAIN
-		_set_siege_label("ladders", _lbl_ladders_count, lad_txt, lad_col)
-
-		var cap_pct: int = int(round(siege.capture_progress * 100.0))
-		var keep_txt: String = "⚔ 主堡争夺: %d%%" % cap_pct if siege.capture_contested else "🚩 主堡占领: %d%%" % cap_pct
-		_set_siege_label("keep", _lbl_keep_cap, keep_txt, Color(1.0, 0.78, 0.32) if (siege.capture_contested or cap_pct >= 50) else COLOR_BORDER_GOLD)
-		_bar_keep_cap.value = siege.capture_progress * 100.0
-	elif _siege_bar_anchor != null and _siege_bar_anchor.visible:
+func _refresh_siege_bar(world: BattleWorld) -> void:
+	if _siege_bar_anchor == null:
+		return
+	if world.siege_layout == null:
 		_siege_bar_anchor.visible = false
+		return
 
-	# 2. Formation buttons active highlight (only update style when active formation changes)
+	var siege: SiegeLayout = world.siege_layout
+	_siege_bar_anchor.visible = true
+
+	var raised_cnt: int = siege.ladders_raised_count
+	_set_siege_label("ladders", _lbl_ladders_count, "🪜 已架云梯: %d / 4" % raised_cnt, Color(1.0, 0.86, 0.36) if raised_cnt > 0 else COLOR_TEXT_MAIN)
+
+	var cap_pct: int = int(round(siege.capture_progress * 100.0))
+	var keep_txt: String = "⚔ 主堡争夺: %d%%" % cap_pct if siege.capture_contested else "🚩 主堡占领: %d%%" % cap_pct
+	_set_siege_label("keep", _lbl_keep_cap, keep_txt, Color(1.0, 0.78, 0.32) if (siege.capture_contested or cap_pct >= 50) else COLOR_BORDER_GOLD)
+	_bar_keep_cap.value = siege.capture_progress * 100.0
+
+
+func _refresh_action_bar(world: BattleWorld, selected_ids: Array[int]) -> void:
 	var active_form: String = ""
 	if not selected_ids.is_empty():
 		var first_sq: SquadSim = world.get_squad(selected_ids[0])
@@ -305,10 +323,8 @@ func refresh_state(
 		_last_active_form = active_form
 		for fid in _form_buttons.keys():
 			var btn: Button = _form_buttons[fid] as Button
-			var is_active: bool = (String(fid) == active_form)
-			btn.add_theme_stylebox_override("normal", _style_form_active if is_active else _style_form_normal)
+			btn.add_theme_stylebox_override("normal", _style_form_active if String(fid) == active_form else _style_form_normal)
 
-	# 3. Commander skill cooldowns (consistent across Field & Siege modes)
 	var cd_hold: float = world.get_skill_cooldown(0, "hold")
 	var cd_charge: float = world.get_skill_cooldown(0, "charge")
 	_btn_skill_hold.disabled = cd_hold > 0.05 or world.battle_over
@@ -316,7 +332,8 @@ func refresh_state(
 	_btn_skill_charge.disabled = cd_charge > 0.05 or world.battle_over
 	_btn_skill_charge.text = "[E] 全军冲锋 (%ds)" % int(ceil(cd_charge)) if cd_charge > 0.05 else "[E] 全军冲锋"
 
-	# 4. Squad cards (reuse cached StyleBoxes & skip redundant theme overrides)
+
+func _refresh_squad_cards(world: BattleWorld, selected_ids: Array[int]) -> void:
 	for sq_id_var in _card_widgets.keys():
 		var sq_id: int = int(sq_id_var)
 		var sq: SquadSim = world.get_squad(sq_id)
@@ -327,24 +344,22 @@ func refresh_state(
 		var lbl_count: Label = w["count"] as Label
 		var lbl_order: Label = w["order"] as Label
 		var bar_morale: ProgressBar = w["morale"] as ProgressBar
+		var bar_stamina: ProgressBar = w["stamina"] as ProgressBar
 
 		var alive_n: int = sq.get_alive_count()
 		lbl_count.text = "%d/%d" % [alive_n, sq.initial_count]
-		lbl_order.text = sq.get_order_label_zh()
-		bar_morale.value = sq.morale
-
-		var is_sel: bool = selected_ids.has(sq_id)
+		var f_tier: int = sq.get_fatigue_tier()
 		var is_routing: bool = (sq.order == SquadSim.Order.ROUTING)
-		var is_dead: bool = (alive_n <= 0)
+		lbl_order.text = ("%s·%s" % [sq.get_order_label_zh(), sq.get_fatigue_label_zh()]) if (not is_routing and alive_n > 0 and f_tier >= SoldierSim.FatigueTier.TIRED) else sq.get_order_label_zh()
+		bar_morale.value = sq.morale
+		bar_stamina.value = sq.cached_avg_stamina
 
-		var visual_state: int = 0
-		if is_dead:
-			visual_state = 3
-		elif is_routing:
-			visual_state = 2
-		elif is_sel:
-			visual_state = 1
+		var stam_col_key: int = 2 if f_tier >= SoldierSim.FatigueTier.VERY_TIRED else (1 if f_tier >= SoldierSim.FatigueTier.TIRED else 0)
+		if stam_col_key != int(w.get("last_stam_col", -1)):
+			w["last_stam_col"] = stam_col_key
+			bar_stamina.add_theme_stylebox_override("fill", _style_stamina_exhausted if stam_col_key == 2 else (_style_stamina_tired if stam_col_key == 1 else _style_stamina_fresh))
 
+		var visual_state: int = 3 if alive_n <= 0 else (2 if is_routing else (1 if selected_ids.has(sq_id) else 0))
 		if visual_state != int(w.get("last_state", -1)):
 			w["last_state"] = visual_state
 			match visual_state:
@@ -364,12 +379,7 @@ func refresh_state(
 		var order_color_key: int = 2 if is_routing else (1 if sq.order == SquadSim.Order.CHARGE else 0)
 		if order_color_key != int(w.get("last_order_col", -1)):
 			w["last_order_col"] = order_color_key
-			if order_color_key == 2:
-				lbl_order.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45))
-			elif order_color_key == 1:
-				lbl_order.add_theme_color_override("font_color", Color(1.0, 0.78, 0.35))
-			else:
-				lbl_order.add_theme_color_override("font_color", COLOR_TEXT_DIM)
+			lbl_order.add_theme_color_override("font_color", Color(1.0, 0.45, 0.45) if order_color_key == 2 else (Color(1.0, 0.78, 0.35) if order_color_key == 1 else COLOR_TEXT_DIM))
 
 
 func show_result_modal(result: BattleResult, registry: DataRegistry) -> void:
@@ -572,7 +582,7 @@ func _build_help_card() -> void:
 	_help_panel.offset_left = -310.0
 	_help_panel.offset_right = -14.0
 	_help_panel.offset_top = 90.0
-	_help_panel.offset_bottom = 438.0
+	_help_panel.offset_bottom = 460.0
 	_help_panel.add_theme_stylebox_override("panel", _make_panel_style(COLOR_BG_DARK, COLOR_BORDER_MUTED, 2))
 	_root.add_child(_help_panel)
 
@@ -591,15 +601,15 @@ func _build_help_card() -> void:
 
 	var lines: PackedStringArray = PackedStringArray([
 		"• 左键点击 / 拖拽框选：选中部队 (Shift 多选)",
-		"• 右键地面：移动 | 右键敌军：进攻/冲锋",
-		"• 右键按住拖拽地面：拉出战线宽度与朝向（显示海拔）",
+		"• 右键地面：移动 | 右键敌军：进攻/冲锋（右键溃逃敌军可追击阻止重整）",
+		"• 右键按住拖拽地面：拉出战线宽度与朝向（显示海拔与密林/雪地/涉水）",
 		"• 1-6：快选部队 | F1-F4：横列/盾墙/散兵/楔形",
 		"• 云梯攻城：选步兵右键云梯架设攀登，夺城头后沿内阶杀入主堡！",
-		"• Q 坚守阵线 | E 全军冲锋",
-		"• G 战场生成器（切换野战/攻城与地貌种子）",
+		"• Q 坚守阵线（提士气、回体力、鼓舞溃逃重整）| E 全军冲锋",
+		"• G 战场生成器（切换野战/攻城、霜原雪地与林木密度）",
 		"• WASD/方向键 平移 | 滚轮 缩放 | 中键/Z,X 旋转",
 		"• Space 暂停 | Tab 1x/2x 加速 | R 重开",
-		"• 战术提示：占据高地大增弩手射程威力，切忌重骑正面撞长枪！",
+		"• 战术提示：密林挡箭且克骑兵，雪地降速耗体力，轮换休息保持体力充沛！",
 	])
 	for line in lines:
 		var lbl: Label = _make_label(line, 12, COLOR_TEXT_MAIN)
@@ -753,7 +763,7 @@ func _build_scene_generator_panel() -> void:
 	# 4. Forest Density Slider
 	var for_head: HBoxContainer = HBoxContainer.new()
 	vb.add_child(for_head)
-	var for_title: Label = _make_label("林木密度", 12, COLOR_TEXT_DIM)
+	var for_title: Label = _make_label("林木密度（密林挡箭·克骑兵）", 12, COLOR_TEXT_DIM)
 	for_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for_head.add_child(for_title)
 	_lbl_forest_val = _make_label("45%", 12, COLOR_BORDER_GOLD)
@@ -879,7 +889,7 @@ func _build_callout_banner() -> void:
 func _build_bottom_dock() -> void:
 	var bottom_vbox: VBoxContainer = VBoxContainer.new()
 	bottom_vbox.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom_vbox.offset_top = -194.0
+	bottom_vbox.offset_top = -208.0
 	bottom_vbox.offset_bottom = -10.0
 	bottom_vbox.alignment = BoxContainer.ALIGNMENT_END
 	bottom_vbox.add_theme_constant_override("separation", 8)
@@ -945,7 +955,7 @@ func _create_squad_card(
 	tex: Texture2D
 ) -> Dictionary:
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(142.0, 128.0)
+	panel.custom_minimum_size = Vector2(144.0, 138.0)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.add_theme_stylebox_override("panel", _make_panel_style(COLOR_BG_PANEL, COLOR_BORDER_MUTED, 1))
 	_cards_hbox.add_child(panel)
@@ -992,12 +1002,12 @@ func _create_squad_card(
 
 	# Sprite thumbnail
 	var thumb_wrap: CenterContainer = CenterContainer.new()
-	thumb_wrap.custom_minimum_size = Vector2(0.0, 62.0)
+	thumb_wrap.custom_minimum_size = Vector2(0.0, 56.0)
 	thumb_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(thumb_wrap)
 
 	var thumb: TextureRect = TextureRect.new()
-	thumb.custom_minimum_size = Vector2(64.0, 62.0)
+	thumb.custom_minimum_size = Vector2(60.0, 56.0)
 	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	thumb.texture = tex
@@ -1018,17 +1028,24 @@ func _create_squad_card(
 	order_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stat_row.add_child(order_lbl)
 
-	# Morale bar
+	# Morale bar (gold) + Stamina bar (emerald/amber/red)
 	var m_bar: ProgressBar = _make_morale_bar(Color(0.84, 0.68, 0.28))
-	m_bar.custom_minimum_size = Vector2(0.0, 8.0)
+	m_bar.custom_minimum_size = Vector2(0.0, 7.0)
 	m_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(m_bar)
+
+	var s_bar: ProgressBar = _make_morale_bar(Color(0.32, 0.78, 0.62))
+	s_bar.custom_minimum_size = Vector2(0.0, 6.0)
+	s_bar.value = 100.0
+	s_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(s_bar)
 
 	return {
 		"panel": panel,
 		"count": count_lbl,
 		"order": order_lbl,
 		"morale": m_bar,
+		"stamina": s_bar,
 	}
 
 
@@ -1138,14 +1155,19 @@ func _make_morale_bar(fill_color: Color) -> ProgressBar:
 	bg.corner_radius_bottom_right = 2
 	pb.add_theme_stylebox_override("background", bg)
 
+	var fg: StyleBoxFlat = _make_bar_fill_style(fill_color)
+	pb.add_theme_stylebox_override("fill", fg)
+	return pb
+
+
+func _make_bar_fill_style(fill_color: Color) -> StyleBoxFlat:
 	var fg: StyleBoxFlat = StyleBoxFlat.new()
 	fg.bg_color = fill_color
 	fg.corner_radius_top_left = 2
 	fg.corner_radius_top_right = 2
 	fg.corner_radius_bottom_left = 2
 	fg.corner_radius_bottom_right = 2
-	pb.add_theme_stylebox_override("fill", fg)
-	return pb
+	return fg
 
 
 func _make_panel_style(bg_color: Color, border_color: Color, border_w: int) -> StyleBoxFlat:
