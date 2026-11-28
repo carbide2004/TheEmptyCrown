@@ -1,0 +1,588 @@
+class_name PreBattlePanel
+extends Control
+## Modular Pre-Battle Custom Army & Faction Setup modal for Calardia.
+## Allows choosing both teams' factions (all 6 Warband-inspired kingdoms), custom squad rosters
+## (up to 6 squads per side, troop tier/type, headcount, commander bodyguard), and battle mode/terrain.
+
+signal battle_configured(
+	params: BattleSceneParams,
+	team0_faction: String,
+	team0_roster: Array[Dictionary],
+	team1_faction: String,
+	team1_roster: Array[Dictionary]
+)
+signal cancelled()
+
+const MAX_SQUADS_PER_TEAM: int = 6
+const MIN_SQUAD_COUNT: int = 4
+const MAX_SQUAD_COUNT: int = 36
+
+const COLOR_BG: Color = Color(0.11, 0.10, 0.09, 0.96)
+const COLOR_PANEL: Color = Color(0.16, 0.14, 0.12, 0.94)
+const COLOR_ROW: Color = Color(0.20, 0.18, 0.15, 0.92)
+const COLOR_GOLD: Color = Color(0.84, 0.68, 0.30, 1.0)
+const COLOR_BORDER_MUTED: Color = Color(0.42, 0.36, 0.26, 0.85)
+const COLOR_TEXT: Color = Color(0.95, 0.92, 0.84, 1.0)
+const COLOR_DIM: Color = Color(0.72, 0.67, 0.58, 1.0)
+
+const ROLE_LABELS_ZH: Dictionary = {
+	"levy": "征召",
+	"shield_infantry": "盾步",
+	"pikeman": "长枪",
+	"crossbowman": "弩手",
+	"archer": "弓手",
+	"heavy_cavalry": "重骑",
+	"horse_archer": "骑射",
+}
+
+const BIOME_SPECS: Array[Array] = [
+	["temperate", "温带草原"],
+	["highland", "格雷石山地"],
+	["snow", "霜原雪地"],
+	["steppe", "阿什兰荒原"],
+]
+
+var _registry: DataRegistry
+var _params: BattleSceneParams = BattleSceneParams.create_field_default()
+var _faction_ids: Array[String] = []
+
+var _team_faction: Dictionary = {0: "aurelia", 1: "greystone"}
+var _team_roster: Dictionary = {0: [], 1: []}
+
+# Top scene widgets
+var _btn_mode_field: Button
+var _btn_mode_siege: Button
+var _opt_biome: OptionButton
+var _chk_river: CheckBox
+var _input_seed: LineEdit
+var _lbl_siege_hint: Label
+var _btn_cancel: Button
+
+# Per-team column widget refs
+var _team_ui: Dictionary = {} # team -> Dictionary
+
+# Reusable styles
+var _style_btn_normal: StyleBoxFlat
+var _style_btn_active: StyleBoxFlat
+var _style_row: StyleBoxFlat
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	visible = false
+	_style_btn_normal = _make_box(COLOR_PANEL, COLOR_BORDER_MUTED, 1)
+	_style_btn_active = _make_box(Color(0.32, 0.25, 0.14, 0.96), COLOR_GOLD, 2)
+	_style_row = _make_box(COLOR_ROW, Color(0.32, 0.28, 0.22, 0.80), 1)
+	_build_ui()
+
+
+func initialize(p_registry: DataRegistry) -> void:
+	_registry = p_registry
+	_faction_ids = _registry.get_all_faction_ids()
+	for team in [0, 1]:
+		var ui: Dictionary = _team_ui[team] as Dictionary
+		var opt_fac: OptionButton = ui["opt_faction"] as OptionButton
+		opt_fac.clear()
+		for fid in _faction_ids:
+			var fdef: Dictionary = _registry.get_faction(fid)
+			opt_fac.add_item(String(fdef.get("name_zh", fid)))
+	_reset_team_roster(0)
+	_reset_team_roster(1)
+	_sync_all_ui()
+
+
+func open_panel(
+	p_params: BattleSceneParams,
+	team0_faction: String,
+	team0_roster: Array[Dictionary],
+	team1_faction: String,
+	team1_roster: Array[Dictionary],
+	allow_cancel: bool = true
+) -> void:
+	if p_params != null:
+		_params = p_params.duplicate_params()
+	_team_faction[0] = team0_faction if _faction_ids.has(team0_faction) else "aurelia"
+	_team_faction[1] = team1_faction if _faction_ids.has(team1_faction) else "greystone"
+	_team_roster[0] = _duplicate_roster(team0_roster)
+	_team_roster[1] = _duplicate_roster(team1_roster)
+	if (_team_roster[0] as Array).is_empty():
+		_reset_team_roster(0)
+	if (_team_roster[1] as Array).is_empty():
+		_reset_team_roster(1)
+	_btn_cancel.visible = allow_cancel
+	_sync_all_ui()
+	visible = true
+
+
+func close_panel() -> void:
+	visible = false
+
+
+func _build_ui() -> void:
+	var backdrop: ColorRect = ColorRect.new()
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	backdrop.color = Color(0.04, 0.03, 0.03, 0.68)
+	add_child(backdrop)
+
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+
+	var modal: PanelContainer = PanelContainer.new()
+	modal.custom_minimum_size = Vector2(1140.0, 690.0)
+	modal.add_theme_stylebox_override("panel", _make_box(COLOR_BG, COLOR_GOLD, 3))
+	center.add_child(modal)
+
+	var main_vb: VBoxContainer = VBoxContainer.new()
+	main_vb.add_theme_constant_override("separation", 10)
+	modal.add_child(main_vb)
+
+	# 1. Title & compact scene/mode strip
+	var title: Label = _make_label("⚔ Calardia — 战前整军与阵营配置", 22, COLOR_GOLD)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	main_vb.add_child(title)
+
+	main_vb.add_child(_build_scene_strip())
+	main_vb.add_child(HSeparator.new())
+
+	# 2. Two symmetric faction & roster columns
+	var cols: HBoxContainer = HBoxContainer.new()
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cols.add_theme_constant_override("separation", 14)
+	main_vb.add_child(cols)
+
+	cols.add_child(_build_team_column(0, "🛡 我方阵营（玩家指挥）", Color(0.95, 0.80, 0.36)))
+	cols.add_child(VSeparator.new())
+	cols.add_child(_build_team_column(1, "⚔ 敌方阵营（AI 统帅）", Color(0.68, 0.86, 0.72)))
+
+	main_vb.add_child(HSeparator.new())
+
+	# 3. Footer buttons
+	var footer: HBoxContainer = HBoxContainer.new()
+	footer.alignment = BoxContainer.ALIGNMENT_CENTER
+	footer.add_theme_constant_override("separation", 16)
+	main_vb.add_child(footer)
+
+	_btn_cancel = _make_button("返回当前战场", Vector2(150.0, 42.0), 14)
+	_btn_cancel.pressed.connect(func() -> void:
+		close_panel()
+		cancelled.emit()
+	)
+	footer.add_child(_btn_cancel)
+
+	var btn_start: Button = _make_button("⚔ 吹响号角 · 开始战斗！", Vector2(260.0, 44.0), 16)
+	btn_start.add_theme_color_override("font_color", COLOR_GOLD)
+	btn_start.add_theme_stylebox_override("normal", _style_btn_active)
+	btn_start.pressed.connect(_on_start_pressed)
+	footer.add_child(btn_start)
+
+
+func _build_scene_strip() -> HBoxContainer:
+	var hb: HBoxContainer = HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation", 10)
+
+	_btn_mode_field = _make_button("⚔ 野外遭遇战", Vector2(118.0, 30.0), 12)
+	_btn_mode_field.pressed.connect(func() -> void: _on_mode_changed("field"))
+	hb.add_child(_btn_mode_field)
+
+	_btn_mode_siege = _make_button("🏰 云梯攻城战", Vector2(118.0, 30.0), 12)
+	_btn_mode_siege.pressed.connect(func() -> void: _on_mode_changed("siege"))
+	hb.add_child(_btn_mode_siege)
+
+	hb.add_child(VSeparator.new())
+	hb.add_child(_make_label("地貌：", 12, COLOR_DIM))
+
+	_opt_biome = OptionButton.new()
+	_opt_biome.custom_minimum_size = Vector2(118.0, 30.0)
+	_opt_biome.focus_mode = Control.FOCUS_NONE
+	for bs in BIOME_SPECS:
+		_opt_biome.add_item(String(bs[1]))
+	_opt_biome.item_selected.connect(func(idx: int) -> void:
+		if idx >= 0 and idx < BIOME_SPECS.size():
+			_params.biome = String(BIOME_SPECS[idx][0])
+	)
+	hb.add_child(_opt_biome)
+
+	_chk_river = CheckBox.new()
+	_chk_river.text = "河谷浅滩"
+	_chk_river.focus_mode = Control.FOCUS_NONE
+	_chk_river.add_theme_font_size_override("font_size", 12)
+	_chk_river.add_theme_color_override("font_color", COLOR_TEXT)
+	_chk_river.toggled.connect(func(v: bool) -> void: _params.has_river = v)
+	hb.add_child(_chk_river)
+
+	hb.add_child(VSeparator.new())
+	hb.add_child(_make_label("种子：", 12, COLOR_DIM))
+
+	_input_seed = LineEdit.new()
+	_input_seed.custom_minimum_size = Vector2(96.0, 28.0)
+	_input_seed.text = "104729"
+	_input_seed.add_theme_font_size_override("font_size", 12)
+	hb.add_child(_input_seed)
+
+	var btn_rand: Button = _make_button("🎲 随机", Vector2(68.0, 28.0), 12)
+	btn_rand.pressed.connect(func() -> void:
+		_params.seed = randi_range(10000, 999999)
+		_input_seed.text = str(_params.seed)
+	)
+	hb.add_child(btn_rand)
+
+	_lbl_siege_hint = _make_label("（云梯攻城仅步兵可登城）", 11, Color(0.95, 0.72, 0.34))
+	_lbl_siege_hint.visible = false
+	hb.add_child(_lbl_siege_hint)
+
+	return hb
+
+
+func _build_team_column(team: int, header_text: String, accent: Color) -> VBoxContainer:
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 7)
+
+	# Column header + Faction selector
+	var head_hb: HBoxContainer = HBoxContainer.new()
+	head_hb.add_theme_constant_override("separation", 8)
+	vb.add_child(head_hb)
+
+	var lbl_head: Label = _make_label(header_text, 15, accent)
+	lbl_head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head_hb.add_child(lbl_head)
+
+	var opt_fac: OptionButton = OptionButton.new()
+	opt_fac.custom_minimum_size = Vector2(168.0, 30.0)
+	opt_fac.focus_mode = Control.FOCUS_NONE
+	opt_fac.item_selected.connect(func(idx: int) -> void: _on_faction_selected(team, idx))
+	head_hb.add_child(opt_fac)
+
+	var lbl_desc: Label = _make_label("", 11, COLOR_DIM)
+	lbl_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(lbl_desc)
+
+	# Army summary + preset buttons
+	var sum_hb: HBoxContainer = HBoxContainer.new()
+	sum_hb.add_theme_constant_override("separation", 6)
+	vb.add_child(sum_hb)
+
+	var lbl_summary: Label = _make_label("编队 0/6 · 0 人", 12, COLOR_TEXT)
+	lbl_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sum_hb.add_child(lbl_summary)
+
+	var btn_preset: Button = _make_button("推荐编队", Vector2(78.0, 24.0), 11)
+	btn_preset.pressed.connect(func() -> void:
+		_reset_team_roster(team)
+		_refresh_team_column(team)
+	)
+	sum_hb.add_child(btn_preset)
+
+	var btn_clear: Button = _make_button("清空", Vector2(50.0, 24.0), 11)
+	btn_clear.pressed.connect(func() -> void:
+		(_team_roster[team] as Array).clear()
+		_refresh_team_column(team)
+	)
+	sum_hb.add_child(btn_clear)
+
+	# Scrollable active squad list
+	var list_panel: PanelContainer = PanelContainer.new()
+	list_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list_panel.add_theme_stylebox_override("panel", _make_box(Color(0.13, 0.12, 0.10, 0.90), COLOR_BORDER_MUTED, 1))
+	vb.add_child(list_panel)
+
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	list_panel.add_child(scroll)
+
+	var rows_vb: VBoxContainer = VBoxContainer.new()
+	rows_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rows_vb.add_theme_constant_override("separation", 5)
+	scroll.add_child(rows_vb)
+
+	# Bottom Add-Troop picker
+	var add_hb: HBoxContainer = HBoxContainer.new()
+	add_hb.add_theme_constant_override("separation", 6)
+	vb.add_child(add_hb)
+
+	var opt_unit: OptionButton = OptionButton.new()
+	opt_unit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	opt_unit.custom_minimum_size = Vector2(0.0, 30.0)
+	opt_unit.focus_mode = Control.FOCUS_NONE
+	add_hb.add_child(opt_unit)
+
+	var btn_add: Button = _make_button("+ 添加编队", Vector2(96.0, 30.0), 12)
+	btn_add.add_theme_color_override("font_color", COLOR_GOLD)
+	btn_add.pressed.connect(func() -> void: _on_add_unit_pressed(team))
+	add_hb.add_child(btn_add)
+
+	_team_ui[team] = {
+		"opt_faction": opt_fac,
+		"lbl_desc": lbl_desc,
+		"lbl_summary": lbl_summary,
+		"rows_vb": rows_vb,
+		"opt_unit": opt_unit,
+		"btn_add": btn_add,
+		"unit_ids": [] as Array[String],
+	}
+	return vb
+
+
+func _on_mode_changed(new_mode: String) -> void:
+	if _params.battle_mode == new_mode:
+		return
+	_params.battle_mode = new_mode
+	_reset_team_roster(0)
+	_reset_team_roster(1)
+	_sync_all_ui()
+
+
+func _on_faction_selected(team: int, idx: int) -> void:
+	if idx < 0 or idx >= _faction_ids.size():
+		return
+	var fid: String = _faction_ids[idx]
+	if String(_team_faction[team]) == fid:
+		return
+	_team_faction[team] = fid
+	_reset_team_roster(team)
+	_refresh_team_column(team)
+
+
+func _on_add_unit_pressed(team: int) -> void:
+	var roster: Array[Dictionary] = _team_roster[team] as Array[Dictionary]
+	if roster.size() >= MAX_SQUADS_PER_TEAM:
+		return
+	var ui: Dictionary = _team_ui[team] as Dictionary
+	var opt_unit: OptionButton = ui["opt_unit"] as OptionButton
+	var unit_ids: Array[String] = ui["unit_ids"] as Array[String]
+	var idx: int = opt_unit.selected
+	if idx < 0 or idx >= unit_ids.size():
+		return
+	var uid: String = unit_ids[idx]
+	var udef: Dictionary = _registry.get_unit(uid)
+	if udef.is_empty():
+		return
+	roster.append({
+		"unit_id": uid,
+		"count": int(udef.get("default_squad_size", 18)),
+		"is_commander": roster.is_empty(),
+	})
+	_refresh_team_column(team)
+
+
+func _reset_team_roster(team: int) -> void:
+	if _registry == null:
+		return
+	var fid: String = String(_team_faction[team])
+	_team_roster[team] = BattleSetup.create_default_faction_roster(_registry, fid, _params.is_siege())
+
+
+func _sync_all_ui() -> void:
+	var is_siege: bool = _params.is_siege()
+	_btn_mode_field.add_theme_stylebox_override("normal", _style_btn_normal if is_siege else _style_btn_active)
+	_btn_mode_siege.add_theme_stylebox_override("normal", _style_btn_active if is_siege else _style_btn_normal)
+	_chk_river.set_pressed_no_signal(_params.has_river)
+	_chk_river.disabled = is_siege
+	_input_seed.text = str(_params.seed)
+	_lbl_siege_hint.visible = is_siege
+
+	for i in range(BIOME_SPECS.size()):
+		if String(BIOME_SPECS[i][0]) == _params.biome:
+			_opt_biome.select(i)
+			break
+
+	_refresh_team_column(0)
+	_refresh_team_column(1)
+
+
+func _refresh_team_column(team: int) -> void:
+	if _registry == null:
+		return
+	var ui: Dictionary = _team_ui[team] as Dictionary
+	var fid: String = String(_team_faction[team])
+	var fdef: Dictionary = _registry.get_faction(fid)
+	var opt_fac: OptionButton = ui["opt_faction"] as OptionButton
+	var f_idx: int = _faction_ids.find(fid)
+	if f_idx >= 0 and opt_fac.selected != f_idx:
+		opt_fac.select(f_idx)
+
+	var lbl_desc: Label = ui["lbl_desc"] as Label
+	lbl_desc.text = String(fdef.get("description_zh", ""))
+
+	# Populate faction troop dropdown
+	var opt_unit: OptionButton = ui["opt_unit"] as OptionButton
+	var prev_sel_uid: String = ""
+	var old_ids: Array[String] = ui["unit_ids"] as Array[String]
+	if opt_unit.selected >= 0 and opt_unit.selected < old_ids.size():
+		prev_sel_uid = old_ids[opt_unit.selected]
+
+	opt_unit.clear()
+	var new_ids: Array[String] = []
+	var fac_units: Array[Dictionary] = _registry.get_units_by_faction(fid)
+	for u in fac_units:
+		var uid: String = String(u.get("id", ""))
+		var tier: int = int(u.get("tier", 1))
+		var role_zh: String = String(ROLE_LABELS_ZH.get(String(u.get("role", "")), "兵"))
+		var wage: int = int(u.get("wage", 0))
+		opt_unit.add_item("T%d [%s] %s  (薪%d)" % [tier, role_zh, String(u.get("name_zh", uid)), wage])
+		new_ids.append(uid)
+	ui["unit_ids"] = new_ids
+	if not new_ids.is_empty():
+		var restore_idx: int = new_ids.find(prev_sel_uid)
+		opt_unit.select(restore_idx if restore_idx >= 0 else new_ids.size() - 1)
+
+	# Rebuild selected squad rows
+	var rows_vb: VBoxContainer = ui["rows_vb"] as VBoxContainer
+	for ch in rows_vb.get_children():
+		ch.queue_free()
+
+	var roster: Array[Dictionary] = _team_roster[team] as Array[Dictionary]
+	var total_men: int = 0
+	var total_wage: int = 0
+	for idx in range(roster.size()):
+		var entry: Dictionary = roster[idx]
+		var uid: String = String(entry.get("unit_id", ""))
+		var udef: Dictionary = _registry.get_unit(uid)
+		var cnt: int = int(entry.get("count", 16))
+		total_men += cnt
+		total_wage += cnt * int(udef.get("wage", 0))
+		rows_vb.add_child(_create_roster_row(team, idx, entry, udef))
+
+	if roster.is_empty():
+		var empty_lbl: Label = _make_label("尚未编入部队，请从下方选择兵种添加", 12, COLOR_DIM)
+		empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rows_vb.add_child(empty_lbl)
+
+	var lbl_summary: Label = ui["lbl_summary"] as Label
+	lbl_summary.text = "编队 %d/%d · 总兵力 %d 人 · 周薪 %d" % [roster.size(), MAX_SQUADS_PER_TEAM, total_men, total_wage]
+	var btn_add: Button = ui["btn_add"] as Button
+	btn_add.disabled = roster.size() >= MAX_SQUADS_PER_TEAM
+
+
+func _create_roster_row(team: int, idx: int, entry: Dictionary, udef: Dictionary) -> PanelContainer:
+	var row_panel: PanelContainer = PanelContainer.new()
+	row_panel.add_theme_stylebox_override("panel", _style_row)
+
+	var hb: HBoxContainer = HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 6)
+	row_panel.add_child(hb)
+
+	var is_cmd: bool = bool(entry.get("is_commander", false))
+	var btn_cmd: Button = _make_button("★" if is_cmd else "☆", Vector2(28.0, 26.0), 13)
+	btn_cmd.tooltip_text = "设为统帅亲卫队"
+	btn_cmd.add_theme_color_override("font_color", COLOR_GOLD if is_cmd else COLOR_DIM)
+	btn_cmd.pressed.connect(func() -> void:
+		var roster: Array[Dictionary] = _team_roster[team] as Array[Dictionary]
+		for i in range(roster.size()):
+			roster[i]["is_commander"] = (i == idx)
+		_refresh_team_column(team)
+	)
+	hb.add_child(btn_cmd)
+
+	var tier: int = int(udef.get("tier", 1))
+	var role_zh: String = String(ROLE_LABELS_ZH.get(String(udef.get("role", "")), "兵"))
+	var name_txt: String = "T%d %s [%s]" % [tier, String(udef.get("name_zh", "")), role_zh]
+	var lbl_name: Label = _make_label(name_txt, 12, COLOR_GOLD if is_cmd else COLOR_TEXT)
+	lbl_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl_name.clip_text = true
+	hb.add_child(lbl_name)
+
+	var cnt: int = int(entry.get("count", 16))
+	var btn_minus: Button = _make_button("-", Vector2(26.0, 26.0), 13)
+	btn_minus.pressed.connect(func() -> void:
+		var roster: Array[Dictionary] = _team_roster[team] as Array[Dictionary]
+		roster[idx]["count"] = maxi(MIN_SQUAD_COUNT, int(roster[idx]["count"]) - 4)
+		_refresh_team_column(team)
+	)
+	hb.add_child(btn_minus)
+
+	var lbl_cnt: Label = _make_label("%d人" % cnt, 12, COLOR_TEXT)
+	lbl_cnt.custom_minimum_size = Vector2(40.0, 0.0)
+	lbl_cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hb.add_child(lbl_cnt)
+
+	var btn_plus: Button = _make_button("+", Vector2(26.0, 26.0), 13)
+	btn_plus.pressed.connect(func() -> void:
+		var roster: Array[Dictionary] = _team_roster[team] as Array[Dictionary]
+		roster[idx]["count"] = mini(MAX_SQUAD_COUNT, int(roster[idx]["count"]) + 4)
+		_refresh_team_column(team)
+	)
+	hb.add_child(btn_plus)
+
+	var btn_del: Button = _make_button("×", Vector2(26.0, 26.0), 13)
+	btn_del.add_theme_color_override("font_color", Color(0.94, 0.45, 0.42))
+	btn_del.pressed.connect(func() -> void:
+		var roster: Array[Dictionary] = _team_roster[team] as Array[Dictionary]
+		if idx >= 0 and idx < roster.size():
+			roster.remove_at(idx)
+		_refresh_team_column(team)
+	)
+	hb.add_child(btn_del)
+
+	return row_panel
+
+
+func _on_start_pressed() -> void:
+	var txt: String = _input_seed.text.strip_edges()
+	if txt.is_valid_int():
+		_params.seed = maxi(1, int(txt))
+	if (_team_roster[0] as Array).is_empty():
+		_reset_team_roster(0)
+	if (_team_roster[1] as Array).is_empty():
+		_reset_team_roster(1)
+	close_panel()
+	battle_configured.emit(
+		_params.duplicate_params(),
+		String(_team_faction[0]),
+		_duplicate_roster(_team_roster[0] as Array[Dictionary]),
+		String(_team_faction[1]),
+		_duplicate_roster(_team_roster[1] as Array[Dictionary])
+	)
+
+
+func _duplicate_roster(src: Array[Dictionary]) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for item in src:
+		out.append(item.duplicate(true))
+	return out
+
+
+func _make_label(text: String, font_size: int, color: Color) -> Label:
+	var lbl: Label = Label.new()
+	lbl.text = text
+	lbl.add_theme_font_size_override("font_size", font_size)
+	lbl.add_theme_color_override("font_color", color)
+	return lbl
+
+
+func _make_button(text: String, min_size: Vector2, font_size: int) -> Button:
+	var btn: Button = Button.new()
+	btn.text = text
+	btn.custom_minimum_size = min_size
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.add_theme_font_size_override("font_size", font_size)
+	btn.add_theme_color_override("font_color", COLOR_TEXT)
+	btn.add_theme_stylebox_override("normal", _style_btn_normal)
+	btn.add_theme_stylebox_override("hover", _make_box(Color(0.25, 0.21, 0.16, 0.96), COLOR_GOLD, 2))
+	btn.add_theme_stylebox_override("pressed", _style_btn_active)
+	btn.add_theme_stylebox_override("disabled", _make_box(Color(0.12, 0.11, 0.10, 0.72), Color(0.28, 0.25, 0.22, 0.6), 1))
+	return btn
+
+
+func _make_box(bg: Color, border: Color, border_w: int) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.border_width_left = border_w
+	sb.border_width_right = border_w
+	sb.border_width_top = border_w
+	sb.border_width_bottom = border_w
+	sb.corner_radius_top_left = 4
+	sb.corner_radius_top_right = 4
+	sb.corner_radius_bottom_left = 4
+	sb.corner_radius_bottom_right = 4
+	sb.content_margin_left = 8.0
+	sb.content_margin_right = 8.0
+	sb.content_margin_top = 5.0
+	sb.content_margin_bottom = 5.0
+	return sb

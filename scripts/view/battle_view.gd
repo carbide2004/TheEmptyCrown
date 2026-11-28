@@ -27,6 +27,14 @@ var _sim_accumulator: float = 0.0
 var _hud_refresh_timer: float = 0.0
 var _hud_dirty: bool = true
 var _result_shown: bool = false
+var _paused_before_setup: bool = false
+
+# Custom pre-battle faction & roster state
+var _has_custom_roster: bool = false
+var _team0_faction: String = "aurelia"
+var _team1_faction: String = "greystone"
+var _team0_roster: Array[Dictionary] = []
+var _team1_roster: Array[Dictionary] = []
 
 # Visual containers
 var _soldiers_root: Node3D
@@ -72,6 +80,8 @@ var _rmb_current_ground: Vector2 = Vector2.ZERO
 # Preview pools
 var _preview_dots: Array[MeshInstance3D] = []
 var _preview_arrows: Array[MeshInstance3D] = []
+var _waypoint_dots: Array[MeshInstance3D] = []
+var _waypoint_mat: StandardMaterial3D
 var _selection_rings: Dictionary = {} # squad_id -> MeshInstance3D
 
 
@@ -86,7 +96,11 @@ func _ready() -> void:
 		return
 
 	_preload_unit_textures()
+	hud.init_pre_battle(registry)
+	_team0_roster = BattleSetup.create_default_faction_roster(registry, _team0_faction, current_params.is_siege())
+	_team1_roster = BattleSetup.create_default_faction_roster(registry, _team1_faction, current_params.is_siege())
 	_start_new_battle()
+	_open_pre_battle_setup(true)
 
 
 func _setup_environment() -> void:
@@ -247,6 +261,14 @@ func _setup_shared_resources() -> void:
 	_preview_arrow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_preview_arrow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
+	_waypoint_mat = StandardMaterial3D.new()
+	_waypoint_mat.albedo_color = Color(0.45, 0.88, 0.82, 0.88)
+	_waypoint_mat.emission_enabled = true
+	_waypoint_mat.emission = Color(0.36, 0.82, 0.76)
+	_waypoint_mat.emission_energy_multiplier = 1.25
+	_waypoint_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_waypoint_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
 
 func _setup_scene_roots() -> void:
 	terrain_view = TerrainMeshView.new()
@@ -287,6 +309,36 @@ func _setup_scene_roots() -> void:
 	hud.speed_toggled.connect(_toggle_speed)
 	hud.restart_requested.connect(_start_new_battle)
 	hud.regenerate_requested.connect(_start_battle_with_params)
+	hud.setup_requested.connect(func() -> void: _open_pre_battle_setup(true))
+	hud.custom_battle_requested.connect(_on_custom_battle_configured)
+	hud.setup_cancelled.connect(_on_pre_battle_cancelled)
+
+
+func _open_pre_battle_setup(allow_cancel: bool) -> void:
+	_paused_before_setup = paused
+	paused = true
+	_hud_dirty = true
+	hud.open_pre_battle(current_params, _team0_faction, _team0_roster, _team1_faction, _team1_roster, allow_cancel)
+
+
+func _on_pre_battle_cancelled() -> void:
+	paused = _paused_before_setup
+	_hud_dirty = true
+
+
+func _on_custom_battle_configured(
+	p_params: BattleSceneParams,
+	f0: String,
+	r0: Array[Dictionary],
+	f1: String,
+	r1: Array[Dictionary]
+) -> void:
+	_team0_faction = f0
+	_team1_faction = f1
+	_team0_roster = r0
+	_team1_roster = r1
+	_has_custom_roster = true
+	_start_battle_with_params(p_params)
 
 
 func _start_new_battle() -> void:
@@ -324,7 +376,11 @@ func _start_battle_with_params(p_params: BattleSceneParams) -> void:
 	_hud_dirty = true
 	_hud_refresh_timer = 0.0
 
-	var setup: BattleSetup = BattleSetup.create_from_params(current_params)
+	var setup: BattleSetup
+	if _has_custom_roster:
+		setup = BattleSetup.create_custom_battle(registry, current_params, _team0_faction, _team0_roster, _team1_faction, _team1_roster)
+	else:
+		setup = BattleSetup.create_from_params(current_params)
 	world = BattleWorld.new()
 	if not world.initialize(setup, registry, true):
 		push_error("BattleView: BattleWorld failed to initialize.")
@@ -354,10 +410,12 @@ func _start_battle_with_params(p_params: BattleSceneParams) -> void:
 		if sq.team == 0:
 			selected_squad_ids.append(sq.id)
 
+	var f0_name: String = String(registry.get_faction(String(setup.team_factions.get(0, "aurelia"))).get("name_zh", "奥瑞恩王国"))
+	var f1_name: String = String(registry.get_faction(String(setup.team_factions.get(1, "greystone"))).get("name_zh", "格雷石共和国"))
 	if world.siege_layout != null:
-		hud.show_callout("🏰 云梯攻城战 — 架设云梯夺取城头，杀入内城占领主堡旗帜！", Color(0.98, 0.80, 0.36), 3.6)
+		hud.show_callout("🏰 云梯攻城战 — %s 攻打 %s" % [f0_name, f1_name], Color(0.98, 0.80, 0.36), 3.6)
 	else:
-		hud.show_callout("⚔ 野外遭遇战 — 奥瑞恩王国 vs 格雷石共和国", Color(0.95, 0.82, 0.40), 3.0)
+		hud.show_callout("⚔ 野外遭遇战 — %s vs %s" % [f0_name, f1_name], Color(0.95, 0.82, 0.40), 3.0)
 
 
 func _preload_unit_textures() -> void:
@@ -543,61 +601,57 @@ func _spawn_squad_banner(sq: SquadSim, primary: Color, secondary: Color) -> void
 	label.outline_modulate = Color(0.06, 0.05, 0.04, 0.95)
 	label.modulate = secondary if sq.team == 0 else Color(0.76, 0.92, 0.80)
 	label.pixel_size = 0.0115
-	label.position = Vector3(0.0, 0.65, 0.0)
+	label.position = Vector3(0.0, 0.78, 0.0)
 	root.add_child(label)
 
-	# Morale bar background + fill (billboarded QuadMeshes)
-	var bar_bg: MeshInstance3D = MeshInstance3D.new()
-	var bg_q: QuadMesh = QuadMesh.new()
-	bg_q.size = Vector2(2.6, 0.28)
-	bar_bg.mesh = bg_q
-	var bg_m: StandardMaterial3D = StandardMaterial3D.new()
-	bg_m.albedo_color = Color(0.08, 0.07, 0.06, 0.88)
-	bg_m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	bg_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bg_m.no_depth_test = true
-	bg_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bar_bg.material_override = bg_m
-	bar_bg.position = Vector3(0.0, 0.22, 0.0)
+	# Dual floating bar plate: Top Red Strength (headcount) + Bottom Gold Morale
+	var bar_bg: MeshInstance3D = _make_banner_quad(Vector2(2.68, 0.44), Color(0.08, 0.07, 0.06, 0.88), true, 0)
+	bar_bg.position = Vector3(0.0, 0.24, 0.0)
 	root.add_child(bar_bg)
 
-	var bar_fg: MeshInstance3D = MeshInstance3D.new()
-	var fg_q: QuadMesh = QuadMesh.new()
-	fg_q.size = Vector2(2.48, 0.18)
-	bar_fg.mesh = fg_q
-	var fg_m: StandardMaterial3D = StandardMaterial3D.new()
-	fg_m.albedo_color = primary.lerp(secondary, 0.35)
-	fg_m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	fg_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fg_m.no_depth_test = true
-	bar_fg.material_override = fg_m
-	bar_fg.position = Vector3(0.0, 0.22, 0.02)
-	root.add_child(bar_fg)
+	var strength_fg: MeshInstance3D = _make_banner_quad(Vector2(2.52, 0.16), Color(0.86, 0.26, 0.23, 1.0), false, 1)
+	strength_fg.position = Vector3(0.0, 0.33, 0.0)
+	root.add_child(strength_fg)
+
+	var morale_fg: MeshInstance3D = _make_banner_quad(Vector2(2.52, 0.14), Color(0.90, 0.74, 0.30, 1.0), false, 1)
+	morale_fg.position = Vector3(0.0, 0.14, 0.0)
+	root.add_child(morale_fg)
 
 	# Faction crest diamond badge
-	var crest: MeshInstance3D = MeshInstance3D.new()
-	var cr_q: QuadMesh = QuadMesh.new()
-	cr_q.size = Vector2(0.55, 0.68)
-	crest.mesh = cr_q
-	var cr_m: StandardMaterial3D = StandardMaterial3D.new()
-	cr_m.albedo_color = primary
-	cr_m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	cr_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	cr_m.no_depth_test = true
-	crest.material_override = cr_m
-	crest.position = Vector3(0.0, 1.25, 0.0)
+	var crest: MeshInstance3D = _make_banner_quad(Vector2(0.55, 0.68), primary, false, 1)
+	crest.position = Vector3(0.0, 1.38, 0.0)
 	root.add_child(crest)
 
 	_squad_banners[sq.id] = {
 		"root": root,
 		"label": label,
-		"bar_fg": bar_fg,
-		"bar_fg_mat": fg_m,
-		"crest_mat": cr_m,
+		"strength_fg": strength_fg,
+		"morale_fg": morale_fg,
+		"morale_fg_mat": morale_fg.material_override as StandardMaterial3D,
+		"crest_mat": crest.material_override as StandardMaterial3D,
 		"primary": primary,
 		"secondary": secondary,
 		"last_text": "",
 	}
+
+
+func _make_banner_quad(size: Vector2, color: Color, use_alpha: bool, prio: int) -> MeshInstance3D:
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	var q: QuadMesh = QuadMesh.new()
+	q.size = size
+	mi.mesh = q
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.billboard_keep_scale = true
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.no_depth_test = true
+	mat.render_priority = prio
+	if use_alpha:
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mi.material_override = mat
+	return mi
 
 
 func _process(delta: float) -> void:
@@ -625,6 +679,7 @@ func _process(delta: float) -> void:
 
 	if _rmb_dragging:
 		_update_formation_drag_preview()
+	_sync_waypoint_paths()
 
 	_hud_refresh_timer += delta
 	if _hud_dirty or _hud_refresh_timer >= HUD_REFRESH_INTERVAL:
@@ -640,6 +695,13 @@ func _process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if world == null:
+		return
+	if hud != null and hud.is_pre_battle_open():
+		if event is InputEventKey:
+			var k_pre: InputEventKey = event as InputEventKey
+			if k_pre.pressed and not k_pre.echo and k_pre.physical_keycode == KEY_ESCAPE:
+				hud.close_pre_battle()
+				_on_pre_battle_cancelled()
 		return
 
 	if event is InputEventKey:
@@ -678,9 +740,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				if _rmb_down:
 					if _rmb_dragging:
-						_commit_formation_drag_order()
+						_commit_formation_drag_order(mb.shift_pressed)
 					else:
-						_handle_right_click(mb.position)
+						_handle_right_click(mb.position, mb.shift_pressed)
 				_rmb_down = false
 				_rmb_dragging = false
 				_clear_drag_preview()
@@ -739,6 +801,8 @@ func _handle_key_press(keycode: int, shift_held: bool) -> void:
 			hud.toggle_help()
 		KEY_G:
 			hud.toggle_scene_generator()
+		KEY_B:
+			_open_pre_battle_setup(true)
 		KEY_R:
 			_start_new_battle()
 
@@ -846,7 +910,7 @@ func _finish_box_select(p0: Vector2, p1: Vector2, shift_held: bool) -> void:
 				selected_squad_ids.append(sq.id)
 
 
-func _handle_right_click(screen_pos: Vector2) -> void:
+func _handle_right_click(screen_pos: Vector2, shift_held: bool = false) -> void:
 	var pick_g: Dictionary = rts_camera.screen_to_ground(screen_pos)
 	var has_ground: bool = bool(pick_g["hit"])
 	var ground_xz: Vector2 = Vector2.ZERO
@@ -859,7 +923,7 @@ func _handle_right_click(screen_pos: Vector2) -> void:
 		return
 
 	# 0. Total War RTS Ladder Assault Order: Right-Click any Assault Ladder with Infantry!
-	if world.siege_layout != null:
+	if world.siege_layout != null and not shift_held:
 		var clicked_eng: SiegeEngineSim = _pick_operational_siege_engine(screen_pos, ground_xz, has_ground)
 		if clicked_eng != null:
 			var assigned_any: bool = false
@@ -875,7 +939,7 @@ func _handle_right_click(screen_pos: Vector2) -> void:
 				hud.show_callout("🪜 部队前往%s：%s" % [act_str, clicked_eng.name_zh], Color(0.98, 0.86, 0.38), 2.2)
 				return
 
-	# 1. Check if clicking an enemy squad -> ATTACK / CHARGE
+	# 1. Check if clicking an enemy squad -> ATTACK / CHARGE (supports Shift queueing!)
 	var enemy_sq: SquadSim = _pick_squad_near_screen(screen_pos, 1, 58.0)
 	if enemy_sq == null and has_ground:
 		enemy_sq = _pick_squad_near_world(ground_xz, 1, 7.0)
@@ -883,22 +947,25 @@ func _handle_right_click(screen_pos: Vector2) -> void:
 	if enemy_sq != null:
 		var pursue_routed: bool = (enemy_sq.order == SquadSim.Order.ROUTING)
 		for sq in active_selected:
-			sq.issue_attack(enemy_sq.id, sq.is_mounted(), pursue_routed)
+			if shift_held:
+				sq.queue_attack(enemy_sq.id, sq.is_mounted(), pursue_routed)
+			else:
+				sq.issue_attack(enemy_sq.id, sq.is_mounted(), pursue_routed)
 		var ec: Vector2 = enemy_sq.get_centroid()
 		_spawn_ground_ring_vfx(Vector3(ec.x, world.terrain.get_height(ec.x, ec.y) + 0.12, ec.y), Color(0.95, 0.28, 0.22), 4.5, 0.55)
 		return
 
-	# 2. Otherwise Right-Click Ground -> Move selected squads in clean side-by-side line
+	# 2. Otherwise Right-Click Ground -> Move (or Shift+RMB Waypoint Queue) in side-by-side line
 	if not has_ground:
 		return
 	var dest_2d: Vector2 = world.terrain.clamp_position(ground_xz, 5.0)
 
-	var group_center: Vector2 = Vector2.ZERO
+	var group_origin: Vector2 = Vector2.ZERO
 	for sq in active_selected:
-		group_center += sq.get_centroid()
-	group_center /= float(active_selected.size())
+		group_origin += sq.get_last_planned_pos() if shift_held else sq.get_centroid()
+	group_origin /= float(active_selected.size())
 
-	var face: Vector2 = (dest_2d - group_center).normalized()
+	var face: Vector2 = (dest_2d - group_origin).normalized()
 	if face.length_squared() < 0.001:
 		face = Vector2(0.0, -1.0)
 	var right_vec: Vector2 = Vector2(-face.y, face.x)
@@ -909,9 +976,13 @@ func _handle_right_click(screen_pos: Vector2) -> void:
 		var spacing: float = 15.0
 		var offset_x: float = (float(i) - float(total_n - 1) * 0.5) * spacing
 		var sq_dest: Vector2 = world.terrain.clamp_position(dest_2d + right_vec * offset_x, 5.0)
-		sq.issue_move(sq_dest, face)
+		if shift_held:
+			sq.queue_move(sq_dest, face)
+		else:
+			sq.issue_move(sq_dest, face)
 
-	_spawn_ground_ring_vfx(Vector3(dest_2d.x, world.terrain.get_height(dest_2d.x, dest_2d.y) + 0.12, dest_2d.y), Color(0.95, 0.82, 0.36), 3.2, 0.45)
+	var ring_col: Color = Color(0.42, 0.88, 0.82) if shift_held else Color(0.95, 0.82, 0.36)
+	_spawn_ground_ring_vfx(Vector3(dest_2d.x, world.terrain.get_height(dest_2d.x, dest_2d.y) + 0.12, dest_2d.y), ring_col, 3.2, 0.45)
 
 
 func _pick_operational_siege_engine(screen_pos: Vector2, ground_xz: Vector2, has_ground: bool) -> SiegeEngineSim:
@@ -1042,11 +1113,75 @@ func _format_drag_terrain_tag(pos_xz: Vector2, elev_m: float) -> String:
 	return tag
 
 
-func _commit_formation_drag_order() -> void:
+func _commit_formation_drag_order(shift_held: bool = false) -> void:
 	var plan: Array[Dictionary] = _compute_drag_plan()
 	for item in plan:
 		var sq: SquadSim = item["squad"] as SquadSim
-		sq.issue_move(item["center"] as Vector2, item["facing"] as Vector2, int(item["columns"]))
+		if shift_held:
+			sq.queue_move(item["center"] as Vector2, item["facing"] as Vector2, int(item["columns"]))
+		else:
+			sq.issue_move(item["center"] as Vector2, item["facing"] as Vector2, int(item["columns"]))
+
+
+func _sync_waypoint_paths() -> void:
+	## Draws terrain-hugging route breadcrumbs & waypoint nodes for selected squads with active/queued waypoints.
+	var dot_idx: int = 0
+	for sq_id in selected_squad_ids:
+		var sq: SquadSim = world.get_squad(sq_id)
+		if sq == null or sq.team != 0 or sq.get_fighting_count() <= 0:
+			continue
+		if sq.order != SquadSim.Order.MOVE and sq.order_queue.is_empty():
+			continue
+
+		var pts: Array[Vector2] = [sq.get_centroid()]
+		if sq.order == SquadSim.Order.MOVE:
+			pts.append(sq.target_pos)
+		elif (sq.order == SquadSim.Order.ATTACK_SQUAD or sq.order == SquadSim.Order.CHARGE) and sq.target_squad_id > 0:
+			var tsq: SquadSim = world.get_squad(sq.target_squad_id)
+			if tsq != null and tsq.get_alive_count() > 0:
+				pts.append(tsq.get_centroid())
+
+		for q_item in sq.order_queue:
+			var q_type: String = String(q_item.get("type", ""))
+			if q_type == "move":
+				pts.append(q_item["pos"] as Vector2)
+			elif q_type == "attack":
+				var q_sq: SquadSim = world.get_squad(int(q_item.get("target_squad_id", -1)))
+				if q_sq != null and q_sq.get_alive_count() > 0:
+					pts.append(q_sq.get_centroid())
+
+		if pts.size() < 2:
+			continue
+
+		for leg in range(pts.size() - 1):
+			var a: Vector2 = pts[leg]
+			var b: Vector2 = pts[leg + 1]
+			var leg_len: float = a.distance_to(b)
+			var steps: int = clampi(int(leg_len / 3.4), 1, 16)
+			for s_i in range(1, steps + 1):
+				var t: float = float(s_i) / float(steps)
+				var p: Vector2 = a.lerp(b, t)
+				var is_node: bool = (s_i == steps)
+				var dot: MeshInstance3D = _get_or_create_waypoint_dot(dot_idx)
+				dot.visible = true
+				dot.position = Vector3(p.x, world.terrain.get_height(p.x, p.y) + 0.16, p.y)
+				var sc: float = 1.55 if is_node else 0.52
+				dot.scale = Vector3(sc, 1.0, sc)
+				dot_idx += 1
+
+	for i in range(dot_idx, _waypoint_dots.size()):
+		_waypoint_dots[i].visible = false
+
+
+func _get_or_create_waypoint_dot(idx: int) -> MeshInstance3D:
+	while _waypoint_dots.size() <= idx:
+		var m: MeshInstance3D = MeshInstance3D.new()
+		m.mesh = _preview_dot_mesh
+		m.material_override = _waypoint_mat
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_preview_root.add_child(m)
+		_waypoint_dots.append(m)
+	return _waypoint_dots[idx]
 
 
 func _clear_drag_preview() -> void:
@@ -1244,8 +1379,9 @@ func _sync_squad_banners() -> void:
 		var b: Dictionary = _squad_banners[sq.id] as Dictionary
 		var root: Node3D = b["root"] as Node3D
 		var label: Label3D = b["label"] as Label3D
-		var bar_fg: MeshInstance3D = b["bar_fg"] as MeshInstance3D
-		var bar_fg_mat: StandardMaterial3D = b["bar_fg_mat"] as StandardMaterial3D
+		var strength_fg: MeshInstance3D = b["strength_fg"] as MeshInstance3D
+		var morale_fg: MeshInstance3D = b["morale_fg"] as MeshInstance3D
+		var morale_fg_mat: StandardMaterial3D = b["morale_fg_mat"] as StandardMaterial3D
 		var crest_mat: StandardMaterial3D = b["crest_mat"] as StandardMaterial3D
 
 		var alive_n: int = sq.get_alive_count()
@@ -1279,14 +1415,17 @@ func _sync_squad_banners() -> void:
 			b["last_text"] = next_text
 			label.text = next_text
 
+		var hp_ratio: float = clampf(float(alive_n) / float(maxi(1, sq.initial_count)), 0.02, 1.0)
+		strength_fg.scale = Vector3(hp_ratio, 1.0, 1.0)
+
 		var m_ratio: float = clampf(sq.morale / 100.0, 0.02, 1.0)
-		bar_fg.scale = Vector3(m_ratio, 1.0, 1.0)
+		morale_fg.scale = Vector3(m_ratio, 1.0, 1.0)
 		if sq.morale > 55.0:
-			bar_fg_mat.albedo_color = Color(0.32, 0.80, 0.42) if sq.team == 1 else Color(0.90, 0.74, 0.30)
+			morale_fg_mat.albedo_color = Color(0.90, 0.74, 0.30)
 		elif sq.morale > 28.0:
-			bar_fg_mat.albedo_color = Color(0.95, 0.62, 0.22)
+			morale_fg_mat.albedo_color = Color(0.95, 0.58, 0.20)
 		else:
-			bar_fg_mat.albedo_color = Color(0.92, 0.25, 0.22)
+			morale_fg_mat.albedo_color = Color(0.94, 0.32, 0.22)
 
 		if _selection_rings.has(sq.id):
 			var ring: MeshInstance3D = _selection_rings[sq.id] as MeshInstance3D
@@ -1315,7 +1454,8 @@ func _format_squad_banner_text(sq: SquadSim, alive_n: int, c: Vector2, gy: float
 	elif world.terrain.is_in_snow(c.x, c.y):
 		terrain_tag = " ❄雪地"
 	var fatigue_tag: String = (" [%s]" % sq.get_fatigue_label_zh()) if sq.get_fatigue_tier() >= SoldierSim.FatigueTier.TIRED else ""
-	return "%s%s (%d)%s%s%s" % [star, unit_name, alive_n, braced_tag, terrain_tag, fatigue_tag]
+	var ammo_tag: String = " [弹尽]" if (sq.is_ranged() and not sq.has_ammo()) else ""
+	return "%s%s (%d)%s%s%s%s" % [star, unit_name, alive_n, braced_tag, terrain_tag, fatigue_tag, ammo_tag]
 
 
 func _sync_projectiles(_delta: float) -> void:

@@ -58,6 +58,35 @@ func has_unit(unit_id: String) -> bool:
 	return units.has(unit_id)
 
 
+func get_all_faction_ids() -> Array[String]:
+	const PREFERRED_ORDER: Array[String] = ["aurelia", "greystone", "valgard", "frostmarch", "ashland", "solari"]
+	var out: Array[String] = []
+	for fid in PREFERRED_ORDER:
+		if factions.has(fid):
+			out.append(fid)
+	for key in factions.keys():
+		var s: String = String(key)
+		if not out.has(s):
+			out.append(s)
+	return out
+
+
+func get_units_by_faction(faction_id: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for key in units.keys():
+		var u: Dictionary = units[key] as Dictionary
+		if String(u.get("faction", "")) == faction_id:
+			out.append(u)
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ta: int = int(a.get("tier", 1))
+		var tb: int = int(b.get("tier", 1))
+		if ta != tb:
+			return ta < tb
+		return String(a.get("id", "")) < String(b.get("id", ""))
+	)
+	return out
+
+
 func get_all_unit_ids() -> Array[String]:
 	var out: Array[String] = []
 	for key in units.keys():

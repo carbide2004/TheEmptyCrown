@@ -559,8 +559,29 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 				else:
 					s.attack_timer = 0.35
 
-	if sq.order == SquadSim.Order.MOVE and all_arrived:
-		sq.order = SquadSim.Order.HOLD
+	if sq.order == SquadSim.Order.MOVE:
+		var has_next_wp: bool = not sq.order_queue.is_empty()
+		var passed_intermediate: bool = has_next_wp and sq.get_centroid().distance_to(sq.target_pos) <= (4.6 if is_mounted_unit else 3.4)
+		if passed_intermediate or all_arrived:
+			if not _advance_squad_order_queue(sq):
+				sq.order = SquadSim.Order.HOLD
+
+
+func _advance_squad_order_queue(sq: SquadSim) -> bool:
+	while not sq.order_queue.is_empty():
+		var item: Dictionary = sq.pop_next_queued_order()
+		var kind: String = String(item.get("type", ""))
+		if kind == "move":
+			sq.issue_move(item["pos"] as Vector2, item["facing"] as Vector2, int(item.get("cols", -1)), false)
+			return true
+		elif kind == "attack":
+			var tid: int = int(item.get("target_squad_id", -1))
+			var tsq: SquadSim = get_squad(tid)
+			var allow_pursue: bool = bool(item.get("pursue_routing", false))
+			if tsq != null and (tsq.get_fighting_count() > 0 or (allow_pursue and tsq.get_alive_count() > 0)):
+				sq.issue_attack(tid, bool(item.get("charge", false)), allow_pursue, false)
+				return true
+	return false
 
 
 func _resolve_squad_attack_target(sq: SquadSim) -> SquadSim:
@@ -576,6 +597,8 @@ func _resolve_squad_attack_target(sq: SquadSim) -> SquadSim:
 			return target_sq
 
 	sq.pursue_routing = false
+	if _advance_squad_order_queue(sq):
+		return get_squad(sq.target_squad_id) if (sq.order == SquadSim.Order.ATTACK_SQUAD or sq.order == SquadSim.Order.CHARGE) else null
 	target_sq = _find_nearest_enemy_squad(sq)
 	if target_sq != null:
 		sq.target_squad_id = target_sq.id
@@ -1270,6 +1293,7 @@ func _step_morale(dt: float) -> void:
 		# Trigger ROUTING when morale breaks!
 		if sq.morale <= 12.0:
 			sq.order = SquadSim.Order.ROUTING
+			sq.clear_order_queue()
 			sq.rout_triggered = true
 			sq.rout_count += 1
 			sq.rout_elapsed = 0.0

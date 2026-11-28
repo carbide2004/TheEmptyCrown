@@ -11,6 +11,15 @@ signal pause_toggled()
 signal speed_toggled()
 signal restart_requested()
 signal regenerate_requested(params: BattleSceneParams)
+signal setup_requested()
+signal custom_battle_requested(
+	params: BattleSceneParams,
+	team0_faction: String,
+	team0_roster: Array[Dictionary],
+	team1_faction: String,
+	team1_roster: Array[Dictionary]
+)
+signal setup_cancelled()
 
 const COLOR_BG_DARK: Color = Color(0.11, 0.10, 0.09, 0.90)
 const COLOR_BG_PANEL: Color = Color(0.16, 0.14, 0.12, 0.92)
@@ -113,6 +122,9 @@ var _result_title: Label
 var _result_summary: Label
 var _result_rows_vbox: VBoxContainer
 
+# Modular Pre-Battle Faction & Roster Setup modal
+var _pre_battle_panel: PreBattlePanel
+
 
 func _ready() -> void:
 	layer = 10
@@ -209,6 +221,33 @@ func set_drag_elevation_pill(active: bool, screen_pos: Vector2 = Vector2.ZERO, e
 
 func hide_result_modal() -> void:
 	_result_backdrop.visible = false
+
+
+func init_pre_battle(registry: DataRegistry) -> void:
+	if _pre_battle_panel != null:
+		_pre_battle_panel.initialize(registry)
+
+
+func open_pre_battle(
+	params: BattleSceneParams,
+	f0: String,
+	r0: Array[Dictionary],
+	f1: String,
+	r1: Array[Dictionary],
+	allow_cancel: bool = true
+) -> void:
+	if _pre_battle_panel != null:
+		hide_result_modal()
+		_pre_battle_panel.open_panel(params, f0, r0, f1, r1, allow_cancel)
+
+
+func close_pre_battle() -> void:
+	if _pre_battle_panel != null:
+		_pre_battle_panel.close_panel()
+
+
+func is_pre_battle_open() -> bool:
+	return _pre_battle_panel != null and _pre_battle_panel.visible
 
 
 func setup_for_battle(world: BattleWorld, unit_textures: Dictionary) -> void:
@@ -343,16 +382,31 @@ func _refresh_squad_cards(world: BattleWorld, selected_ids: Array[int]) -> void:
 		var panel: PanelContainer = w["panel"] as PanelContainer
 		var lbl_count: Label = w["count"] as Label
 		var lbl_order: Label = w["order"] as Label
+		var bar_strength: ProgressBar = w["strength"] as ProgressBar
 		var bar_morale: ProgressBar = w["morale"] as ProgressBar
 		var bar_stamina: ProgressBar = w["stamina"] as ProgressBar
+		var bar_ammo: ProgressBar = w.get("ammo_bar", null) as ProgressBar
+		var lbl_ammo: Label = w.get("ammo_lbl", null) as Label
 
 		var alive_n: int = sq.get_alive_count()
 		lbl_count.text = "%d/%d" % [alive_n, sq.initial_count]
+		bar_strength.value = clampf(float(alive_n) / float(maxi(1, sq.initial_count)) * 100.0, 0.0, 100.0)
 		var f_tier: int = sq.get_fatigue_tier()
 		var is_routing: bool = (sq.order == SquadSim.Order.ROUTING)
 		lbl_order.text = ("%s·%s" % [sq.get_order_label_zh(), sq.get_fatigue_label_zh()]) if (not is_routing and alive_n > 0 and f_tier >= SoldierSim.FatigueTier.TIRED) else sq.get_order_label_zh()
 		bar_morale.value = sq.morale
 		bar_stamina.value = sq.cached_avg_stamina
+
+		if bar_ammo != null and lbl_ammo != null:
+			var max_ammo: int = maxi(1, sq.get_max_ammo())
+			var avg_ammo: int = int(round(sq.get_average_ammo()))
+			bar_ammo.value = clampf(float(avg_ammo) / float(max_ammo) * 100.0, 0.0, 100.0)
+			var ammo_txt: String = "弹尽" if avg_ammo <= 0 else "%d/%d" % [avg_ammo, max_ammo]
+			if ammo_txt != String(w.get("last_ammo_txt", "")):
+				w["last_ammo_txt"] = ammo_txt
+				lbl_ammo.text = ammo_txt
+				var ammo_col: Color = Color(0.95, 0.36, 0.32) if avg_ammo <= 0 else (Color(0.96, 0.72, 0.28) if avg_ammo * 4 <= max_ammo else Color(0.68, 0.84, 0.96))
+				lbl_ammo.add_theme_color_override("font_color", ammo_col)
 
 		var stam_col_key: int = 2 if f_tier >= SoldierSim.FatigueTier.VERY_TIRED else (1 if f_tier >= SoldierSim.FatigueTier.TIRED else 0)
 		if stam_col_key != int(w.get("last_stam_col", -1)):
@@ -461,6 +515,13 @@ func _build_ui() -> void:
 	_build_elevation_pill()
 	_build_bottom_dock()
 	_build_result_modal()
+	_pre_battle_panel = PreBattlePanel.new()
+	_pre_battle_panel.name = "PreBattlePanel"
+	_pre_battle_panel.battle_configured.connect(func(p: BattleSceneParams, f0: String, r0: Array[Dictionary], f1: String, r1: Array[Dictionary]) -> void:
+		custom_battle_requested.emit(p, f0, r0, f1, r1)
+	)
+	_pre_battle_panel.cancelled.connect(func() -> void: setup_cancelled.emit())
+	_root.add_child(_pre_battle_panel)
 
 
 func _build_top_bar() -> void:
@@ -472,7 +533,7 @@ func _build_top_bar() -> void:
 	_root.add_child(top_anchor)
 
 	var bar_panel: PanelContainer = PanelContainer.new()
-	bar_panel.custom_minimum_size = Vector2(1020.0, 68.0)
+	bar_panel.custom_minimum_size = Vector2(1120.0, 68.0)
 	bar_panel.add_theme_stylebox_override("panel", _make_panel_style(COLOR_BG_DARK, COLOR_BORDER_GOLD, 2))
 	top_anchor.add_child(bar_panel)
 
@@ -548,7 +609,12 @@ func _build_top_bar() -> void:
 	btn_restart.pressed.connect(func() -> void: restart_requested.emit())
 	ctrl_row.add_child(btn_restart)
 
-	_btn_scene_gen = _make_button("🗺 场景 (G)", Vector2(94.0, 26.0), 12)
+	var btn_setup: Button = _make_button("⚔ 整军 (B)", Vector2(92.0, 26.0), 12)
+	btn_setup.add_theme_color_override("font_color", COLOR_BORDER_GOLD)
+	btn_setup.pressed.connect(func() -> void: setup_requested.emit())
+	ctrl_row.add_child(btn_setup)
+
+	_btn_scene_gen = _make_button("🗺 场景 (G)", Vector2(92.0, 26.0), 12)
 	_btn_scene_gen.add_theme_color_override("font_color", COLOR_BORDER_GOLD)
 	_btn_scene_gen.pressed.connect(toggle_scene_generator)
 	ctrl_row.add_child(_btn_scene_gen)
@@ -602,6 +668,7 @@ func _build_help_card() -> void:
 	var lines: PackedStringArray = PackedStringArray([
 		"• 左键点击 / 拖拽框选：选中部队 (Shift 多选)",
 		"• 右键地面：移动 | 右键敌军：进攻/冲锋（右键溃逃敌军可追击阻止重整）",
+		"• Shift+右键 / Shift+右键拖拽：设置连续行军/绕后包抄途径点",
 		"• 右键按住拖拽地面：拉出战线宽度与朝向（显示海拔与密林/雪地/涉水）",
 		"• 1-6：快选部队 | F1-F4：横列/盾墙/散兵/楔形",
 		"• 云梯攻城：选步兵右键云梯架设攀登，夺城头后沿内阶杀入主堡！",
@@ -889,7 +956,7 @@ func _build_callout_banner() -> void:
 func _build_bottom_dock() -> void:
 	var bottom_vbox: VBoxContainer = VBoxContainer.new()
 	bottom_vbox.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom_vbox.offset_top = -208.0
+	bottom_vbox.offset_top = -226.0
 	bottom_vbox.offset_bottom = -10.0
 	bottom_vbox.alignment = BoxContainer.ALIGNMENT_END
 	bottom_vbox.add_theme_constant_override("separation", 8)
@@ -955,7 +1022,7 @@ func _create_squad_card(
 	tex: Texture2D
 ) -> Dictionary:
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(144.0, 138.0)
+	panel.custom_minimum_size = Vector2(150.0, 156.0)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.add_theme_stylebox_override("panel", _make_panel_style(COLOR_BG_PANEL, COLOR_BORDER_MUTED, 1))
 	_cards_hbox.add_child(panel)
@@ -1002,51 +1069,83 @@ func _create_squad_card(
 
 	# Sprite thumbnail
 	var thumb_wrap: CenterContainer = CenterContainer.new()
-	thumb_wrap.custom_minimum_size = Vector2(0.0, 56.0)
+	thumb_wrap.custom_minimum_size = Vector2(0.0, 50.0)
 	thumb_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(thumb_wrap)
 
 	var thumb: TextureRect = TextureRect.new()
-	thumb.custom_minimum_size = Vector2(60.0, 56.0)
+	thumb.custom_minimum_size = Vector2(54.0, 50.0)
 	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	thumb.texture = tex
 	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	thumb_wrap.add_child(thumb)
 
-	# Count & Order row
-	var stat_row: HBoxContainer = HBoxContainer.new()
-	stat_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(stat_row)
-
-	var count_lbl: Label = _make_label("%d/%d" % [sq.initial_count, sq.initial_count], 12, COLOR_TEXT_MAIN)
-	count_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	count_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stat_row.add_child(count_lbl)
-
+	# Compact order / fatigue status label
 	var order_lbl: Label = _make_label("驻守", 11, COLOR_TEXT_DIM)
+	order_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	order_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stat_row.add_child(order_lbl)
+	vb.add_child(order_lbl)
 
-	# Morale bar (gold) + Stamina bar (emerald/amber/red)
-	var m_bar: ProgressBar = _make_morale_bar(Color(0.84, 0.68, 0.28))
-	m_bar.custom_minimum_size = Vector2(0.0, 7.0)
-	m_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(m_bar)
+	# Unified labeled stat bars: 兵(Red strength) + 士(Gold morale) + 体(Stamina) + 箭(Ammo, ranged only)
+	var hp_row: Dictionary = _add_card_stat_bar(vb, "兵", Color(0.84, 0.26, 0.23), 7.0, 100.0, "%d/%d" % [sq.initial_count, sq.initial_count])
+	var m_row: Dictionary = _add_card_stat_bar(vb, "士", Color(0.84, 0.68, 0.28), 6.0, 85.0)
+	var s_row: Dictionary = _add_card_stat_bar(vb, "体", Color(0.32, 0.78, 0.62), 6.0, 100.0)
 
-	var s_bar: ProgressBar = _make_morale_bar(Color(0.32, 0.78, 0.62))
-	s_bar.custom_minimum_size = Vector2(0.0, 6.0)
-	s_bar.value = 100.0
-	s_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.add_child(s_bar)
+	var a_bar: ProgressBar = null
+	var a_lbl: Label = null
+	if sq.is_ranged():
+		var max_ammo: int = sq.get_max_ammo()
+		var a_row: Dictionary = _add_card_stat_bar(vb, "箭", Color(0.45, 0.72, 0.92), 6.0, 100.0, "%d/%d" % [max_ammo, max_ammo])
+		a_bar = a_row["bar"] as ProgressBar
+		a_lbl = a_row["val"] as Label
 
 	return {
 		"panel": panel,
-		"count": count_lbl,
+		"strength": hp_row["bar"] as ProgressBar,
+		"count": hp_row["val"] as Label,
 		"order": order_lbl,
-		"morale": m_bar,
-		"stamina": s_bar,
+		"morale": m_row["bar"] as ProgressBar,
+		"stamina": s_row["bar"] as ProgressBar,
+		"ammo_bar": a_bar,
+		"ammo_lbl": a_lbl,
+		"last_ammo_txt": "",
 	}
+
+
+func _add_card_stat_bar(
+	parent: VBoxContainer,
+	tag_text: String,
+	fill_color: Color,
+	bar_h: float,
+	init_val: float,
+	right_text: String = ""
+) -> Dictionary:
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(row)
+
+	var tag: Label = _make_label(tag_text, 10, fill_color.lightened(0.25))
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(tag)
+
+	var pb: ProgressBar = _make_morale_bar(fill_color)
+	pb.custom_minimum_size = Vector2(0.0, bar_h)
+	pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pb.value = init_val
+	pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(pb)
+
+	var val_lbl: Label = null
+	if not right_text.is_empty():
+		val_lbl = _make_label(right_text, 10, fill_color.lightened(0.35))
+		val_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(val_lbl)
+
+	return {"bar": pb, "val": val_lbl}
 
 
 func _build_result_modal() -> void:
@@ -1091,13 +1190,19 @@ func _build_result_modal() -> void:
 	_result_rows_vbox.add_theme_constant_override("separation", 6)
 	scroll.add_child(_result_rows_vbox)
 
-	var btn_center: CenterContainer = CenterContainer.new()
-	vb.add_child(btn_center)
+	var btn_row: HBoxContainer = HBoxContainer.new()
+	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_row.add_theme_constant_override("separation", 14)
+	vb.add_child(btn_row)
 
-	var btn_again: Button = _make_button("⚔ 再来一局 (R)", Vector2(210.0, 42.0), 16)
+	var btn_again: Button = _make_button("⚔ 再来一局 (R)", Vector2(185.0, 42.0), 15)
 	btn_again.add_theme_color_override("font_color", COLOR_BORDER_GOLD)
 	btn_again.pressed.connect(func() -> void: restart_requested.emit())
-	btn_center.add_child(btn_again)
+	btn_row.add_child(btn_again)
+
+	var btn_reconfig: Button = _make_button("🛡 重新选阵营/配兵 (B)", Vector2(215.0, 42.0), 15)
+	btn_reconfig.pressed.connect(func() -> void: setup_requested.emit())
+	btn_row.add_child(btn_reconfig)
 
 
 func _add_result_row(c1: String, c2: String, c3: String, c4: String, c5: String, c6: String, is_header: bool) -> void:

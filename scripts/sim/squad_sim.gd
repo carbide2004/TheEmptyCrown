@@ -23,6 +23,7 @@ var target_pos: Vector2 = Vector2.ZERO
 var target_facing: Vector2 = Vector2(0.0, -1.0)
 var target_squad_id: int = -1
 var pursue_routing: bool = false
+var order_queue: Array[Dictionary] = [] # Shift+RMB Total War waypoint queue (max 10)
 var columns: int = 8
 
 var morale: float = 80.0
@@ -136,9 +137,11 @@ func set_formation(new_form_id: String, new_form_def: Dictionary, preserve_colum
 	assign_slots_to_soldiers()
 
 
-func issue_move(pos: Vector2, facing: Vector2, custom_columns: int = -1) -> void:
+func issue_move(pos: Vector2, facing: Vector2, custom_columns: int = -1, clear_queue: bool = true) -> void:
 	if order == Order.ROUTING:
 		return
+	if clear_queue:
+		order_queue.clear()
 	target_pos = pos
 	if facing.length_squared() > 0.0001:
 		target_facing = facing.normalized()
@@ -151,9 +154,11 @@ func issue_move(pos: Vector2, facing: Vector2, custom_columns: int = -1) -> void
 	assign_slots_to_soldiers()
 
 
-func issue_attack(enemy_squad_id: int, charge: bool = false, allow_pursue_routing: bool = false) -> void:
+func issue_attack(enemy_squad_id: int, charge: bool = false, allow_pursue_routing: bool = false, clear_queue: bool = true) -> void:
 	if order == Order.ROUTING:
 		return
+	if clear_queue:
+		order_queue.clear()
 	target_squad_id = enemy_squad_id
 	pursue_routing = allow_pursue_routing
 	order = Order.CHARGE if charge else Order.ATTACK_SQUAD
@@ -162,11 +167,71 @@ func issue_attack(enemy_squad_id: int, charge: bool = false, allow_pursue_routin
 func issue_hold() -> void:
 	if order == Order.ROUTING:
 		return
+	order_queue.clear()
 	target_pos = get_centroid()
 	target_squad_id = -1
 	pursue_routing = false
 	order = Order.HOLD
 	assign_slots_to_soldiers()
+
+
+func clear_order_queue() -> void:
+	order_queue.clear()
+
+
+func get_last_planned_pos() -> Vector2:
+	for i in range(order_queue.size() - 1, -1, -1):
+		var item: Dictionary = order_queue[i]
+		if String(item.get("type", "")) == "move":
+			return item["pos"] as Vector2
+	if order == Order.MOVE:
+		return target_pos
+	return get_centroid()
+
+
+func queue_move(pos: Vector2, facing: Vector2 = Vector2.ZERO, custom_columns: int = -1) -> void:
+	if order == Order.ROUTING:
+		return
+	var prev_pos: Vector2 = get_last_planned_pos()
+	var use_face: Vector2 = facing
+	if use_face.length_squared() <= 0.0001:
+		var d: Vector2 = pos - prev_pos
+		use_face = d.normalized() if d.length_squared() > 0.01 else target_facing
+	if order == Order.HOLD and order_queue.is_empty():
+		issue_move(pos, use_face, custom_columns, true)
+		return
+	if order_queue.size() >= 10:
+		return
+	order_queue.append({
+		"type": "move",
+		"pos": pos,
+		"facing": use_face.normalized(),
+		"cols": custom_columns,
+	})
+
+
+func queue_attack(enemy_squad_id: int, charge: bool = false, allow_pursue_routing: bool = false) -> void:
+	if order == Order.ROUTING:
+		return
+	if order == Order.HOLD and order_queue.is_empty():
+		issue_attack(enemy_squad_id, charge, allow_pursue_routing, true)
+		return
+	if order_queue.size() >= 10:
+		return
+	order_queue.append({
+		"type": "attack",
+		"target_squad_id": enemy_squad_id,
+		"charge": charge,
+		"pursue_routing": allow_pursue_routing,
+	})
+
+
+func pop_next_queued_order() -> Dictionary:
+	if order_queue.is_empty():
+		return {}
+	var next_item: Dictionary = order_queue[0]
+	order_queue.remove_at(0)
+	return next_item
 
 
 func assign_slots_to_soldiers() -> void:
@@ -356,6 +421,22 @@ func has_ammo() -> bool:
 		if s.alive and not s.routing and not s.exited_map and s.ammo > 0:
 			return true
 	return false
+
+
+func get_max_ammo() -> int:
+	return int(unit_def.get("ammo", 0)) if is_ranged() else 0
+
+
+func get_average_ammo() -> float:
+	if not is_ranged():
+		return 0.0
+	var total_ammo: int = 0
+	var count: int = 0
+	for s in soldiers:
+		if s.is_active():
+			total_ammo += s.ammo
+			count += 1
+	return float(total_ammo) / float(count) if count > 0 else 0.0
 
 
 func is_braced() -> bool:
