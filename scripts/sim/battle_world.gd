@@ -24,6 +24,7 @@ var squad_by_id: Dictionary = {} # int -> SquadSim
 var all_soldiers: Array[SoldierSim] = []
 var soldier_by_id: Dictionary = {} # int -> SoldierSim
 var projectiles: Array[ProjectileSim] = []
+var siege_engines: Array[SiegeEngineSim] = []
 
 var ai_controllers: Dictionary = {} # team_id -> BattleAI
 var elapsed_time: float = 0.0
@@ -41,7 +42,7 @@ var skill_cooldowns: Dictionary = {
 var recent_melee_hits: Array[Dictionary] = []
 var recent_charge_impacts: Array[Dictionary] = []
 var recent_skill_events: Array[Dictionary] = []
-var recent_gate_hits: Array[Dictionary] = []
+var recent_siege_events: Array[Dictionary] = []
 
 var _spatial_grid: Dictionary = {} # Vector2i -> Array[SoldierSim]
 var _next_projectile_id: int = 1
@@ -76,11 +77,12 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 	all_soldiers.clear()
 	soldier_by_id.clear()
 	projectiles.clear()
+	siege_engines.clear()
 	ai_controllers.clear()
 	recent_melee_hits.clear()
 	recent_charge_impacts.clear()
 	recent_skill_events.clear()
-	recent_gate_hits.clear()
+	recent_siege_events.clear()
 
 	elapsed_time = 0.0
 	battle_over = false
@@ -145,6 +147,10 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 		if siege_layout != null:
 			sq.refresh_cache()
 
+	if siege_layout != null:
+		siege_engines = siege_layout.create_default_engines()
+		siege_layout.sync_engine_access(siege_engines)
+
 	if enable_ai_team_1:
 		ai_controllers[1] = BattleAI.new(1)
 
@@ -163,7 +169,40 @@ func clear_visual_events() -> void:
 	recent_melee_hits.clear()
 	recent_charge_impacts.clear()
 	recent_skill_events.clear()
-	recent_gate_hits.clear()
+	recent_siege_events.clear()
+
+
+func get_siege_engine(engine_id: int) -> SiegeEngineSim:
+	for eng in siege_engines:
+		if eng.id == engine_id:
+			return eng
+	return null
+
+
+func command_squad_to_engine(squad_id: int, engine_id: int) -> bool:
+	## Total War RTS order: assigns an infantry squad to raise or climb an Assault Ladder.
+	if siege_layout == null or battle_over:
+		return false
+	var sq: SquadSim = get_squad(squad_id)
+	var eng: SiegeEngineSim = get_siege_engine(engine_id)
+	if sq == null or eng == null or not eng.alive:
+		return false
+	if sq.team != eng.team or sq.get_fighting_count() <= 0 or sq.is_mounted():
+		return false
+	if eng.kind != SiegeEngineSim.Kind.LADDER:
+		return false
+
+	# Clear this squad from any previously assigned ladder
+	for other in siege_engines:
+		if other.assigned_squad_id == squad_id and other.id != engine_id:
+			other.assigned_squad_id = -1
+
+	eng.assigned_squad_id = squad_id
+	if eng.is_ladder_raised():
+		sq.issue_move(Vector2(eng.pos.x, siege_layout.wall_center_z), Vector2(0.0, -1.0))
+	else:
+		sq.issue_move(eng.pos + Vector2(0.0, 0.8), Vector2(0.0, -1.0))
+	return true
 
 
 func trigger_commander_skill(team: int, skill_id: String) -> bool:
@@ -268,6 +307,10 @@ func step(dt: float) -> void:
 
 	# 6. Update ballistic projectiles
 	_step_projectiles(clamped_dt)
+
+	# 6b. Update Assault Ladders
+	if siege_layout != null:
+		_step_siege_systems(clamped_dt)
 
 	# 7. Refresh squad centroids/alive counts & evaluate dynamic morale / routing
 	for sq in squads:
@@ -404,6 +447,7 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 		s.attack_lunge = maxf(0.0, s.attack_lunge - dt * 5.5)
 		s.attack_timer = maxf(0.0, s.attack_timer - dt)
 		s.impact_cooldown = maxf(0.0, s.impact_cooldown - dt)
+		s.stun_timer = maxf(0.0, s.stun_timer - dt)
 		s.anim_phase += dt * (2.6 + s.vel.length() * (1.15 if is_mounted_unit else 1.55))
 
 		# ROUTING behavior: flee toward home map boundary
@@ -428,6 +472,19 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 				s.facing = s.vel.normalized()
 			if terrain.is_outside_bounds(s.pos, 1.5):
 				s.exited_map = true
+			continue
+
+		# STUNNED behavior (Breach Shock or Boulder Knockback): reel back, cannot steer or attack
+		if s.stun_timer > 0.0:
+			s.in_melee = false
+			s.vel = s.vel.lerp(Vector2.ZERO, minf(1.0, dt * 7.5))
+			var prev_stun: Vector2 = s.pos
+			var next_stun: Vector2 = terrain.clamp_position(s.pos + (s.vel + s.knockback) * dt, 2.5)
+			if siege_layout != null:
+				next_stun = siege_layout.resolve_movement(prev_stun, next_stun, is_mounted_unit)
+			s.pos = next_stun
+			s.knockback = s.knockback.lerp(Vector2.ZERO, minf(1.0, dt * 6.0))
+			all_arrived = false
 			continue
 
 		# Query nearby enemies for melee engagement
@@ -490,6 +547,8 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 		var in_water: bool = terrain.is_in_water(s.pos.x, s.pos.y)
 		if in_water:
 			max_spd *= 0.65
+		if siege_layout != null and not is_mounted_unit and siege_layout.is_climbing_ladder(s.pos):
+			max_spd *= 0.58
 		# Slope speed modifier
 		var move_dir: Vector2 = to_goal / dist_goal if dist_goal > 0.001 else Vector2.ZERO
 		if dist_goal > 0.15:
@@ -574,10 +633,6 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 		# Melee Attack
 		if nearest_enemy != null and dist_to_nearest <= melee_reach and s.attack_timer <= 0.0:
 			_resolve_melee_attack(s, sq, nearest_enemy)
-			s.attack_timer = atk_cooldown * rng.randf_range(0.88, 1.14)
-		# Siege Gate Battering (Team 0 attackers near intact main gate)
-		elif siege_layout != null and not siege_layout.gate_breached and sq.team == 0 and s.attack_timer <= 0.0 and s.pos.y >= siege_layout.gate_z - 0.5 and s.pos.distance_to(siege_layout.gate_pos) < 4.8:
-			_resolve_gate_attack(s, sq)
 			s.attack_timer = atk_cooldown * rng.randf_range(0.88, 1.14)
 		# Ranged Fire (if not in melee, has ammo, and fire_at_will or attacking)
 		elif is_ranged_unit and s.ammo > 0 and not s.in_melee and s.attack_timer <= 0.0 and sq.fire_at_will:
@@ -739,50 +794,6 @@ func _resolve_melee_attack(attacker: SoldierSim, atk_sq: SquadSim, defender: Sol
 	})
 
 
-func _resolve_gate_attack(attacker: SoldierSim, atk_sq: SquadSim) -> void:
-	if siege_layout == null or siege_layout.gate_breached:
-		return
-	var base_atk: float = float(atk_sq.unit_def.get("attack_damage", 15.0))
-	var gate_mult: float = 1.8 if attacker.mounted else 1.25
-	if atk_sq.charge_buff_timer > 0.0:
-		gate_mult *= 1.2
-	var dmg: float = base_atk * gate_mult * rng.randf_range(0.92, 1.08)
-	var breached_now: bool = siege_layout.damage_gate(dmg)
-
-	var to_gate: Vector2 = (siege_layout.gate_pos - attacker.pos)
-	attacker.attack_lunge = 1.0
-	attacker.attack_dir = to_gate.normalized() if to_gate.length_squared() > 0.0001 else Vector2(0.0, -1.0)
-	attacker.facing = attacker.attack_dir
-
-	var gate_world: Vector3 = Vector3(
-		siege_layout.gate_pos.x + rng.randf_range(-2.2, 2.2),
-		siege_layout.courtyard_y + rng.randf_range(1.0, 2.4),
-		siege_layout.gate_pos.y
-	)
-	_push_event(recent_gate_hits, {
-		"pos": gate_world,
-		"damage": dmg,
-		"hp": siege_layout.gate_hp,
-		"max_hp": siege_layout.gate_max_hp,
-		"breached": breached_now,
-		"team": attacker.team,
-	})
-
-	if breached_now:
-		_push_event(recent_skill_events, {
-			"team": attacker.team,
-			"skill": "gate_breached",
-			"pos": Vector3(siege_layout.gate_pos.x, siege_layout.courtyard_y + 2.0, siege_layout.gate_pos.y),
-		})
-		for sq in squads:
-			if sq.get_fighting_count() <= 0:
-				continue
-			if sq.team == attacker.team:
-				sq.morale = minf(sq.morale_max, sq.morale + 6.0)
-			else:
-				sq.shock_penalty = minf(42.0, sq.shock_penalty + 5.0)
-
-
 func _try_fire_ranged(shooter: SoldierSim, sq: SquadSim, preferred_sq: SquadSim) -> bool:
 	var base_range: float = float(sq.unit_def.get("attack_range", 36.0))
 	var shooter_y: float = terrain.get_height(shooter.pos.x, shooter.pos.y)
@@ -899,8 +910,10 @@ func _step_projectiles(dt: float) -> void:
 		p.vel.y -= GRAVITY * dt
 		p.pos += p.vel * dt
 
-		# Check soldier collision when bolt is in human/horse height band
+		# Check ground elevation
 		var ground_y: float = terrain.get_height(p.pos.x, p.pos.z)
+
+		# Check soldier collision when bolt is in human/horse height band
 		var height_above_ground: float = p.pos.y - ground_y
 		var hit_soldier: SoldierSim = null
 		if height_above_ground <= 2.45 and height_above_ground >= -0.2:
@@ -1095,6 +1108,80 @@ func _step_morale(dt: float) -> void:
 					s.routing = true
 
 
+func _step_siege_systems(dt: float) -> void:
+	if siege_layout == null:
+		return
+
+	# Step all 4 Assault Ladders
+	for eng in siege_engines:
+		eng.hit_flash = maxf(0.0, eng.hit_flash - dt * 4.5)
+		if not eng.alive:
+			eng.crew_count = 0
+			continue
+		if eng.kind == SiegeEngineSim.Kind.LADDER:
+			_step_ladder_engine(eng, dt)
+
+	# Sync live raised ladder access corridors into SiegeLayout
+	siege_layout.sync_engine_access(siege_engines)
+
+
+func _step_ladder_engine(eng: SiegeEngineSim, dt: float) -> void:
+	var raise_r2: float = 5.5 * 5.5
+	var guard_r2: float = 5.0 * 5.0
+	var def_r2: float = 3.8 * 3.8
+	var top_pos: Vector2 = Vector2(eng.pos.x, -16.0)
+	var att_raise: int = 0
+	var att_guard: int = 0
+	var def_top: int = 0
+
+	for s in all_soldiers:
+		if not s.alive or s.exited_map or s.routing or s.mounted or s.stun_timer > 0.0:
+			continue
+		if s.team == 0:
+			var d2_att: float = s.pos.distance_squared_to(eng.pos)
+			if d2_att <= raise_r2:
+				att_raise += 1
+			if d2_att <= guard_r2:
+				att_guard += 1
+		elif s.team == 1:
+			if s.pos.distance_squared_to(top_pos) <= def_r2 and siege_layout.is_on_rampart(s.pos):
+				def_top += 1
+
+	eng.crew_count = att_raise
+
+	if eng.raised_progress < 1.0:
+		if att_raise >= 1:
+			eng.raised_progress = minf(1.0, eng.raised_progress + dt / 2.4)
+			if eng.raised_progress >= 1.0:
+				eng.docked = true
+				var lad_world: Vector3 = Vector3(eng.pos.x, siege_layout.wall_top_y, siege_layout.wall_front_z)
+				_push_event(recent_siege_events, {
+					"type": "ladder_raised",
+					"engine_id": eng.id,
+					"name_zh": eng.name_zh,
+					"pos": lad_world,
+					"team": eng.team,
+				})
+				if eng.assigned_squad_id > 0:
+					var asq: SquadSim = get_squad(eng.assigned_squad_id)
+					if asq != null and asq.get_fighting_count() > 0 and (asq.order == SquadSim.Order.MOVE or asq.order == SquadSim.Order.HOLD):
+						if asq.target_pos.distance_to(eng.pos) <= 9.0:
+							asq.issue_move(Vector2(eng.pos.x, siege_layout.wall_center_z), Vector2(0.0, -1.0))
+	else:
+		# Defenders push ladder back down if zero attackers are within 5.0m AND >=2 defenders stand near top (<3.8m)
+		if att_guard == 0 and def_top >= 2:
+			eng.raised_progress = 0.0
+			eng.docked = false
+			var lad_world: Vector3 = Vector3(eng.pos.x, siege_layout.wall_top_y, siege_layout.wall_front_z)
+			_push_event(recent_siege_events, {
+				"type": "ladder_pushed",
+				"engine_id": eng.id,
+				"name_zh": eng.name_zh,
+				"pos": lad_world,
+				"team": 1,
+			})
+
+
 func _step_siege_capture(dt: float) -> void:
 	if siege_layout == null:
 		return
@@ -1211,13 +1298,9 @@ func _find_nearest_enemy_soldier(pos: Vector2, my_team: int, max_radius: float) 
 				if d2 >= best_d2:
 					continue
 				if check_siege_wall:
-					# Prevent melee locking across a 5m vertical stone wall or closed main gate
+					# Prevent melee locking across a 5m vertical stone wall
 					if absf(my_h - terrain.get_height(o.pos.x, o.pos.y)) > 2.6:
 						continue
-					if not siege_layout.gate_breached:
-						if (pos.y >= siege_layout.gate_z and o.pos.y < siege_layout.gate_z) or (pos.y < siege_layout.gate_z and o.pos.y >= siege_layout.gate_z):
-							if siege_layout.is_in_gate_passage(pos) or siege_layout.is_in_gate_passage(o.pos):
-								continue
 				best_d2 = d2
 				best = o
 	return best

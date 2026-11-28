@@ -51,12 +51,10 @@ var _btn_help: Button
 
 # Siege mode compact status bar (shown only when world.siege_layout != null)
 var _siege_bar_anchor: CenterContainer
-var _lbl_gate_hp: Label
-var _bar_gate_hp: ProgressBar
+var _lbl_ladders_count: Label
 var _lbl_keep_cap: Label
 var _bar_keep_cap: ProgressBar
-var _last_siege_gate_text: String = ""
-var _last_siege_keep_text: String = ""
+var _last_siege_texts: Dictionary = {}
 
 # Right-click formation drag elevation readout pill
 var _elev_pill_panel: PanelContainer
@@ -207,8 +205,7 @@ func setup_for_battle(world: BattleWorld, unit_textures: Dictionary) -> void:
 	hide_result_modal()
 	set_drag_elevation_pill(false)
 	_last_active_form = "__init__"
-	_last_siege_gate_text = ""
-	_last_siege_keep_text = ""
+	_last_siege_texts.clear()
 
 	var is_siege: bool = (world.siege_layout != null)
 	if _siege_bar_anchor != null:
@@ -279,23 +276,20 @@ func refresh_state(
 	_btn_pause.text = "▶ 继续" if paused else "⏸ 暂停"
 	_btn_speed.text = "2x 速度" if time_scale > 1.5 else "1x 速度"
 
-	# 1b. Siege mode live status bar (Gate HP + Keep Capture %)
-	if world.siege_layout != null and _siege_bar_anchor != null:
+	# 1b. Siege mode live status bar (2-item bar: Ladders Raised + Keep Capture)
+	var is_siege: bool = (world.siege_layout != null)
+	if is_siege and _siege_bar_anchor != null:
 		var siege: SiegeLayout = world.siege_layout
 		_siege_bar_anchor.visible = true
-		var gate_txt: String = "💥 城门已破！" if siege.gate_breached else "🚪 城门: %d/%d" % [int(ceil(siege.gate_hp)), int(round(siege.gate_max_hp))]
-		if gate_txt != _last_siege_gate_text:
-			_last_siege_gate_text = gate_txt
-			_lbl_gate_hp.text = gate_txt
-			_lbl_gate_hp.add_theme_color_override("font_color", Color(1.0, 0.52, 0.30) if siege.gate_breached else COLOR_TEXT_MAIN)
-		_bar_gate_hp.value = siege.get_gate_hp_ratio() * 100.0
+
+		var raised_cnt: int = siege.ladders_raised_count
+		var lad_txt: String = "🪜 已架云梯: %d / 4" % raised_cnt
+		var lad_col: Color = Color(1.0, 0.86, 0.36) if raised_cnt > 0 else COLOR_TEXT_MAIN
+		_set_siege_label("ladders", _lbl_ladders_count, lad_txt, lad_col)
 
 		var cap_pct: int = int(round(siege.capture_progress * 100.0))
 		var keep_txt: String = "⚔ 主堡争夺: %d%%" % cap_pct if siege.capture_contested else "🚩 主堡占领: %d%%" % cap_pct
-		if keep_txt != _last_siege_keep_text:
-			_last_siege_keep_text = keep_txt
-			_lbl_keep_cap.text = keep_txt
-			_lbl_keep_cap.add_theme_color_override("font_color", Color(1.0, 0.78, 0.32) if (siege.capture_contested or cap_pct >= 50) else COLOR_BORDER_GOLD)
+		_set_siege_label("keep", _lbl_keep_cap, keep_txt, Color(1.0, 0.78, 0.32) if (siege.capture_contested or cap_pct >= 50) else COLOR_BORDER_GOLD)
 		_bar_keep_cap.value = siege.capture_progress * 100.0
 	elif _siege_bar_anchor != null and _siege_bar_anchor.visible:
 		_siege_bar_anchor.visible = false
@@ -314,7 +308,7 @@ func refresh_state(
 			var is_active: bool = (String(fid) == active_form)
 			btn.add_theme_stylebox_override("normal", _style_form_active if is_active else _style_form_normal)
 
-	# 3. Commander skill cooldowns
+	# 3. Commander skill cooldowns (consistent across Field & Siege modes)
 	var cd_hold: float = world.get_skill_cooldown(0, "hold")
 	var cd_charge: float = world.get_skill_cooldown(0, "charge")
 	_btn_skill_hold.disabled = cd_hold > 0.05 or world.battle_over
@@ -578,7 +572,7 @@ func _build_help_card() -> void:
 	_help_panel.offset_left = -310.0
 	_help_panel.offset_right = -14.0
 	_help_panel.offset_top = 90.0
-	_help_panel.offset_bottom = 382.0
+	_help_panel.offset_bottom = 438.0
 	_help_panel.add_theme_stylebox_override("panel", _make_panel_style(COLOR_BG_DARK, COLOR_BORDER_MUTED, 2))
 	_root.add_child(_help_panel)
 
@@ -600,7 +594,8 @@ func _build_help_card() -> void:
 		"• 右键地面：移动 | 右键敌军：进攻/冲锋",
 		"• 右键按住拖拽地面：拉出战线宽度与朝向（显示海拔）",
 		"• 1-6：快选部队 | F1-F4：横列/盾墙/散兵/楔形",
-		"• Q 坚守阵线（+士气/防御）| E 全军冲锋",
+		"• 云梯攻城：选步兵右键云梯架设攀登，夺城头后沿内阶杀入主堡！",
+		"• Q 坚守阵线 | E 全军冲锋",
 		"• G 战场生成器（切换野战/攻城与地貌种子）",
 		"• WASD/方向键 平移 | 滚轮 缩放 | 中键/Z,X 旋转",
 		"• Space 暂停 | Tab 1x/2x 加速 | R 重开",
@@ -622,37 +617,40 @@ func _build_siege_status_bar() -> void:
 	_root.add_child(_siege_bar_anchor)
 
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(610.0, 34.0)
+	panel.custom_minimum_size = Vector2(480.0, 34.0)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_theme_stylebox_override("panel", _make_panel_style(COLOR_BG_DARK, COLOR_BORDER_GOLD, 1))
 	_siege_bar_anchor.add_child(panel)
 
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	hb.add_theme_constant_override("separation", 12)
+	hb.add_theme_constant_override("separation", 14)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(hb)
 
-	_lbl_gate_hp = _make_label("🚪 城门: 1800/1800", 13, COLOR_TEXT_MAIN)
-	_lbl_gate_hp.custom_minimum_size = Vector2(146.0, 0.0)
-	hb.add_child(_lbl_gate_hp)
-
-	_bar_gate_hp = _make_morale_bar(Color(0.76, 0.48, 0.22))
-	_bar_gate_hp.custom_minimum_size = Vector2(120.0, 10.0)
-	_bar_gate_hp.value = 100.0
-	hb.add_child(_bar_gate_hp)
+	_lbl_ladders_count = _make_label("🪜 已架云梯: 0 / 4", 13, COLOR_TEXT_MAIN)
+	hb.add_child(_lbl_ladders_count)
 
 	var sep: VSeparator = VSeparator.new()
 	hb.add_child(sep)
 
 	_lbl_keep_cap = _make_label("🚩 主堡占领: 0%", 13, COLOR_BORDER_GOLD)
-	_lbl_keep_cap.custom_minimum_size = Vector2(138.0, 0.0)
+	_lbl_keep_cap.custom_minimum_size = Vector2(124.0, 0.0)
 	hb.add_child(_lbl_keep_cap)
 
 	_bar_keep_cap = _make_morale_bar(Color(0.84, 0.26, 0.24))
-	_bar_keep_cap.custom_minimum_size = Vector2(120.0, 10.0)
+	_bar_keep_cap.custom_minimum_size = Vector2(110.0, 10.0)
 	_bar_keep_cap.value = 0.0
 	hb.add_child(_bar_keep_cap)
+
+
+func _set_siege_label(key: String, lbl: Label, text: String, col: Color) -> void:
+	if lbl == null:
+		return
+	if text != String(_last_siege_texts.get(key, "")):
+		_last_siege_texts[key] = text
+		lbl.text = text
+		lbl.add_theme_color_override("font_color", col)
 
 
 func _build_elevation_pill() -> void:

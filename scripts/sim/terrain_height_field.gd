@@ -97,7 +97,7 @@ func _bake_height_grid() -> void:
 			idx += 1
 
 
-func get_height(x: float, z: float) -> float:
+func get_baked_height(x: float, z: float) -> float:
 	if _height_grid.is_empty():
 		return _eval_height_exact(x, z)
 	var u: float = clampf((x + HALF_SIZE) / SIZE * float(GRID_RES), 0.0, float(GRID_RES) - 0.0001)
@@ -116,6 +116,13 @@ func get_height(x: float, z: float) -> float:
 	var hx0: float = h00 + (h10 - h00) * fx
 	var hx1: float = h01 + (h11 - h01) * fx
 	return hx0 + (hx1 - hx0) * fz
+
+
+func get_height(x: float, z: float) -> float:
+	var baked_h: float = get_baked_height(x, z)
+	if siege_layout != null:
+		return siege_layout.get_walkable_height_at(x, z, baked_h)
+	return baked_h
 
 
 func river_center_z(x: float) -> float:

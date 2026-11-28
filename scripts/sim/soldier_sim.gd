@@ -35,6 +35,7 @@ var kills: int = 0
 
 # Internal combat tracking
 var impact_cooldown: float = 0.0
+var stun_timer: float = 0.0
 var in_melee: bool = false
 var engaged_enemy_id: int = -1
 var death_fall_dir: float = 1.0

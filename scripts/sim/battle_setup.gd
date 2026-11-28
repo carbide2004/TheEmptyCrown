@@ -48,7 +48,7 @@ static func create_from_params(p_params: BattleSceneParams) -> BattleSetup:
 
 
 static func _create_siege_assault(params: BattleSceneParams) -> BattleSetup:
-	## Epic Siege Assault (~124 Aurelia attackers vs ~108 Greystone castle defenders).
+	## Clean 4-Ladder Siege Assault (116 Aurelia infantry/crossbows vs 104 Greystone castle defenders).
 	var setup: BattleSetup = BattleSetup.new()
 	setup.terrain_seed = params.seed
 	setup.scene_params = params.duplicate_params()
@@ -57,24 +57,27 @@ static func _create_siege_assault(params: BattleSceneParams) -> BattleSetup:
 		1: "greystone",
 	}
 
-	# Team 0: Aurelia Attackers deploying on the southern approach (z = +19 .. +32)
-	setup.add_squad(0, "aurelia_knight", 12, Vector2(-6.5, 29.0), Vector2(0.0, -1.0), true, "wedge")
-	setup.add_squad(0, "aurelia_knight", 12, Vector2(6.5, 29.0), Vector2(0.0, -1.0), false, "wedge")
-	setup.add_squad(0, "aurelia_sergeant", 24, Vector2(-20.5, 19.0), Vector2(0.0, -1.0), false, "shield_wall")
-	setup.add_squad(0, "aurelia_sergeant", 24, Vector2(20.5, 19.0), Vector2(0.0, -1.0), false, "shield_wall")
-	setup.add_squad(0, "aurelia_levy", 28, Vector2(0.0, 20.0), Vector2(0.0, -1.0), false, "line")
-	setup.add_squad(0, "aurelia_crossbowman", 24, Vector2(0.0, 32.0), Vector2(0.0, -1.0), false, "loose")
+	# Team 0: Aurelia Attackers (116 total — all infantry & crossbows, no stranded cavalry)
+	# 1x Commander Shield Sergeants (20, center-west)
+	setup.add_squad(0, "aurelia_sergeant", 20, Vector2(-10.0, 11.5), Vector2(0.0, -1.0), true, "shield_wall")
+	# 2x Shield Sergeants (24 each, West & East wings aligned with West/East Ladders)
+	setup.add_squad(0, "aurelia_sergeant", 24, Vector2(-20.0, 6.0), Vector2(0.0, -1.0), false, "shield_wall")
+	setup.add_squad(0, "aurelia_sergeant", 24, Vector2(20.0, 6.0), Vector2(0.0, -1.0), false, "shield_wall")
+	# 1x Vanguard Levy Infantry (24, fast ladder raisers)
+	setup.add_squad(0, "aurelia_levy", 24, Vector2(6.0, 4.0), Vector2(0.0, -1.0), false, "line")
+	# 1x Crossbowmen (24, behind wooden arrow barricades suppressing wall archers)
+	setup.add_squad(0, "aurelia_crossbowman", 24, Vector2(0.0, 13.5), Vector2(0.0, -1.0), false, "loose")
 
-	# Team 1: Greystone Castle Defenders (108 total)
-	# 2x Sharpshooters deployed directly on the elevated front stone battlements (z = -18.0)
+	# Team 1: Greystone Castle Defenders (104 total)
+	# 2x Sharpshooters (16 each) on West & East battlements behind crenellations
 	setup.add_squad(1, "greystone_sharpshooter", 16, Vector2(-11.5, -18.0), Vector2(0.0, 1.0), false, "line")
 	setup.add_squad(1, "greystone_sharpshooter", 16, Vector2(11.5, -18.0), Vector2(0.0, 1.0), false, "line")
-	# 2x Shield Sergeants guarding the West & East ramp tops / inner stairs
-	setup.add_squad(1, "greystone_sergeant", 20, Vector2(-23.0, -18.2), Vector2(0.0, 1.0), true, "shield_wall")
-	setup.add_squad(1, "greystone_sergeant", 20, Vector2(23.0, -18.2), Vector2(0.0, 1.0), false, "shield_wall")
-	# 2x Pikemen guarding the Main Gate courtyard & Castle Keep Capture Flag
-	setup.add_squad(1, "greystone_pikeman", 18, Vector2(0.0, -27.5), Vector2(0.0, 1.0), false, "line")
-	setup.add_squad(1, "greystone_pikeman", 18, Vector2(0.0, -34.5), Vector2(0.0, 1.0), false, "line")
+	# 2x Shield Sergeants (20 each) holding West & East ladder landing zones on battlements
+	setup.add_squad(1, "greystone_sergeant", 20, Vector2(-20.0, -18.0), Vector2(0.0, 1.0), true, "shield_wall")
+	setup.add_squad(1, "greystone_sergeant", 20, Vector2(20.0, -18.0), Vector2(0.0, 1.0), false, "shield_wall")
+	# 2x Pikemen (16 each) holding the inner stairs & Courtyard Keep Flag
+	setup.add_squad(1, "greystone_pikeman", 16, Vector2(0.0, -28.0), Vector2(0.0, 1.0), false, "line")
+	setup.add_squad(1, "greystone_pikeman", 16, Vector2(0.0, -34.5), Vector2(0.0, 1.0), false, "line")
 
 	return setup
 

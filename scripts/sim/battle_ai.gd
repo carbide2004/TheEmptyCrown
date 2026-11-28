@@ -7,8 +7,8 @@ extends RefCounted
 ## 3. Dynamically pivot pikemen to intercept flanking enemy cavalry head-on (braced anti-cav!).
 ## 4. Trigger commander abilities (Hold the Line / Charge) at decisive moments.
 ## Siege doctrine (when world.siege_layout != null):
-## - Defenders hold battlements with sharpshooters, block West/East ramp tops with shield sergeants,
-##   and plug the breached main gate or reinforce heavily assaulted ramps with pikemen.
+## - Defenders hold battlements with sharpshooters, block West/East ladder landing zones with
+##   shield sergeants (pushing back uncontested ladders), and guard inner stairs & Keep Flag with pikemen.
 
 var team: int = 1
 var decision_interval: float = 0.65
@@ -226,32 +226,29 @@ func _update_siege_defense(
 	own_infantry: Array[SquadSim],
 	own_cavalry: Array[SquadSim],
 	enemy_all: Array[SquadSim],
-	enemy_cav: Array[SquadSim]
+	_enemy_cav: Array[SquadSim]
 ) -> void:
 	var siege: SiegeLayout = world.siege_layout as SiegeLayout
 
-	# Classify attacker threats across Courtyard, West Ramp, and East Ramp
+	# Classify attacker threats across Courtyard, West Rampart/Ladders, and East Rampart/Ladders
 	var courtyard_enemies: Array[SquadSim] = []
-	var courtyard_cav: Array[SquadSim] = []
-	var west_ramp_enemies: Array[SquadSim] = []
-	var east_ramp_enemies: Array[SquadSim] = []
+	var west_wall_enemies: Array[SquadSim] = []
+	var east_wall_enemies: Array[SquadSim] = []
 
 	for esq in enemy_all:
 		var ec: Vector2 = esq.get_centroid()
-		if siege.is_inside_courtyard(ec) or (siege.gate_breached and siege.is_in_gate_passage(ec)):
+		if siege.is_inside_courtyard(ec):
 			courtyard_enemies.append(esq)
-			if esq.is_mounted():
-				courtyard_cav.append(esq)
-		elif ec.y < -1.0 and ec.x < -8.0:
-			west_ramp_enemies.append(esq)
-		elif ec.y < -1.0 and ec.x > 8.0:
-			east_ramp_enemies.append(esq)
+		elif ec.y <= -8.0 and ec.x < -5.0:
+			west_wall_enemies.append(esq)
+		elif ec.y <= -8.0 and ec.x > 5.0:
+			east_wall_enemies.append(esq)
 
-	# 1. Sharpshooters: hold elevated battlements and rain armor-piercing bolts down!
+	# 1. Sharpshooters: hold elevated battlements behind crenellations, rain AP bolts down!
 	for rsq in own_ranged:
 		var rpos: Vector2 = rsq.get_centroid()
 		if not _ranged_anchors.has(rsq.id):
-			_ranged_anchors[rsq.id] = Vector2(clampf(rpos.x, -36.0, 36.0), siege.wall_center_z)
+			_ranged_anchors[rsq.id] = Vector2(clampf(rpos.x, -14.0, 14.0), siege.wall_center_z)
 		var post: Vector2 = _ranged_anchors[rsq.id] as Vector2
 		var nearest_e: SquadSim = _find_nearest_squad(rpos, enemy_all)
 		var face_dir: Vector2 = (nearest_e.get_centroid() - rpos).normalized()
@@ -261,7 +258,6 @@ func _update_siege_defense(
 		if rsq.formation_id != "line":
 			rsq.set_formation("line", world.registry.get_formation("line"))
 
-		# Fall back to courtyard ONLY if an attacker climbs onto the exact same rampart wing next to them
 		var e_pos: Vector2 = nearest_e.get_centroid()
 		var enemy_on_same_wall: bool = (
 			siege.is_on_rampart(e_pos)
@@ -277,25 +273,25 @@ func _update_siege_defense(
 			rsq.target_facing = face_dir
 			rsq.order = SquadSim.Order.HOLD
 
-	# 2. Shield Sergeants: hold West & East ramp top choke points in ironclad shield_wall!
+	# 2. Shield Sergeants: hold West & East ladder landing zones, push back uncontested raised ladders!
 	for isq in own_infantry:
 		var ipos: Vector2 = isq.get_centroid()
 		if not _ramp_anchors.has(isq.id):
 			var ramp_x: float = siege.west_ramp_center_x if ipos.x < 0.0 else siege.east_ramp_center_x
-			_ramp_anchors[isq.id] = Vector2(ramp_x, -17.8)
+			_ramp_anchors[isq.id] = Vector2(ramp_x, -17.6)
 		var choke: Vector2 = _ramp_anchors[isq.id] as Vector2
 		var is_west: bool = choke.x < 0.0
-		var wing_threats: Array[SquadSim] = west_ramp_enemies if is_west else east_ramp_enemies
+		var wing_threats: Array[SquadSim] = west_wall_enemies if is_west else east_wall_enemies
 
 		if isq.formation_id != "shield_wall":
 			isq.set_formation("shield_wall", world.registry.get_formation("shield_wall"))
 
+		# Priority A: Attackers actually on this rampart wing or cresting its ladders
 		if not wing_threats.is_empty():
 			var threat: SquadSim = _find_nearest_squad(ipos, wing_threats)
 			var tpos: Vector2 = threat.get_centroid()
 			var face_t: Vector2 = (tpos - ipos).normalized()
-			if ipos.distance_to(tpos) < 7.5 and tpos.y <= -13.0:
-				# Fight attackers cresting the ramp top right at the breach!
+			if ipos.distance_to(tpos) < 9.0 and tpos.y <= -12.5:
 				isq.issue_attack(threat.id, false)
 			elif ipos.distance_to(choke) > 3.2:
 				isq.issue_move(choke, Vector2(0.0, 1.0))
@@ -304,8 +300,19 @@ func _update_siege_defense(
 				isq.target_facing = face_t if face_t.length_squared() > 0.001 else Vector2(0.0, 1.0)
 				isq.order = SquadSim.Order.HOLD
 				isq.assign_slots_to_soldiers()
+		# Priority B: Step onto an uncontested raised ladder top on this wing to push it back down!
+		elif siege.is_wing_ladder_raised(is_west):
+			var start_i: int = 0 if is_west else 2
+			var lad_x: float = siege.ladder_xs[start_i] if siege.ladder_raised[start_i] else siege.ladder_xs[start_i + 1]
+			var lad_top: Vector2 = Vector2(lad_x, -16.0)
+			if ipos.distance_to(lad_top) > 2.0:
+				isq.issue_move(lad_top, Vector2(0.0, 1.0))
+			else:
+				isq.target_pos = lad_top
+				isq.target_facing = Vector2(0.0, 1.0)
+				isq.order = SquadSim.Order.HOLD
+		# Priority C: Courtyard intruders when this rampart wing is clear
 		elif not courtyard_enemies.is_empty():
-			# Ramp is clear while enemy penetrated courtyard -> pivot down inner stair to defend Keep!
 			var intruder: SquadSim = _find_nearest_squad(ipos, courtyard_enemies)
 			isq.issue_attack(intruder.id, false)
 		else:
@@ -317,51 +324,25 @@ func _update_siege_defense(
 				isq.order = SquadSim.Order.HOLD
 				isq.assign_slots_to_soldiers()
 
-	# 3. Pikemen: plug the Main Gate once breached, intercept courtyard cavalry, or reinforce ramps!
-	var west_load: int = west_ramp_enemies.size()
-	var east_load: int = east_ramp_enemies.size()
+	# 3. Pikemen: guard the symmetric inner courtyard stairs & Courtyard Keep Flag!
 	var pike_idx: int = 0
 	for psq in own_pikes:
 		var ppos: Vector2 = psq.get_centroid()
 		if psq.formation_id != "line":
 			psq.set_formation("line", world.registry.get_formation("line"))
 
-		var desired_post: Vector2 = Vector2(0.0, -26.5) if pike_idx == 0 else Vector2(0.0, -34.5)
+		var desired_post: Vector2 = Vector2(0.0, -28.0) if pike_idx == 0 else Vector2(0.0, -34.5)
 		var desired_face: Vector2 = Vector2(0.0, 1.0)
 		var handled: bool = false
 
-		# Highest priority: enemies inside the courtyard (especially cavalry or flag capturers!)
 		if not courtyard_enemies.is_empty():
-			var priority_pool: Array[SquadSim] = courtyard_cav if (pike_idx == 0 and not courtyard_cav.is_empty()) else courtyard_enemies
-			var tgt: SquadSim = _find_nearest_squad(ppos, priority_pool)
-			var dist_t: float = ppos.distance_to(tgt.get_centroid())
-			var face_t: Vector2 = (tgt.get_centroid() - ppos).normalized()
-			if tgt.is_mounted() and dist_t < 15.0:
-				# Brace directly into charging knights inside the courtyard!
-				psq.target_pos = ppos
-				psq.target_facing = face_t
-				psq.order = SquadSim.Order.HOLD
-			else:
-				psq.issue_attack(tgt.id, false)
+			var tgt: SquadSim = _find_nearest_squad(ppos, courtyard_enemies)
+			psq.issue_attack(tgt.id, false)
 			handled = true
-		elif siege.gate_breached:
-			# Plug the breached Main Gate throat immediately!
-			desired_post = Vector2(0.0, -22.8) if pike_idx == 0 else Vector2(0.0, -28.0)
-			if not enemy_cav.is_empty():
-				var near_cav: SquadSim = _find_nearest_squad(desired_post, enemy_cav)
-				desired_face = (near_cav.get_centroid() - desired_post).normalized()
-		elif pike_idx == 0 and (west_load > 0 or east_load > 0):
-			# Gate is still intact -> reinforce whichever ramp is under heavier assault at its inner stair!
-			if west_load >= east_load:
-				desired_post = Vector2(siege.west_ramp_center_x, -28.2)
-			else:
-				desired_post = Vector2(siege.east_ramp_center_x, -28.2)
-		elif pike_idx >= 1 and (west_load > 0 and east_load > 0):
-			# Both ramps under assault -> second pike unit backs up the other ramp's inner stair!
-			if west_load >= east_load:
-				desired_post = Vector2(siege.east_ramp_center_x, -28.2)
-			else:
-				desired_post = Vector2(siege.west_ramp_center_x, -28.2)
+		elif pike_idx == 0 and not west_wall_enemies.is_empty() and east_wall_enemies.is_empty():
+			desired_post = Vector2(siege.west_ramp_center_x, -28.6)
+		elif pike_idx == 0 and not east_wall_enemies.is_empty() and west_wall_enemies.is_empty():
+			desired_post = Vector2(siege.east_ramp_center_x, -28.6)
 
 		if not handled:
 			if ppos.distance_to(desired_post) > 3.2:
@@ -388,37 +369,57 @@ func _update_siege_assault(
 	own_cavalry: Array[SquadSim],
 	enemy_all: Array[SquadSim]
 ) -> void:
-	## Optional Attacker AI (only used if Team 0 AI is explicitly enabled in headless siege tests).
+	## Attacker AI (used when Team 0 AI is enabled in headless automated siege tests).
+	## Raises West & East Assault Ladders, storms the battlements, descends the inner stairs,
+	## and seizes the Courtyard Keep Flag!
 	var siege: SiegeLayout = world.siege_layout as SiegeLayout
+	var west_ladders: Array[SiegeEngineSim] = []
+	var east_ladders: Array[SiegeEngineSim] = []
+	for eng_var in world.siege_engines:
+		var eng: SiegeEngineSim = eng_var as SiegeEngineSim
+		if not eng.alive or eng.team != team or eng.kind != SiegeEngineSim.Kind.LADDER:
+			continue
+		if eng.pos.x < 0.0:
+			west_ladders.append(eng)
+		else:
+			east_ladders.append(eng)
 
-	# Ranged advance to suppression distance outside castle and fire on battlements
+	# 1. Crossbowmen advance to effective suppression range toward wall defenders;
+	#    if all friendly melee squads are gone, join the assault so no stalemate occurs!
+	var no_melee_left: bool = own_infantry.is_empty() and own_pikes.is_empty()
 	for rsq in own_ranged:
 		var rpos: Vector2 = rsq.get_centroid()
-		if rpos.y > 14.0:
-			rsq.issue_move(Vector2(clampf(rpos.x, -18.0, 18.0), 12.0), Vector2(0.0, -1.0))
+		var nearest_e: SquadSim = _find_nearest_squad(rpos, enemy_all)
+		var epos: Vector2 = nearest_e.get_centroid()
+		if no_melee_left:
+			if siege.is_inside_courtyard(rpos):
+				rsq.issue_attack(nearest_e.id, false)
+			elif siege.is_any_ladder_raised():
+				rsq.issue_move(siege.flag_pos, Vector2(0.0, -1.0))
+			elif not west_ladders.is_empty():
+				world.command_squad_to_engine(rsq.id, west_ladders[0].id)
+			elif not east_ladders.is_empty():
+				world.command_squad_to_engine(rsq.id, east_ladders[0].id)
 		else:
-			rsq.target_facing = Vector2(0.0, -1.0)
-			rsq.order = SquadSim.Order.HOLD
-
-	# Cavalry batter the Main Gate, then storm the courtyard / Keep Flag once breached!
-	for csq in own_cavalry:
-		if not siege.gate_breached:
-			csq.issue_move(Vector2(0.0, -13.2), Vector2(0.0, -1.0))
-		else:
-			var cpos: Vector2 = csq.get_centroid()
-			if siege.is_inside_courtyard(cpos):
-				var tgt: SquadSim = _find_nearest_squad(cpos, enemy_all)
-				if cpos.distance_to(tgt.get_centroid()) < 16.0:
-					csq.issue_attack(tgt.id, true)
-				else:
-					csq.issue_move(siege.flag_pos, Vector2(0.0, -1.0))
+			var desired_r: Vector2 = Vector2(clampf(epos.x * 0.65, -20.0, 20.0), 6.0)
+			var face_e: Vector2 = (epos - rpos).normalized()
+			if face_e.length_squared() < 0.001:
+				face_e = Vector2(0.0, -1.0)
+			if rpos.distance_to(desired_r) > 3.5:
+				rsq.issue_move(desired_r, face_e)
 			else:
-				csq.issue_move(siege.flag_pos, Vector2(0.0, -1.0))
+				rsq.target_facing = face_e
+				rsq.order = SquadSim.Order.HOLD
 
-	# Infantry & pikes storm the West/East ramps and breach toward the Keep Flag
+	# 2. Any mounted units wait outside the sealed castle walls
+	for csq in own_cavalry:
+		csq.order = SquadSim.Order.HOLD
+
+	# 3. Infantry & Pikes: raise West/East ladders, clear battlements, descend inner stairs to Keep Flag!
 	var melee_squads: Array[SquadSim] = []
 	melee_squads.append_array(own_infantry)
 	melee_squads.append_array(own_pikes)
+
 	for msq in melee_squads:
 		var mpos: Vector2 = msq.get_centroid()
 		if siege.is_inside_courtyard(mpos):
@@ -427,11 +428,30 @@ func _update_siege_assault(
 				msq.issue_attack(tgt.id, false)
 			else:
 				msq.issue_move(siege.flag_pos, Vector2(0.0, -1.0))
-		elif not siege.gate_breached and absf(mpos.x) < 9.0:
-			# Center levy storms/batters the main gate
-			msq.issue_move(Vector2(0.0, -13.5), Vector2(0.0, -1.0))
+			continue
+
+		if siege.is_on_rampart(mpos):
+			var tgt: SquadSim = _find_nearest_squad(mpos, enemy_all)
+			var tpos: Vector2 = tgt.get_centroid()
+			if siege.is_on_rampart(tpos) and (mpos.x * tpos.x > 0.0) and mpos.distance_to(tpos) < 16.0:
+				msq.issue_attack(tgt.id, false)
+			else:
+				msq.issue_move(siege.flag_pos, Vector2(0.0, -1.0))
+			continue
+
+		# South of wall: assign to West or East wing ladders
+		var go_west: bool = mpos.x < 0.0
+		var wing_lads: Array[SiegeEngineSim] = west_ladders if go_west else east_ladders
+		if not siege.is_wing_ladder_raised(go_west) and not wing_lads.is_empty():
+			var best_lad: SiegeEngineSim = wing_lads[0]
+			var best_d: float = mpos.distance_to(best_lad.pos)
+			for i in range(1, wing_lads.size()):
+				var d: float = mpos.distance_to(wing_lads[i].pos)
+				if d < best_d:
+					best_d = d
+					best_lad = wing_lads[i]
+			world.command_squad_to_engine(msq.id, best_lad.id)
 		else:
-			# Storm West/East ramps -> push into Keep Flag
 			msq.issue_move(siege.flag_pos, Vector2(0.0, -1.0))
 
 

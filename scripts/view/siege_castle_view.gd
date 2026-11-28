@@ -1,11 +1,18 @@
 class_name SiegeCastleView
 extends Node3D
-## Playable 3D Medieval Stone Castle renderer for Calardia's Siege Assault Mode.
-## Matches SiegeLayout coordinates and elevations 1:1 with hand-painted triplanar stone,
-## 4 watchtowers with fluttering pennants, sloped timber assault ramps, inner stone stairs,
-## destructible oak-and-iron main gate, and interactive courtyard keep capture banner.
+## Playable 2.5D/3D Medieval Stone Castle & 4-Ladder Assault renderer for Calardia.
+## Matches SiegeLayout coordinates and elevations 1:1 with hand-painted triplanar stone & oak timber,
+## seamless stone curtain walls, 4 watchtowers with Greystone pennants, sealed dark-oak iron-bound Main Gate,
+## symmetric inner courtyard stone stairs, living courtyard houses & southern Aurelia camp,
+## 4 detailed 3D wooden assault ladders, and the Courtyard Keep Capture Flag.
 
 const CASTLE_STONE_TEX_PATH: String = "res://assets/textures/castle_stone.png"
+const CASTLE_WOOD_TEX_PATH: String = "res://assets/textures/castle_wood.png"
+
+const HOUSE_SPRITE_PATH: String = "res://assets/sprites/siege/medieval_house.png"
+const TENT_SPRITE_PATH: String = "res://assets/sprites/siege/war_tent.png"
+const PALISADE_SPRITE_PATH: String = "res://assets/sprites/props/palisade_stake.png"
+
 const GREYSTONE_GREEN: Color = Color(0.18, 0.35, 0.24)
 const GREYSTONE_TRIM: Color = Color(0.55, 0.62, 0.64)
 const AURELIA_CRIMSON: Color = Color(0.62, 0.16, 0.17)
@@ -14,19 +21,21 @@ const AURELIA_GOLD: Color = Color(0.83, 0.64, 0.22)
 var _stone_mat: StandardMaterial3D
 var _stone_dark_mat: StandardMaterial3D
 var _timber_mat: StandardMaterial3D
-var _iron_mat: StandardMaterial3D
-
-# Animated / interactive components
-var _tower_pennants: Array[Node3D] = []
-var _gate_left_pivot: Node3D
-var _gate_right_pivot: Node3D
-var _gate_rubble_root: Node3D
 var _gate_wood_mat: StandardMaterial3D
-var _gate_label: Label3D
-var _last_gate_text: String = ""
-var _gate_shake_timer: float = 0.0
-var _gate_flash_timer: float = 0.0
-var _gate_collapse_t: float = 0.0
+var _iron_mat: StandardMaterial3D
+var _shadow_mesh: QuadMesh
+var _shadow_mat: StandardMaterial3D
+var _ring_mesh: TorusMesh
+
+var _tex_house: Texture2D
+var _tex_tent: Texture2D
+var _tex_palisade: Texture2D
+
+var _wall_top_y: float = 10.6
+var _courtyard_y: float = 5.5
+
+# Animated castle components
+var _tower_pennants: Array[Node3D] = []
 
 var _keep_flag_pivot: Node3D
 var _keep_flag_mat: StandardMaterial3D
@@ -36,6 +45,11 @@ var _keep_label: Label3D
 var _last_keep_text: String = ""
 var _keep_flag_base_y: float = 0.0
 var _keep_capture_radius: float = 12.0
+
+# 4 Assault Ladders container
+var _engines_root: Node3D
+var _engine_visuals: Dictionary = {} # engine_id -> Dictionary
+
 var _anim_time: float = 0.0
 
 
@@ -44,15 +58,14 @@ func build_castle(siege: SiegeLayout, terrain: TerrainHeightField) -> void:
 		child.queue_free()
 
 	_tower_pennants.clear()
-	_last_gate_text = ""
+	_engine_visuals.clear()
 	_last_keep_text = ""
-	_gate_shake_timer = 0.0
-	_gate_flash_timer = 0.0
-	_gate_collapse_t = 0.0
 	_anim_time = 0.0
 	_keep_capture_radius = siege.capture_radius
+	_wall_top_y = siege.wall_top_y
+	_courtyard_y = siege.courtyard_y
 
-	_init_materials()
+	_init_materials_and_assets()
 
 	var wall_top: float = siege.wall_top_y + 0.04
 	var court_y: float = siege.courtyard_y
@@ -60,29 +73,38 @@ func build_castle(siege: SiegeLayout, terrain: TerrainHeightField) -> void:
 
 	var merlon_transforms: Array[Transform3D] = []
 
-	# 1. Front Stone Curtain Wall (West & East wings flanking central gate archway [-4.6, 4.6])
+	# 1. Seamless Solid Front Stone Curtain Walls (West [-44.0, -4.6] & East [+4.6, +44.0])
 	_add_stone_box("FrontWallWest", Vector3(-24.3, 0.5 * (base_y + wall_top), -18.0), Vector3(39.4, wall_top - base_y, 6.0), _stone_mat, true)
 	_add_stone_box("FrontWallEast", Vector3(24.3, 0.5 * (base_y + wall_top), -18.0), Vector3(39.4, wall_top - base_y, 6.0), _stone_mat, true)
 
-	# Gatehouse overhead stone bridge/archway (clearance 4.8m above courtyard for knights)
+	# Timber wall-walk plank runners along West & East battlements (showcases castle_wood.png)
+	_add_stone_box("WestWallTimberDeck", Vector3(-24.0, wall_top + 0.03, -18.2), Vector3(33.0, 0.08, 3.6), _timber_mat, false)
+	_add_stone_box("EastWallTimberDeck", Vector3(24.0, wall_top + 0.03, -18.2), Vector3(33.0, 0.08, 3.6), _timber_mat, false)
+
+	# Fortified Gatehouse overhead stone archway
 	var arch_bot: float = court_y + 4.8
 	var arch_top: float = wall_top + 1.55
 	_add_stone_box("GatehouseLintel", Vector3(0.0, 0.5 * (arch_bot + arch_top), -18.0), Vector3(10.6, arch_top - arch_bot, 6.4), _stone_mat, true)
 	_add_stone_box("GatehouseArchTrim", Vector3(0.0, arch_bot + 0.22, -14.85), Vector3(9.8, 0.55, 0.55), _stone_dark_mat, false)
 
-	# Low parapet waist curbing along front wall outer edge (leaves open openings at ramps & gatehouse)
-	_add_stone_box("ParapetFrontWestOuter", Vector3(-34.0, wall_top + 0.26, -15.25), Vector3(18.6, 0.52, 0.55), _stone_dark_mat, false)
-	_add_stone_box("ParapetFrontWestInner", Vector3(-13.1, wall_top + 0.26, -15.25), Vector3(7.0, 0.52, 0.55), _stone_dark_mat, false)
-	_add_stone_box("ParapetFrontEastInner", Vector3(13.1, wall_top + 0.26, -15.25), Vector3(7.0, 0.52, 0.55), _stone_dark_mat, false)
-	_add_stone_box("ParapetFrontEastOuter", Vector3(34.0, wall_top + 0.26, -15.25), Vector3(18.6, 0.52, 0.55), _stone_dark_mat, false)
+	# Low parapet waist curbing along front battlements (leaves clean gaps at the 4 ladder landing spots)
+	_add_stone_box("ParapetWestFar", Vector3(-33.4, wall_top + 0.26, -15.25), Vector3(17.8, 0.52, 0.55), _stone_dark_mat, false)
+	_add_stone_box("ParapetWestMid", Vector3(-20.0, wall_top + 0.26, -15.25), Vector3(3.2, 0.52, 0.55), _stone_dark_mat, false)
+	_add_stone_box("ParapetWestGate", Vector3(-12.8, wall_top + 0.26, -15.25), Vector3(5.4, 0.52, 0.55), _stone_dark_mat, false)
+	_add_stone_box("ParapetEastGate", Vector3(12.8, wall_top + 0.26, -15.25), Vector3(5.4, 0.52, 0.55), _stone_dark_mat, false)
+	_add_stone_box("ParapetEastMid", Vector3(20.0, wall_top + 0.26, -15.25), Vector3(3.2, 0.52, 0.55), _stone_dark_mat, false)
+	_add_stone_box("ParapetEastFar", Vector3(33.4, wall_top + 0.26, -15.25), Vector3(17.8, 0.52, 0.55), _stone_dark_mat, false)
 
-	# Front curtain wall crenellations / merlons
+	# Front curtain wall crenellations / merlons (open only at gatehouse & 4 ladder landing spots)
 	var mx: float = -41.5
 	while mx <= 41.5:
-		var in_gate: bool = absf(mx) < 9.4
-		var in_west_ramp: bool = mx > -25.0 and mx < -16.0
-		var in_east_ramp: bool = mx > 16.0 and mx < 25.0
-		if not in_gate and not in_west_ramp and not in_east_ramp:
+		var in_gate: bool = absf(mx) < 10.2
+		var near_ladder: bool = false
+		for lx in siege.ladder_xs:
+			if absf(mx - lx) < 1.55:
+				near_ladder = true
+				break
+		if not in_gate and not near_ladder:
 			merlon_transforms.append(Transform3D(Basis.IDENTITY, Vector3(mx, wall_top + 0.72, -15.30)))
 		mx += 2.6
 
@@ -107,38 +129,38 @@ func build_castle(siege: SiegeLayout, terrain: TerrainHeightField) -> void:
 		merlon_transforms.append(Transform3D(Basis.IDENTITY, Vector3(rmx, wall_top + 0.65, -49.65)))
 		rmx += 3.0
 
-	# Courtyard stone paving & Main Gate stone causeway
+	# Courtyard stone paving & Gatehouse stone causeway
 	_add_stone_box("CourtyardPaving", Vector3(0.0, court_y - 0.17, -33.5), Vector3(84.4, 0.40, 25.4), _stone_dark_mat, false)
 	_add_stone_box("GateCauseway", Vector3(0.0, court_y - 0.16, -17.5), Vector3(9.8, 0.40, 7.6), _stone_dark_mat, false)
 
-	# 3. Four Towering Watchtowers (2 flanking Main Gate at x=±7.2, 2 front corners at x=±44.0)
+	# 3. Four Towering Watchtowers with Greystone Pennants (2 Gatehouse + 2 Corner Towers)
 	var tower_top: float = wall_top + 3.8
-	_build_watchtower("GateTowerWest", Vector3(-7.2, 0.0, -17.6), Vector2(4.8, 7.0), base_y, tower_top, merlon_transforms)
-	_build_watchtower("GateTowerEast", Vector3(7.2, 0.0, -17.6), Vector2(4.8, 7.0), base_y, tower_top, merlon_transforms)
-	_build_watchtower("CornerTowerWest", Vector3(-44.0, 0.0, -18.0), Vector2(6.4, 6.8), base_y, tower_top, merlon_transforms)
-	_build_watchtower("CornerTowerEast", Vector3(44.0, 0.0, -18.0), Vector2(6.4, 6.8), base_y, tower_top, merlon_transforms)
+	_build_watchtower("GateTowerWest", Vector3(-7.5, 0.0, -17.8), Vector2(4.8, 6.8), base_y, tower_top, merlon_transforms, true)
+	_build_watchtower("GateTowerEast", Vector3(7.5, 0.0, -17.8), Vector2(4.8, 6.8), base_y, tower_top, merlon_transforms, true)
+	_build_watchtower("CornerTowerWest", Vector3(-44.0, 0.0, -18.0), Vector2(6.4, 6.8), base_y, tower_top, merlon_transforms, false)
+	_build_watchtower("CornerTowerEast", Vector3(44.0, 0.0, -18.0), Vector2(6.4, 6.8), base_y, tower_top, merlon_transforms, false)
 
-	# Commit all merlons in 1 single MultiMesh draw call
+	# Commit all static merlons in 1 single MultiMesh draw call
 	_build_merlons_multimesh(merlon_transforms)
 
-	# 4. West & East Sloped Wooden Siege Assault Ramps (z = -2.0 .. -15.0)
-	_build_outer_siege_ramp("WestAssaultRamp", siege.west_ramp_center_x, siege.ramp_outer_z, siege.wall_front_z, wall_top, terrain)
-	_build_outer_siege_ramp("EastAssaultRamp", siege.east_ramp_center_x, siege.ramp_outer_z, siege.wall_front_z, wall_top, terrain)
-
-	# 5. West & East Inner Courtyard Stone Stairs (z = -28.0 .. -21.0)
+	# 4. Symmetric West & East Inner Courtyard Stone Stairs (x in [-24.5,-15.5] & [15.5,24.5], z = -28..-21)
 	_build_inner_courtyard_stairs("WestInnerStairs", siege.west_ramp_center_x, siege.ramp_inner_z, siege.wall_back_z, court_y, wall_top)
 	_build_inner_courtyard_stairs("EastInnerStairs", siege.east_ramp_center_x, siege.ramp_inner_z, siege.wall_back_z, court_y, wall_top)
 
-	# 6. Destructible Oak-and-Iron Main Gate (x in [-4.5, 4.5], z = -15.5)
-	_build_main_gate(siege, court_y, arch_top)
+	# 5. Sealed Dark-Oak Iron-Bound Main Gate (permanently shut fortified gatehouse)
+	_build_sealed_main_gate(siege, court_y)
 
-	# 7. Courtyard Keep Capture Banner & Glowing Capture Zone (siege.flag_pos)
+	# 6. Courtyard Keep Capture Banner & Glowing Capture Zone (siege.flag_pos)
 	_build_keep_capture_objective(siege, court_y)
 
+	# 7. Living Medieval Courtyard Houses & Southern Aurelia Siege Camp (zero gameplay blocking)
+	_build_courtyard_houses(court_y)
+	_build_siege_camp_props(terrain)
 
-func trigger_gate_hit_vfx() -> void:
-	_gate_shake_timer = 0.26
-	_gate_flash_timer = 0.16
+	# 8. 4 Assault Ladders container
+	_engines_root = Node3D.new()
+	_engines_root.name = "AssaultLaddersRoot"
+	add_child(_engines_root)
 
 
 func sync_from_layout(siege: SiegeLayout, delta: float) -> void:
@@ -153,60 +175,10 @@ func sync_from_layout(siege: SiegeLayout, delta: float) -> void:
 			p.rotation.y = sin(_anim_time * 3.1 + float(i) * 1.45) * 0.22
 			p.rotation.z = cos(_anim_time * 2.4 + float(i) * 0.9) * 0.06
 
-	# 2. Destructible Main Gate animation & 3D HP Label
-	if _gate_shake_timer > 0.0:
-		_gate_shake_timer = maxf(0.0, _gate_shake_timer - delta)
-	if _gate_flash_timer > 0.0:
-		_gate_flash_timer = maxf(0.0, _gate_flash_timer - delta)
-		if _gate_wood_mat != null:
-			var f_t: float = clampf(_gate_flash_timer / 0.16, 0.0, 1.0)
-			_gate_wood_mat.albedo_color = Color(0.32, 0.22, 0.13).lerp(Color(0.95, 0.70, 0.36), f_t)
-	elif _gate_wood_mat != null:
-		_gate_wood_mat.albedo_color = Color(0.32, 0.22, 0.13)
-
-	if siege.gate_breached:
-		_gate_collapse_t = minf(1.0, _gate_collapse_t + delta * 2.4)
-		var ease_c: float = 1.0 - pow(1.0 - _gate_collapse_t, 3.0)
-		if _gate_left_pivot != null:
-			# Swing & collapse shattered left door inward/flat so passage is wide open
-			_gate_left_pivot.rotation = Vector3(-PI * 0.48 * ease_c, -1.15 * ease_c, 0.0)
-			_gate_left_pivot.position.y = lerpf(siege.courtyard_y, siege.courtyard_y - 0.18, ease_c)
-		if _gate_right_pivot != null:
-			_gate_right_pivot.rotation = Vector3(-PI * 0.48 * ease_c, 1.15 * ease_c, 0.0)
-			_gate_right_pivot.position.y = lerpf(siege.courtyard_y, siege.courtyard_y - 0.18, ease_c)
-		if _gate_rubble_root != null:
-			_gate_rubble_root.visible = true
-
-		var broken_txt: String = "💥 城门已破"
-		if broken_txt != _last_gate_text and _gate_label != null:
-			_last_gate_text = broken_txt
-			_gate_label.text = broken_txt
-			_gate_label.modulate = Color(1.0, 0.62, 0.30)
-	else:
-		var shake_z: float = sin(_anim_time * 58.0) * 0.14 * (_gate_shake_timer / 0.26) if _gate_shake_timer > 0.0 else 0.0
-		if _gate_left_pivot != null:
-			_gate_left_pivot.rotation = Vector3(shake_z, 0.0, 0.0)
-		if _gate_right_pivot != null:
-			_gate_right_pivot.rotation = Vector3(-shake_z, 0.0, 0.0)
-
-		var hp_int: int = int(ceil(siege.gate_hp))
-		var max_int: int = int(round(siege.gate_max_hp))
-		var g_txt: String = "🚪 城门 %d/%d" % [hp_int, max_int]
-		if g_txt != _last_gate_text and _gate_label != null:
-			_last_gate_text = g_txt
-			_gate_label.text = g_txt
-			var ratio: float = siege.get_gate_hp_ratio()
-			if ratio > 0.5:
-				_gate_label.modulate = Color(0.96, 0.90, 0.72)
-			elif ratio > 0.25:
-				_gate_label.modulate = Color(1.0, 0.72, 0.30)
-			else:
-				_gate_label.modulate = Color(1.0, 0.42, 0.32)
-
-	# 3. Courtyard Keep Capture Banner & Pulsing Circle
+	# 2. Courtyard Keep Capture Banner & Pulsing Circle
+	var pulse: float = 0.5 + 0.5 * sin(_anim_time * 4.2)
 	var prog: float = clampf(siege.capture_progress, 0.0, 1.0)
 	if _keep_flag_pivot != null:
-		# Lower Greystone flag down to halfway at 50%, then hoist Aurelia banner to top at 100%
 		var hoist_factor: float = absf(prog * 2.0 - 1.0)
 		_keep_flag_pivot.position.y = _keep_flag_base_y + lerpf(3.4, 8.2, hoist_factor)
 		_keep_flag_pivot.rotation.y = sin(_anim_time * 3.4) * 0.24
@@ -214,7 +186,6 @@ func sync_from_layout(siege: SiegeLayout, delta: float) -> void:
 		var flag_c: Color = GREYSTONE_GREEN.lerp(AURELIA_GOLD, clampf(prog * 2.0, 0.0, 1.0)) if prog < 0.5 else AURELIA_GOLD.lerp(AURELIA_CRIMSON, clampf((prog - 0.5) * 2.0, 0.0, 1.0))
 		_keep_flag_mat.albedo_color = flag_c
 
-	var pulse: float = 0.5 + 0.5 * sin(_anim_time * 4.2)
 	if _keep_ring_mat != null:
 		var ring_col: Color = GREYSTONE_GREEN.lerp(Color(0.36, 0.80, 0.50), 0.45)
 		if siege.capture_contested:
@@ -241,8 +212,66 @@ func sync_from_layout(siege: SiegeLayout, delta: float) -> void:
 			_keep_label.modulate = Color(0.76, 0.94, 0.80)
 
 
-func _init_materials() -> void:
+func sync_engines(
+	engines: Array[SiegeEngineSim],
+	terrain: TerrainHeightField,
+	_delta: float
+) -> void:
+	if _engines_root == null or terrain == null:
+		return
+
+	for eng in engines:
+		if eng.kind != SiegeEngineSim.Kind.LADDER:
+			continue
+		if not _engine_visuals.has(eng.id):
+			_spawn_ladder_visual(eng, terrain)
+
+		var ev: Dictionary = _engine_visuals[eng.id] as Dictionary
+		var root: Node3D = ev["root"] as Node3D
+		var lbl: Label3D = ev["label"] as Label3D
+
+		if not eng.alive:
+			root.visible = false
+			continue
+		root.visible = true
+
+		var base_gy: float = float(ev["base_gy"])
+		root.position = Vector3(eng.pos.x, base_gy, eng.pos.y)
+
+		var ladder_pivot: Node3D = ev["ladder_pivot"] as Node3D
+		var lean_angle: float = float(ev["lean_angle"])
+		var raise_t: float = clampf(eng.raised_progress, 0.0, 1.0)
+		var ease_r: float = raise_t * raise_t * (3.0 - 2.0 * raise_t)
+		ladder_pivot.rotation = Vector3(lerpf(PI * 0.48, lean_angle, ease_r), 0.0, 0.0)
+
+		var next_txt: String = ""
+		var next_col: Color = Color(0.92, 0.88, 0.76)
+		if eng.is_ladder_raised():
+			next_txt = "已架设 · 攀登中"
+			next_col = Color(1.0, 0.86, 0.34)
+			lbl.position = Vector3(0.0, (_wall_top_y - base_gy) + 1.4, -2.5)
+		elif raise_t > 0.02:
+			next_txt = "%s · 架设中 %d%%" % [eng.name_zh, int(round(raise_t * 100.0))]
+			next_col = Color(1.0, 0.76, 0.34)
+			lbl.position = Vector3(0.0, lerpf(2.8, (_wall_top_y - base_gy) + 1.4, ease_r), lerpf(1.2, -2.5, ease_r))
+		else:
+			next_txt = "云梯 [右键架设]"
+			next_col = Color(0.92, 0.88, 0.76)
+			lbl.position = Vector3(0.0, 2.8, 1.8)
+
+		if next_txt != String(ev["last_text"]):
+			ev["last_text"] = next_txt
+			lbl.text = next_txt
+			lbl.modulate = next_col
+
+
+func _init_materials_and_assets() -> void:
 	var stone_tex: Texture2D = _load_texture_safe(CASTLE_STONE_TEX_PATH)
+	var wood_tex: Texture2D = _load_texture_safe(CASTLE_WOOD_TEX_PATH)
+
+	_tex_house = _load_texture_safe(HOUSE_SPRITE_PATH)
+	_tex_tent = _load_texture_safe(TENT_SPRITE_PATH)
+	_tex_palisade = _load_texture_safe(PALISADE_SPRITE_PATH)
 
 	_stone_mat = StandardMaterial3D.new()
 	_stone_mat.albedo_texture = stone_tex
@@ -261,14 +290,50 @@ func _init_materials() -> void:
 	_stone_dark_mat.metallic = 0.0
 
 	_timber_mat = StandardMaterial3D.new()
-	_timber_mat.albedo_color = Color(0.31, 0.22, 0.14)
-	_timber_mat.roughness = 0.92
+	_timber_mat.albedo_texture = wood_tex
+	_timber_mat.albedo_color = Color(0.86, 0.78, 0.68) if wood_tex != null else Color(0.31, 0.22, 0.14)
+	_timber_mat.uv1_triplanar = true
+	_timber_mat.uv1_scale = Vector3(0.30, 0.30, 0.30)
+	_timber_mat.roughness = 0.90
 	_timber_mat.metallic = 0.0
+
+	_gate_wood_mat = StandardMaterial3D.new()
+	_gate_wood_mat.albedo_texture = wood_tex
+	_gate_wood_mat.albedo_color = Color(0.58, 0.46, 0.36) if wood_tex != null else Color(0.24, 0.16, 0.10)
+	_gate_wood_mat.uv1_triplanar = true
+	_gate_wood_mat.uv1_scale = Vector3(0.34, 0.34, 0.34)
+	_gate_wood_mat.roughness = 0.88
 
 	_iron_mat = StandardMaterial3D.new()
 	_iron_mat.albedo_color = Color(0.20, 0.21, 0.23)
 	_iron_mat.roughness = 0.54
 	_iron_mat.metallic = 0.55
+
+	# Soft elliptical ground contact shadow for ladders, houses, and camp tents
+	var sh_img: Image = Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for y in range(64):
+		for x in range(64):
+			var nx: float = (float(x) - 31.5) / 30.0
+			var ny: float = (float(y) - 31.5) / 30.0
+			var d: float = sqrt(nx * nx + ny * ny)
+			var a: float = clampf(1.0 - smoothstep(0.15, 0.95, d), 0.0, 1.0) * 0.52
+			sh_img.set_pixel(x, y, Color(0.05, 0.04, 0.03, a))
+	var sh_tex: ImageTexture = ImageTexture.create_from_image(sh_img)
+
+	_shadow_mesh = QuadMesh.new()
+	_shadow_mesh.size = Vector2(1.0, 1.0)
+	_shadow_mesh.orientation = PlaneMesh.FACE_Y
+	_shadow_mat = StandardMaterial3D.new()
+	_shadow_mat.albedo_texture = sh_tex
+	_shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_shadow_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+
+	_ring_mesh = TorusMesh.new()
+	_ring_mesh.inner_radius = 0.91
+	_ring_mesh.outer_radius = 1.0
+	_ring_mesh.rings = 32
+	_ring_mesh.ring_segments = 6
 
 
 func _load_texture_safe(res_path: String) -> Texture2D:
@@ -286,7 +351,14 @@ func _load_texture_safe(res_path: String) -> Texture2D:
 	return tex
 
 
-func _add_stone_box(node_name: String, center: Vector3, size: Vector3, mat: StandardMaterial3D, cast_sh: bool) -> MeshInstance3D:
+func _add_stone_box(
+	node_name: String,
+	center: Vector3,
+	size: Vector3,
+	mat: StandardMaterial3D,
+	cast_sh: bool,
+	parent_node: Node3D = null
+) -> MeshInstance3D:
 	var bm: BoxMesh = BoxMesh.new()
 	bm.size = size
 	var mi: MeshInstance3D = MeshInstance3D.new()
@@ -295,8 +367,46 @@ func _add_stone_box(node_name: String, center: Vector3, size: Vector3, mat: Stan
 	mi.material_override = mat
 	mi.position = center
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
+	if parent_node != null:
+		parent_node.add_child(mi)
+	else:
+		add_child(mi)
 	return mi
+
+
+func _add_ground_shadow(parent_node: Node3D, local_pos: Vector3, size_xz: Vector2) -> MeshInstance3D:
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	mi.mesh = _shadow_mesh
+	mi.material_override = _shadow_mat
+	mi.position = local_pos
+	mi.scale = Vector3(size_xz.x, 1.0, size_xz.y)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent_node.add_child(mi)
+	return mi
+
+
+func _create_prop_sprite(
+	tex: Texture2D,
+	world_h: float,
+	bottom_margin_px: float,
+	flip_h: bool = false
+) -> Sprite3D:
+	var spr: Sprite3D = Sprite3D.new()
+	spr.texture = tex
+	spr.centered = true
+	spr.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	spr.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	spr.alpha_scissor_threshold = 0.42
+	spr.shaded = true
+	spr.double_sided = true
+	spr.flip_h = flip_h
+	spr.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	spr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var tex_h: float = float(tex.get_height()) if tex != null else 512.0
+	var body_px: float = maxf(64.0, tex_h - bottom_margin_px * 2.0)
+	spr.pixel_size = world_h / body_px
+	spr.offset = Vector2(0.0, tex_h * 0.5 - bottom_margin_px)
+	return spr
 
 
 func _build_watchtower(
@@ -305,7 +415,8 @@ func _build_watchtower(
 	footprint: Vector2,
 	base_y: float,
 	top_y: float,
-	merlon_transforms: Array[Transform3D]
+	merlon_transforms: Array[Transform3D],
+	is_gate_tower: bool
 ) -> void:
 	# Main stone shaft
 	_add_stone_box(node_name, Vector3(pos_xz.x, 0.5 * (base_y + top_y), pos_xz.z), Vector3(footprint.x, top_y - base_y, footprint.y), _stone_mat, true)
@@ -321,8 +432,8 @@ func _build_watchtower(
 		for sz in [-1.0, 1.0]:
 			merlon_transforms.append(Transform3D(Basis.IDENTITY, Vector3(pos_xz.x + float(sx) * hx, top_y + 1.15, pos_xz.z + float(sz) * hz)))
 
-	# Tall flagpole + fluttering Greystone forest-green pennant
-	var pole_h: float = 6.2
+	# Tall flagpole + fluttering Greystone pennant
+	var pole_h: float = 7.0 if is_gate_tower else 6.2
 	var pole_mesh: CylinderMesh = CylinderMesh.new()
 	pole_mesh.top_radius = 0.07
 	pole_mesh.bottom_radius = 0.11
@@ -338,30 +449,30 @@ func _build_watchtower(
 
 	var pennant_pivot: Node3D = Node3D.new()
 	pennant_pivot.name = node_name + "_PennantPivot"
-	pennant_pivot.position = Vector3(pos_xz.x, top_y + 0.6 + pole_h - 0.85, pos_xz.z)
+	pennant_pivot.position = Vector3(pos_xz.x, top_y + 0.6 + pole_h - 0.95, pos_xz.z)
 	add_child(pennant_pivot)
 
 	var flag_mesh: BoxMesh = BoxMesh.new()
-	flag_mesh.size = Vector3(2.9, 1.15, 0.08)
+	flag_mesh.size = Vector3(3.2 if is_gate_tower else 2.9, 1.25 if is_gate_tower else 1.15, 0.08)
 	var flag_mat: StandardMaterial3D = StandardMaterial3D.new()
 	flag_mat.albedo_color = GREYSTONE_GREEN
-	flag_mat.roughness = 0.85
+	flag_mat.roughness = 0.82
 	var flag_mi: MeshInstance3D = MeshInstance3D.new()
 	flag_mi.mesh = flag_mesh
 	flag_mi.material_override = flag_mat
-	flag_mi.position = Vector3(1.5, 0.0, 0.0)
+	flag_mi.position = Vector3(1.65 if is_gate_tower else 1.5, 0.0, 0.0)
 	flag_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pennant_pivot.add_child(flag_mi)
 
 	var trim_mesh: BoxMesh = BoxMesh.new()
-	trim_mesh.size = Vector3(2.92, 0.22, 0.10)
+	trim_mesh.size = Vector3(3.24 if is_gate_tower else 2.92, 0.24, 0.10)
 	var trim_mat: StandardMaterial3D = StandardMaterial3D.new()
 	trim_mat.albedo_color = GREYSTONE_TRIM
-	trim_mat.roughness = 0.85
+	trim_mat.roughness = 0.80
 	var trim_mi: MeshInstance3D = MeshInstance3D.new()
 	trim_mi.mesh = trim_mesh
 	trim_mi.material_override = trim_mat
-	trim_mi.position = Vector3(1.5, 0.0, 0.0)
+	trim_mi.position = Vector3(1.65 if is_gate_tower else 1.5, 0.0, 0.0)
 	trim_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pennant_pivot.add_child(trim_mi)
 
@@ -389,84 +500,6 @@ func _build_merlons_multimesh(transforms: Array[Transform3D]) -> void:
 	add_child(mmi)
 
 
-func _build_outer_siege_ramp(
-	node_name: String,
-	center_x: float,
-	outer_z: float,
-	inner_z: float,
-	wall_top_y: float,
-	terrain: TerrainHeightField
-) -> void:
-	## Constructs a sturdy sloped dark-timber assault ramp matching SiegeLayout's exact outer ramp slope.
-	var ramp_root: Node3D = Node3D.new()
-	ramp_root.name = node_name
-	add_child(ramp_root)
-
-	var ramp_w: float = 8.0
-	var y_outer: float = terrain.get_height(center_x, outer_z + 0.15)
-	var y_inner: float = wall_top_y
-	var dz: float = outer_z - inner_z # 13.0m
-	var dy: float = y_inner - y_outer
-	var slope_len: float = sqrt(dz * dz + dy * dy)
-	var pitch: float = atan2(dy, dz) # Positive pitch lifts the -Z end upward to wall_top_y
-
-	var mid_z: float = 0.5 * (outer_z + inner_z)
-	var mid_y: float = 0.5 * (y_outer + y_inner)
-
-	# Main timber plank deck (top surface sits ~0.04m above exact linear slope)
-	var deck_mesh: BoxMesh = BoxMesh.new()
-	deck_mesh.size = Vector3(ramp_w, 0.36, slope_len + 0.3)
-	var deck: MeshInstance3D = MeshInstance3D.new()
-	deck.mesh = deck_mesh
-	deck.material_override = _timber_mat
-	deck.position = Vector3(center_x, mid_y - 0.14, mid_z)
-	deck.rotation = Vector3(pitch, 0.0, 0.0)
-	deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	ramp_root.add_child(deck)
-
-	# Side wooden railings / siege shields along left & right ramp edges
-	var rail_mesh: BoxMesh = BoxMesh.new()
-	rail_mesh.size = Vector3(0.32, 0.95, slope_len + 0.2)
-	for side_x in [-ramp_w * 0.5 + 0.16, ramp_w * 0.5 - 0.16]:
-		var rail: MeshInstance3D = MeshInstance3D.new()
-		rail.mesh = rail_mesh
-		rail.material_override = _timber_mat
-		rail.position = Vector3(center_x + float(side_x), mid_y + 0.42, mid_z)
-		rail.rotation = Vector3(pitch, 0.0, 0.0)
-		rail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		ramp_root.add_child(rail)
-
-	# Horizontal timber traction cleats along the sloped ramp deck
-	var cleat_mesh: BoxMesh = BoxMesh.new()
-	cleat_mesh.size = Vector3(ramp_w - 0.65, 0.10, 0.24)
-	for step_i in range(1, 10):
-		var t: float = float(step_i) / 10.0
-		var cz: float = lerpf(outer_z, inner_z, t)
-		var cy: float = lerpf(y_outer, y_inner, t)
-		var cleat: MeshInstance3D = MeshInstance3D.new()
-		cleat.mesh = cleat_mesh
-		cleat.material_override = _iron_mat
-		cleat.position = Vector3(center_x, cy + 0.05, cz)
-		cleat.rotation = Vector3(pitch, 0.0, 0.0)
-		cleat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		ramp_root.add_child(cleat)
-
-	# Heavy vertical timber trestle supports underneath ramp
-	for post_t in [0.35, 0.68, 0.92]:
-		var pz: float = lerpf(outer_z, inner_z, float(post_t))
-		var top_p: float = lerpf(y_outer, y_inner, float(post_t)) - 0.2
-		var post_h: float = maxf(1.5, top_p - (y_outer - 2.5))
-		var post_mesh: BoxMesh = BoxMesh.new()
-		post_mesh.size = Vector3(0.45, post_h, 0.45)
-		for side_x in [-ramp_w * 0.44, ramp_w * 0.44]:
-			var post: MeshInstance3D = MeshInstance3D.new()
-			post.mesh = post_mesh
-			post.material_override = _timber_mat
-			post.position = Vector3(center_x + float(side_x), top_p - post_h * 0.5, pz)
-			post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			ramp_root.add_child(post)
-
-
 func _build_inner_courtyard_stairs(
 	node_name: String,
 	center_x: float,
@@ -480,7 +513,7 @@ func _build_inner_courtyard_stairs(
 	stair_root.name = node_name
 	add_child(stair_root)
 
-	var stair_w: float = 8.0
+	var stair_w: float = 8.4
 	var steps: int = 10
 	var total_z: float = wall_back_z - inner_z # 7.0m
 	var step_d: float = total_z / float(steps)
@@ -517,68 +550,25 @@ func _build_inner_courtyard_stairs(
 		stair_root.add_child(ban)
 
 
-func _build_main_gate(siege: SiegeLayout, court_y: float, arch_top: float) -> void:
-	_gate_wood_mat = StandardMaterial3D.new()
-	_gate_wood_mat.albedo_color = Color(0.32, 0.22, 0.13)
-	_gate_wood_mat.roughness = 0.90
+func _build_sealed_main_gate(siege: SiegeLayout, court_y: float) -> void:
+	## Solid sealed dark-oak iron-bound Main Gate inside the stone gatehouse archway.
+	var gate_root: Node3D = Node3D.new()
+	gate_root.name = "SealedMainGate"
+	gate_root.position = Vector3(0.0, court_y, siege.gate_z)
+	add_child(gate_root)
 
-	var door_w: float = 4.50
-	var door_h: float = 4.78
-	var door_d: float = 0.55
+	var door_w: float = 4.52
+	var door_h: float = 4.82
+	var door_d: float = 0.62
 
-	# Left hinged oak-and-iron gate leaf (pivot at x = -4.52)
-	_gate_left_pivot = Node3D.new()
-	_gate_left_pivot.name = "MainGateLeftPivot"
-	_gate_left_pivot.position = Vector3(-4.52, court_y, siege.gate_z)
-	add_child(_gate_left_pivot)
-	_populate_gate_door(_gate_left_pivot, door_w * 0.5, door_w, door_h, door_d)
+	_populate_gate_door(gate_root, -door_w * 0.5, door_w, door_h, door_d)
+	_populate_gate_door(gate_root, door_w * 0.5, door_w, door_h, door_d)
 
-	# Right hinged oak-and-iron gate leaf (pivot at x = +4.52)
-	_gate_right_pivot = Node3D.new()
-	_gate_right_pivot.name = "MainGateRightPivot"
-	_gate_right_pivot.position = Vector3(4.52, court_y, siege.gate_z)
-	add_child(_gate_right_pivot)
-	_populate_gate_door(_gate_right_pivot, -door_w * 0.5, door_w, door_h, door_d)
-
-	# Shattered rubble piles revealed along jambs when gate breaches
-	_gate_rubble_root = Node3D.new()
-	_gate_rubble_root.name = "MainGateRubble"
-	_gate_rubble_root.visible = false
-	add_child(_gate_rubble_root)
-	var plank_offsets: Array[Vector3] = [
-		Vector3(-3.8, court_y + 0.14, siege.gate_z - 1.2),
-		Vector3(-3.2, court_y + 0.10, siege.gate_z + 0.7),
-		Vector3(3.6, court_y + 0.14, siege.gate_z - 1.4),
-		Vector3(3.1, court_y + 0.10, siege.gate_z + 0.5),
-	]
-	for idx in range(plank_offsets.size()):
-		var pm: BoxMesh = BoxMesh.new()
-		pm.size = Vector3(1.6, 0.16, 0.55)
-		var pmi: MeshInstance3D = MeshInstance3D.new()
-		pmi.mesh = pm
-		pmi.material_override = _timber_mat
-		pmi.position = plank_offsets[idx]
-		pmi.rotation = Vector3(0.08, 0.45 * float(idx + 1), 0.12)
-		pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_gate_rubble_root.add_child(pmi)
-
-	# Floating 3D Gate HP Label above gatehouse archway
-	_gate_label = Label3D.new()
-	_gate_label.name = "GateHPLabel"
-	_gate_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_gate_label.no_depth_test = true
-	_gate_label.font_size = 42
-	_gate_label.outline_size = 11
-	_gate_label.outline_modulate = Color(0.06, 0.05, 0.04, 0.95)
-	_gate_label.modulate = Color(0.96, 0.90, 0.72)
-	_gate_label.pixel_size = 0.013
-	_gate_label.position = Vector3(0.0, arch_top + 2.25, siege.gate_z + 0.4)
-	_gate_label.text = "🚪 城门 %d/%d" % [int(round(siege.gate_hp)), int(round(siege.gate_max_hp))]
-	_last_gate_text = _gate_label.text
-	add_child(_gate_label)
+	# Heavy central iron lock beam & portcullis teeth
+	_add_stone_box("GateCenterLockBeam", Vector3(0.0, door_h * 0.5, 0.0), Vector3(0.32, door_h, door_d + 0.18), _iron_mat, false, gate_root)
 
 
-func _populate_gate_door(pivot: Node3D, x_offset: float, door_w: float, door_h: float, door_d: float) -> void:
+func _populate_gate_door(parent_node: Node3D, x_offset: float, door_w: float, door_h: float, door_d: float) -> void:
 	var panel_m: BoxMesh = BoxMesh.new()
 	panel_m.size = Vector3(door_w, door_h, door_d)
 	var panel: MeshInstance3D = MeshInstance3D.new()
@@ -586,10 +576,10 @@ func _populate_gate_door(pivot: Node3D, x_offset: float, door_w: float, door_h: 
 	panel.material_override = _gate_wood_mat
 	panel.position = Vector3(x_offset, door_h * 0.5, 0.0)
 	panel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	pivot.add_child(panel)
+	parent_node.add_child(panel)
 
 	# 3 Horizontal wrought-iron crossbars
-	for bar_y in [0.95, 2.35, 3.80]:
+	for bar_y in [0.95, 2.38, 3.82]:
 		var bar_m: BoxMesh = BoxMesh.new()
 		bar_m.size = Vector3(door_w + 0.04, 0.24, door_d + 0.14)
 		var bar: MeshInstance3D = MeshInstance3D.new()
@@ -597,7 +587,7 @@ func _populate_gate_door(pivot: Node3D, x_offset: float, door_w: float, door_h: 
 		bar.material_override = _iron_mat
 		bar.position = Vector3(x_offset, float(bar_y), 0.0)
 		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		pivot.add_child(bar)
+		parent_node.add_child(bar)
 
 	# Vertical iron reinforcement seam
 	var seam_m: BoxMesh = BoxMesh.new()
@@ -607,7 +597,7 @@ func _populate_gate_door(pivot: Node3D, x_offset: float, door_w: float, door_h: 
 	seam.material_override = _iron_mat
 	seam.position = Vector3(x_offset, door_h * 0.5, 0.0)
 	seam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	pivot.add_child(seam)
+	parent_node.add_child(seam)
 
 
 func _build_keep_capture_objective(siege: SiegeLayout, court_y: float) -> void:
@@ -667,12 +657,6 @@ func _build_keep_capture_objective(siege: SiegeLayout, court_y: float) -> void:
 	_keep_flag_pivot.add_child(banner_mi)
 
 	# Glowing Ground Capture Ring matching siege.capture_radius
-	var ring_t: TorusMesh = TorusMesh.new()
-	ring_t.inner_radius = 0.94
-	ring_t.outer_radius = 1.0
-	ring_t.rings = 36
-	ring_t.ring_segments = 6
-
 	_keep_ring_mat = StandardMaterial3D.new()
 	_keep_ring_mat.albedo_color = Color(0.36, 0.80, 0.50, 0.72)
 	_keep_ring_mat.emission_enabled = true
@@ -683,7 +667,7 @@ func _build_keep_capture_objective(siege: SiegeLayout, court_y: float) -> void:
 
 	_keep_ring_mesh = MeshInstance3D.new()
 	_keep_ring_mesh.name = "KeepCaptureRing"
-	_keep_ring_mesh.mesh = ring_t
+	_keep_ring_mesh.mesh = _ring_mesh
 	_keep_ring_mesh.material_override = _keep_ring_mat
 	_keep_ring_mesh.position = Vector3(fp.x, court_y + 0.14, fp.y)
 	_keep_ring_mesh.scale = Vector3(siege.capture_radius, 0.32, siege.capture_radius)
@@ -704,3 +688,135 @@ func _build_keep_capture_objective(siege: SiegeLayout, court_y: float) -> void:
 	_keep_label.text = "🚩 主堡旗帜 0%"
 	_last_keep_text = _keep_label.text
 	add_child(_keep_label)
+
+
+func _build_courtyard_houses(court_y: float) -> void:
+	## Places 6 hand-painted medieval houses along the west & east courtyard perimeter
+	## (safely outside inner stairs and central Keep capture circle, zero gameplay blocking).
+	if _tex_house == null:
+		return
+	var houses_root: Node3D = Node3D.new()
+	houses_root.name = "CourtyardHousesRoot"
+	add_child(houses_root)
+
+	var specs: Array[Array] = [
+		[Vector2(-36.5, -33.0), 7.2, false],
+		[Vector2(-33.5, -39.5), 6.5, true],
+		[Vector2(-27.2, -43.2), 6.1, false],
+		[Vector2(36.5, -33.0), 7.4, true],
+		[Vector2(33.5, -39.5), 6.6, false],
+		[Vector2(27.2, -43.2), 6.2, true],
+	]
+	for i in range(specs.size()):
+		var s: Array = specs[i]
+		var p: Vector2 = s[0] as Vector2
+		var h: float = float(s[1])
+		var flip_h: bool = bool(s[2])
+		var h_node: Node3D = Node3D.new()
+		h_node.name = "MedievalHouse_%d" % i
+		h_node.position = Vector3(p.x, court_y, p.y)
+		houses_root.add_child(h_node)
+
+		_add_ground_shadow(h_node, Vector3(0.0, 0.05, 0.0), Vector2(h * 1.12, h * 0.72))
+		var spr: Sprite3D = _create_prop_sprite(_tex_house, h, 16.0, flip_h)
+		h_node.add_child(spr)
+
+
+func _build_siege_camp_props(terrain: TerrainHeightField) -> void:
+	## Places 3 Aurelia war tents at the southern siege camp + forward arrow barricades in front of crossbowmen.
+	var camp_root: Node3D = Node3D.new()
+	camp_root.name = "AureliaSiegeCampRoot"
+	add_child(camp_root)
+
+	if _tex_tent != null:
+		var tent_specs: Array[Array] = [
+			[Vector2(-24.0, 38.0), 4.6, false],
+			[Vector2(2.0, 41.0), 4.8, true],
+			[Vector2(24.0, 37.5), 4.5, false],
+		]
+		for i in range(tent_specs.size()):
+			var ts: Array = tent_specs[i]
+			var p: Vector2 = ts[0] as Vector2
+			var h: float = float(ts[1])
+			var flip_h: bool = bool(ts[2])
+			var gy: float = terrain.get_baked_height(p.x, p.y)
+			var t_node: Node3D = Node3D.new()
+			t_node.name = "WarTent_%d" % i
+			t_node.position = Vector3(p.x, gy, p.y)
+			camp_root.add_child(t_node)
+
+			_add_ground_shadow(t_node, Vector3(0.0, 0.05, 0.0), Vector2(h * 1.35, h * 0.90))
+			var spr: Sprite3D = _create_prop_sprite(_tex_tent, h, 18.0, flip_h)
+			t_node.add_child(spr)
+
+	if _tex_palisade != null:
+		# Forward wooden arrow barricades shielding Team 0 crossbowmen (leaves West/East ladder lanes wide open)
+		var stake_xs: Array[float] = [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5]
+		for i in range(stake_xs.size()):
+			var sx: float = stake_xs[i]
+			var sz: float = 10.2 + (0.30 if i % 2 == 0 else -0.25)
+			var gy: float = terrain.get_baked_height(sx, sz)
+			var p_node: Node3D = Node3D.new()
+			p_node.name = "PalisadeBarricade_%d" % i
+			p_node.position = Vector3(sx, gy, sz)
+			camp_root.add_child(p_node)
+
+			_add_ground_shadow(p_node, Vector3(0.0, 0.04, 0.0), Vector2(2.6, 1.3))
+			var spr: Sprite3D = _create_prop_sprite(_tex_palisade, 2.25, 18.0, (i % 2 == 1))
+			p_node.add_child(spr)
+
+
+func _spawn_ladder_visual(eng: SiegeEngineSim, terrain: TerrainHeightField) -> void:
+	var root: Node3D = Node3D.new()
+	root.name = "AssaultLadder_%d" % eng.id
+	var base_gy: float = terrain.get_baked_height(eng.pos.x, eng.pos.y)
+	root.position = Vector3(eng.pos.x, base_gy, eng.pos.y)
+	_engines_root.add_child(root)
+
+	_add_ground_shadow(root, Vector3(0.0, 0.05, 0.5), Vector2(2.8, 2.2))
+
+	var ladder_pivot: Node3D = Node3D.new()
+	ladder_pivot.name = "AssaultLadderPivot"
+	ladder_pivot.position = Vector3(0.0, 0.14, 0.0)
+	root.add_child(ladder_pivot)
+
+	# Compute exact ladder length from ground base (z = -12.0) to 10.6m stone parapet lip (z = -15.0)
+	var dy_wall: float = maxf(3.2, _wall_top_y - base_gy)
+	var dz_wall: float = 3.0
+	var lean_angle: float = -atan2(dz_wall, dy_wall)
+	var ladder_len: float = sqrt(dy_wall * dy_wall + dz_wall * dz_wall) + 0.45
+
+	# Twin hand-painted oak rails (castle_wood.png) + wooden rungs + iron grappling hooks & iron braces
+	_add_stone_box("RailL", Vector3(-0.92, ladder_len * 0.5, 0.0), Vector3(0.20, ladder_len, 0.24), _timber_mat, false, ladder_pivot)
+	_add_stone_box("RailR", Vector3(0.92, ladder_len * 0.5, 0.0), Vector3(0.20, ladder_len, 0.24), _timber_mat, false, ladder_pivot)
+
+	var rung_count: int = maxi(8, int(floor((ladder_len - 0.8) / 0.62)))
+	for r_i in range(rung_count):
+		var ry: float = 0.55 + float(r_i) * ((ladder_len - 1.0) / float(maxi(1, rung_count - 1)))
+		_add_stone_box("Rung_%d" % r_i, Vector3(0.0, ry, 0.0), Vector3(1.90, 0.14, 0.16), _timber_mat, false, ladder_pivot)
+
+	# Iron base shoes & top parapet grappling hooks
+	_add_stone_box("ShoeL", Vector3(-0.92, 0.18, 0.0), Vector3(0.24, 0.36, 0.28), _iron_mat, false, ladder_pivot)
+	_add_stone_box("ShoeR", Vector3(0.92, 0.18, 0.0), Vector3(0.24, 0.36, 0.28), _iron_mat, false, ladder_pivot)
+	_add_stone_box("HookL", Vector3(-0.92, ladder_len - 0.12, -0.38), Vector3(0.16, 0.24, 0.76), _iron_mat, false, ladder_pivot)
+	_add_stone_box("HookR", Vector3(0.92, ladder_len - 0.12, -0.38), Vector3(0.16, 0.24, 0.76), _iron_mat, false, ladder_pivot)
+
+	var lbl: Label3D = Label3D.new()
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.font_size = 34
+	lbl.outline_size = 9
+	lbl.outline_modulate = Color(0.06, 0.05, 0.04, 0.95)
+	lbl.modulate = Color(0.92, 0.88, 0.76)
+	lbl.pixel_size = 0.0115
+	lbl.position = Vector3(0.0, 2.8, 1.8)
+	root.add_child(lbl)
+
+	_engine_visuals[eng.id] = {
+		"root": root,
+		"label": lbl,
+		"ladder_pivot": ladder_pivot,
+		"base_gy": base_gy,
+		"lean_angle": lean_angle,
+		"last_text": "",
+	}

@@ -195,7 +195,7 @@ func _setup_shared_resources() -> void:
 	_shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_shadow_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 
-	# Crossbow bolt mesh
+	# Crossbow bolt mesh & material
 	_bolt_mesh = CylinderMesh.new()
 	_bolt_mesh.top_radius = 0.025
 	_bolt_mesh.bottom_radius = 0.04
@@ -341,7 +341,7 @@ func _start_battle_with_params(p_params: BattleSceneParams) -> void:
 
 	rts_camera.terrain_ref = world.terrain
 	if world.siege_layout != null:
-		rts_camera.reset_to_overview(Vector2(0.0, 8.0), 48.0, 0.0)
+		rts_camera.reset_to_overview(Vector2(0.0, 2.0), 46.0, 0.0)
 	else:
 		rts_camera.reset_to_overview(Vector2(0.0, 22.0), 42.0, 0.0)
 
@@ -355,7 +355,7 @@ func _start_battle_with_params(p_params: BattleSceneParams) -> void:
 			selected_squad_ids.append(sq.id)
 
 	if world.siege_layout != null:
-		hud.show_callout("🏰 攻城突袭战 — 强攻格雷石要塞！（夺取城内主堡旗帜或全歼守军）", Color(0.98, 0.80, 0.36), 3.6)
+		hud.show_callout("🏰 云梯攻城战 — 架设云梯夺取城头，杀入内城占领主堡旗帜！", Color(0.98, 0.80, 0.36), 3.6)
 	else:
 		hud.show_callout("⚔ 野外遭遇战 — 奥瑞恩王国 vs 格雷石共和国", Color(0.95, 0.82, 0.40), 3.0)
 
@@ -690,9 +690,10 @@ func _process(delta: float) -> void:
 	_consume_sim_events()
 	_sync_soldier_visuals(delta)
 	_sync_squad_banners()
-	_sync_projectiles()
+	_sync_projectiles(delta)
 	if siege_castle_view != null and world.siege_layout != null:
 		siege_castle_view.sync_from_layout(world.siege_layout, delta)
+		siege_castle_view.sync_engines(world.siege_engines, world.terrain, delta)
 	_update_vfx(delta)
 
 	if _rmb_dragging:
@@ -783,6 +784,7 @@ func _handle_key_press(keycode: int, shift_held: bool) -> void:
 			var player_squads: Array[SquadSim] = _get_player_squads()
 			if idx >= 0 and idx < player_squads.size():
 				var sq: SquadSim = player_squads[idx]
+				_hud_dirty = true
 				if shift_held:
 					if selected_squad_ids.has(sq.id):
 						selected_squad_ids.erase(sq.id)
@@ -873,12 +875,15 @@ func _toggle_speed() -> void:
 
 func _handle_left_click(screen_pos: Vector2, shift_held: bool) -> void:
 	_hud_dirty = true
+	var pick_ground: Dictionary = rts_camera.screen_to_ground(screen_pos)
+	var ground_xz: Vector2 = Vector2.INF
+	if bool(pick_ground["hit"]):
+		var gp: Vector3 = pick_ground["pos"] as Vector3
+		ground_xz = Vector2(gp.x, gp.z)
+
 	var picked_sq: SquadSim = _pick_squad_near_screen(screen_pos, 0, 56.0)
-	if picked_sq == null:
-		var pick_ground: Dictionary = rts_camera.screen_to_ground(screen_pos)
-		if bool(pick_ground["hit"]):
-			var gp: Vector3 = pick_ground["pos"] as Vector3
-			picked_sq = _pick_squad_near_world(Vector2(gp.x, gp.z), 0, 7.5)
+	if picked_sq == null and ground_xz != Vector2.INF:
+		picked_sq = _pick_squad_near_world(ground_xz, 0, 7.5)
 
 	if picked_sq != null:
 		if shift_held:
@@ -915,17 +920,38 @@ func _finish_box_select(p0: Vector2, p1: Vector2, shift_held: bool) -> void:
 
 
 func _handle_right_click(screen_pos: Vector2) -> void:
+	var pick_g: Dictionary = rts_camera.screen_to_ground(screen_pos)
+	var has_ground: bool = bool(pick_g["hit"])
+	var ground_xz: Vector2 = Vector2.ZERO
+	if has_ground:
+		var gp0: Vector3 = pick_g["pos"] as Vector3
+		ground_xz = Vector2(gp0.x, gp0.z)
+
 	var active_selected: Array[SquadSim] = _get_active_selected_squads()
 	if active_selected.is_empty():
 		return
 
+	# 0. Total War RTS Ladder Assault Order: Right-Click any Assault Ladder with Infantry!
+	if world.siege_layout != null:
+		var clicked_eng: SiegeEngineSim = _pick_operational_siege_engine(screen_pos, ground_xz, has_ground)
+		if clicked_eng != null:
+			var assigned_any: bool = false
+			for sq in active_selected:
+				if not sq.is_mounted():
+					if world.command_squad_to_engine(sq.id, clicked_eng.id):
+						assigned_any = true
+			if assigned_any:
+				_hud_dirty = true
+				var ey: float = world.terrain.get_baked_height(clicked_eng.pos.x, clicked_eng.pos.y) + 0.16
+				_spawn_ground_ring_vfx(Vector3(clicked_eng.pos.x, ey, clicked_eng.pos.y), Color(1.0, 0.84, 0.32), 4.6, 0.65)
+				var act_str: String = "攀登" if clicked_eng.is_ladder_raised() else "架设"
+				hud.show_callout("🪜 部队前往%s：%s" % [act_str, clicked_eng.name_zh], Color(0.98, 0.86, 0.38), 2.2)
+				return
+
 	# 1. Check if clicking an enemy squad -> ATTACK / CHARGE
 	var enemy_sq: SquadSim = _pick_squad_near_screen(screen_pos, 1, 58.0)
-	if enemy_sq == null:
-		var pick_g: Dictionary = rts_camera.screen_to_ground(screen_pos)
-		if bool(pick_g["hit"]):
-			var gp: Vector3 = pick_g["pos"] as Vector3
-			enemy_sq = _pick_squad_near_world(Vector2(gp.x, gp.z), 1, 7.0)
+	if enemy_sq == null and has_ground:
+		enemy_sq = _pick_squad_near_world(ground_xz, 1, 7.0)
 
 	if enemy_sq != null:
 		for sq in active_selected:
@@ -935,11 +961,9 @@ func _handle_right_click(screen_pos: Vector2) -> void:
 		return
 
 	# 2. Otherwise Right-Click Ground -> Move selected squads in clean side-by-side line
-	var pick: Dictionary = rts_camera.screen_to_ground(screen_pos)
-	if not bool(pick["hit"]):
+	if not has_ground:
 		return
-	var dest_3d: Vector3 = pick["pos"] as Vector3
-	var dest_2d: Vector2 = world.terrain.clamp_position(Vector2(dest_3d.x, dest_3d.z), 5.0)
+	var dest_2d: Vector2 = world.terrain.clamp_position(ground_xz, 5.0)
 
 	var group_center: Vector2 = Vector2.ZERO
 	for sq in active_selected:
@@ -960,6 +984,32 @@ func _handle_right_click(screen_pos: Vector2) -> void:
 		sq.issue_move(sq_dest, face)
 
 	_spawn_ground_ring_vfx(Vector3(dest_2d.x, world.terrain.get_height(dest_2d.x, dest_2d.y) + 0.12, dest_2d.y), Color(0.95, 0.82, 0.36), 3.2, 0.45)
+
+
+func _pick_operational_siege_engine(screen_pos: Vector2, ground_xz: Vector2, has_ground: bool) -> SiegeEngineSim:
+	var best_eng: SiegeEngineSim = null
+	var best_score: float = INF
+	for eng in world.siege_engines:
+		if not eng.is_operational() or eng.team != 0 or eng.kind != SiegeEngineSim.Kind.LADDER:
+			continue
+		var matched: bool = false
+		var score: float = INF
+		if has_ground:
+			var wd: float = ground_xz.distance_to(eng.pos)
+			if wd < 5.2:
+				matched = true
+				score = minf(score, wd)
+		var hover_y: float = world.terrain.get_baked_height(eng.pos.x, eng.pos.y) + (3.8 if eng.is_ladder_raised() else 1.4)
+		var e3: Vector3 = Vector3(eng.pos.x, hover_y, eng.pos.y)
+		if not rts_camera.camera.is_position_behind(e3):
+			var sd: float = rts_camera.camera.unproject_position(e3).distance_to(screen_pos)
+			if sd < 58.0:
+				matched = true
+				score = minf(score, sd * 0.12)
+		if matched and score < best_score:
+			best_score = score
+			best_eng = eng
+	return best_eng
 
 
 func _compute_drag_plan() -> Array[Dictionary]:
@@ -1229,12 +1279,19 @@ func _sync_soldier_visuals(delta: float) -> void:
 			lunge_offset = Vector3(s.attack_dir.x * l_amt, 0.0, s.attack_dir.y * l_amt)
 			tilt_z -= safe_flip * s.attack_lunge * 0.20
 
+		# Stunned (Breach Shock / Boulder Knockback) fast dizzy side-wobble + amber daze tint
+		var base_mod: Color = v["base_modulate"] as Color
+		if s.stun_timer > 0.01:
+			var stun_t: float = Time.get_ticks_msec() * 0.028 + float(s.id) * 1.7
+			tilt_z += sin(stun_t) * 0.26
+			bob_y += absf(cos(stun_t)) * 0.08
+			base_mod = base_mod.lerp(Color(1.42, 1.04, 0.42, 1.0), 0.65)
+
 		sprite.position = Vector3(lunge_offset.x, bob_y, lunge_offset.z)
 		sprite.scale = Vector3(safe_flip * (1.0 - breath * 0.5), 1.0 + breath, 1.0)
 		sprite.rotation = Vector3(0.0, 0.0, tilt_z)
 
 		# Hit flash modulate (bright warm flash on taking damage)
-		var base_mod: Color = v["base_modulate"] as Color
 		if s.hit_flash > 0.01:
 			sprite.modulate = base_mod.lerp(Color(2.4, 2.1, 1.7, 1.0), clampf(s.hit_flash, 0.0, 1.0))
 		else:
@@ -1315,7 +1372,7 @@ func _sync_squad_banners() -> void:
 				ring.scale = Vector3(ring_r, 0.25, ring_r)
 
 
-func _sync_projectiles() -> void:
+func _sync_projectiles(_delta: float) -> void:
 	var active_ids: Dictionary = {}
 	for p in world.projectiles:
 		active_ids[p.id] = true
@@ -1368,26 +1425,21 @@ func _consume_sim_events() -> void:
 			_spawn_dust_puff(pos, 1.15)
 			_spawn_dust_puff(pos + Vector3(0.7, 0.1, -0.5), 0.9)
 
-	for gh in world.recent_gate_hits:
-		var gpos: Vector3 = gh["pos"] as Vector3
-		var breached: bool = bool(gh.get("breached", false))
-		_spawn_slash_vfx(gpos, Color(0.95, 0.72, 0.36, 0.95), 1.45)
-		_spawn_dust_puff(gpos, 0.85)
-		if siege_castle_view != null:
-			siege_castle_view.trigger_gate_hit_vfx()
-		if breached:
-			_spawn_ground_ring_vfx(Vector3(gpos.x, gpos.y - 1.2, gpos.z), Color(1.0, 0.56, 0.22), 9.5, 0.95)
-			_spawn_dust_puff(gpos + Vector3(-1.4, 0.3, 0.2), 1.8)
-			_spawn_dust_puff(gpos + Vector3(1.4, 0.3, -0.2), 1.8)
-			hud.show_callout("💥 城门已被攻破！骑兵可长驱直入！", Color(1.0, 0.62, 0.25), 3.8)
+	# Consume Assault Ladder siege events
+	for sev in world.recent_siege_events:
+		var ev_type: String = String(sev.get("type", ""))
+		var pos: Vector3 = sev.get("pos", Vector3.ZERO) as Vector3
+		match ev_type:
+			"ladder_raised":
+				_spawn_ground_ring_vfx(Vector3(pos.x, pos.y + 0.18, pos.z), Color(1.0, 0.84, 0.32), 4.6, 0.78)
+				hud.show_callout("🪜 云梯已搭上城墙！步兵开始登城！", Color(1.0, 0.86, 0.36), 3.0)
+			"ladder_pushed":
+				_spawn_ground_ring_vfx(Vector3(pos.x, pos.y + 0.18, pos.z), Color(1.0, 0.48, 0.26), 4.6, 0.78)
+				hud.show_callout("⚠ 守军推倒了一架云梯！", Color(1.0, 0.52, 0.28), 3.0)
 
 	for sk in world.recent_skill_events:
 		var t: int = int(sk.get("team", 0))
 		var skill_name: String = String(sk.get("skill", "hold"))
-		if skill_name == "gate_breached":
-			var bpos: Vector3 = sk.get("pos", Vector3(0.0, 6.0, -15.5)) as Vector3
-			_spawn_ground_ring_vfx(Vector3(bpos.x, bpos.y - 1.5, bpos.z), Color(1.0, 0.78, 0.30), 11.0, 1.0)
-			continue
 		var col: Color = Color(0.98, 0.86, 0.35) if skill_name == "hold" else Color(1.0, 0.45, 0.25)
 		for sq in world.squads:
 			if sq.team == t and sq.get_fighting_count() > 0:
@@ -1426,7 +1478,7 @@ func _spawn_slash_vfx(pos: Vector3, color: Color, scale_mult: float) -> void:
 
 
 func _spawn_dust_puff(pos: Vector3, scale_mult: float) -> void:
-	if _vfx_items.size() > 75:
+	if _vfx_items.size() > 85:
 		return
 	var mi: MeshInstance3D = MeshInstance3D.new()
 	mi.mesh = _dust_mesh
