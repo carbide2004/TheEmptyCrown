@@ -28,6 +28,9 @@ CATEGORY_SPECS: Dict[str, Dict[str, float | int]] = {
     "pikeman": {"canvas_w": 512, "canvas_h": 512, "target_h": 360, "bottom_margin": 28},
     "cavalry": {"canvas_w": 640, "canvas_h": 640, "target_h": 500, "bottom_margin": 28},
     "banner": {"canvas_w": 512, "canvas_h": 640, "target_h": 560, "bottom_margin": 24},
+    "prop_tall": {"canvas_w": 512, "canvas_h": 512, "target_h": 465, "bottom_margin": 16},
+    "prop_medium": {"canvas_w": 512, "canvas_h": 512, "target_h": 370, "bottom_margin": 18},
+    "prop_low": {"canvas_w": 512, "canvas_h": 512, "target_h": 270, "bottom_margin": 16},
 }
 
 
@@ -316,22 +319,49 @@ def build_lineup_sheet(sprite_paths: List[Path], output_path: Path) -> None:
     sheet.convert("RGB").save(output_path)
 
 
+def make_seamless_texture(img: Image.Image, size: int = 512, blend_frac: float = 0.14) -> Image.Image:
+    """Resize and apply a subtle periodic edge cross-fade so a painterly texture tiles seamlessly."""
+    base = img.convert("RGB").resize((size, size), Image.Resampling.LANCZOS)
+    arr = np.array(base, dtype=np.float32)
+
+    # Shift by half-tile, then smoothly blend borders back into center to eliminate edge seams.
+    shifted = np.roll(np.roll(arr, size // 2, axis=0), size // 2, axis=1)
+    b = max(8, int(round(size * blend_frac)))
+
+    # 1D cosine mask: 1.0 in interior, smoothly tapering to 0.0 at edges
+    w1d = np.ones(size, dtype=np.float32)
+    ramp = 0.5 - 0.5 * np.cos(np.linspace(0.0, np.pi, b, dtype=np.float32))
+    w1d[:b] = ramp
+    w1d[-b:] = ramp[::-1]
+    mask = np.minimum(w1d[:, None], w1d[None, :])[:, :, None]
+
+    # Blend original (interior) with half-shifted (at edges) -> guaranteed periodic wrap
+    out = arr * mask + shifted * (1.0 - mask)
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), mode="RGB")
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Clean & normalize Calardia 2.5D sprites.")
-    parser.add_argument("--input", type=Path, help="Input raw PNG path")
+    parser = argparse.ArgumentParser(description="Clean & normalize Calardia 2.5D sprites and textures.")
+    parser.add_argument("--input", type=Path, help="Input raw PNG/JPG path")
     parser.add_argument("--output", type=Path, help="Output cleaned PNG path")
     parser.add_argument("--category", type=str, default="infantry", choices=list(CATEGORY_SPECS.keys()))
+    parser.add_argument("--make-seamless", action="store_true", help="Process input as a 512x512 seamless tileable texture")
     parser.add_argument("--lineup", type=Path, help="Directory of processed PNGs to assemble into a lineup")
     parser.add_argument("--lineup-out", type=Path, help="Output path for lineup PNG")
     args = parser.parse_args()
 
     if args.input and args.output:
         raw = Image.open(args.input)
-        cleaned = remove_white_background(raw)
-        normalized = normalize_sprite(cleaned, args.category)
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        normalized.save(args.output)
-        print(f"Processed {args.input} -> {args.output} ({normalized.size}, category={args.category})")
+        if args.make_seamless:
+            seamless = make_seamless_texture(raw, size=512)
+            seamless.save(args.output)
+            print(f"Processed seamless texture {args.input} -> {args.output} ({seamless.size})")
+        else:
+            cleaned = remove_white_background(raw)
+            normalized = normalize_sprite(cleaned, args.category)
+            normalized.save(args.output)
+            print(f"Processed {args.input} -> {args.output} ({normalized.size}, category={args.category})")
 
     if args.lineup and args.lineup_out:
         pngs = list(args.lineup.glob("*.png"))

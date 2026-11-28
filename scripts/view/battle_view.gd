@@ -11,9 +11,15 @@ const LEFT_DRAG_THRESHOLD_PX: float = 10.0
 
 var registry: DataRegistry
 var world: BattleWorld
+var current_params: BattleSceneParams = BattleSceneParams.create_field_default(104729)
 var terrain_view: TerrainMeshView
+var siege_castle_view: SiegeCastleView = null
 var rts_camera: RTSCamera
 var hud: BattleHUD
+
+var _world_env: WorldEnvironment
+var _sky_mat: ProceduralSkyMaterial
+var _sun_light: DirectionalLight3D
 
 var paused: bool = false
 var time_scale: float = 1.0
@@ -84,42 +90,88 @@ func _ready() -> void:
 
 
 func _setup_environment() -> void:
-	# Soft sunlit medieval overcast sky + subtle warm atmospheric distance fog + ACES tone map
+	# Dramatic golden-hour medieval lighting + biome-adaptive sky & fog + ACES tone map
 	var env: Environment = Environment.new()
 	var sky: Sky = Sky.new()
-	var sky_mat: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.45, 0.56, 0.69)
-	sky_mat.sky_horizon_color = Color(0.79, 0.77, 0.70)
-	sky_mat.ground_horizon_color = Color(0.55, 0.52, 0.42)
-	sky_mat.ground_bottom_color = Color(0.28, 0.27, 0.22)
-	sky_mat.sun_angle_max = 18.0
-	sky.sky_material = sky_mat
+	_sky_mat = ProceduralSkyMaterial.new()
+	_sky_mat.sun_angle_max = 18.0
+	sky.sky_material = _sky_mat
 
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.75
+	env.ambient_light_energy = 0.72
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.05
+	env.tonemap_exposure = 1.06
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.76, 0.74, 0.67)
-	env.fog_density = 0.0028
+	env.fog_density = 0.0026
 	env.fog_sky_affect = 0.35
 
-	var world_env: WorldEnvironment = WorldEnvironment.new()
-	world_env.name = "WorldEnvironment"
-	world_env.environment = env
-	add_child(world_env)
+	_world_env = WorldEnvironment.new()
+	_world_env.name = "WorldEnvironment"
+	_world_env.environment = env
+	add_child(_world_env)
 
-	var sun: DirectionalLight3D = DirectionalLight3D.new()
-	sun.name = "SunLight"
-	sun.light_color = Color(1.0, 0.94, 0.82)
-	sun.light_energy = 1.45
-	sun.shadow_enabled = true
-	sun.shadow_bias = 0.04
-	sun.directional_shadow_max_distance = 170.0
-	sun.rotation_degrees = Vector3(-42.0, -34.0, 0.0)
-	add_child(sun)
+	_sun_light = DirectionalLight3D.new()
+	_sun_light.name = "SunLight"
+	_sun_light.light_color = Color(1.0, 0.91, 0.76)
+	_sun_light.light_energy = 1.56
+	_sun_light.shadow_enabled = true
+	_sun_light.shadow_bias = 0.04
+	_sun_light.directional_shadow_max_distance = 175.0
+	# Lower golden-hour sun angle creates crisp sunlit vs cool shadowed hillside relief
+	_sun_light.rotation_degrees = Vector3(-28.0, -38.0, 0.0)
+	add_child(_sun_light)
+
+	_apply_biome_atmosphere("temperate")
+
+
+func _apply_biome_atmosphere(biome: String) -> void:
+	if _world_env == null or _world_env.environment == null or _sky_mat == null or _sun_light == null:
+		return
+	var env: Environment = _world_env.environment
+	match biome:
+		"highland":
+			_sky_mat.sky_top_color = Color(0.36, 0.48, 0.56)
+			_sky_mat.sky_horizon_color = Color(0.68, 0.74, 0.72)
+			_sky_mat.ground_horizon_color = Color(0.42, 0.48, 0.42)
+			_sky_mat.ground_bottom_color = Color(0.20, 0.24, 0.20)
+			env.fog_light_color = Color(0.65, 0.71, 0.70)
+			env.fog_density = 0.0033
+			env.ambient_light_energy = 0.74
+			_sun_light.light_color = Color(0.98, 0.92, 0.82)
+			_sun_light.light_energy = 1.48
+		"snow":
+			_sky_mat.sky_top_color = Color(0.52, 0.64, 0.78)
+			_sky_mat.sky_horizon_color = Color(0.84, 0.89, 0.94)
+			_sky_mat.ground_horizon_color = Color(0.72, 0.77, 0.82)
+			_sky_mat.ground_bottom_color = Color(0.46, 0.50, 0.56)
+			env.fog_light_color = Color(0.82, 0.87, 0.92)
+			env.fog_density = 0.0030
+			env.ambient_light_energy = 0.80
+			_sun_light.light_color = Color(0.96, 0.96, 1.0)
+			_sun_light.light_energy = 1.46
+		"steppe":
+			_sky_mat.sky_top_color = Color(0.52, 0.58, 0.66)
+			_sky_mat.sky_horizon_color = Color(0.88, 0.78, 0.60)
+			_sky_mat.ground_horizon_color = Color(0.66, 0.54, 0.36)
+			_sky_mat.ground_bottom_color = Color(0.38, 0.30, 0.18)
+			env.fog_light_color = Color(0.84, 0.74, 0.56)
+			env.fog_density = 0.0028
+			env.ambient_light_energy = 0.72
+			_sun_light.light_color = Color(1.0, 0.86, 0.64)
+			_sun_light.light_energy = 1.66
+		_:
+			# Temperate golden-hour
+			_sky_mat.sky_top_color = Color(0.42, 0.55, 0.70)
+			_sky_mat.sky_horizon_color = Color(0.82, 0.77, 0.66)
+			_sky_mat.ground_horizon_color = Color(0.54, 0.50, 0.38)
+			_sky_mat.ground_bottom_color = Color(0.26, 0.25, 0.19)
+			env.fog_light_color = Color(0.78, 0.74, 0.64)
+			env.fog_density = 0.0026
+			env.ambient_light_energy = 0.72
+			_sun_light.light_color = Color(1.0, 0.91, 0.76)
+			_sun_light.light_energy = 1.56
 
 
 func _setup_shared_resources() -> void:
@@ -234,9 +286,19 @@ func _setup_scene_roots() -> void:
 	hud.pause_toggled.connect(_toggle_pause)
 	hud.speed_toggled.connect(_toggle_speed)
 	hud.restart_requested.connect(_start_new_battle)
+	hud.regenerate_requested.connect(_start_battle_with_params)
 
 
 func _start_new_battle() -> void:
+	_start_battle_with_params(current_params)
+
+
+func _start_battle_with_params(p_params: BattleSceneParams) -> void:
+	if p_params != null:
+		current_params = p_params.duplicate_params()
+	else:
+		current_params = BattleSceneParams.create_field_default(104729)
+
 	paused = false
 	time_scale = 1.0
 	_sim_accumulator = 0.0
@@ -244,10 +306,14 @@ func _start_new_battle() -> void:
 	selected_squad_ids.clear()
 	_clear_drag_preview()
 
-	# Clear dynamic visual nodes
+	# Clear dynamic visual nodes & previous siege fortress
 	for root_n in [_soldiers_root, _banners_root, _projectiles_root, _vfx_root]:
 		for ch in root_n.get_children():
 			ch.queue_free()
+	if siege_castle_view != null:
+		siege_castle_view.queue_free()
+		siege_castle_view = null
+
 	_shadows_mmi = null
 	_shadows_mm = null
 	_soldier_visuals.clear()
@@ -258,25 +324,40 @@ func _start_new_battle() -> void:
 	_hud_dirty = true
 	_hud_refresh_timer = 0.0
 
-	var setup: BattleSetup = BattleSetup.create_mvp_skirmish(104729)
+	var setup: BattleSetup = BattleSetup.create_from_params(current_params)
 	world = BattleWorld.new()
 	if not world.initialize(setup, registry, true):
 		push_error("BattleView: BattleWorld failed to initialize.")
 		return
 
+	_apply_biome_atmosphere(current_params.biome)
 	terrain_view.build_from_heightfield(world.terrain)
+
+	if world.siege_layout != null:
+		siege_castle_view = SiegeCastleView.new()
+		siege_castle_view.name = "SiegeCastleView"
+		add_child(siege_castle_view)
+		siege_castle_view.build_castle(world.siege_layout, world.terrain)
+
 	rts_camera.terrain_ref = world.terrain
-	rts_camera.reset_to_overview(Vector2(0.0, 22.0), 40.0, 0.0)
+	if world.siege_layout != null:
+		rts_camera.reset_to_overview(Vector2(0.0, 8.0), 48.0, 0.0)
+	else:
+		rts_camera.reset_to_overview(Vector2(0.0, 22.0), 42.0, 0.0)
 
 	_spawn_all_visuals()
 	hud.setup_for_battle(world, _unit_textures)
+	hud.sync_scene_params(current_params)
 
 	# Select all player squads initially so player can command right away
 	for sq in world.squads:
 		if sq.team == 0:
 			selected_squad_ids.append(sq.id)
 
-	hud.show_callout("⚔ 战斗开始 — 奥瑞恩王国 vs 格雷石共和国", Color(0.95, 0.82, 0.40), 3.0)
+	if world.siege_layout != null:
+		hud.show_callout("🏰 攻城突袭战 — 强攻格雷石要塞！（夺取城内主堡旗帜或全歼守军）", Color(0.98, 0.80, 0.36), 3.6)
+	else:
+		hud.show_callout("⚔ 野外遭遇战 — 奥瑞恩王国 vs 格雷石共和国", Color(0.95, 0.82, 0.40), 3.0)
 
 
 func _preload_unit_textures() -> void:
@@ -610,6 +691,8 @@ func _process(delta: float) -> void:
 	_sync_soldier_visuals(delta)
 	_sync_squad_banners()
 	_sync_projectiles()
+	if siege_castle_view != null and world.siege_layout != null:
+		siege_castle_view.sync_from_layout(world.siege_layout, delta)
 	_update_vfx(delta)
 
 	if _rmb_dragging:
@@ -725,6 +808,8 @@ func _handle_key_press(keycode: int, shift_held: bool) -> void:
 			_toggle_speed()
 		KEY_H:
 			hud.toggle_help()
+		KEY_G:
+			hud.toggle_scene_generator()
 		KEY_R:
 			_start_new_battle()
 
@@ -953,6 +1038,23 @@ func _update_formation_drag_preview() -> void:
 	for j in range(arrow_idx, _preview_arrows.size()):
 		_preview_arrows[j].visible = false
 
+	# Update floating HUD elevation pill for the dragged formation midpoint
+	if not plan.is_empty():
+		var mid_xz: Vector2 = world.terrain.clamp_position(_rmb_start_ground.lerp(_rmb_current_ground, 0.5), 5.0)
+		var mid_h: float = world.terrain.get_height(mid_xz.x, mid_xz.y)
+		var elev_tag: String = ""
+		if world.siege_layout != null and world.siege_layout.is_on_rampart(mid_xz):
+			elev_tag = "🏰 城墙之上"
+		elif world.terrain.is_in_water(mid_xz.x, mid_xz.y):
+			elev_tag = "🌊 浅滩涉水"
+		elif mid_h >= 6.5:
+			elev_tag = "▲ 高地优势"
+		elif mid_h <= -0.5:
+			elev_tag = "▼ 河谷低地"
+		hud.set_drag_elevation_pill(true, get_viewport().get_mouse_position(), mid_h, elev_tag)
+	else:
+		hud.set_drag_elevation_pill(false)
+
 
 func _commit_formation_drag_order() -> void:
 	var plan: Array[Dictionary] = _compute_drag_plan()
@@ -966,6 +1068,8 @@ func _clear_drag_preview() -> void:
 		d.visible = false
 	for a in _preview_arrows:
 		a.visible = false
+	if hud != null:
+		hud.set_drag_elevation_pill(false)
 
 
 func _get_or_create_preview_dot(idx: int) -> MeshInstance3D:
@@ -1175,7 +1279,14 @@ func _sync_squad_banners() -> void:
 			crest_mat.albedo_color = Color(0.95, 0.95, 0.95).lerp(Color(0.75, 0.75, 0.75), pulse)
 		else:
 			var braced_tag: String = " [架枪]" if (sq.is_braced() and float(sq.unit_def.get("anti_cavalry_mult", 1.0)) >= 1.8) else ""
-			next_text = "%s%s (%d)%s" % [star, unit_name, alive_n, braced_tag]
+			var terrain_tag: String = ""
+			if world.siege_layout != null and world.siege_layout.is_on_rampart(c):
+				terrain_tag = " 🏰城头"
+			elif world.terrain.is_in_water(c.x, c.y):
+				terrain_tag = " 🌊涉水"
+			elif world.siege_layout == null and gy >= 6.5:
+				terrain_tag = " ▲高地"
+			next_text = "%s%s (%d)%s%s" % [star, unit_name, alive_n, braced_tag, terrain_tag]
 			if is_sel:
 				label.modulate = Color(1.0, 0.92, 0.50)
 			else:
@@ -1257,9 +1368,26 @@ func _consume_sim_events() -> void:
 			_spawn_dust_puff(pos, 1.15)
 			_spawn_dust_puff(pos + Vector3(0.7, 0.1, -0.5), 0.9)
 
+	for gh in world.recent_gate_hits:
+		var gpos: Vector3 = gh["pos"] as Vector3
+		var breached: bool = bool(gh.get("breached", false))
+		_spawn_slash_vfx(gpos, Color(0.95, 0.72, 0.36, 0.95), 1.45)
+		_spawn_dust_puff(gpos, 0.85)
+		if siege_castle_view != null:
+			siege_castle_view.trigger_gate_hit_vfx()
+		if breached:
+			_spawn_ground_ring_vfx(Vector3(gpos.x, gpos.y - 1.2, gpos.z), Color(1.0, 0.56, 0.22), 9.5, 0.95)
+			_spawn_dust_puff(gpos + Vector3(-1.4, 0.3, 0.2), 1.8)
+			_spawn_dust_puff(gpos + Vector3(1.4, 0.3, -0.2), 1.8)
+			hud.show_callout("💥 城门已被攻破！骑兵可长驱直入！", Color(1.0, 0.62, 0.25), 3.8)
+
 	for sk in world.recent_skill_events:
 		var t: int = int(sk.get("team", 0))
 		var skill_name: String = String(sk.get("skill", "hold"))
+		if skill_name == "gate_breached":
+			var bpos: Vector3 = sk.get("pos", Vector3(0.0, 6.0, -15.5)) as Vector3
+			_spawn_ground_ring_vfx(Vector3(bpos.x, bpos.y - 1.5, bpos.z), Color(1.0, 0.78, 0.30), 11.0, 1.0)
+			continue
 		var col: Color = Color(0.98, 0.86, 0.35) if skill_name == "hold" else Color(1.0, 0.45, 0.25)
 		for sq in world.squads:
 			if sq.team == t and sq.get_fighting_count() > 0:

@@ -16,6 +16,8 @@ const MAX_VISUAL_EVENTS: int = 128
 var registry: DataRegistry
 var terrain: TerrainHeightField
 var setup: BattleSetup
+var scene_params: BattleSceneParams = null
+var siege_layout: SiegeLayout = null
 
 var squads: Array[SquadSim] = []
 var squad_by_id: Dictionary = {} # int -> SquadSim
@@ -39,6 +41,7 @@ var skill_cooldowns: Dictionary = {
 var recent_melee_hits: Array[Dictionary] = []
 var recent_charge_impacts: Array[Dictionary] = []
 var recent_skill_events: Array[Dictionary] = []
+var recent_gate_hits: Array[Dictionary] = []
 
 var _spatial_grid: Dictionary = {} # Vector2i -> Array[SoldierSim]
 var _next_projectile_id: int = 1
@@ -56,9 +59,17 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 			push_error("BattleWorld: Failed to load DataRegistry.")
 			return false
 
-	terrain = TerrainHeightField.new(setup.terrain_seed)
+	if setup.scene_params != null:
+		scene_params = setup.scene_params.duplicate_params()
+		if setup.terrain_seed != scene_params.seed and scene_params.seed == 104729:
+			scene_params.seed = setup.terrain_seed
+	else:
+		scene_params = BattleSceneParams.create_field_default(setup.terrain_seed)
+
+	terrain = TerrainHeightField.new(scene_params.seed, scene_params)
+	siege_layout = terrain.siege_layout
 	rng = RandomNumberGenerator.new()
-	rng.seed = setup.terrain_seed * 31 + 17
+	rng.seed = scene_params.seed * 31 + 17
 
 	squads.clear()
 	squad_by_id.clear()
@@ -69,6 +80,7 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 	recent_melee_hits.clear()
 	recent_charge_impacts.clear()
 	recent_skill_events.clear()
+	recent_gate_hits.clear()
 
 	elapsed_time = 0.0
 	battle_over = false
@@ -125,8 +137,13 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 		squads.append(sq)
 		squad_by_id[sq.id] = sq
 		for s in sq.soldiers:
+			if siege_layout != null:
+				s.pos = siege_layout.resolve_movement(start_pos, terrain.clamp_position(s.pos, 2.5), s.mounted)
+				s.target_slot = s.pos
 			all_soldiers.append(s)
 			soldier_by_id[s.id] = s
+		if siege_layout != null:
+			sq.refresh_cache()
 
 	if enable_ai_team_1:
 		ai_controllers[1] = BattleAI.new(1)
@@ -146,6 +163,7 @@ func clear_visual_events() -> void:
 	recent_melee_hits.clear()
 	recent_charge_impacts.clear()
 	recent_skill_events.clear()
+	recent_gate_hits.clear()
 
 
 func trigger_commander_skill(team: int, skill_id: String) -> bool:
@@ -255,6 +273,10 @@ func step(dt: float) -> void:
 	for sq in squads:
 		sq.refresh_cache()
 	_step_morale(clamped_dt)
+
+	# 7b. Update Siege Courtyard Capture objective
+	if siege_layout != null:
+		_step_siege_capture(clamped_dt)
 
 	# 8. Check victory / defeat condition
 	_check_battle_end()
@@ -393,8 +415,14 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 			if absf(s.pos.x) > 52.0:
 				flee_dir = Vector2(signf(s.pos.x), flee_dir.y * 0.5).normalized()
 			var flee_speed: float = base_speed * 1.18
+			if terrain.is_in_water(s.pos.x, s.pos.y):
+				flee_speed *= 0.65
 			s.vel = s.vel.lerp(flee_dir * flee_speed, minf(1.0, dt * 6.0))
-			s.pos += (s.vel + s.knockback) * dt
+			var prev_flee: Vector2 = s.pos
+			var next_flee: Vector2 = s.pos + (s.vel + s.knockback) * dt
+			if siege_layout != null:
+				next_flee = siege_layout.resolve_movement(prev_flee, next_flee, is_mounted_unit)
+			s.pos = next_flee
 			s.knockback = s.knockback.lerp(Vector2.ZERO, minf(1.0, dt * 7.0))
 			if s.vel.length_squared() > 0.05:
 				s.facing = s.vel.normalized()
@@ -449,12 +477,19 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 					desired_facing = to_e_dir
 					engaging_close = true
 
+		var raw_desired_pos: Vector2 = desired_pos
+		if siege_layout != null and not engaging_close:
+			desired_pos = siege_layout.get_assault_waypoint(s.pos, desired_pos, is_mounted_unit)
+
 		var to_goal: Vector2 = desired_pos - s.pos
 		var dist_goal: float = to_goal.length()
-		if dist_goal > 1.2:
+		if s.pos.distance_to(raw_desired_pos) > 1.2:
 			all_arrived = false
 
 		var max_spd: float = base_speed * form_speed_mult * charge_speed_mult * order_speed_mult
+		var in_water: bool = terrain.is_in_water(s.pos.x, s.pos.y)
+		if in_water:
+			max_spd *= 0.65
 		# Slope speed modifier
 		var move_dir: Vector2 = to_goal / dist_goal if dist_goal > 0.001 else Vector2.ZERO
 		if dist_goal > 0.15:
@@ -478,9 +513,17 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 		var accel: float = 5.5 if is_mounted_unit else 9.0
 		s.vel = s.vel.lerp(desired_vel, minf(1.0, dt * accel))
 
-		# Apply velocity + knockback
-		s.pos += (s.vel + s.knockback) * dt
-		s.pos = terrain.clamp_position(s.pos, 2.5)
+		# Apply velocity + knockback with terrain clamp and siege wall collision resolution
+		var prev_pos: Vector2 = s.pos
+		var raw_next_pos: Vector2 = terrain.clamp_position(s.pos + (s.vel + s.knockback) * dt, 2.5)
+		var next_pos: Vector2 = raw_next_pos
+		if siege_layout != null:
+			next_pos = siege_layout.resolve_movement(prev_pos, raw_next_pos, is_mounted_unit)
+			if absf(next_pos.x - raw_next_pos.x) > 0.01:
+				s.vel.x *= 0.2
+			if absf(next_pos.y - raw_next_pos.y) > 0.01:
+				s.vel.y *= 0.2
+		s.pos = next_pos
 		s.knockback = s.knockback.lerp(Vector2.ZERO, minf(1.0, dt * 6.5))
 
 		# Update facing with realistic angular turn rate (shield_wall turns slowly, preventing instant 180-spins)
@@ -503,16 +546,20 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 			var max_step: float = turn_rate * dt
 			s.facing = s.facing.rotated(clampf(ang_diff, -max_step, max_step)).normalized()
 
-		# Update cavalry charge momentum
+		# Update cavalry charge momentum (river wading caps charge momentum at 60%)
 		if is_mounted_unit:
+			var momentum_cap: float = 0.60 if in_water else 1.0
 			var speed_ratio: float = s.vel.length() / maxf(1.0, base_speed)
 			if speed_ratio >= 0.55 and not s.in_melee:
-				var build_rate: float = 0.62
+				var build_rate: float = 0.62 * (0.65 if in_water else 1.0)
 				if sq.formation_id == "wedge":
 					build_rate *= 1.25
 				if sq.charge_buff_timer > 0.0 or sq.order == SquadSim.Order.CHARGE:
 					build_rate *= 1.3
-				s.charge_momentum = minf(1.0, s.charge_momentum + dt * build_rate)
+				if s.charge_momentum < momentum_cap:
+					s.charge_momentum = minf(momentum_cap, s.charge_momentum + dt * build_rate)
+				elif s.charge_momentum > momentum_cap:
+					s.charge_momentum = maxf(momentum_cap, s.charge_momentum - dt * 1.8)
 			else:
 				s.charge_momentum = maxf(0.0, s.charge_momentum - dt * 1.35)
 		else:
@@ -527,6 +574,10 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 		# Melee Attack
 		if nearest_enemy != null and dist_to_nearest <= melee_reach and s.attack_timer <= 0.0:
 			_resolve_melee_attack(s, sq, nearest_enemy)
+			s.attack_timer = atk_cooldown * rng.randf_range(0.88, 1.14)
+		# Siege Gate Battering (Team 0 attackers near intact main gate)
+		elif siege_layout != null and not siege_layout.gate_breached and sq.team == 0 and s.attack_timer <= 0.0 and s.pos.y >= siege_layout.gate_z - 0.5 and s.pos.distance_to(siege_layout.gate_pos) < 4.8:
+			_resolve_gate_attack(s, sq)
 			s.attack_timer = atk_cooldown * rng.randf_range(0.88, 1.14)
 		# Ranged Fire (if not in melee, has ammo, and fire_at_will or attacking)
 		elif is_ranged_unit and s.ammo > 0 and not s.in_melee and s.attack_timer <= 0.0 and sq.fire_at_will:
@@ -688,6 +739,50 @@ func _resolve_melee_attack(attacker: SoldierSim, atk_sq: SquadSim, defender: Sol
 	})
 
 
+func _resolve_gate_attack(attacker: SoldierSim, atk_sq: SquadSim) -> void:
+	if siege_layout == null or siege_layout.gate_breached:
+		return
+	var base_atk: float = float(atk_sq.unit_def.get("attack_damage", 15.0))
+	var gate_mult: float = 1.8 if attacker.mounted else 1.25
+	if atk_sq.charge_buff_timer > 0.0:
+		gate_mult *= 1.2
+	var dmg: float = base_atk * gate_mult * rng.randf_range(0.92, 1.08)
+	var breached_now: bool = siege_layout.damage_gate(dmg)
+
+	var to_gate: Vector2 = (siege_layout.gate_pos - attacker.pos)
+	attacker.attack_lunge = 1.0
+	attacker.attack_dir = to_gate.normalized() if to_gate.length_squared() > 0.0001 else Vector2(0.0, -1.0)
+	attacker.facing = attacker.attack_dir
+
+	var gate_world: Vector3 = Vector3(
+		siege_layout.gate_pos.x + rng.randf_range(-2.2, 2.2),
+		siege_layout.courtyard_y + rng.randf_range(1.0, 2.4),
+		siege_layout.gate_pos.y
+	)
+	_push_event(recent_gate_hits, {
+		"pos": gate_world,
+		"damage": dmg,
+		"hp": siege_layout.gate_hp,
+		"max_hp": siege_layout.gate_max_hp,
+		"breached": breached_now,
+		"team": attacker.team,
+	})
+
+	if breached_now:
+		_push_event(recent_skill_events, {
+			"team": attacker.team,
+			"skill": "gate_breached",
+			"pos": Vector3(siege_layout.gate_pos.x, siege_layout.courtyard_y + 2.0, siege_layout.gate_pos.y),
+		})
+		for sq in squads:
+			if sq.get_fighting_count() <= 0:
+				continue
+			if sq.team == attacker.team:
+				sq.morale = minf(sq.morale_max, sq.morale + 6.0)
+			else:
+				sq.shock_penalty = minf(42.0, sq.shock_penalty + 5.0)
+
+
 func _try_fire_ranged(shooter: SoldierSim, sq: SquadSim, preferred_sq: SquadSim) -> bool:
 	var base_range: float = float(sq.unit_def.get("attack_range", 36.0))
 	var shooter_y: float = terrain.get_height(shooter.pos.x, shooter.pos.y)
@@ -756,13 +851,13 @@ func _try_fire_ranged(shooter: SoldierSim, sq: SquadSim, preferred_sq: SquadSim)
 	var vz: float = delta_z / flight_t
 	var vy: float = (delta_y + 0.5 * GRAVITY * flight_t * flight_t) / flight_t
 
-	# High-ground ranged damage bonus: +15% per 3m elevation advantage, capped at +35%
+	# High-ground ranged damage bonus: +15% per 3m elevation advantage, capped at +45% on dramatic ridges/battlements
 	var dh_elev: float = shooter_y - target_y
 	var elev_mult: float = 1.0
 	if dh_elev > 0.3:
-		elev_mult = 1.0 + clampf((dh_elev / 3.0) * 0.15, 0.0, 0.35)
+		elev_mult = 1.0 + clampf((dh_elev / 3.0) * 0.15, 0.0, 0.45)
 	elif dh_elev < -1.5:
-		elev_mult = 0.92
+		elev_mult = 0.90
 
 	var p: ProjectileSim = ProjectileSim.new()
 	p.id = _next_projectile_id
@@ -822,7 +917,13 @@ func _step_projectiles(dt: float) -> void:
 				var dir_mult: float = 1.0 if is_frontal else (1.35 if dot_front >= -0.35 else 1.6)
 				var ranged_vuln: float = float(def_sq.formation_def.get("ranged_vuln_mult", 1.0))
 				var raw_dmg: float = p.damage * dir_mult * ranged_vuln
-				var blocked: bool = _apply_damage(src_soldier, src_sq, hit_soldier, def_sq, raw_dmg, p.armor_pierce, is_frontal, true, dir_mult)
+				# Siege rampart crenellations grant 45% incoming frontal ranged cover reduction
+				if siege_layout != null and is_frontal and siege_layout.is_on_rampart(hit_soldier.pos):
+					raw_dmg *= 0.55
+				# Plunging fire from commanding ridges or battlements partially arcs over frontal shields
+				var dh_plunge: float = p.launch_y - ground_y
+				var plunge_shield_pen: float = clampf((dh_plunge - 3.0) / 10.0 * 0.14, 0.0, 0.14) if dh_plunge > 3.0 else 0.0
+				var blocked: bool = _apply_damage(src_soldier, src_sq, hit_soldier, def_sq, raw_dmg, p.armor_pierce, is_frontal, true, dir_mult, plunge_shield_pen)
 				if not blocked:
 					def_sq.shock_penalty = minf(40.0, def_sq.shock_penalty + 1.2)
 				_push_event(recent_melee_hits, {
@@ -876,7 +977,8 @@ func _apply_damage(
 	armor_pierce: float,
 	is_frontal: bool,
 	is_ranged: bool,
-	_dir_mult: float
+	_dir_mult: float,
+	plunge_shield_pen: float = 0.0
 ) -> bool:
 	if not defender.alive:
 		return false
@@ -889,7 +991,7 @@ func _apply_damage(
 	# Frontal Shield Block check
 	var shield_block: float = float(def_unit.get("shield_block_front", 0.0))
 	if is_frontal and shield_block > 0.01:
-		var effective_block: float = clampf(shield_block * (0.85 + 0.25 * form_def_mult), 0.0, 0.85)
+		var effective_block: float = clampf(shield_block * (0.85 + 0.25 * form_def_mult) - plunge_shield_pen, 0.0, 0.85)
 		if is_ranged:
 			if rng.randf() < effective_block:
 				defender.hit_flash = 0.35
@@ -993,7 +1095,39 @@ func _step_morale(dt: float) -> void:
 					s.routing = true
 
 
+func _step_siege_capture(dt: float) -> void:
+	if siege_layout == null:
+		return
+	var r2: float = siege_layout.capture_radius * siege_layout.capture_radius
+	var flag_p: Vector2 = siege_layout.flag_pos
+	var att_n: int = 0
+	var def_n: int = 0
+	for s in all_soldiers:
+		if not s.alive or s.exited_map or s.routing:
+			continue
+		if s.pos.distance_squared_to(flag_p) <= r2:
+			if s.team == 0:
+				att_n += 1
+			elif s.team == 1:
+				def_n += 1
+
+	siege_layout.capture_attacker_count = att_n
+	siege_layout.capture_defender_count = def_n
+	siege_layout.capture_contested = (att_n > 0 and def_n > 0)
+
+	if att_n > 0 and att_n > def_n:
+		var adv: float = float(att_n - def_n) / float(maxi(1, att_n + def_n))
+		var rate: float = (1.0 / 12.0) * (1.0 if def_n == 0 else clampf(adv * 1.25, 0.25, 1.0))
+		siege_layout.capture_progress = minf(1.0, siege_layout.capture_progress + dt * rate)
+	elif def_n > att_n and siege_layout.capture_progress > 0.0:
+		siege_layout.capture_progress = maxf(0.0, siege_layout.capture_progress - dt * (1.0 / 16.0))
+
+
 func _check_battle_end() -> void:
+	if siege_layout != null and siege_layout.capture_progress >= 1.0:
+		battle_over = true
+		winner_team = 0
+		return
 	var t0_fighting: int = get_team_fighting_count(0)
 	var t1_fighting: int = get_team_fighting_count(1)
 	if t0_fighting <= 0 and t1_fighting <= 0:
@@ -1061,6 +1195,8 @@ func _find_nearest_enemy_soldier(pos: Vector2, my_team: int, max_radius: float) 
 	var best_d2: float = max_radius * max_radius
 	var cell: Vector2i = _pos_to_cell(pos)
 	var cell_range: int = int(ceil(max_radius / CELL_SIZE))
+	var check_siege_wall: bool = (siege_layout != null)
+	var my_h: float = terrain.get_height(pos.x, pos.y) if check_siege_wall else 0.0
 	for dx in range(-cell_range, cell_range + 1):
 		for dz in range(-cell_range, cell_range + 1):
 			var key: Vector2i = Vector2i(cell.x + dx, cell.y + dz)
@@ -1072,9 +1208,18 @@ func _find_nearest_enemy_soldier(pos: Vector2, my_team: int, max_radius: float) 
 				if o.team == my_team or not o.alive or o.exited_map or o.routing:
 					continue
 				var d2: float = pos.distance_squared_to(o.pos)
-				if d2 < best_d2:
-					best_d2 = d2
-					best = o
+				if d2 >= best_d2:
+					continue
+				if check_siege_wall:
+					# Prevent melee locking across a 5m vertical stone wall or closed main gate
+					if absf(my_h - terrain.get_height(o.pos.x, o.pos.y)) > 2.6:
+						continue
+					if not siege_layout.gate_breached:
+						if (pos.y >= siege_layout.gate_z and o.pos.y < siege_layout.gate_z) or (pos.y < siege_layout.gate_z and o.pos.y >= siege_layout.gate_z):
+							if siege_layout.is_in_gate_passage(pos) or siege_layout.is_in_gate_passage(o.pos):
+								continue
+				best_d2 = d2
+				best = o
 	return best
 
 
