@@ -16,6 +16,7 @@ var terrain_view: TerrainMeshView
 var siege_castle_view: SiegeCastleView = null
 var rts_camera: RTSCamera
 var hud: BattleHUD
+var audio_view: BattleAudioView
 
 var _world_env: WorldEnvironment
 var _sky_mat: ProceduralSkyMaterial
@@ -28,6 +29,7 @@ var _hud_refresh_timer: float = 0.0
 var _hud_dirty: bool = true
 var _result_shown: bool = false
 var _paused_before_setup: bool = false
+var _suppress_start_horn: bool = false
 
 # Custom pre-battle faction & roster state
 var _has_custom_roster: bool = false
@@ -105,7 +107,9 @@ func _ready() -> void:
 	hud.init_pre_battle(registry)
 	_team0_roster = BattleSetup.create_default_faction_roster(registry, _team0_faction, current_params.is_siege())
 	_team1_roster = BattleSetup.create_default_faction_roster(registry, _team1_faction, current_params.is_siege())
+	_suppress_start_horn = true
 	_start_new_battle()
+	_suppress_start_horn = false
 	_open_pre_battle_setup(true)
 
 
@@ -347,14 +351,18 @@ func _setup_scene_roots() -> void:
 	_vfx_root.name = "VFXRoot"
 	add_child(_vfx_root)
 
+	audio_view = BattleAudioView.new()
+	audio_view.name = "BattleAudioView"
+	add_child(audio_view)
+
 	hud = BattleHUD.new()
 	hud.name = "BattleHUD"
 	add_child(hud)
 	hud.squad_card_clicked.connect(_on_hud_squad_card_clicked)
 	hud.formation_requested.connect(_apply_formation_to_selected)
-	hud.skill_requested.connect(_trigger_player_skill)
 	hud.pause_toggled.connect(_toggle_pause)
 	hud.speed_toggled.connect(_toggle_speed)
+	hud.mute_toggled.connect(_toggle_mute)
 	hud.restart_requested.connect(_start_new_battle)
 	hud.regenerate_requested.connect(_start_battle_with_params)
 	hud.setup_requested.connect(func() -> void: _open_pre_battle_setup(true))
@@ -452,6 +460,8 @@ func _start_battle_with_params(p_params: BattleSceneParams) -> void:
 	_spawn_all_visuals()
 	hud.setup_for_battle(world, _unit_textures)
 	hud.sync_scene_params(current_params)
+	if audio_view != null:
+		audio_view.start_battle(current_params.biome, not _suppress_start_horn)
 
 	# Select all player squads initially so player can command right away
 	for sq in world.squads:
@@ -749,6 +759,8 @@ func _process(delta: float) -> void:
 		siege_castle_view.sync_from_layout(world.siege_layout, delta)
 		siege_castle_view.sync_engines(world.siege_engines, world.terrain, delta)
 	_update_vfx(delta)
+	if audio_view != null:
+		audio_view.update_continuous(world, rts_camera.distance, paused, delta)
 
 	if _rmb_dragging:
 		_update_formation_drag_preview()
@@ -763,6 +775,8 @@ func _process(delta: float) -> void:
 	if world.battle_over and not _result_shown:
 		_result_shown = true
 		var res: BattleResult = world.build_result()
+		if audio_view != null:
+			audio_view.play_battle_end(res.winner_team == 0)
 		hud.show_result_modal(res, registry)
 
 
@@ -862,10 +876,6 @@ func _handle_key_press(keycode: int, shift_held: bool) -> void:
 			_apply_formation_to_selected("loose")
 		KEY_F4:
 			_apply_formation_to_selected("wedge")
-		KEY_Q:
-			_trigger_player_skill("hold")
-		KEY_E:
-			_trigger_player_skill("charge")
 		KEY_SPACE:
 			_toggle_pause()
 		KEY_TAB:
@@ -876,6 +886,8 @@ func _handle_key_press(keycode: int, shift_held: bool) -> void:
 			hud.toggle_scene_generator()
 		KEY_B:
 			_open_pre_battle_setup(true)
+		KEY_M:
+			_toggle_mute()
 		KEY_R:
 			_start_new_battle()
 
@@ -916,15 +928,16 @@ func _apply_formation_to_selected(form_id: String) -> void:
 			sq.set_formation(form_id, form_def)
 			applied_any = true
 	if applied_any:
+		if audio_view != null:
+			audio_view.play_command("formation")
 		hud.show_callout("变阵：%s" % String(form_def.get("name_zh", form_id)), Color(0.92, 0.80, 0.42), 1.4)
 
 
-func _trigger_player_skill(skill_id: String) -> void:
-	if world.trigger_commander_skill(0, skill_id):
-		if skill_id == "hold":
-			hud.show_callout("🛡 统帅战吼：坚守阵线！（提振士气、恢复体力并鼓舞溃逃部队重整）", Color(0.98, 0.86, 0.42), 2.6)
-		elif skill_id == "charge":
-			hud.show_callout("⚔ 统帅战吼：全军冲锋！（移速、冲锋与近战威力暴增）", Color(1.0, 0.56, 0.34), 2.5)
+func _toggle_mute() -> void:
+	if audio_view == null:
+		return
+	var m: bool = audio_view.toggle_mute()
+	hud.set_muted(m)
 
 
 func _toggle_pause() -> void:
@@ -1009,6 +1022,8 @@ func _handle_right_click(screen_pos: Vector2, shift_held: bool = false) -> void:
 				var ey: float = world.terrain.get_baked_height(clicked_eng.pos.x, clicked_eng.pos.y) + 0.16
 				_spawn_ground_ring_vfx(Vector3(clicked_eng.pos.x, ey, clicked_eng.pos.y), Color(1.0, 0.84, 0.32), 4.6, 0.65)
 				var act_str: String = "攀登" if clicked_eng.is_ladder_raised() else "架设"
+				if audio_view != null:
+					audio_view.play_command("move")
 				hud.show_callout("🪜 部队前往%s：%s" % [act_str, clicked_eng.name_zh], Color(0.98, 0.86, 0.38), 2.2)
 				return
 
@@ -1027,6 +1042,8 @@ func _handle_right_click(screen_pos: Vector2, shift_held: bool = false) -> void:
 			else:
 				sq.issue_attack(enemy_sq.id, do_charge, pursue_routed)
 		var ec: Vector2 = enemy_sq.get_centroid()
+		if audio_view != null:
+			audio_view.play_command("attack")
 		_spawn_ground_ring_vfx(Vector3(ec.x, world.terrain.get_height(ec.x, ec.y) + 0.12, ec.y), Color(0.95, 0.28, 0.22), 4.5, 0.55)
 		return
 
@@ -1048,6 +1065,8 @@ func _handle_right_click(screen_pos: Vector2, shift_held: bool = false) -> void:
 			sq.issue_move(sq_dest, face)
 		var ring_r: float = 3.2 if active_selected.size() == 1 else 2.2
 		_spawn_ground_ring_vfx(Vector3(sq_dest.x, world.terrain.get_height(sq_dest.x, sq_dest.y) + 0.12, sq_dest.y), ring_col, ring_r, 0.45)
+	if audio_view != null:
+		audio_view.play_command("move")
 
 
 func _compute_preserved_group_move(
@@ -1256,6 +1275,10 @@ func _commit_formation_drag_order(shift_held: bool = false) -> void:
 			sq.queue_move(item["center"] as Vector2, item["facing"] as Vector2, int(item["columns"]))
 		else:
 			sq.issue_move(item["center"] as Vector2, item["facing"] as Vector2, int(item["columns"]))
+
+
+	if not plan.is_empty() and audio_view != null:
+		audio_view.play_command("move")
 
 
 func _sync_waypoint_paths() -> void:
@@ -1754,6 +1777,8 @@ func _consume_sim_events() -> void:
 				var c: Vector2 = sq.get_centroid()
 				_spawn_ground_ring_vfx(Vector3(c.x, world.terrain.get_height(c.x, c.y) + 0.15, c.y), col, 6.5, 0.75)
 
+	if audio_view != null:
+		audio_view.consume_world_events(world)
 	world.clear_visual_events()
 
 

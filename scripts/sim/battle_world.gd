@@ -38,12 +38,14 @@ var skill_cooldowns: Dictionary = {
 	1: {"hold": 0.0, "charge": 0.0},
 }
 
-# Decoupled visual event queues consumed by BattleView
+# Decoupled visual/audio event queues consumed by BattleView & BattleAudioView
 var recent_melee_hits: Array[Dictionary] = []
+var recent_ranged_shots: Array[Dictionary] = []
 var recent_charge_impacts: Array[Dictionary] = []
 var recent_skill_events: Array[Dictionary] = []
 var recent_siege_events: Array[Dictionary] = []
 var recent_rally_events: Array[Dictionary] = []
+var recent_rout_events: Array[Dictionary] = []
 
 var _spatial_grid: Dictionary = {} # Vector2i -> Array[SoldierSim]
 var _next_projectile_id: int = 1
@@ -81,10 +83,12 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 	siege_engines.clear()
 	ai_controllers.clear()
 	recent_melee_hits.clear()
+	recent_ranged_shots.clear()
 	recent_charge_impacts.clear()
 	recent_skill_events.clear()
 	recent_siege_events.clear()
 	recent_rally_events.clear()
+	recent_rout_events.clear()
 
 	elapsed_time = 0.0
 	battle_over = false
@@ -169,10 +173,12 @@ func enable_ai_for_team(team: int, enabled: bool = true) -> void:
 
 func clear_visual_events() -> void:
 	recent_melee_hits.clear()
+	recent_ranged_shots.clear()
 	recent_charge_impacts.clear()
 	recent_skill_events.clear()
 	recent_siege_events.clear()
 	recent_rally_events.clear()
+	recent_rout_events.clear()
 
 
 func get_siege_engine(engine_id: int) -> SiegeEngineSim:
@@ -1160,6 +1166,7 @@ func _try_fire_ranged(shooter: SoldierSim, sq: SquadSim, preferred_sq: SquadSim)
 	p.kind = "arrow" if (role_str == "archer" or role_str == "horse_archer") else "bolt"
 
 	projectiles.append(p)
+	_push_event(recent_ranged_shots, {"pos": start_pos, "kind": p.kind})
 	shooter.ammo = maxi(0, shooter.ammo - 1)
 	shooter.stamina = maxf(0.0, shooter.stamina - 2.0)
 	shooter.recent_fire_timer = 1.6
@@ -1271,6 +1278,7 @@ func _try_throw_weapon(thrower: SoldierSim, sq: SquadSim, preferred_sq: SquadSim
 		p.spin_rate = 0.0
 
 	projectiles.append(p)
+	_push_event(recent_ranged_shots, {"pos": start_pos, "kind": p.kind})
 	thrower.thrown_ammo = maxi(0, thrower.thrown_ammo - 1)
 	thrower.stamina = maxf(0.0, thrower.stamina - 2.2)
 	thrower.recent_fire_timer = 1.1
@@ -1548,6 +1556,12 @@ func _step_morale(dt: float) -> void:
 			for s in sq.soldiers:
 				if s.alive:
 					s.routing = true
+			var rc: Vector2 = sq.get_centroid()
+			_push_event(recent_rout_events, {
+				"pos": Vector3(rc.x, terrain.get_height(rc.x, rc.y) + 0.2, rc.y),
+				"team": sq.team,
+				"shattered": sq.shattered,
+			})
 
 
 func _step_routing_morale(

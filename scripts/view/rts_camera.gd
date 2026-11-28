@@ -2,7 +2,7 @@ class_name RTSCamera
 extends Node3D
 ## Total War style RTS camera rig over sloped 3D terrain.
 ## Supports WASD/Arrow pan relative to yaw, mouse wheel smooth zoom & pitch curve,
-## middle-mouse drag or Z/X yaw rotation, and accurate terrain raycasting.
+## middle-mouse drag or Q/E yaw rotation, and accurate terrain raycasting.
 
 const MIN_DISTANCE: float = 15.0
 const MAX_DISTANCE: float = 68.0
@@ -74,9 +74,9 @@ func _process(delta: float) -> void:
 	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
 		pan_input.x += 1.0
 
-	if Input.is_physical_key_pressed(KEY_Z):
+	if Input.is_physical_key_pressed(KEY_Q):
 		target_yaw_rad += 1.35 * delta
-	if Input.is_physical_key_pressed(KEY_X):
+	if Input.is_physical_key_pressed(KEY_E):
 		target_yaw_rad -= 1.35 * delta
 
 	if pan_input.length_squared() > 0.001:

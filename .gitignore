@@ -8,6 +8,10 @@ export_presets.cfg
 art_raw/
 art_review/
 
+# Local secrets / environment variables (NEVER commit)
+.env
+.env.*
+
 # Python / OS / Editor
 __pycache__/
 *.pyc

@@ -6,9 +6,9 @@ extends CanvasLayer
 
 signal squad_card_clicked(squad_id: int, shift_held: bool, double_click: bool)
 signal formation_requested(formation_id: String)
-signal skill_requested(skill_id: String)
 signal pause_toggled()
 signal speed_toggled()
+signal mute_toggled()
 signal restart_requested()
 signal regenerate_requested(params: BattleSceneParams)
 signal setup_requested()
@@ -57,6 +57,7 @@ var _btn_pause: Button
 var _btn_speed: Button
 var _btn_scene_gen: Button
 var _btn_help: Button
+var _btn_mute: Button
 
 # Siege mode compact status bar (shown only when world.siege_layout != null)
 var _siege_bar_anchor: CenterContainer
@@ -107,8 +108,6 @@ var _callout_timer: float = 0.0
 
 # Bottom action bar
 var _form_buttons: Dictionary = {} # form_id -> Button
-var _btn_skill_hold: Button
-var _btn_skill_charge: Button
 
 # Bottom squad cards
 var _cards_hbox: HBoxContainer
@@ -252,6 +251,12 @@ func is_pre_battle_open() -> bool:
 	return _pre_battle_panel != null and _pre_battle_panel.visible
 
 
+func set_muted(is_muted: bool) -> void:
+	if _btn_mute != null:
+		_btn_mute.text = "🔇 静音" if is_muted else "🔊 音效"
+		_btn_mute.add_theme_color_override("font_color", COLOR_TEXT_DIM if is_muted else COLOR_TEXT_MAIN)
+
+
 func setup_for_battle(world: BattleWorld, unit_textures: Dictionary) -> void:
 	hide_result_modal()
 	set_drag_elevation_pill(false)
@@ -365,13 +370,6 @@ func _refresh_action_bar(world: BattleWorld, selected_ids: Array[int]) -> void:
 		for fid in _form_buttons.keys():
 			var btn: Button = _form_buttons[fid] as Button
 			btn.add_theme_stylebox_override("normal", _style_form_active if String(fid) == active_form else _style_form_normal)
-
-	var cd_hold: float = world.get_skill_cooldown(0, "hold")
-	var cd_charge: float = world.get_skill_cooldown(0, "charge")
-	_btn_skill_hold.disabled = cd_hold > 0.05 or world.battle_over
-	_btn_skill_hold.text = "[Q] 坚守阵线 (%ds)" % int(ceil(cd_hold)) if cd_hold > 0.05 else "[Q] 坚守阵线"
-	_btn_skill_charge.disabled = cd_charge > 0.05 or world.battle_over
-	_btn_skill_charge.text = "[E] 全军冲锋 (%ds)" % int(ceil(cd_charge)) if cd_charge > 0.05 else "[E] 全军冲锋"
 
 
 func _refresh_squad_cards(world: BattleWorld, selected_ids: Array[int]) -> void:
@@ -631,6 +629,10 @@ func _build_top_bar() -> void:
 	_btn_help.pressed.connect(toggle_help)
 	ctrl_row.add_child(_btn_help)
 
+	_btn_mute = _make_button("🔊 音效", Vector2(72.0, 26.0), 12)
+	_btn_mute.pressed.connect(func() -> void: mute_toggled.emit())
+	ctrl_row.add_child(_btn_mute)
+
 	# Team 1 Info
 	var t1_box: VBoxContainer = VBoxContainer.new()
 	t1_box.custom_minimum_size = Vector2(165.0, 0.0)
@@ -680,10 +682,9 @@ func _build_help_card() -> void:
 		"• 右键按住拖拽地面：拉出战线宽度与朝向（显示海拔与密林/雪地/涉水）",
 		"• 1-6：快选部队 | F1-F4：横列/盾墙/散兵/楔形",
 		"• 云梯攻城：选步兵右键云梯架设攀登，夺城头后沿内阶杀入主堡！",
-		"• Q 坚守阵线（提士气、回体力、鼓舞溃逃重整）| E 全军冲锋",
-		"• G 战场生成器（切换野战/攻城、霜原雪地与林木密度）",
-		"• WASD/方向键 平移 | 滚轮 缩放 | 中键/Z,X 旋转",
-		"• Space 暂停 | Tab 1x/2x 加速 | R 重开",
+		"• G 战场生成器（切换野战/攻城、5大地理风貌与林木密度）",
+		"• WASD/方向键 平移 | 滚轮 缩放 | Q/E 或中键 旋转",
+		"• Space 暂停 | Tab 1x/2x 加速 | M 静音 | R 重开",
 		"• 战术提示：密林挡箭且克骑兵，雪地降速耗体力，轮换休息保持体力充沛！",
 	])
 	for line in lines:
@@ -998,19 +999,6 @@ func _build_bottom_dock() -> void:
 		btn.pressed.connect(func() -> void: formation_requested.emit(fid))
 		action_hbox.add_child(btn)
 		_form_buttons[fid] = btn
-
-	var sep: VSeparator = VSeparator.new()
-	action_hbox.add_child(sep)
-
-	_btn_skill_hold = _make_button("[Q] 坚守阵线", Vector2(138.0, 32.0), 13)
-	_btn_skill_hold.add_theme_color_override("font_color", Color(0.95, 0.85, 0.45))
-	_btn_skill_hold.pressed.connect(func() -> void: skill_requested.emit("hold"))
-	action_hbox.add_child(_btn_skill_hold)
-
-	_btn_skill_charge = _make_button("[E] 全军冲锋", Vector2(138.0, 32.0), 13)
-	_btn_skill_charge.add_theme_color_override("font_color", Color(1.0, 0.56, 0.36))
-	_btn_skill_charge.pressed.connect(func() -> void: skill_requested.emit("charge"))
-	action_hbox.add_child(_btn_skill_charge)
 
 	# Squad Command Cards Row
 	var cards_center: CenterContainer = CenterContainer.new()

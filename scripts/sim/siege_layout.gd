@@ -274,7 +274,7 @@ func get_assault_waypoint(from_pos: Vector2, target_pos: Vector2, mounted: bool)
 			var wing_filter: int = -1 if target_west else 1
 			if is_wing_ladder_raised(target_west):
 				var lx: float = _find_nearest_ladder_x(from_pos.x, true, wing_filter)
-				if from_pos.y > -10.2 or absf(from_pos.x - lx) > 2.0:
+				if from_pos.y > -9.2 or absf(from_pos.x - lx) > 2.0:
 					return Vector2(lx, -9.8)
 				return Vector2(lx, -17.5)
 			return Vector2(_find_nearest_ladder_x(from_pos.x, false, wing_filter), -11.4)
@@ -282,7 +282,7 @@ func get_assault_waypoint(from_pos: Vector2, target_pos: Vector2, mounted: bool)
 		# Target is inside Courtyard (or behind wall) -> route via best raised ladder, else nearest raisable ladder
 		if is_any_ladder_raised():
 			var best_lx: float = _best_raised_ladder_for_courtyard(from_pos, target_pos)
-			if from_pos.y > -10.2 or absf(from_pos.x - best_lx) > 2.0:
+			if from_pos.y > -9.2 or absf(from_pos.x - best_lx) > 2.0:
 				return Vector2(best_lx, -9.8)
 			return Vector2(best_lx, -17.5)
 

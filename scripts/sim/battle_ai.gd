@@ -75,8 +75,6 @@ func update(world: Variant, dt: float) -> void:
 	else:
 		_update_field_battle(world, own_ranged, own_horse_archers, own_pikes, own_infantry, own_cavalry, enemy_all, enemy_cav, enemy_ranged, enemy_infantry)
 
-	_trigger_commander_skills(world)
-
 
 func _update_field_battle(
 	world: Variant,
@@ -494,30 +492,6 @@ func _update_siege_assault(
 			world.command_squad_to_engine(msq.id, best_lad.id)
 		else:
 			msq.issue_move(siege.flag_pos, Vector2(0.0, -1.0))
-
-
-func _trigger_commander_skills(world: Variant) -> void:
-	var low_morale_engaged: bool = false
-	var fatigued_engaged: bool = false
-	var any_rallyable: bool = false
-	var any_engaged: bool = false
-	for sq_var in world.squads:
-		var sq: SquadSim = sq_var as SquadSim
-		if sq.team != team:
-			continue
-		if sq.can_rally():
-			any_rallyable = true
-		elif sq.get_fighting_count() > 0:
-			if sq.engaged_in_melee:
-				any_engaged = true
-				if sq.morale < 58.0:
-					low_morale_engaged = true
-				if sq.cached_avg_stamina < 30.0:
-					fatigued_engaged = true
-	if low_morale_engaged or any_rallyable or fatigued_engaged:
-		world.trigger_commander_skill(team, "hold")
-	elif any_engaged and world.elapsed_time > 18.0:
-		world.trigger_commander_skill(team, "charge")
 
 
 func _ensure_formation(sq: SquadSim, world: Variant, form_id: String) -> void:
