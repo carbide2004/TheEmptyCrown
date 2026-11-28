@@ -17,31 +17,13 @@ const MAX_SQUADS_PER_TEAM: int = 6
 const MIN_SQUAD_COUNT: int = 4
 const MAX_SQUAD_COUNT: int = 36
 
-const COLOR_BG: Color = Color(0.11, 0.10, 0.09, 0.96)
-const COLOR_PANEL: Color = Color(0.16, 0.14, 0.12, 0.94)
-const COLOR_ROW: Color = Color(0.20, 0.18, 0.15, 0.92)
-const COLOR_GOLD: Color = Color(0.84, 0.68, 0.30, 1.0)
-const COLOR_BORDER_MUTED: Color = Color(0.42, 0.36, 0.26, 0.85)
-const COLOR_TEXT: Color = Color(0.95, 0.92, 0.84, 1.0)
-const COLOR_DIM: Color = Color(0.72, 0.67, 0.58, 1.0)
-
-const ROLE_LABELS_ZH: Dictionary = {
-	"levy": "征召",
-	"shield_infantry": "盾步",
-	"pikeman": "长枪",
-	"crossbowman": "弩手",
-	"archer": "弓手",
-	"heavy_cavalry": "重骑",
-	"horse_archer": "骑射",
-}
-
-const BIOME_SPECS: Array[Array] = [
-	["temperate", "温带草原"],
-	["highland", "格雷石山地"],
-	["snow", "霜原雪地"],
-	["steppe", "阿什兰荒原"],
-	["desert", "日轮沙漠"],
-]
+const COLOR_BG: Color = UITheme.BG_DARK
+const COLOR_PANEL: Color = UITheme.BG_PANEL
+const COLOR_ROW: Color = UITheme.BG_ROW
+const COLOR_GOLD: Color = UITheme.GOLD
+const COLOR_BORDER_MUTED: Color = UITheme.BORDER_MUTED
+const COLOR_TEXT: Color = UITheme.TEXT_MAIN
+const COLOR_DIM: Color = UITheme.TEXT_DIM
 
 var _registry: DataRegistry
 var _params: BattleSceneParams = BattleSceneParams.create_field_default()
@@ -50,11 +32,15 @@ var _faction_ids: Array[String] = []
 var _team_faction: Dictionary = {0: "aurelia", 1: "greystone"}
 var _team_roster: Dictionary = {0: [], 1: []}
 
-# Top scene widgets
+# Top scene & terrain generator widgets (unified Pre-Battle + Scene Generator)
 var _btn_mode_field: Button
 var _btn_mode_siege: Button
 var _opt_biome: OptionButton
 var _chk_river: CheckBox
+var _slider_rugged: HSlider
+var _lbl_rugged_val: Label
+var _slider_forest: HSlider
+var _lbl_forest_val: Label
 var _input_seed: LineEdit
 var _lbl_siege_hint: Label
 var _btn_cancel: Button
@@ -90,7 +76,6 @@ func initialize(p_registry: DataRegistry) -> void:
 			opt_fac.add_item(String(fdef.get("name_zh", fid)))
 	_reset_team_roster(0)
 	_reset_team_roster(1)
-	_sync_all_ui()
 
 
 func open_panel(
@@ -179,10 +164,15 @@ func _build_ui() -> void:
 	footer.add_child(btn_start)
 
 
-func _build_scene_strip() -> HBoxContainer:
+func _build_scene_strip() -> VBoxContainer:
+	var strip_vb: VBoxContainer = VBoxContainer.new()
+	strip_vb.add_theme_constant_override("separation", 6)
+
+	# Row 1: Battle mode, biome, river toggle, seed
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_theme_constant_override("separation", 10)
+	strip_vb.add_child(hb)
 
 	_btn_mode_field = _make_button("⚔ 野外遭遇战", Vector2(118.0, 30.0), 12)
 	_btn_mode_field.pressed.connect(func() -> void: _on_mode_changed("field"))
@@ -198,11 +188,11 @@ func _build_scene_strip() -> HBoxContainer:
 	_opt_biome = OptionButton.new()
 	_opt_biome.custom_minimum_size = Vector2(118.0, 30.0)
 	_opt_biome.focus_mode = Control.FOCUS_NONE
-	for bs in BIOME_SPECS:
+	for bs in UITheme.BIOME_SPECS:
 		_opt_biome.add_item(String(bs[1]))
 	_opt_biome.item_selected.connect(func(idx: int) -> void:
-		if idx >= 0 and idx < BIOME_SPECS.size():
-			_params.biome = String(BIOME_SPECS[idx][0])
+		if idx >= 0 and idx < UITheme.BIOME_SPECS.size():
+			_params.biome = String(UITheme.BIOME_SPECS[idx][0])
 	)
 	hb.add_child(_opt_biome)
 
@@ -230,11 +220,59 @@ func _build_scene_strip() -> HBoxContainer:
 	)
 	hb.add_child(btn_rand)
 
+	# Row 2: Terrain ruggedness & forest density sliders + siege hint
+	var hb2: HBoxContainer = HBoxContainer.new()
+	hb2.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb2.add_theme_constant_override("separation", 12)
+	strip_vb.add_child(hb2)
+
+	hb2.add_child(_make_label("地势崎岖度：", 12, COLOR_DIM))
+	_slider_rugged = HSlider.new()
+	_slider_rugged.custom_minimum_size = Vector2(150.0, 20.0)
+	_slider_rugged.min_value = 0.0
+	_slider_rugged.max_value = 1.0
+	_slider_rugged.step = 0.05
+	_slider_rugged.value = 0.65
+	_slider_rugged.value_changed.connect(func(v: float) -> void:
+		_params.ruggedness = v
+		_update_terrain_slider_labels()
+	)
+	hb2.add_child(_slider_rugged)
+	_lbl_rugged_val = _make_label("丘陵 65%", 12, COLOR_GOLD)
+	_lbl_rugged_val.custom_minimum_size = Vector2(82.0, 0.0)
+	hb2.add_child(_lbl_rugged_val)
+
+	hb2.add_child(VSeparator.new())
+	hb2.add_child(_make_label("林木密度：", 12, COLOR_DIM))
+	_slider_forest = HSlider.new()
+	_slider_forest.custom_minimum_size = Vector2(150.0, 20.0)
+	_slider_forest.min_value = 0.0
+	_slider_forest.max_value = 1.0
+	_slider_forest.step = 0.05
+	_slider_forest.value = 0.45
+	_slider_forest.value_changed.connect(func(v: float) -> void:
+		_params.forest_density = v
+		_update_terrain_slider_labels()
+	)
+	hb2.add_child(_slider_forest)
+	_lbl_forest_val = _make_label("45%", 12, COLOR_GOLD)
+	_lbl_forest_val.custom_minimum_size = Vector2(40.0, 0.0)
+	hb2.add_child(_lbl_forest_val)
+
 	_lbl_siege_hint = _make_label("（云梯攻城仅步兵可登城）", 11, Color(0.95, 0.72, 0.34))
 	_lbl_siege_hint.visible = false
-	hb.add_child(_lbl_siege_hint)
+	hb2.add_child(_lbl_siege_hint)
 
-	return hb
+	return strip_vb
+
+
+func _update_terrain_slider_labels() -> void:
+	if _lbl_rugged_val != null:
+		var r: float = _params.ruggedness
+		var desc: String = "险峻山岭" if r >= 0.72 else ("丘陵" if r >= 0.32 else "平坦")
+		_lbl_rugged_val.text = "%s %d%%" % [desc, int(round(r * 100.0))]
+	if _lbl_forest_val != null:
+		_lbl_forest_val.text = "%d%%" % int(round(_params.forest_density * 100.0))
 
 
 func _build_team_column(team: int, header_text: String, accent: Color) -> VBoxContainer:
@@ -384,11 +422,14 @@ func _sync_all_ui() -> void:
 	_btn_mode_siege.add_theme_stylebox_override("normal", _style_btn_active if is_siege else _style_btn_normal)
 	_chk_river.set_pressed_no_signal(_params.has_river)
 	_chk_river.disabled = is_siege
+	_slider_rugged.set_value_no_signal(clampf(_params.ruggedness, 0.0, 1.0))
+	_slider_forest.set_value_no_signal(clampf(_params.forest_density, 0.0, 1.0))
+	_update_terrain_slider_labels()
 	_input_seed.text = str(_params.seed)
 	_lbl_siege_hint.visible = is_siege
 
-	for i in range(BIOME_SPECS.size()):
-		if String(BIOME_SPECS[i][0]) == _params.biome:
+	for i in range(UITheme.BIOME_SPECS.size()):
+		if String(UITheme.BIOME_SPECS[i][0]) == _params.biome:
 			_opt_biome.select(i)
 			break
 
@@ -423,7 +464,7 @@ func _refresh_team_column(team: int) -> void:
 	for u in fac_units:
 		var uid: String = String(u.get("id", ""))
 		var tier: int = int(u.get("tier", 1))
-		var role_zh: String = String(ROLE_LABELS_ZH.get(String(u.get("role", "")), "兵"))
+		var role_zh: String = String(UITheme.ROLE_LABELS_ZH.get(String(u.get("role", "")), "兵"))
 		var thrown_w: String = String(u.get("thrown_weapon", ""))
 		if thrown_w == "throwing_axe":
 			role_zh += "·投斧"
@@ -486,7 +527,7 @@ func _create_roster_row(team: int, idx: int, entry: Dictionary, udef: Dictionary
 	hb.add_child(btn_cmd)
 
 	var tier: int = int(udef.get("tier", 1))
-	var role_zh: String = String(ROLE_LABELS_ZH.get(String(udef.get("role", "")), "兵"))
+	var role_zh: String = String(UITheme.ROLE_LABELS_ZH.get(String(udef.get("role", "")), "兵"))
 	var thrown_w: String = String(udef.get("thrown_weapon", ""))
 	if thrown_w == "throwing_axe":
 		role_zh += "·投斧"
@@ -559,41 +600,15 @@ func _duplicate_roster(src: Array[Dictionary]) -> Array[Dictionary]:
 
 
 func _make_label(text: String, font_size: int, color: Color) -> Label:
-	var lbl: Label = Label.new()
-	lbl.text = text
-	lbl.add_theme_font_size_override("font_size", font_size)
-	lbl.add_theme_color_override("font_color", color)
-	return lbl
+	return UITheme.make_label(text, font_size, color)
 
 
 func _make_button(text: String, min_size: Vector2, font_size: int) -> Button:
-	var btn: Button = Button.new()
-	btn.text = text
-	btn.custom_minimum_size = min_size
-	btn.focus_mode = Control.FOCUS_NONE
-	btn.add_theme_font_size_override("font_size", font_size)
-	btn.add_theme_color_override("font_color", COLOR_TEXT)
+	var btn: Button = UITheme.make_button(text, min_size, font_size)
 	btn.add_theme_stylebox_override("normal", _style_btn_normal)
-	btn.add_theme_stylebox_override("hover", _make_box(Color(0.25, 0.21, 0.16, 0.96), COLOR_GOLD, 2))
 	btn.add_theme_stylebox_override("pressed", _style_btn_active)
-	btn.add_theme_stylebox_override("disabled", _make_box(Color(0.12, 0.11, 0.10, 0.72), Color(0.28, 0.25, 0.22, 0.6), 1))
 	return btn
 
 
 func _make_box(bg: Color, border: Color, border_w: int) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.border_width_left = border_w
-	sb.border_width_right = border_w
-	sb.border_width_top = border_w
-	sb.border_width_bottom = border_w
-	sb.corner_radius_top_left = 4
-	sb.corner_radius_top_right = 4
-	sb.corner_radius_bottom_left = 4
-	sb.corner_radius_bottom_right = 4
-	sb.content_margin_left = 8.0
-	sb.content_margin_right = 8.0
-	sb.content_margin_top = 5.0
-	sb.content_margin_bottom = 5.0
-	return sb
+	return UITheme.make_panel_style(bg, border, border_w, 4, 8.0, 5.0)

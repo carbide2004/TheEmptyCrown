@@ -5,6 +5,7 @@ extends RefCounted
 ## Zero dependencies on visual or UI nodes.
 
 # Elevation profile
+const SOUTH_APPROACH_MIN_Z: float = 2.0
 var siege_tier: int = 2 # 1 = timber fort, 2 = stone castle
 var courtyard_y: float = 5.5
 var wall_top_y: float = 10.6
@@ -154,6 +155,28 @@ func is_in_ramp_corridor(pos: Vector2) -> bool:
 func is_inside_courtyard(pos: Vector2) -> bool:
 	## True inside the walled castle courtyard (north of front wall, inside side/rear walls).
 	return absf(pos.x) < 41.5 and pos.y < wall_back_z and pos.y > -47.0
+
+
+func get_ladder_top_pos(lx: float) -> Vector2:
+	## Battlement landing/push-back coordinate immediately behind a ladder's top lip.
+	return Vector2(lx, wall_front_z - 1.0)
+
+
+static func is_in_prop_exclusion(x: float, z: float, margin: float = 0.0) -> bool:
+	## Single-source-of-truth clear zone around the fortress, glacis, and southern assault approach.
+	return absf(x) < (49.0 + margin) and z > (-54.0 - margin) and z < (36.0 + margin * 1.5)
+
+
+static func is_in_structure_footprint(x: float, z: float) -> bool:
+	## Footprint of stone castle walls, courtyard paving, gate passage, and assault ramps/stairs.
+	if absf(x) <= 47.0 and z >= -51.0 and z <= -14.0:
+		return true
+	if (x >= -25.5 and x <= -15.5) or (x >= 15.5 and x <= 25.5):
+		if z >= -29.0 and z <= -1.0:
+			return true
+	if absf(x) <= 6.5 and z >= -16.0 and z <= 2.0:
+		return true
+	return false
 
 
 func resolve_movement(prev_pos: Vector2, next_pos: Vector2, mounted: bool) -> Vector2:

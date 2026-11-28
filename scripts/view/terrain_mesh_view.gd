@@ -20,9 +20,6 @@ var terrain_mesh_instance: MeshInstance3D
 var river_mesh_instance: MeshInstance3D
 var props_root: Node3D
 
-var _tex_cache: Dictionary = {} # res_path -> Texture2D
-var _shadow_tex: ImageTexture = null
-
 
 func build_from_heightfield(terrain: TerrainHeightField) -> void:
 	# Clean previous children if rebuilding on restart / scene regeneration
@@ -48,9 +45,9 @@ func build_from_heightfield(terrain: TerrainHeightField) -> void:
 		mat.set_shader_parameter("has_river", 1.0 if params.has_river else 0.0)
 		mat.set_shader_parameter("water_level", terrain.get_water_level())
 
-		var grass_t: Texture2D = _load_texture_safe(TEX_GRASS_PATH, true)
-		var mud_t: Texture2D = _load_texture_safe(TEX_MUD_PATH, true)
-		var rock_t: Texture2D = _load_texture_safe(TEX_ROCK_PATH, true)
+		var grass_t: Texture2D = ViewAssetUtils.load_texture(TEX_GRASS_PATH)
+		var mud_t: Texture2D = ViewAssetUtils.load_texture(TEX_MUD_PATH)
+		var rock_t: Texture2D = ViewAssetUtils.load_texture(TEX_ROCK_PATH)
 		if grass_t != null:
 			mat.set_shader_parameter("grass_tex", grass_t)
 		if mud_t != null:
@@ -91,27 +88,6 @@ func _biome_to_id(biome: String) -> int:
 			return 4
 		_:
 			return 0
-
-
-func _load_texture_safe(res_path: String, generate_mips: bool = true) -> Texture2D:
-	if _tex_cache.has(res_path):
-		return _tex_cache[res_path] as Texture2D
-
-	var tex: Texture2D = null
-	if ResourceLoader.exists(res_path):
-		tex = ResourceLoader.load(res_path) as Texture2D
-	if tex == null:
-		var abs_path: String = ProjectSettings.globalize_path(res_path)
-		if FileAccess.file_exists(abs_path):
-			var img: Image = Image.new()
-			if img.load(abs_path) == OK:
-				if generate_mips and not img.has_mipmaps():
-					img.generate_mipmaps()
-				tex = ImageTexture.create_from_image(img)
-
-	if tex != null:
-		_tex_cache[res_path] = tex
-	return tex
 
 
 func _generate_terrain_mesh(terrain: TerrainHeightField) -> ArrayMesh:
@@ -376,16 +352,8 @@ func _scatter_batched_props(terrain: TerrainHeightField, params: BattleScenePara
 		var gh: float = gw * rng.randf_range(0.85, 1.12)
 		grass_transforms.append(Transform3D(Basis.from_scale(Vector3(gw, gh, gw)), Vector3(gx, gy - 0.04, gz)))
 
-	# 5. Wooden Palisade Stakes (defender high-ground flanks or siege outer approach barricades)
-	if is_siege:
-		# Siege outer barricades flanking the main gate causeway and outer wall approaches
-		# Strictly clear of gate road [-7..7] and ramps [-25..-16] & [16..25]!
-		_add_palisade_row(terrain, params, Vector2(-13.5, -5.5), Vector2(-8.0, -7.2), 4, palisade_transforms, shadow_transforms)
-		_add_palisade_row(terrain, params, Vector2(8.0, -7.2), Vector2(13.5, -5.5), 4, palisade_transforms, shadow_transforms)
-		_add_palisade_row(terrain, params, Vector2(-39.0, -7.8), Vector2(-28.0, -6.4), 6, palisade_transforms, shadow_transforms)
-		_add_palisade_row(terrain, params, Vector2(28.0, -6.4), Vector2(39.0, -7.8), 6, palisade_transforms, shadow_transforms)
-	else:
-		# Field mode: tactical defensive stakes on northern defender ridge shoulders (outside spawn overlap)
+	# 5. Wooden Palisade Stakes (field mode defender ridge shoulders; siege camp barricades live in SiegeCastleView)
+	if not is_siege:
 		_add_palisade_row(terrain, params, Vector2(-42.0, -18.5), Vector2(-33.5, -16.5), 5, palisade_transforms, shadow_transforms)
 		_add_palisade_row(terrain, params, Vector2(33.5, -16.5), Vector2(42.0, -18.5), 5, palisade_transforms, shadow_transforms)
 
@@ -470,7 +438,7 @@ func _is_blocked_for_tree(terrain: TerrainHeightField, params: BattleSceneParams
 		return true
 	if is_siege:
 		# Keep entire castle, courtyard, glacis, ramps, and southern attacker approach open
-		if absf(x) < 51.0 and z > -56.0 and z < 39.0:
+		if SiegeLayout.is_in_prop_exclusion(x, z, 2.0):
 			return true
 	else:
 		# Keep player & AI spawn zones and central clash corridor clear
@@ -487,7 +455,7 @@ func _is_blocked_for_boulder(terrain: TerrainHeightField, params: BattleScenePar
 	if params.has_river and absf(z - terrain.river_center_z(x)) < 5.0:
 		return true
 	if is_siege:
-		if absf(x) < 49.0 and z > -54.0 and z < 36.0:
+		if SiegeLayout.is_in_prop_exclusion(x, z, 0.0):
 			return true
 	else:
 		if absf(x) < 40.0 and z > 18.0 and z < 46.0:
@@ -500,15 +468,7 @@ func _is_blocked_for_boulder(terrain: TerrainHeightField, params: BattleScenePar
 
 
 func _is_inside_siege_structure(x: float, z: float) -> bool:
-	# Exclude stone castle walls, courtyard paving, gate passage, and wooden assault ramps
-	if absf(x) <= 47.0 and z >= -51.0 and z <= -14.0:
-		return true
-	if (x >= -25.5 and x <= -15.5) or (x >= 15.5 and x <= 25.5):
-		if z >= -29.0 and z <= -1.0:
-			return true
-	if absf(x) <= 6.5 and z >= -16.0 and z <= 2.0:
-		return true
-	return false
+	return SiegeLayout.is_in_structure_footprint(x, z)
 
 
 func _make_slope_shadow_transform(terrain: TerrainHeightField, x: float, z: float, sx: float, sz: float) -> Transform3D:
@@ -532,7 +492,7 @@ func _add_billboard_prop_multimesh(
 ) -> void:
 	if transforms.is_empty():
 		return
-	var tex: Texture2D = _load_texture_safe(tex_path, true)
+	var tex: Texture2D = ViewAssetUtils.load_texture(tex_path)
 	if tex == null:
 		return
 
@@ -572,23 +532,14 @@ func _add_billboard_prop_multimesh(
 func _add_prop_shadows_multimesh(transforms: Array[Transform3D]) -> void:
 	if transforms.is_empty():
 		return
-	if _shadow_tex == null:
-		var sh_img: Image = Image.create(64, 64, false, Image.FORMAT_RGBA8)
-		for py in range(64):
-			for px in range(64):
-				var nx: float = (float(px) - 31.5) / 30.0
-				var ny: float = (float(py) - 31.5) / 30.0
-				var d: float = sqrt(nx * nx + ny * ny)
-				var a: float = clampf(1.0 - smoothstep(0.18, 0.96, d), 0.0, 1.0) * 0.48
-				sh_img.set_pixel(px, py, Color(0.05, 0.04, 0.03, a))
-		_shadow_tex = ImageTexture.create_from_image(sh_img)
+	var sh_tex: ImageTexture = ViewAssetUtils.get_soft_shadow_texture()
 
 	var quad: QuadMesh = QuadMesh.new()
 	quad.size = Vector2(1.0, 1.0)
 	quad.orientation = PlaneMesh.FACE_Y
 
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_texture = _shadow_tex
+	mat.albedo_texture = sh_tex
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED

@@ -3,7 +3,11 @@ extends RefCounted
 ## Clean entry contract for launching any Calardia tactical battle.
 ## Designed to accept data from a future Mount & Blade style World Map, custom skirmish, or Siege Assault.
 
-var terrain_seed: int = 104729
+var terrain_seed: int = 104729:
+	set(v):
+		terrain_seed = v
+		if scene_params != null:
+			scene_params.seed = v
 var scene_params: BattleSceneParams = BattleSceneParams.new()
 var team_factions: Dictionary = {
 	0: "aurelia",
@@ -354,12 +358,12 @@ static func create_custom_battle(
 
 	var r0: Array[Dictionary] = team0_roster if not team0_roster.is_empty() else create_default_faction_roster(registry, team0_faction, params.is_siege())
 	var r1: Array[Dictionary] = team1_roster if not team1_roster.is_empty() else create_default_faction_roster(registry, team1_faction, params.is_siege())
-	var probe_terrain: TerrainHeightField = TerrainHeightField.new(params.seed, params)
 
 	if params.is_siege():
 		_deploy_custom_siege_team(setup, registry, 0, r0)
 		_deploy_custom_siege_team(setup, registry, 1, r1)
 	else:
+		var probe_terrain: TerrainHeightField = TerrainHeightField.new(params.seed, params)
 		_deploy_custom_field_team(setup, registry, probe_terrain, 0, r0)
 		_deploy_custom_field_team(setup, registry, probe_terrain, 1, r1)
 

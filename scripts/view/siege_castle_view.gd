@@ -13,10 +13,15 @@ const HOUSE_SPRITE_PATH: String = "res://assets/sprites/siege/medieval_house.png
 const TENT_SPRITE_PATH: String = "res://assets/sprites/siege/war_tent.png"
 const PALISADE_SPRITE_PATH: String = "res://assets/sprites/props/palisade_stake.png"
 
-const GREYSTONE_GREEN: Color = Color(0.18, 0.35, 0.24)
-const GREYSTONE_TRIM: Color = Color(0.55, 0.62, 0.64)
-const AURELIA_CRIMSON: Color = Color(0.62, 0.16, 0.17)
-const AURELIA_GOLD: Color = Color(0.83, 0.64, 0.22)
+const DEFAULT_DEF_PRIMARY: Color = Color(0.18, 0.35, 0.24)
+const DEFAULT_DEF_SECONDARY: Color = Color(0.55, 0.62, 0.64)
+const DEFAULT_ATT_PRIMARY: Color = Color(0.62, 0.16, 0.17)
+const DEFAULT_ATT_SECONDARY: Color = Color(0.83, 0.64, 0.22)
+
+var _def_primary: Color = DEFAULT_DEF_PRIMARY
+var _def_secondary: Color = DEFAULT_DEF_SECONDARY
+var _att_primary: Color = DEFAULT_ATT_PRIMARY
+var _att_secondary: Color = DEFAULT_ATT_SECONDARY
 
 var _stone_mat: StandardMaterial3D
 var _stone_dark_mat: StandardMaterial3D
@@ -53,10 +58,21 @@ var _engine_visuals: Dictionary = {} # engine_id -> Dictionary
 var _anim_time: float = 0.0
 
 
-func build_castle(siege: SiegeLayout, terrain: TerrainHeightField) -> void:
+func build_castle(
+	siege: SiegeLayout,
+	terrain: TerrainHeightField,
+	att_primary: Color = DEFAULT_ATT_PRIMARY,
+	att_secondary: Color = DEFAULT_ATT_SECONDARY,
+	def_primary: Color = DEFAULT_DEF_PRIMARY,
+	def_secondary: Color = DEFAULT_DEF_SECONDARY
+) -> void:
 	for child in get_children():
 		child.queue_free()
 
+	_att_primary = att_primary
+	_att_secondary = att_secondary
+	_def_primary = def_primary
+	_def_secondary = def_secondary
 	_tower_pennants.clear()
 	_engine_visuals.clear()
 	_last_keep_text = ""
@@ -183,15 +199,17 @@ func sync_from_layout(siege: SiegeLayout, delta: float) -> void:
 		_keep_flag_pivot.position.y = _keep_flag_base_y + lerpf(3.4, 8.2, hoist_factor)
 		_keep_flag_pivot.rotation.y = sin(_anim_time * 3.4) * 0.24
 	if _keep_flag_mat != null:
-		var flag_c: Color = GREYSTONE_GREEN.lerp(AURELIA_GOLD, clampf(prog * 2.0, 0.0, 1.0)) if prog < 0.5 else AURELIA_GOLD.lerp(AURELIA_CRIMSON, clampf((prog - 0.5) * 2.0, 0.0, 1.0))
+		var flag_c: Color = _def_primary.lerp(_att_secondary, clampf(prog * 2.0, 0.0, 1.0)) if prog < 0.5 else _att_secondary.lerp(_att_primary, clampf((prog - 0.5) * 2.0, 0.0, 1.0))
 		_keep_flag_mat.albedo_color = flag_c
 
 	if _keep_ring_mat != null:
-		var ring_col: Color = GREYSTONE_GREEN.lerp(Color(0.36, 0.80, 0.50), 0.45)
+		var def_glow: Color = _def_primary.lerp(Color(0.85, 0.90, 0.85), 0.32)
+		var att_glow: Color = _att_primary.lerp(Color(1.0, 0.85, 0.55), 0.25)
+		var ring_col: Color = def_glow
 		if siege.capture_contested:
 			ring_col = Color(1.0, 0.70, 0.22)
 		elif prog > 0.02:
-			ring_col = Color(0.36, 0.80, 0.50).lerp(Color(0.98, 0.32, 0.24), prog)
+			ring_col = def_glow.lerp(att_glow, prog)
 		_keep_ring_mat.albedo_color = Color(ring_col.r, ring_col.g, ring_col.b, 0.52 + pulse * 0.34)
 		_keep_ring_mat.emission = ring_col
 		_keep_ring_mat.emission_energy_multiplier = 1.0 + pulse * 0.75
@@ -207,9 +225,9 @@ func sync_from_layout(siege: SiegeLayout, delta: float) -> void:
 		if siege.capture_contested:
 			_keep_label.modulate = Color(1.0, 0.80, 0.34)
 		elif prog >= 0.5:
-			_keep_label.modulate = Color(1.0, 0.76, 0.42)
+			_keep_label.modulate = _att_secondary.lerp(Color.WHITE, 0.2)
 		else:
-			_keep_label.modulate = Color(0.76, 0.94, 0.80)
+			_keep_label.modulate = _def_secondary.lerp(Color.WHITE, 0.35)
 
 
 func sync_engines(
@@ -266,12 +284,12 @@ func sync_engines(
 
 
 func _init_materials_and_assets() -> void:
-	var stone_tex: Texture2D = _load_texture_safe(CASTLE_STONE_TEX_PATH)
-	var wood_tex: Texture2D = _load_texture_safe(CASTLE_WOOD_TEX_PATH)
+	var stone_tex: Texture2D = ViewAssetUtils.load_texture(CASTLE_STONE_TEX_PATH)
+	var wood_tex: Texture2D = ViewAssetUtils.load_texture(CASTLE_WOOD_TEX_PATH)
 
-	_tex_house = _load_texture_safe(HOUSE_SPRITE_PATH)
-	_tex_tent = _load_texture_safe(TENT_SPRITE_PATH)
-	_tex_palisade = _load_texture_safe(PALISADE_SPRITE_PATH)
+	_tex_house = ViewAssetUtils.load_texture(HOUSE_SPRITE_PATH)
+	_tex_tent = ViewAssetUtils.load_texture(TENT_SPRITE_PATH)
+	_tex_palisade = ViewAssetUtils.load_texture(PALISADE_SPRITE_PATH)
 
 	_stone_mat = StandardMaterial3D.new()
 	_stone_mat.albedo_texture = stone_tex
@@ -309,16 +327,8 @@ func _init_materials_and_assets() -> void:
 	_iron_mat.roughness = 0.54
 	_iron_mat.metallic = 0.55
 
-	# Soft elliptical ground contact shadow for ladders, houses, and camp tents
-	var sh_img: Image = Image.create(64, 64, false, Image.FORMAT_RGBA8)
-	for y in range(64):
-		for x in range(64):
-			var nx: float = (float(x) - 31.5) / 30.0
-			var ny: float = (float(y) - 31.5) / 30.0
-			var d: float = sqrt(nx * nx + ny * ny)
-			var a: float = clampf(1.0 - smoothstep(0.15, 0.95, d), 0.0, 1.0) * 0.52
-			sh_img.set_pixel(x, y, Color(0.05, 0.04, 0.03, a))
-	var sh_tex: ImageTexture = ImageTexture.create_from_image(sh_img)
+	# Soft elliptical ground contact shadow for ladders, houses, and camp tents (cached via ViewAssetUtils)
+	var sh_tex: ImageTexture = ViewAssetUtils.get_soft_shadow_texture()
 
 	_shadow_mesh = QuadMesh.new()
 	_shadow_mesh.size = Vector2(1.0, 1.0)
@@ -334,21 +344,6 @@ func _init_materials_and_assets() -> void:
 	_ring_mesh.outer_radius = 1.0
 	_ring_mesh.rings = 32
 	_ring_mesh.ring_segments = 6
-
-
-func _load_texture_safe(res_path: String) -> Texture2D:
-	var tex: Texture2D = null
-	if ResourceLoader.exists(res_path):
-		tex = ResourceLoader.load(res_path) as Texture2D
-	if tex == null:
-		var abs_path: String = ProjectSettings.globalize_path(res_path)
-		if FileAccess.file_exists(abs_path):
-			var img: Image = Image.new()
-			if img.load(abs_path) == OK:
-				if not img.has_mipmaps():
-					img.generate_mipmaps()
-				tex = ImageTexture.create_from_image(img)
-	return tex
 
 
 func _add_stone_box(
@@ -455,7 +450,7 @@ func _build_watchtower(
 	var flag_mesh: BoxMesh = BoxMesh.new()
 	flag_mesh.size = Vector3(3.2 if is_gate_tower else 2.9, 1.25 if is_gate_tower else 1.15, 0.08)
 	var flag_mat: StandardMaterial3D = StandardMaterial3D.new()
-	flag_mat.albedo_color = GREYSTONE_GREEN
+	flag_mat.albedo_color = _def_primary
 	flag_mat.roughness = 0.82
 	var flag_mi: MeshInstance3D = MeshInstance3D.new()
 	flag_mi.mesh = flag_mesh
@@ -467,7 +462,7 @@ func _build_watchtower(
 	var trim_mesh: BoxMesh = BoxMesh.new()
 	trim_mesh.size = Vector3(3.24 if is_gate_tower else 2.92, 0.24, 0.10)
 	var trim_mat: StandardMaterial3D = StandardMaterial3D.new()
-	trim_mat.albedo_color = GREYSTONE_TRIM
+	trim_mat.albedo_color = _def_secondary
 	trim_mat.roughness = 0.80
 	var trim_mi: MeshInstance3D = MeshInstance3D.new()
 	trim_mi.mesh = trim_mesh
@@ -628,7 +623,7 @@ func _build_keep_capture_objective(siege: SiegeLayout, court_y: float) -> void:
 	orb_m.radius = 0.28
 	orb_m.height = 0.56
 	var orb_mat: StandardMaterial3D = StandardMaterial3D.new()
-	orb_mat.albedo_color = AURELIA_GOLD
+	orb_mat.albedo_color = _att_secondary
 	orb_mat.metallic = 0.4
 	orb_mat.roughness = 0.35
 	var orb: MeshInstance3D = MeshInstance3D.new()
@@ -647,7 +642,7 @@ func _build_keep_capture_objective(siege: SiegeLayout, court_y: float) -> void:
 	var banner_m: BoxMesh = BoxMesh.new()
 	banner_m.size = Vector3(4.2, 1.85, 0.10)
 	_keep_flag_mat = StandardMaterial3D.new()
-	_keep_flag_mat.albedo_color = GREYSTONE_GREEN
+	_keep_flag_mat.albedo_color = _def_primary
 	_keep_flag_mat.roughness = 0.80
 	var banner_mi: MeshInstance3D = MeshInstance3D.new()
 	banner_mi.mesh = banner_m

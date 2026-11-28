@@ -17,6 +17,8 @@ var siege_castle_view: SiegeCastleView = null
 var rts_camera: RTSCamera
 var hud: BattleHUD
 var audio_view: BattleAudioView
+var vfx_view: BattleVfxView
+var gizmo_view: FormationGizmoView
 
 var _world_env: WorldEnvironment
 var _sky_mat: ProceduralSkyMaterial
@@ -41,9 +43,6 @@ var _team1_roster: Array[Dictionary] = []
 # Visual containers
 var _soldiers_root: Node3D
 var _banners_root: Node3D
-var _projectiles_root: Node3D
-var _preview_root: Node3D
-var _vfx_root: Node3D
 var _shadows_mmi: MultiMeshInstance3D
 var _shadows_mm: MultiMesh
 
@@ -52,27 +51,10 @@ var _unit_textures: Dictionary = {} # unit_id -> Texture2D
 var _unit_is_fallback_tex: Dictionary = {} # unit_id -> bool
 var _soldier_visuals: Dictionary = {} # soldier_id -> Dictionary
 var _squad_banners: Dictionary = {} # squad_id -> Dictionary
-var _projectile_nodes: Dictionary = {} # projectile_id -> MeshInstance3D
-var _vfx_items: Array[Dictionary] = []
 
-# Shared procedural meshes & materials
+# Shared ground shadow mesh & material
 var _shadow_mesh: QuadMesh
 var _shadow_mat: StandardMaterial3D
-var _bolt_mesh: CylinderMesh
-var _bolt_mat: StandardMaterial3D
-var _arrow_mesh: CylinderMesh
-var _arrow_mat: StandardMaterial3D
-var _axe_mesh: BoxMesh
-var _axe_mat: StandardMaterial3D
-var _javelin_mesh: CylinderMesh
-var _javelin_mat: StandardMaterial3D
-var _slash_mesh: QuadMesh
-var _dust_mesh: SphereMesh
-var _ring_mesh: TorusMesh
-var _preview_dot_mesh: CylinderMesh
-var _preview_dot_mat: StandardMaterial3D
-var _preview_arrow_mesh: PrismMesh
-var _preview_arrow_mat: StandardMaterial3D
 
 # Selection & Total War mouse state
 var selected_squad_ids: Array[int] = []
@@ -84,12 +66,6 @@ var _rmb_dragging: bool = false
 var _rmb_start_screen: Vector2 = Vector2.ZERO
 var _rmb_start_ground: Vector2 = Vector2.ZERO
 var _rmb_current_ground: Vector2 = Vector2.ZERO
-
-# Preview pools
-var _preview_dots: Array[MeshInstance3D] = []
-var _preview_arrows: Array[MeshInstance3D] = []
-var _waypoint_dots: Array[MeshInstance3D] = []
-var _waypoint_mat: StandardMaterial3D
 var _selection_rings: Dictionary = {} # squad_id -> MeshInstance3D
 
 
@@ -209,117 +185,14 @@ func _apply_biome_atmosphere(biome: String) -> void:
 
 
 func _setup_shared_resources() -> void:
-	# Soft dark elliptical ground shadow texture
-	var sh_img: Image = Image.create(64, 64, false, Image.FORMAT_RGBA8)
-	for y in range(64):
-		for x in range(64):
-			var nx: float = (float(x) - 31.5) / 30.0
-			var ny: float = (float(y) - 31.5) / 30.0
-			var d: float = sqrt(nx * nx + ny * ny)
-			var a: float = clampf(1.0 - smoothstep(0.15, 0.95, d), 0.0, 1.0) * 0.56
-			sh_img.set_pixel(x, y, Color(0.05, 0.04, 0.03, a))
-	var sh_tex: ImageTexture = ImageTexture.create_from_image(sh_img)
-
 	_shadow_mesh = QuadMesh.new()
 	_shadow_mesh.size = Vector2(1.45, 0.95)
 	_shadow_mesh.orientation = PlaneMesh.FACE_Y
 	_shadow_mat = StandardMaterial3D.new()
-	_shadow_mat.albedo_texture = sh_tex
+	_shadow_mat.albedo_texture = ViewAssetUtils.get_soft_shadow_texture()
 	_shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_shadow_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-
-	# Projectile meshes & materials (crossbow bolt, bow arrow, spinning throwing axe, desert javelin)
-	_bolt_mesh = CylinderMesh.new()
-	_bolt_mesh.top_radius = 0.025
-	_bolt_mesh.bottom_radius = 0.04
-	_bolt_mesh.height = 0.95
-	_bolt_mesh.radial_segments = 5
-	_bolt_mat = StandardMaterial3D.new()
-	_bolt_mat.albedo_color = Color(0.92, 0.85, 0.66)
-	_bolt_mat.emission_enabled = true
-	_bolt_mat.emission = Color(0.75, 0.62, 0.35)
-	_bolt_mat.emission_energy_multiplier = 0.6
-
-	_arrow_mesh = CylinderMesh.new()
-	_arrow_mesh.top_radius = 0.020
-	_arrow_mesh.bottom_radius = 0.032
-	_arrow_mesh.height = 1.10
-	_arrow_mesh.radial_segments = 5
-	_arrow_mat = StandardMaterial3D.new()
-	_arrow_mat.albedo_color = Color(0.96, 0.92, 0.80)
-	_arrow_mat.emission_enabled = true
-	_arrow_mat.emission = Color(0.78, 0.72, 0.54)
-	_arrow_mat.emission_energy_multiplier = 0.55
-
-	_axe_mesh = BoxMesh.new()
-	_axe_mesh.size = Vector3(0.10, 0.56, 0.34)
-	_axe_mat = StandardMaterial3D.new()
-	_axe_mat.albedo_color = Color(0.78, 0.84, 0.90)
-	_axe_mat.metallic = 0.75
-	_axe_mat.roughness = 0.35
-	_axe_mat.emission_enabled = true
-	_axe_mat.emission = Color(0.55, 0.68, 0.80)
-	_axe_mat.emission_energy_multiplier = 0.65
-
-	_javelin_mesh = CylinderMesh.new()
-	_javelin_mesh.top_radius = 0.024
-	_javelin_mesh.bottom_radius = 0.042
-	_javelin_mesh.height = 1.75
-	_javelin_mesh.radial_segments = 6
-	_javelin_mat = StandardMaterial3D.new()
-	_javelin_mat.albedo_color = Color(0.94, 0.74, 0.42)
-	_javelin_mat.emission_enabled = true
-	_javelin_mat.emission = Color(0.86, 0.62, 0.28)
-	_javelin_mat.emission_energy_multiplier = 0.65
-
-	# Slash arc & dust meshes
-	_slash_mesh = QuadMesh.new()
-	_slash_mesh.size = Vector2(1.4, 0.38)
-	_dust_mesh = SphereMesh.new()
-	_dust_mesh.radius = 0.45
-	_dust_mesh.height = 0.75
-	_dust_mesh.radial_segments = 7
-	_dust_mesh.rings = 4
-
-	# Ground ring mesh for selection & shockwaves
-	_ring_mesh = TorusMesh.new()
-	_ring_mesh.inner_radius = 0.88
-	_ring_mesh.outer_radius = 1.0
-	_ring_mesh.rings = 24
-	_ring_mesh.ring_segments = 6
-
-	# Formation drag preview dot & facing arrow
-	_preview_dot_mesh = CylinderMesh.new()
-	_preview_dot_mesh.top_radius = 0.42
-	_preview_dot_mesh.bottom_radius = 0.48
-	_preview_dot_mesh.height = 0.14
-	_preview_dot_mesh.radial_segments = 10
-	_preview_dot_mat = StandardMaterial3D.new()
-	_preview_dot_mat.albedo_color = Color(0.95, 0.82, 0.36, 0.88)
-	_preview_dot_mat.emission_enabled = true
-	_preview_dot_mat.emission = Color(0.95, 0.78, 0.25)
-	_preview_dot_mat.emission_energy_multiplier = 1.25
-	_preview_dot_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_preview_dot_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-
-	_preview_arrow_mesh = PrismMesh.new()
-	_preview_arrow_mesh.size = Vector3(2.2, 2.4, 0.25)
-	_preview_arrow_mat = StandardMaterial3D.new()
-	_preview_arrow_mat.albedo_color = Color(1.0, 0.88, 0.42, 0.94)
-	_preview_arrow_mat.emission_enabled = true
-	_preview_arrow_mat.emission = Color(1.0, 0.80, 0.28)
-	_preview_arrow_mat.emission_energy_multiplier = 1.5
-	_preview_arrow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_preview_arrow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-
-	_waypoint_mat = StandardMaterial3D.new()
-	_waypoint_mat.albedo_color = Color(0.45, 0.88, 0.82, 0.88)
-	_waypoint_mat.emission_enabled = true
-	_waypoint_mat.emission = Color(0.36, 0.82, 0.76)
-	_waypoint_mat.emission_energy_multiplier = 1.25
-	_waypoint_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_waypoint_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
 
 func _setup_scene_roots() -> void:
@@ -339,17 +212,13 @@ func _setup_scene_roots() -> void:
 	_banners_root.name = "BannersRoot"
 	add_child(_banners_root)
 
-	_projectiles_root = Node3D.new()
-	_projectiles_root.name = "ProjectilesRoot"
-	add_child(_projectiles_root)
+	vfx_view = BattleVfxView.new()
+	vfx_view.name = "BattleVfxView"
+	add_child(vfx_view)
 
-	_preview_root = Node3D.new()
-	_preview_root.name = "FormationPreviewRoot"
-	add_child(_preview_root)
-
-	_vfx_root = Node3D.new()
-	_vfx_root.name = "VFXRoot"
-	add_child(_vfx_root)
+	gizmo_view = FormationGizmoView.new()
+	gizmo_view.name = "FormationGizmoView"
+	add_child(gizmo_view)
 
 	audio_view = BattleAudioView.new()
 	audio_view.name = "BattleAudioView"
@@ -364,7 +233,6 @@ func _setup_scene_roots() -> void:
 	hud.speed_toggled.connect(_toggle_speed)
 	hud.mute_toggled.connect(_toggle_mute)
 	hud.restart_requested.connect(_start_new_battle)
-	hud.regenerate_requested.connect(_start_battle_with_params)
 	hud.setup_requested.connect(func() -> void: _open_pre_battle_setup(true))
 	hud.custom_battle_requested.connect(_on_custom_battle_configured)
 	hud.setup_cancelled.connect(_on_pre_battle_cancelled)
@@ -412,12 +280,13 @@ func _start_battle_with_params(p_params: BattleSceneParams) -> void:
 	_sim_accumulator = 0.0
 	_result_shown = false
 	selected_squad_ids.clear()
-	_clear_drag_preview()
+	gizmo_view.clear_preview(hud)
 
 	# Clear dynamic visual nodes & previous siege fortress
-	for root_n in [_soldiers_root, _banners_root, _projectiles_root, _vfx_root]:
+	for root_n in [_soldiers_root, _banners_root]:
 		for ch in root_n.get_children():
 			ch.queue_free()
+	vfx_view.clear_all()
 	if siege_castle_view != null:
 		siege_castle_view.queue_free()
 		siege_castle_view = null
@@ -426,9 +295,7 @@ func _start_battle_with_params(p_params: BattleSceneParams) -> void:
 	_shadows_mm = null
 	_soldier_visuals.clear()
 	_squad_banners.clear()
-	_projectile_nodes.clear()
 	_selection_rings.clear()
-	_vfx_items.clear()
 	_hud_dirty = true
 	_hud_refresh_timer = 0.0
 
@@ -445,11 +312,18 @@ func _start_battle_with_params(p_params: BattleSceneParams) -> void:
 	_apply_biome_atmosphere(current_params.biome)
 	terrain_view.build_from_heightfield(world.terrain)
 
+	var f0_def: Dictionary = registry.get_faction(String(setup.team_factions.get(0, "aurelia")))
+	var f1_def: Dictionary = registry.get_faction(String(setup.team_factions.get(1, "greystone")))
+	var c0_pri: Color = Color.from_string(String(f0_def.get("primary_color", "#9E2A2B")), Color(0.62, 0.16, 0.17))
+	var c0_sec: Color = Color.from_string(String(f0_def.get("secondary_color", "#D4A338")), Color(0.83, 0.64, 0.22))
+	var c1_pri: Color = Color.from_string(String(f1_def.get("primary_color", "#2D5A3D")), Color(0.18, 0.35, 0.24))
+	var c1_sec: Color = Color.from_string(String(f1_def.get("secondary_color", "#4A525A")), Color(0.29, 0.32, 0.35))
+
 	if world.siege_layout != null:
 		siege_castle_view = SiegeCastleView.new()
 		siege_castle_view.name = "SiegeCastleView"
 		add_child(siege_castle_view)
-		siege_castle_view.build_castle(world.siege_layout, world.terrain)
+		siege_castle_view.build_castle(world.siege_layout, world.terrain, c0_pri, c0_sec, c1_pri, c1_sec)
 
 	rts_camera.terrain_ref = world.terrain
 	if world.siege_layout != null:
@@ -459,7 +333,6 @@ func _start_battle_with_params(p_params: BattleSceneParams) -> void:
 
 	_spawn_all_visuals()
 	hud.setup_for_battle(world, _unit_textures)
-	hud.sync_scene_params(current_params)
 	if audio_view != null:
 		audio_view.start_battle(current_params.biome, not _suppress_start_horn)
 
@@ -468,8 +341,8 @@ func _start_battle_with_params(p_params: BattleSceneParams) -> void:
 		if sq.team == 0:
 			selected_squad_ids.append(sq.id)
 
-	var f0_name: String = String(registry.get_faction(String(setup.team_factions.get(0, "aurelia"))).get("name_zh", "奥瑞恩王国"))
-	var f1_name: String = String(registry.get_faction(String(setup.team_factions.get(1, "greystone"))).get("name_zh", "格雷石共和国"))
+	var f0_name: String = String(f0_def.get("name_zh", "奥瑞恩王国"))
+	var f1_name: String = String(f1_def.get("name_zh", "格雷石共和国"))
 	if world.siege_layout != null:
 		hud.show_callout("🏰 云梯攻城战 — %s 攻打 %s" % [f0_name, f1_name], Color(0.98, 0.80, 0.36), 3.6)
 	else:
@@ -483,17 +356,7 @@ func _preload_unit_textures() -> void:
 	for uid in registry.get_all_unit_ids():
 		var udef: Dictionary = registry.get_unit(uid)
 		var spath: String = String(udef.get("sprite_path", ""))
-		var loaded_tex: Texture2D = null
-
-		if not spath.is_empty():
-			if ResourceLoader.exists(spath):
-				loaded_tex = ResourceLoader.load(spath) as Texture2D
-			if loaded_tex == null:
-				var abs_path: String = ProjectSettings.globalize_path(spath)
-				if FileAccess.file_exists(abs_path):
-					var img: Image = Image.new()
-					if img.load(abs_path) == OK:
-						loaded_tex = ImageTexture.create_from_image(img)
+		var loaded_tex: Texture2D = ViewAssetUtils.load_texture(spath) if not spath.is_empty() else null
 
 		if loaded_tex != null:
 			_unit_textures[uid] = loaded_tex
@@ -558,7 +421,7 @@ func _spawn_all_visuals() -> void:
 		# Spawn selection ring under player squads
 		if sq.team == 0:
 			var ring: MeshInstance3D = MeshInstance3D.new()
-			ring.mesh = _ring_mesh
+			ring.mesh = vfx_view.get_ring_mesh()
 			var rmat: StandardMaterial3D = StandardMaterial3D.new()
 			rmat.albedo_color = Color(0.95, 0.80, 0.32, 0.82)
 			rmat.emission_enabled = true
@@ -619,7 +482,7 @@ func _spawn_soldier_visual(
 	# Commander golden halo crown disc beneath feet
 	if s.is_commander:
 		var cmd_ring: MeshInstance3D = MeshInstance3D.new()
-		cmd_ring.mesh = _ring_mesh
+		cmd_ring.mesh = vfx_view.get_ring_mesh()
 		cmd_ring.scale = Vector3(1.15, 0.35, 1.15)
 		cmd_ring.position = Vector3(0.0, 0.06, 0.0)
 		cmd_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -663,7 +526,7 @@ func _spawn_squad_banner(sq: SquadSim, primary: Color, secondary: Color) -> void
 	label.font_size = 38
 	label.outline_size = 10
 	label.outline_modulate = Color(0.06, 0.05, 0.04, 0.95)
-	label.modulate = secondary if sq.team == 0 else Color(0.76, 0.92, 0.80)
+	label.modulate = secondary if sq.team == 0 else secondary.lerp(Color.WHITE, 0.25)
 	label.pixel_size = 0.0115
 	label.position = Vector3(0.0, 0.90 + y_shift, 0.0)
 	root.add_child(label)
@@ -741,6 +604,9 @@ func _process(delta: float) -> void:
 	if world == null:
 		return
 
+	if rts_camera != null and hud != null:
+		rts_camera.input_enabled = not (hud.is_pre_battle_open() or hud.is_result_modal_open())
+
 	# Step simulation at fixed 30Hz substeps respecting pause & time_scale
 	if not paused:
 		_sim_accumulator += delta * time_scale
@@ -754,17 +620,25 @@ func _process(delta: float) -> void:
 	_consume_sim_events()
 	_sync_soldier_visuals(delta)
 	_sync_squad_banners()
-	_sync_projectiles(delta)
+	vfx_view.sync_projectiles(world)
 	if siege_castle_view != null and world.siege_layout != null:
 		siege_castle_view.sync_from_layout(world.siege_layout, delta)
 		siege_castle_view.sync_engines(world.siege_engines, world.terrain, delta)
-	_update_vfx(delta)
+	vfx_view.update_vfx(delta)
 	if audio_view != null:
 		audio_view.update_continuous(world, rts_camera.distance, paused, delta)
 
 	if _rmb_dragging:
-		_update_formation_drag_preview()
-	_sync_waypoint_paths()
+		gizmo_view.update_drag_preview(
+			world,
+			hud,
+			get_viewport().get_mouse_position(),
+			_get_active_selected_squads(),
+			_rmb_start_ground,
+			_rmb_current_ground,
+			Input.is_key_pressed(KEY_SHIFT)
+		)
+	gizmo_view.sync_waypoint_paths(world, selected_squad_ids)
 
 	_hud_refresh_timer += delta
 	if _hud_dirty or _hud_refresh_timer >= HUD_REFRESH_INTERVAL:
@@ -789,6 +663,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			if k_pre.pressed and not k_pre.echo and k_pre.physical_keycode == KEY_ESCAPE:
 				hud.close_pre_battle()
 				_on_pre_battle_cancelled()
+		return
+	if hud != null and hud.is_result_modal_open():
 		return
 
 	if event is InputEventKey:
@@ -832,7 +708,7 @@ func _unhandled_input(event: InputEvent) -> void:
 						_handle_right_click(mb.position, mb.shift_pressed)
 				_rmb_down = false
 				_rmb_dragging = false
-				_clear_drag_preview()
+				gizmo_view.clear_preview(hud)
 
 	elif event is InputEventMouseMotion:
 		var mm: InputEventMouseMotion = event as InputEventMouseMotion
@@ -882,8 +758,6 @@ func _handle_key_press(keycode: int, shift_held: bool) -> void:
 			_toggle_speed()
 		KEY_H:
 			hud.toggle_help()
-		KEY_G:
-			hud.toggle_scene_generator()
 		KEY_B:
 			_open_pre_battle_setup(true)
 		KEY_M:
@@ -1020,7 +894,7 @@ func _handle_right_click(screen_pos: Vector2, shift_held: bool = false) -> void:
 			if assigned_any:
 				_hud_dirty = true
 				var ey: float = world.terrain.get_baked_height(clicked_eng.pos.x, clicked_eng.pos.y) + 0.16
-				_spawn_ground_ring_vfx(Vector3(clicked_eng.pos.x, ey, clicked_eng.pos.y), Color(1.0, 0.84, 0.32), 4.6, 0.65)
+				vfx_view.spawn_ground_ring(Vector3(clicked_eng.pos.x, ey, clicked_eng.pos.y), Color(1.0, 0.84, 0.32), 4.6, 0.65)
 				var act_str: String = "攀登" if clicked_eng.is_ladder_raised() else "架设"
 				if audio_view != null:
 					audio_view.play_command("move")
@@ -1044,14 +918,14 @@ func _handle_right_click(screen_pos: Vector2, shift_held: bool = false) -> void:
 		var ec: Vector2 = enemy_sq.get_centroid()
 		if audio_view != null:
 			audio_view.play_command("attack")
-		_spawn_ground_ring_vfx(Vector3(ec.x, world.terrain.get_height(ec.x, ec.y) + 0.12, ec.y), Color(0.95, 0.28, 0.22), 4.5, 0.55)
+		vfx_view.spawn_ground_ring(Vector3(ec.x, world.terrain.get_height(ec.x, ec.y) + 0.12, ec.y), Color(0.95, 0.28, 0.22), 4.5, 0.55)
 		return
 
 	# 2. Otherwise Right-Click Ground -> Move (or Shift+RMB Waypoint Queue) preserving relative formation
 	if not has_ground:
 		return
 	var dest_2d: Vector2 = world.terrain.clamp_position(ground_xz, 5.0)
-	var move_plan: Dictionary = _compute_preserved_group_move(active_selected, dest_2d, shift_held)
+	var move_plan: Dictionary = gizmo_view.compute_preserved_group_move(world, active_selected, dest_2d, shift_held)
 	var dests: Array[Vector2] = move_plan["dests"] as Array[Vector2]
 	var face: Vector2 = move_plan["facing"] as Vector2
 	var ring_col: Color = Color(0.42, 0.88, 0.82) if shift_held else Color(0.95, 0.82, 0.36)
@@ -1064,68 +938,9 @@ func _handle_right_click(screen_pos: Vector2, shift_held: bool = false) -> void:
 		else:
 			sq.issue_move(sq_dest, face)
 		var ring_r: float = 3.2 if active_selected.size() == 1 else 2.2
-		_spawn_ground_ring_vfx(Vector3(sq_dest.x, world.terrain.get_height(sq_dest.x, sq_dest.y) + 0.12, sq_dest.y), ring_col, ring_r, 0.45)
+		vfx_view.spawn_ground_ring(Vector3(sq_dest.x, world.terrain.get_height(sq_dest.x, sq_dest.y) + 0.12, sq_dest.y), ring_col, ring_r, 0.45)
 	if audio_view != null:
 		audio_view.play_command("move")
-
-
-func _compute_preserved_group_move(
-	squads_sel: Array[SquadSim],
-	dest_2d: Vector2,
-	shift_held: bool
-) -> Dictionary:
-	## Preserves relative offsets between selected squads (soft-compressing overly scattered groups
-	## and gently separating squads that have collapsed on top of each other).
-	var n: int = squads_sel.size()
-	var origins: Array[Vector2] = []
-	var group_origin: Vector2 = Vector2.ZERO
-	for sq in squads_sel:
-		var orig: Vector2 = sq.get_last_planned_pos() if shift_held else sq.get_centroid()
-		origins.append(orig)
-		group_origin += orig
-	group_origin /= float(maxi(1, n))
-
-	var face: Vector2 = (dest_2d - group_origin).normalized()
-	if face.length_squared() < 0.001:
-		face = squads_sel[0].target_facing if n > 0 else Vector2(0.0, -1.0)
-	var right_vec: Vector2 = Vector2(-face.y, face.x)
-
-	if n == 1:
-		var single_dests: Array[Vector2] = [dest_2d]
-		return {"dests": single_dests, "facing": face}
-
-	var max_rad: float = 0.0
-	var rels: Array[Vector2] = []
-	for orig in origins:
-		var r: Vector2 = orig - group_origin
-		rels.append(r)
-		max_rad = maxf(max_rad, r.length())
-
-	# Soft-compress only if squads are scattered very far apart so destinations stay near the clicked area
-	var compress: float = 26.0 / max_rad if max_rad > 26.0 else 1.0
-	var dests: Array[Vector2] = []
-	for i in range(n):
-		dests.append(dest_2d + rels[i] * compress)
-
-	# Gentle anti-overlap pass so stacked squads (< 8.5m) don't pile onto the exact same spot
-	var min_sep: float = 8.5
-	for _pass in range(2):
-		for i in range(n):
-			for j in range(i + 1, n):
-				var diff: Vector2 = dests[j] - dests[i]
-				var dist: float = diff.length()
-				if dist < min_sep:
-					var push_dir: Vector2 = (diff / dist) if dist > 0.05 else right_vec
-					if dist <= 0.05 and squads_sel[i].is_ranged() != squads_sel[j].is_ranged():
-						# Keep melee ahead of ranged if both squads were completely overlapping
-						push_dir = -face if squads_sel[j].is_ranged() else face
-					var half_push: float = (min_sep - dist) * 0.5
-					dests[i] -= push_dir * half_push
-					dests[j] += push_dir * half_push
-
-	for i in range(n):
-		dests[i] = world.terrain.clamp_position(dests[i], 5.0)
-	return {"dests": dests, "facing": face}
 
 
 func _pick_operational_siege_engine(screen_pos: Vector2, ground_xz: Vector2, has_ground: bool) -> SiegeEngineSim:
@@ -1154,121 +969,14 @@ func _pick_operational_siege_engine(screen_pos: Vector2, ground_xz: Vector2, has
 	return best_eng
 
 
-func _compute_drag_plan() -> Array[Dictionary]:
-	## Computes per-squad {squad, center, facing, columns, slots} from right-click drag A -> B.
-	var active_selected: Array[SquadSim] = _get_active_selected_squads()
-	var plan: Array[Dictionary] = []
-	if active_selected.is_empty():
-		return plan
-
-	var a: Vector2 = world.terrain.clamp_position(_rmb_start_ground, 5.0)
-	var b: Vector2 = world.terrain.clamp_position(_rmb_current_ground, 5.0)
-	var drag_vec: Vector2 = b - a
-	var drag_len: float = drag_vec.length()
-	if drag_len < 1.0:
-		drag_vec = Vector2(1.0, 0.0)
-		drag_len = 8.0
-
-	var right_dir: Vector2 = drag_vec / drag_len
-	# Classic Total War left-to-right drag faces forward: (-right.y, right.x)? Let's verify:
-	# If right_dir = (+1, 0), facing North is (0, -1) => (right_dir.y, -right_dir.x)!
-	var facing_dir: Vector2 = Vector2(right_dir.y, -right_dir.x).normalized()
-
-	var n: int = active_selected.size()
-	var shift_held: bool = Input.is_key_pressed(KEY_SHIFT)
-	# Sort squads left-to-right along the drag line so units never cross paths unnecessarily
-	var ordered: Array[SquadSim] = active_selected.duplicate()
-	ordered.sort_custom(func(sa: SquadSim, sb: SquadSim) -> bool:
-		var pa: Vector2 = sa.get_last_planned_pos() if shift_held else sa.get_centroid()
-		var pb: Vector2 = sb.get_last_planned_pos() if shift_held else sb.get_centroid()
-		return (pa - a).dot(right_dir) < (pb - a).dot(right_dir)
-	)
-
-	var gap_between_squads: float = 2.6
-	var usable_len: float = maxf(float(n) * 3.0, drag_len - gap_between_squads * float(maxi(0, n - 1)))
-	var seg_len: float = usable_len / float(n)
-
-	for i in range(n):
-		var sq: SquadSim = ordered[i]
-		var alive_n: int = sq.get_alive_count()
-		var sx: float = float(sq.formation_def.get("spacing_x", 1.65)) * (1.24 if sq.is_mounted() else 1.0)
-		var desired_cols: int = clampi(int(round(seg_len / maxf(0.8, sx))) + 1, 2, maxi(2, alive_n))
-		var t_center: float = (float(i) + 0.5) / float(n)
-		var center: Vector2 = world.terrain.clamp_position(a.lerp(b, t_center), 5.0)
-		var slots: Array[Vector2] = sq.compute_formation_slots(center, facing_dir, desired_cols, sq.formation_def, alive_n)
-		plan.append({
-			"squad": sq,
-			"center": center,
-			"facing": facing_dir,
-			"columns": desired_cols,
-			"slots": slots,
-		})
-
-	return plan
-
-
-func _update_formation_drag_preview() -> void:
-	var plan: Array[Dictionary] = _compute_drag_plan()
-	var dot_idx: int = 0
-	var arrow_idx: int = 0
-
-	for item in plan:
-		var slots: Array[Vector2] = item["slots"] as Array[Vector2]
-		var center: Vector2 = item["center"] as Vector2
-		var facing: Vector2 = item["facing"] as Vector2
-
-		for slot in slots:
-			var clamped: Vector2 = world.terrain.clamp_position(slot, 2.5)
-			var dot: MeshInstance3D = _get_or_create_preview_dot(dot_idx)
-			dot.visible = true
-			dot.position = Vector3(clamped.x, world.terrain.get_height(clamped.x, clamped.y) + 0.14, clamped.y)
-			dot_idx += 1
-
-		# Facing arrow hovering slightly ahead of squad center
-		var arrow: MeshInstance3D = _get_or_create_preview_arrow(arrow_idx)
-		arrow.visible = true
-		var arrow_p: Vector2 = world.terrain.clamp_position(center + facing * 3.8, 3.0)
-		arrow.position = Vector3(arrow_p.x, world.terrain.get_height(arrow_p.x, arrow_p.y) + 0.35, arrow_p.y)
-		# Orient PrismMesh flat on ground pointing toward facing
-		var yaw: float = atan2(facing.x, facing.y)
-		arrow.rotation = Vector3(PI * 0.5, yaw, 0.0)
-		arrow_idx += 1
-
-	for i in range(dot_idx, _preview_dots.size()):
-		_preview_dots[i].visible = false
-	for j in range(arrow_idx, _preview_arrows.size()):
-		_preview_arrows[j].visible = false
-
-	# Update floating HUD elevation & terrain pill for the dragged formation midpoint
-	if not plan.is_empty():
-		var mid_xz: Vector2 = world.terrain.clamp_position(_rmb_start_ground.lerp(_rmb_current_ground, 0.5), 5.0)
-		var mid_h: float = world.terrain.get_height(mid_xz.x, mid_xz.y)
-		hud.set_drag_elevation_pill(true, get_viewport().get_mouse_position(), mid_h, _format_drag_terrain_tag(mid_xz, mid_h))
-	else:
-		hud.set_drag_elevation_pill(false)
-
-
-func _format_drag_terrain_tag(pos_xz: Vector2, elev_m: float) -> String:
-	var tag: String = ""
-	if world.siege_layout != null and world.siege_layout.is_on_rampart(pos_xz):
-		return "🏰 城墙之上"
-	if world.terrain.is_in_water(pos_xz.x, pos_xz.y):
-		return "🌊 浅滩涉水"
-	if world.terrain.is_in_forest(pos_xz.x, pos_xz.y):
-		tag = "🌲 密林掩护"
-	elif elev_m >= 6.5:
-		tag = "▲ 高地优势"
-	elif elev_m <= -0.5:
-		tag = "▼ 河谷低地"
-	if world.terrain.is_in_snow(pos_xz.x, pos_xz.y):
-		tag = (tag + " · ❄雪地") if not tag.is_empty() else "❄ 雪地减速"
-	elif world.terrain.is_in_desert(pos_xz.x, pos_xz.y):
-		tag = (tag + " · ☀沙漠") if not tag.is_empty() else "☀ 沙漠热浪"
-	return tag
-
-
 func _commit_formation_drag_order(shift_held: bool = false) -> void:
-	var plan: Array[Dictionary] = _compute_drag_plan()
+	var plan: Array[Dictionary] = gizmo_view.compute_drag_plan(
+		world,
+		_get_active_selected_squads(),
+		_rmb_start_ground,
+		_rmb_current_ground,
+		shift_held
+	)
 	for item in plan:
 		var sq: SquadSim = item["squad"] as SquadSim
 		if shift_held:
@@ -1276,101 +984,8 @@ func _commit_formation_drag_order(shift_held: bool = false) -> void:
 		else:
 			sq.issue_move(item["center"] as Vector2, item["facing"] as Vector2, int(item["columns"]))
 
-
 	if not plan.is_empty() and audio_view != null:
 		audio_view.play_command("move")
-
-
-func _sync_waypoint_paths() -> void:
-	## Draws terrain-hugging route breadcrumbs & waypoint nodes for selected squads with active/queued waypoints.
-	var dot_idx: int = 0
-	for sq_id in selected_squad_ids:
-		var sq: SquadSim = world.get_squad(sq_id)
-		if sq == null or sq.team != 0 or sq.get_fighting_count() <= 0:
-			continue
-		if sq.order != SquadSim.Order.MOVE and sq.order_queue.is_empty():
-			continue
-
-		var pts: Array[Vector2] = [sq.get_centroid()]
-		if sq.order == SquadSim.Order.MOVE:
-			pts.append(sq.target_pos)
-		elif (sq.order == SquadSim.Order.ATTACK_SQUAD or sq.order == SquadSim.Order.CHARGE) and sq.target_squad_id > 0:
-			var tsq: SquadSim = world.get_squad(sq.target_squad_id)
-			if tsq != null and tsq.get_alive_count() > 0:
-				pts.append(tsq.get_centroid())
-
-		for q_item in sq.order_queue:
-			var q_type: String = String(q_item.get("type", ""))
-			if q_type == "move":
-				pts.append(q_item["pos"] as Vector2)
-			elif q_type == "attack":
-				var q_sq: SquadSim = world.get_squad(int(q_item.get("target_squad_id", -1)))
-				if q_sq != null and q_sq.get_alive_count() > 0:
-					pts.append(q_sq.get_centroid())
-
-		if pts.size() < 2:
-			continue
-
-		for leg in range(pts.size() - 1):
-			var a: Vector2 = pts[leg]
-			var b: Vector2 = pts[leg + 1]
-			var leg_len: float = a.distance_to(b)
-			var steps: int = clampi(int(leg_len / 3.4), 1, 16)
-			for s_i in range(1, steps + 1):
-				var t: float = float(s_i) / float(steps)
-				var p: Vector2 = a.lerp(b, t)
-				var is_node: bool = (s_i == steps)
-				var dot: MeshInstance3D = _get_or_create_waypoint_dot(dot_idx)
-				dot.visible = true
-				dot.position = Vector3(p.x, world.terrain.get_height(p.x, p.y) + 0.16, p.y)
-				var sc: float = 1.55 if is_node else 0.52
-				dot.scale = Vector3(sc, 1.0, sc)
-				dot_idx += 1
-
-	for i in range(dot_idx, _waypoint_dots.size()):
-		_waypoint_dots[i].visible = false
-
-
-func _get_or_create_waypoint_dot(idx: int) -> MeshInstance3D:
-	while _waypoint_dots.size() <= idx:
-		var m: MeshInstance3D = MeshInstance3D.new()
-		m.mesh = _preview_dot_mesh
-		m.material_override = _waypoint_mat
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_preview_root.add_child(m)
-		_waypoint_dots.append(m)
-	return _waypoint_dots[idx]
-
-
-func _clear_drag_preview() -> void:
-	for d in _preview_dots:
-		d.visible = false
-	for a in _preview_arrows:
-		a.visible = false
-	if hud != null:
-		hud.set_drag_elevation_pill(false)
-
-
-func _get_or_create_preview_dot(idx: int) -> MeshInstance3D:
-	while _preview_dots.size() <= idx:
-		var m: MeshInstance3D = MeshInstance3D.new()
-		m.mesh = _preview_dot_mesh
-		m.material_override = _preview_dot_mat
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_preview_root.add_child(m)
-		_preview_dots.append(m)
-	return _preview_dots[idx]
-
-
-func _get_or_create_preview_arrow(idx: int) -> MeshInstance3D:
-	while _preview_arrows.size() <= idx:
-		var m: MeshInstance3D = MeshInstance3D.new()
-		m.mesh = _preview_arrow_mesh
-		m.material_override = _preview_arrow_mat
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_preview_root.add_child(m)
-		_preview_arrows.append(m)
-	return _preview_arrows[idx]
 
 
 func _get_active_selected_squads() -> Array[SquadSim]:
@@ -1512,7 +1127,7 @@ func _sync_soldier_visuals(delta: float) -> void:
 					puff_col = Color(0.86, 0.91, 0.96, 0.62)
 				elif world.terrain.is_in_desert(s.pos.x, s.pos.y):
 					puff_col = Color(0.88, 0.74, 0.46, 0.58)
-				_spawn_dust_puff(Vector3(s.pos.x, ground_y + 0.25, s.pos.y), 0.55, puff_col)
+				vfx_view.spawn_dust_puff(Vector3(s.pos.x, ground_y + 0.25, s.pos.y), 0.55, puff_col)
 			v["dust_timer"] = dtimer
 		else:
 			# Infantry marching bob + playful side-tilt wobble
@@ -1588,7 +1203,8 @@ func _sync_squad_banners() -> void:
 				label.modulate = Color(1.0, 0.96, 0.92).lerp(Color(1.0, 0.45, 0.42), pulse)
 				crest_mat.albedo_color = Color(0.95, 0.95, 0.95).lerp(Color(0.75, 0.75, 0.75), pulse)
 		else:
-			label.modulate = Color(1.0, 0.92, 0.50) if is_sel else ((b["secondary"] as Color) if sq.team == 0 else Color(0.74, 0.92, 0.78))
+			var sec_col: Color = b["secondary"] as Color
+			label.modulate = Color(1.0, 0.92, 0.50) if is_sel else (sec_col if sq.team == 0 else sec_col.lerp(Color.WHITE, 0.25))
 			crest_mat.albedo_color = Color(1.0, 0.85, 0.35) if is_sel else (b["primary"] as Color)
 
 		if next_text != String(b["last_text"]):
@@ -1677,53 +1293,6 @@ func _format_squad_banner_text(sq: SquadSim, alive_n: int, c: Vector2, gy: float
 	return "%s%s (%d)%s%s%s%s" % [star, unit_name, alive_n, braced_tag, terrain_tag, fatigue_tag, ammo_tag]
 
 
-func _sync_projectiles(_delta: float) -> void:
-	var active_ids: Dictionary = {}
-	for p in world.projectiles:
-		active_ids[p.id] = true
-		var mesh_inst: MeshInstance3D
-		if _projectile_nodes.has(p.id):
-			mesh_inst = _projectile_nodes[p.id] as MeshInstance3D
-		else:
-			mesh_inst = MeshInstance3D.new()
-			match p.kind:
-				"throwing_axe":
-					mesh_inst.mesh = _axe_mesh
-					mesh_inst.material_override = _axe_mat
-				"javelin":
-					mesh_inst.mesh = _javelin_mesh
-					mesh_inst.material_override = _javelin_mat
-				"arrow":
-					mesh_inst.mesh = _arrow_mesh
-					mesh_inst.material_override = _arrow_mat
-				_:
-					mesh_inst.mesh = _bolt_mesh
-					mesh_inst.material_override = _bolt_mat
-			mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			_projectiles_root.add_child(mesh_inst)
-			_projectile_nodes[p.id] = mesh_inst
-
-		mesh_inst.position = p.pos
-		if p.vel.length_squared() > 0.1:
-			var dir: Vector3 = p.vel.normalized()
-			var up_ref: Vector3 = Vector3.UP if absf(dir.y) < 0.96 else Vector3.RIGHT
-			var x_axis: Vector3 = up_ref.cross(dir).normalized()
-			var z_axis: Vector3 = x_axis.cross(dir).normalized()
-			var basis_flight: Basis = Basis(x_axis, dir, z_axis)
-			if p.spin_rate > 0.01 and not p.stuck:
-				basis_flight = basis_flight * Basis(Vector3.RIGHT, p.age * p.spin_rate)
-			mesh_inst.transform.basis = basis_flight
-
-	var to_remove: Array[int] = []
-	for pid_var in _projectile_nodes.keys():
-		var pid: int = int(pid_var)
-		if not active_ids.has(pid):
-			(_projectile_nodes[pid] as MeshInstance3D).queue_free()
-			to_remove.append(pid)
-	for pid in to_remove:
-		_projectile_nodes.erase(pid)
-
-
 func _consume_sim_events() -> void:
 	for hit in world.recent_melee_hits:
 		var pos: Vector3 = hit["pos"] as Vector3
@@ -1731,18 +1300,18 @@ func _consume_sim_events() -> void:
 		var canopy_blocked: bool = bool(hit.get("canopy_blocked", false))
 		var heavy: bool = bool(hit.get("heavy", false))
 		var col: Color = Color(0.45, 0.78, 0.36, 0.92) if canopy_blocked else (Color(1.0, 0.85, 0.35, 0.95) if blocked else (Color(1.0, 0.45, 0.30, 0.95) if heavy else Color(0.95, 0.94, 0.86, 0.85)))
-		_spawn_slash_vfx(pos, col, 1.35 if heavy else 0.95)
+		vfx_view.spawn_slash(pos, col, 1.35 if heavy else 0.95)
 
 	for ch in world.recent_charge_impacts:
 		var pos: Vector3 = ch["pos"] as Vector3
 		var countered: bool = bool(ch.get("countered", false))
 		if countered:
-			_spawn_ground_ring_vfx(Vector3(pos.x, pos.y - 0.85, pos.z), Color(0.38, 0.90, 0.55), 3.6, 0.5)
-			_spawn_slash_vfx(pos, Color(0.85, 1.0, 0.72), 1.8)
+			vfx_view.spawn_ground_ring(Vector3(pos.x, pos.y - 0.85, pos.z), Color(0.38, 0.90, 0.55), 3.6, 0.5)
+			vfx_view.spawn_slash(pos, Color(0.85, 1.0, 0.72), 1.8)
 		else:
-			_spawn_ground_ring_vfx(Vector3(pos.x, pos.y - 0.85, pos.z), Color(1.0, 0.65, 0.24), 4.2, 0.55)
-			_spawn_dust_puff(pos, 1.15)
-			_spawn_dust_puff(pos + Vector3(0.7, 0.1, -0.5), 0.9)
+			vfx_view.spawn_ground_ring(Vector3(pos.x, pos.y - 0.85, pos.z), Color(1.0, 0.65, 0.24), 4.2, 0.55)
+			vfx_view.spawn_dust_puff(pos, 1.15)
+			vfx_view.spawn_dust_puff(pos + Vector3(0.7, 0.1, -0.5), 0.9)
 
 	# Consume Assault Ladder siege events
 	for sev in world.recent_siege_events:
@@ -1750,10 +1319,10 @@ func _consume_sim_events() -> void:
 		var pos: Vector3 = sev.get("pos", Vector3.ZERO) as Vector3
 		match ev_type:
 			"ladder_raised":
-				_spawn_ground_ring_vfx(Vector3(pos.x, pos.y + 0.18, pos.z), Color(1.0, 0.84, 0.32), 4.6, 0.78)
+				vfx_view.spawn_ground_ring(Vector3(pos.x, pos.y + 0.18, pos.z), Color(1.0, 0.84, 0.32), 4.6, 0.78)
 				hud.show_callout("🪜 云梯已搭上城墙！步兵开始登城！", Color(1.0, 0.86, 0.36), 3.0)
 			"ladder_pushed":
-				_spawn_ground_ring_vfx(Vector3(pos.x, pos.y + 0.18, pos.z), Color(1.0, 0.48, 0.26), 4.6, 0.78)
+				vfx_view.spawn_ground_ring(Vector3(pos.x, pos.y + 0.18, pos.z), Color(1.0, 0.48, 0.26), 4.6, 0.78)
 				hud.show_callout("⚠ 守军推倒了一架云梯！", Color(1.0, 0.52, 0.28), 3.0)
 
 	for rev in world.recent_rally_events:
@@ -1761,8 +1330,10 @@ func _consume_sim_events() -> void:
 		var r_pos: Vector3 = rev.get("pos", Vector3.ZERO) as Vector3
 		var r_name: String = String(rev.get("name_zh", "部队"))
 		var r_cnt: int = int(rev.get("alive_count", 0))
-		var ring_col: Color = Color(0.98, 0.86, 0.36) if r_team == 0 else Color(0.50, 0.88, 0.56)
-		_spawn_ground_ring_vfx(r_pos, ring_col, 7.2, 0.90)
+		var r_fid: String = String(world.setup.team_factions.get(r_team, "aurelia" if r_team == 0 else "greystone"))
+		var r_fdef: Dictionary = registry.get_faction(r_fid)
+		var ring_col: Color = Color.from_string(String(r_fdef.get("secondary_color", "#D4A338")), Color(0.98, 0.86, 0.36)).lerp(Color.WHITE, 0.18)
+		vfx_view.spawn_ground_ring(r_pos, ring_col, 7.2, 0.90)
 		if r_team == 0:
 			hud.show_callout("📯 部队重整！%s (%d人) 重返战阵！" % [r_name, r_cnt], Color(0.98, 0.86, 0.38), 2.6)
 		else:
@@ -1775,119 +1346,8 @@ func _consume_sim_events() -> void:
 		for sq in world.squads:
 			if sq.team == t and sq.get_fighting_count() > 0:
 				var c: Vector2 = sq.get_centroid()
-				_spawn_ground_ring_vfx(Vector3(c.x, world.terrain.get_height(c.x, c.y) + 0.15, c.y), col, 6.5, 0.75)
+				vfx_view.spawn_ground_ring(Vector3(c.x, world.terrain.get_height(c.x, c.y) + 0.15, c.y), col, 6.5, 0.75)
 
 	if audio_view != null:
 		audio_view.consume_world_events(world)
 	world.clear_visual_events()
-
-
-func _spawn_slash_vfx(pos: Vector3, color: Color, scale_mult: float) -> void:
-	if _vfx_items.size() > 70:
-		return
-	var mi: MeshInstance3D = MeshInstance3D.new()
-	mi.mesh = _slash_mesh
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.emission_enabled = true
-	mat.emission = color
-	mat.emission_energy_multiplier = 1.8
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.position = pos
-	mi.scale = Vector3.ONE * scale_mult
-	_vfx_root.add_child(mi)
-	_vfx_items.append({
-		"node": mi,
-		"mat": mat,
-		"kind": "slash",
-		"age": 0.0,
-		"life": 0.18,
-		"start_scale": scale_mult,
-	})
-
-
-func _spawn_dust_puff(pos: Vector3, scale_mult: float, puff_color: Color = Color(0.68, 0.62, 0.50, 0.55)) -> void:
-	if _vfx_items.size() > 85:
-		return
-	var mi: MeshInstance3D = MeshInstance3D.new()
-	mi.mesh = _dust_mesh
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = puff_color
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.position = pos
-	mi.scale = Vector3.ONE * scale_mult
-	_vfx_root.add_child(mi)
-	_vfx_items.append({
-		"node": mi,
-		"mat": mat,
-		"kind": "dust",
-		"age": 0.0,
-		"life": 0.55,
-		"start_scale": scale_mult,
-	})
-
-
-func _spawn_ground_ring_vfx(pos: Vector3, color: Color, max_radius: float, life: float) -> void:
-	if _vfx_items.size() > 80:
-		return
-	var mi: MeshInstance3D = MeshInstance3D.new()
-	mi.mesh = _ring_mesh
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.emission_enabled = true
-	mat.emission = color
-	mat.emission_energy_multiplier = 1.4
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.position = pos
-	mi.scale = Vector3(0.6, 0.2, 0.6)
-	_vfx_root.add_child(mi)
-	_vfx_items.append({
-		"node": mi,
-		"mat": mat,
-		"kind": "ring",
-		"age": 0.0,
-		"life": life,
-		"max_radius": max_radius,
-	})
-
-
-func _update_vfx(delta: float) -> void:
-	var kept: Array[Dictionary] = []
-	for item in _vfx_items:
-		var age: float = float(item["age"]) + delta
-		var life: float = float(item["life"])
-		var node: MeshInstance3D = item["node"] as MeshInstance3D
-		if age >= life:
-			node.queue_free()
-			continue
-		item["age"] = age
-		var t: float = age / life
-		var mat: StandardMaterial3D = item["mat"] as StandardMaterial3D
-		var kind: String = String(item["kind"])
-
-		if kind == "slash":
-			var sc: float = float(item["start_scale"]) * (1.0 + t * 0.5)
-			node.scale = Vector3(sc, sc * (1.0 - t * 0.4), sc)
-			mat.albedo_color.a = 1.0 - t
-		elif kind == "dust":
-			node.position.y += delta * 1.4
-			var sc: float = float(item["start_scale"]) * (1.0 + t * 1.4)
-			node.scale = Vector3.ONE * sc
-			mat.albedo_color.a = 0.55 * (1.0 - t)
-		elif kind == "ring":
-			var r: float = lerpf(0.7, float(item["max_radius"]), 1.0 - pow(1.0 - t, 2.0))
-			node.scale = Vector3(r, 0.25, r)
-			mat.albedo_color.a = 0.9 * (1.0 - t)
-
-		kept.append(item)
-	_vfx_items = kept

@@ -10,7 +10,6 @@ signal pause_toggled()
 signal speed_toggled()
 signal mute_toggled()
 signal restart_requested()
-signal regenerate_requested(params: BattleSceneParams)
 signal setup_requested()
 signal custom_battle_requested(
 	params: BattleSceneParams,
@@ -21,12 +20,12 @@ signal custom_battle_requested(
 )
 signal setup_cancelled()
 
-const COLOR_BG_DARK: Color = Color(0.11, 0.10, 0.09, 0.90)
-const COLOR_BG_PANEL: Color = Color(0.16, 0.14, 0.12, 0.92)
-const COLOR_BORDER_GOLD: Color = Color(0.76, 0.61, 0.28, 0.95)
-const COLOR_BORDER_MUTED: Color = Color(0.42, 0.36, 0.26, 0.85)
-const COLOR_TEXT_MAIN: Color = Color(0.95, 0.92, 0.84, 1.0)
-const COLOR_TEXT_DIM: Color = Color(0.74, 0.69, 0.60, 1.0)
+const COLOR_BG_DARK: Color = UITheme.BG_DARK
+const COLOR_BG_PANEL: Color = UITheme.BG_PANEL
+const COLOR_BORDER_GOLD: Color = UITheme.GOLD
+const COLOR_BORDER_MUTED: Color = UITheme.BORDER_MUTED
+const COLOR_TEXT_MAIN: Color = UITheme.TEXT_MAIN
+const COLOR_TEXT_DIM: Color = UITheme.TEXT_DIM
 
 # Box selection overlay child class
 class BoxSelectOverlay extends Control:
@@ -55,7 +54,6 @@ var _lbl_timer: Label
 var _lbl_fps: Label
 var _btn_pause: Button
 var _btn_speed: Button
-var _btn_scene_gen: Button
 var _btn_help: Button
 var _btn_mute: Button
 
@@ -70,20 +68,6 @@ var _last_siege_texts: Dictionary = {}
 var _elev_pill_panel: PanelContainer
 var _elev_pill_label: Label
 var _last_elev_pill_text: String = ""
-
-# Left-side Battle Scene Generator & Mode Switcher panel
-var _scene_gen_panel: PanelContainer
-var _gen_mode: String = "field"
-var _gen_biome: String = "temperate"
-var _mode_buttons: Dictionary = {} # mode_id -> Button
-var _biome_buttons: Dictionary = {} # biome_id -> Button
-var _slider_rugged: HSlider
-var _lbl_rugged_val: Label
-var _slider_forest: HSlider
-var _lbl_forest_val: Label
-var _chk_river: CheckBox
-var _edit_seed: LineEdit
-var _seed_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 # Cached reusable StyleBoxes (eliminates per-frame StyleBoxFlat allocations & layout invalidation)
 var _style_form_normal: StyleBoxFlat
@@ -127,7 +111,6 @@ var _pre_battle_panel: PreBattlePanel
 
 func _ready() -> void:
 	layer = 10
-	_seed_rng.randomize()
 	_style_form_normal = _make_panel_style(COLOR_BG_PANEL, COLOR_BORDER_MUTED, 1)
 	_style_form_active = _make_panel_style(Color(0.32, 0.25, 0.14, 0.96), COLOR_BORDER_GOLD, 2)
 	_style_card_normal = _make_panel_style(COLOR_BG_PANEL, COLOR_BORDER_MUTED, 1)
@@ -167,27 +150,13 @@ func toggle_help() -> void:
 	_help_panel.visible = not _help_panel.visible
 
 
-func toggle_scene_generator() -> void:
-	if _scene_gen_panel == null:
-		return
-	_scene_gen_panel.visible = not _scene_gen_panel.visible
-	_btn_scene_gen.add_theme_stylebox_override("normal", _style_form_active if _scene_gen_panel.visible else _style_form_normal)
-
-
-func sync_scene_params(params: BattleSceneParams) -> void:
-	if params == null or _scene_gen_panel == null:
-		return
-	_set_gen_mode(params.battle_mode)
-	_set_gen_biome(params.biome)
-	_slider_rugged.value = clampf(params.ruggedness, 0.0, 1.0)
-	_update_rugged_label(_slider_rugged.value)
-	_slider_forest.value = clampf(params.forest_density, 0.0, 1.0)
-	_update_forest_label(_slider_forest.value)
-	_chk_river.button_pressed = params.has_river
-	_edit_seed.text = str(params.seed)
-
-
-func set_drag_elevation_pill(active: bool, screen_pos: Vector2 = Vector2.ZERO, elev_m: float = 0.0, tag: String = "") -> void:
+func set_drag_elevation_pill(
+	active: bool,
+	screen_pos: Vector2 = Vector2.ZERO,
+	elev_m: float = 0.0,
+	tag: String = "",
+	tag_color: Color = COLOR_TEXT_MAIN
+) -> void:
 	if _elev_pill_panel == null:
 		return
 	if not active:
@@ -200,18 +169,7 @@ func set_drag_elevation_pill(active: bool, screen_pos: Vector2 = Vector2.ZERO, e
 	if next_txt != _last_elev_pill_text:
 		_last_elev_pill_text = next_txt
 		_elev_pill_label.text = next_txt
-		if tag.find("高地") >= 0 or tag.find("城墙") >= 0:
-			_elev_pill_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.38))
-		elif tag.find("密林") >= 0:
-			_elev_pill_label.add_theme_color_override("font_color", Color(0.54, 0.92, 0.52))
-		elif tag.find("涉水") >= 0:
-			_elev_pill_label.add_theme_color_override("font_color", Color(0.55, 0.88, 1.0))
-		elif tag.find("雪地") >= 0:
-			_elev_pill_label.add_theme_color_override("font_color", Color(0.76, 0.92, 1.0))
-		elif tag.find("沙漠") >= 0:
-			_elev_pill_label.add_theme_color_override("font_color", Color(0.98, 0.80, 0.44))
-		else:
-			_elev_pill_label.add_theme_color_override("font_color", COLOR_TEXT_MAIN)
+		_elev_pill_label.add_theme_color_override("font_color", tag_color)
 
 	var vp_size: Vector2 = get_viewport().get_visible_rect().size
 	var pill_w: float = maxf(165.0, _elev_pill_panel.size.x)
@@ -222,6 +180,10 @@ func set_drag_elevation_pill(active: bool, screen_pos: Vector2 = Vector2.ZERO, e
 
 func hide_result_modal() -> void:
 	_result_backdrop.visible = false
+
+
+func is_result_modal_open() -> bool:
+	return _result_backdrop != null and _result_backdrop.visible
 
 
 func init_pre_battle(registry: DataRegistry) -> void:
@@ -279,13 +241,18 @@ func setup_for_battle(world: BattleWorld, unit_textures: Dictionary) -> void:
 	var c0: Color = Color.from_string(String(f0.get("primary_color", "#9E2A2B")), Color(0.62, 0.16, 0.17))
 	var c1: Color = Color.from_string(String(f1.get("primary_color", "#2D5A3D")), Color(0.18, 0.35, 0.24))
 	var c0_sec: Color = Color.from_string(String(f0.get("secondary_color", "#D4A338")), COLOR_BORDER_GOLD)
+	var c1_sec: Color = Color.from_string(String(f1.get("secondary_color", "#C8D1D9")), Color(0.75, 0.82, 0.78))
 
 	_lbl_team0_name.text = String(f0.get("name_zh", "奥瑞恩王国"))
 	_lbl_team1_name.text = String(f1.get("name_zh", "格雷石共和国"))
-	_lbl_team0_name.add_theme_color_override("font_color", c0_sec)
-	_lbl_team1_name.add_theme_color_override("font_color", Color(0.68, 0.85, 0.72))
+	_lbl_team0_name.add_theme_color_override("font_color", c0_sec.lerp(Color.WHITE, 0.15))
+	_lbl_team1_name.add_theme_color_override("font_color", c1_sec.lerp(Color.WHITE, 0.25))
 	_bar_team0_fill.color = c0
 	_bar_team1_fill.color = c1
+	_bar_team0_morale.add_theme_stylebox_override("fill", _make_bar_fill_style(c0_sec))
+	_bar_team1_morale.add_theme_stylebox_override("fill", _make_bar_fill_style(c1_sec.lerp(c1, 0.35)))
+	if _bar_keep_cap != null:
+		_bar_keep_cap.add_theme_stylebox_override("fill", _make_bar_fill_style(c0.lerp(c0_sec, 0.25)))
 
 	# Rebuild player squad command cards
 	for child in _cards_hbox.get_children():
@@ -515,7 +482,6 @@ func _build_ui() -> void:
 
 	_build_top_bar()
 	_build_siege_status_bar()
-	_build_scene_generator_panel()
 	_build_help_card()
 	_build_callout_banner()
 	_build_elevation_pill()
@@ -615,15 +581,10 @@ func _build_top_bar() -> void:
 	btn_restart.pressed.connect(func() -> void: restart_requested.emit())
 	ctrl_row.add_child(btn_restart)
 
-	var btn_setup: Button = _make_button("⚔ 整军 (B)", Vector2(92.0, 26.0), 12)
+	var btn_setup: Button = _make_button("⚔ 整军/场景 (B)", Vector2(114.0, 26.0), 12)
 	btn_setup.add_theme_color_override("font_color", COLOR_BORDER_GOLD)
 	btn_setup.pressed.connect(func() -> void: setup_requested.emit())
 	ctrl_row.add_child(btn_setup)
-
-	_btn_scene_gen = _make_button("🗺 场景 (G)", Vector2(92.0, 26.0), 12)
-	_btn_scene_gen.add_theme_color_override("font_color", COLOR_BORDER_GOLD)
-	_btn_scene_gen.pressed.connect(toggle_scene_generator)
-	ctrl_row.add_child(_btn_scene_gen)
 
 	_btn_help = _make_button("? 帮助", Vector2(66.0, 26.0), 12)
 	_btn_help.pressed.connect(toggle_help)
@@ -682,7 +643,7 @@ func _build_help_card() -> void:
 		"• 右键按住拖拽地面：拉出战线宽度与朝向（显示海拔与密林/雪地/涉水）",
 		"• 1-6：快选部队 | F1-F4：横列/盾墙/散兵/楔形",
 		"• 云梯攻城：选步兵右键云梯架设攀登，夺城头后沿内阶杀入主堡！",
-		"• G 战场生成器（切换野战/攻城、5大地理风貌与林木密度）",
+		"• B 战前整军与战场设置（6国阵营/编队、野战/攻城、5大地貌与地形参数）",
 		"• WASD/方向键 平移 | 滚轮 缩放 | Q/E 或中键 旋转",
 		"• Space 暂停 | Tab 1x/2x 加速 | M 静音 | R 重开",
 		"• 战术提示：密林挡箭且克骑兵，雪地降速耗体力，轮换休息保持体力充沛！",
@@ -749,199 +710,6 @@ func _build_elevation_pill() -> void:
 	_elev_pill_label = _make_label("目标海拔 +0.0m", 13, COLOR_TEXT_MAIN)
 	_elev_pill_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_elev_pill_panel.add_child(_elev_pill_label)
-
-
-func _build_scene_generator_panel() -> void:
-	_scene_gen_panel = PanelContainer.new()
-	_scene_gen_panel.visible = false
-	_scene_gen_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_scene_gen_panel.offset_left = 14.0
-	_scene_gen_panel.offset_top = 92.0
-	_scene_gen_panel.offset_right = 338.0
-	_scene_gen_panel.offset_bottom = 582.0
-	_scene_gen_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_scene_gen_panel.add_theme_stylebox_override("panel", _make_panel_style(COLOR_BG_DARK, COLOR_BORDER_GOLD, 2))
-	_root.add_child(_scene_gen_panel)
-
-	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 9)
-	_scene_gen_panel.add_child(vb)
-
-	# Header
-	var head: HBoxContainer = HBoxContainer.new()
-	vb.add_child(head)
-	var title: Label = _make_label("🗺 战场生成器（野战 / 攻城）", 14, COLOR_BORDER_GOLD)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(title)
-	var close_btn: Button = _make_button("×", Vector2(24.0, 22.0), 12)
-	close_btn.pressed.connect(toggle_scene_generator)
-	head.add_child(close_btn)
-
-	vb.add_child(HSeparator.new())
-
-	# 1. Mode Switcher
-	vb.add_child(_make_label("战斗模式", 12, COLOR_TEXT_DIM))
-	var mode_hb: HBoxContainer = HBoxContainer.new()
-	mode_hb.add_theme_constant_override("separation", 8)
-	vb.add_child(mode_hb)
-
-	var mode_specs: Array[Array] = [
-		["field", "⚔ 野外遭遇战"],
-		["siege", "🏰 攻城突袭战"],
-	]
-	for ms in mode_specs:
-		var mid: String = String(ms[0])
-		var btn: Button = _make_button(String(ms[1]), Vector2(142.0, 32.0), 13)
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.pressed.connect(func() -> void: _set_gen_mode(mid))
-		mode_hb.add_child(btn)
-		_mode_buttons[mid] = btn
-
-	# 2. Biome Selector (2-column Grid for all 5 biomes)
-	vb.add_child(_make_label("地理风貌", 12, COLOR_TEXT_DIM))
-	var biome_grid: GridContainer = GridContainer.new()
-	biome_grid.columns = 2
-	biome_grid.add_theme_constant_override("h_separation", 8)
-	biome_grid.add_theme_constant_override("v_separation", 6)
-	vb.add_child(biome_grid)
-
-	var biome_specs: Array[Array] = [
-		["temperate", "温带草原"],
-		["highland", "格雷石山地"],
-		["snow", "霜原雪地"],
-		["steppe", "阿什兰荒原"],
-		["desert", "日轮沙漠"],
-	]
-	for bs in biome_specs:
-		var bid: String = String(bs[0])
-		var btn: Button = _make_button(String(bs[1]), Vector2(142.0, 28.0), 12)
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.pressed.connect(func() -> void: _set_gen_biome(bid))
-		biome_grid.add_child(btn)
-		_biome_buttons[bid] = btn
-
-	# 3. Terrain Ruggedness Slider
-	var rug_head: HBoxContainer = HBoxContainer.new()
-	vb.add_child(rug_head)
-	var rug_title: Label = _make_label("地势崎岖度", 12, COLOR_TEXT_DIM)
-	rug_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rug_head.add_child(rug_title)
-	_lbl_rugged_val = _make_label("丘陵 (65%)", 12, COLOR_BORDER_GOLD)
-	rug_head.add_child(_lbl_rugged_val)
-
-	_slider_rugged = HSlider.new()
-	_slider_rugged.min_value = 0.0
-	_slider_rugged.max_value = 1.0
-	_slider_rugged.step = 0.05
-	_slider_rugged.value = 0.65
-	_slider_rugged.value_changed.connect(_update_rugged_label)
-	vb.add_child(_slider_rugged)
-
-	# 4. Forest Density Slider
-	var for_head: HBoxContainer = HBoxContainer.new()
-	vb.add_child(for_head)
-	var for_title: Label = _make_label("林木密度（密林挡箭·克骑兵）", 12, COLOR_TEXT_DIM)
-	for_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for_head.add_child(for_title)
-	_lbl_forest_val = _make_label("45%", 12, COLOR_BORDER_GOLD)
-	for_head.add_child(_lbl_forest_val)
-
-	_slider_forest = HSlider.new()
-	_slider_forest.min_value = 0.0
-	_slider_forest.max_value = 1.0
-	_slider_forest.step = 0.05
-	_slider_forest.value = 0.45
-	_slider_forest.value_changed.connect(_update_forest_label)
-	vb.add_child(_slider_forest)
-
-	# 5. River Checkbox
-	_chk_river = CheckBox.new()
-	_chk_river.text = "🌊 生成可涉水河谷（浅滩降速）"
-	_chk_river.focus_mode = Control.FOCUS_NONE
-	_chk_river.add_theme_font_size_override("font_size", 12)
-	_chk_river.add_theme_color_override("font_color", COLOR_TEXT_MAIN)
-	vb.add_child(_chk_river)
-
-	# 6. Numeric Seed Input + Random button
-	var seed_row: HBoxContainer = HBoxContainer.new()
-	seed_row.add_theme_constant_override("separation", 6)
-	vb.add_child(seed_row)
-	seed_row.add_child(_make_label("随机种子", 12, COLOR_TEXT_DIM))
-
-	_edit_seed = LineEdit.new()
-	_edit_seed.text = "104729"
-	_edit_seed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_edit_seed.add_theme_font_size_override("font_size", 13)
-	_edit_seed.add_theme_color_override("font_color", COLOR_TEXT_MAIN)
-	_edit_seed.add_theme_stylebox_override("normal", _style_form_normal)
-	seed_row.add_child(_edit_seed)
-
-	var btn_rand: Button = _make_button("🎲 随机", Vector2(72.0, 28.0), 12)
-	btn_rand.pressed.connect(func() -> void:
-		_edit_seed.text = str(_seed_rng.randi_range(10000, 999999))
-	)
-	seed_row.add_child(btn_rand)
-
-	# 7. Primary Apply & Launch Button
-	var btn_apply: Button = _make_button("⚔ 应用参数并开战", Vector2(0.0, 38.0), 14)
-	btn_apply.add_theme_color_override("font_color", Color(1.0, 0.88, 0.44))
-	btn_apply.add_theme_stylebox_override("normal", _make_panel_style(Color(0.36, 0.24, 0.13, 0.96), COLOR_BORDER_GOLD, 2))
-	btn_apply.pressed.connect(_on_apply_scene_params_pressed)
-	vb.add_child(btn_apply)
-
-	_set_gen_mode("field")
-	_set_gen_biome("temperate")
-
-
-func _set_gen_mode(mode_id: String) -> void:
-	_gen_mode = mode_id
-	for k in _mode_buttons.keys():
-		var btn: Button = _mode_buttons[k] as Button
-		btn.add_theme_stylebox_override("normal", _style_form_active if String(k) == _gen_mode else _style_form_normal)
-
-
-func _set_gen_biome(biome_id: String) -> void:
-	_gen_biome = biome_id
-	for k in _biome_buttons.keys():
-		var btn: Button = _biome_buttons[k] as Button
-		btn.add_theme_stylebox_override("normal", _style_form_active if String(k) == _gen_biome else _style_form_normal)
-
-
-func _update_rugged_label(val: float) -> void:
-	if _lbl_rugged_val == null:
-		return
-	var desc: String = "平坦"
-	if val >= 0.72:
-		desc = "险峻山岭"
-	elif val >= 0.32:
-		desc = "丘陵"
-	_lbl_rugged_val.text = "%s (%d%%)" % [desc, int(round(val * 100.0))]
-
-
-func _update_forest_label(val: float) -> void:
-	if _lbl_forest_val == null:
-		return
-	_lbl_forest_val.text = "%d%%" % int(round(val * 100.0))
-
-
-func _on_apply_scene_params_pressed() -> void:
-	var p: BattleSceneParams = BattleSceneParams.new()
-	var parsed_seed: int = int(_edit_seed.text.strip_edges())
-	if parsed_seed <= 0:
-		parsed_seed = _seed_rng.randi_range(10000, 999999)
-		_edit_seed.text = str(parsed_seed)
-	p.seed = parsed_seed
-	p.battle_mode = _gen_mode
-	p.biome = _gen_biome
-	p.ruggedness = clampf(_slider_rugged.value, 0.0, 1.0)
-	p.forest_density = clampf(_slider_forest.value, 0.0, 1.0)
-	p.has_river = _chk_river.button_pressed
-	p.siege_tier = 2
-
-	_edit_seed.release_focus()
-	_scene_gen_panel.visible = false
-	_btn_scene_gen.add_theme_stylebox_override("normal", _style_form_normal)
-	regenerate_requested.emit(p)
 
 
 func _build_callout_banner() -> void:
@@ -1236,25 +1004,11 @@ func _add_result_row(c1: String, c2: String, c3: String, c4: String, c5: String,
 
 
 func _make_label(text: String, font_size: int, color: Color) -> Label:
-	var lbl: Label = Label.new()
-	lbl.text = text
-	lbl.add_theme_font_size_override("font_size", font_size)
-	lbl.add_theme_color_override("font_color", color)
-	return lbl
+	return UITheme.make_label(text, font_size, color)
 
 
 func _make_button(text: String, min_size: Vector2, font_size: int) -> Button:
-	var btn: Button = Button.new()
-	btn.text = text
-	btn.custom_minimum_size = min_size
-	btn.focus_mode = Control.FOCUS_NONE
-	btn.add_theme_font_size_override("font_size", font_size)
-	btn.add_theme_color_override("font_color", COLOR_TEXT_MAIN)
-	btn.add_theme_stylebox_override("normal", _make_panel_style(COLOR_BG_PANEL, COLOR_BORDER_MUTED, 1))
-	btn.add_theme_stylebox_override("hover", _make_panel_style(Color(0.25, 0.21, 0.16, 0.96), COLOR_BORDER_GOLD, 2))
-	btn.add_theme_stylebox_override("pressed", _make_panel_style(Color(0.32, 0.26, 0.16, 0.98), COLOR_BORDER_GOLD, 2))
-	btn.add_theme_stylebox_override("disabled", _make_panel_style(Color(0.12, 0.11, 0.10, 0.72), Color(0.28, 0.25, 0.22, 0.6), 1))
-	return btn
+	return UITheme.make_button(text, min_size, font_size)
 
 
 func _make_morale_bar(fill_color: Color) -> ProgressBar:
@@ -1267,41 +1021,18 @@ func _make_morale_bar(fill_color: Color) -> ProgressBar:
 
 	var bg: StyleBoxFlat = StyleBoxFlat.new()
 	bg.bg_color = Color(0.08, 0.07, 0.06, 0.95)
-	bg.corner_radius_top_left = 2
-	bg.corner_radius_top_right = 2
-	bg.corner_radius_bottom_left = 2
-	bg.corner_radius_bottom_right = 2
+	bg.set_corner_radius_all(2)
 	pb.add_theme_stylebox_override("background", bg)
-
-	var fg: StyleBoxFlat = _make_bar_fill_style(fill_color)
-	pb.add_theme_stylebox_override("fill", fg)
+	pb.add_theme_stylebox_override("fill", _make_bar_fill_style(fill_color))
 	return pb
 
 
 func _make_bar_fill_style(fill_color: Color) -> StyleBoxFlat:
 	var fg: StyleBoxFlat = StyleBoxFlat.new()
 	fg.bg_color = fill_color
-	fg.corner_radius_top_left = 2
-	fg.corner_radius_top_right = 2
-	fg.corner_radius_bottom_left = 2
-	fg.corner_radius_bottom_right = 2
+	fg.set_corner_radius_all(2)
 	return fg
 
 
 func _make_panel_style(bg_color: Color, border_color: Color, border_w: int) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = bg_color
-	sb.border_color = border_color
-	sb.border_width_left = border_w
-	sb.border_width_right = border_w
-	sb.border_width_top = border_w
-	sb.border_width_bottom = border_w
-	sb.corner_radius_top_left = 4
-	sb.corner_radius_top_right = 4
-	sb.corner_radius_bottom_left = 4
-	sb.corner_radius_bottom_right = 4
-	sb.content_margin_left = 8.0
-	sb.content_margin_right = 8.0
-	sb.content_margin_top = 6.0
-	sb.content_margin_bottom = 6.0
-	return sb
+	return UITheme.make_panel_style(bg_color, border_color, border_w)

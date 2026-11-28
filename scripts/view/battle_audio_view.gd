@@ -189,15 +189,19 @@ func consume_world_events(world: BattleWorld) -> void:
 	if world == null:
 		return
 
-	# 1. Melee steel clashes & shield blocks (throttled per category)
+	# 1. Melee steel clashes, shield blocks & ranged impact foley (throttled per category)
 	for hit in world.recent_melee_hits:
 		var pos: Vector3 = hit["pos"] as Vector3
 		var blocked: bool = bool(hit.get("blocked", false))
 		var canopy: bool = bool(hit.get("canopy_blocked", false))
+		var is_ranged_hit: bool = bool(hit.get("ranged", false))
 		var heavy: bool = bool(hit.get("heavy", false))
 		if canopy:
 			continue
-		if blocked:
+		if is_ranged_hit:
+			# Arrows/bolts/javelins hitting shields or armor play wooden/dull thud instead of steel sword clang
+			play_3d("melee_shield", pos, -6.5 if blocked else -10.5, 0.10)
+		elif blocked:
 			play_3d("melee_shield", pos, -5.0 if heavy else -7.5, 0.10)
 		else:
 			play_3d("melee_steel", pos, -5.5 if heavy else -8.0, 0.10)
@@ -216,13 +220,18 @@ func consume_world_events(world: BattleWorld) -> void:
 			_:
 				play_3d("ranged_bow", spos, -8.0, 0.09)
 
-	# 3. Cavalry charge shock impacts & battle cries
+	# 3. Cavalry charge shock impacts (or braced pike counter-impales) & battle cries
 	for ch in world.recent_charge_impacts:
 		var cpos: Vector3 = ch["pos"] as Vector3
+		var countered: bool = bool(ch.get("countered", false))
 		var shock: float = float(ch.get("shock", 18.0))
-		var db: float = clampf(-5.5 + (shock - 18.0) * 0.12, -7.0, -1.5)
-		play_3d("charge_impact", cpos, db, 0.08)
-		play_3d("voice_warcry", cpos, -4.5, 0.06)
+		if countered:
+			play_3d("melee_steel", cpos, -3.5, 0.08)
+			play_3d("melee_shield", cpos, -4.5, 0.08)
+		else:
+			var db: float = clampf(-5.5 + (shock - 18.0) * 0.12, -7.0, -1.5)
+			play_3d("charge_impact", cpos, db, 0.08)
+			play_3d("voice_warcry", cpos, -4.5, 0.06)
 
 	# 4. Siege ladder slam / push & storming war cry
 	for sev in world.recent_siege_events:

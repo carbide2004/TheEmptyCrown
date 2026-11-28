@@ -221,49 +221,27 @@ func _step_horse_archer_skirmish(
 	var eff_range: float = float(hasq.unit_def.get("attack_range", 36.0))
 	var min_standoff: float = clampf(eff_range * 0.48, 16.0, 21.0)
 	var max_standoff: float = clampf(eff_range * 0.80, 24.0, 32.0)
+	var ideal_r: float = 0.5 * (min_standoff + max_standoff)
+	var default_away_y: float = -1.0 if team == 1 else 1.0
 
-	# Flip orbit direction if hugging the map edge so horse archers wheel smoothly instead of cornering
-	var near_edge: bool = absf(ha_pos.x) > 54.0 or absf(ha_pos.y) > 54.0
-	var away_threat: Vector2 = (ha_pos - threat_pos).normalized()
-	if away_threat.length_squared() < 0.001:
-		away_threat = Vector2(0.0, -1.0 if team == 1 else 1.0)
-	var away_tgt: Vector2 = (ha_pos - tgt_pos).normalized()
-	if away_tgt.length_squared() < 0.001:
-		away_tgt = away_threat
-
-	var tangent: Vector2 = Vector2(-away_threat.y, away_threat.x) * orbit_sign
-	var inward: Vector2 = (-ha_pos).normalized() if near_edge else Vector2.ZERO
-	if near_edge:
-		if tangent.dot(inward) < 0.0:
-			orbit_sign = -orbit_sign
-			_ha_orbit_signs[hasq.id] = orbit_sign
-			tangent = -tangent
-
-	var steer_dir: Vector2
-	var step_dist: float = 15.0
-	if dist_threat < min_standoff:
-		# Enemy closing in: kite away + laterally at full gallop while firing Parthian shots
-		steer_dir = (away_threat * 0.72 + tangent * 0.68).normalized()
-		step_dist = 18.0
-	elif dist_tgt > max_standoff:
-		# Out of optimal volley band: swoop in diagonally on the flank
-		var tang_t: Vector2 = Vector2(-away_tgt.y, away_tgt.x) * orbit_sign
-		steer_dir = (-away_tgt * 0.68 + tang_t * 0.72).normalized()
-		step_dist = 18.0
-	else:
-		# Optimal skirmish band: Cantabrian circle orbit at gallop!
-		var tang_t: Vector2 = Vector2(-away_tgt.y, away_tgt.x) * orbit_sign
-		var ideal_r: float = 0.5 * (min_standoff + max_standoff)
-		var radial_bias: float = clampf((ideal_r - dist_tgt) / 10.0, -0.30, 0.45)
-		steer_dir = (tang_t * 0.88 + away_tgt * radial_bias).normalized()
-		step_dist = 14.0
-
-	if near_edge:
-		if dist_threat < min_standoff and inward.dot(away_threat) < 0.0:
-			# Threat is between horse archers and center: peel tangentially along border rather than riding into them
-			steer_dir = (tangent * 0.86 + away_threat * 0.34 + inward * 0.22).normalized()
-		else:
-			steer_dir = (steer_dir * 0.52 + inward * 0.85).normalized()
+	var res: Dictionary = SquadSim.compute_horse_archer_skirmish_steer(
+		ha_pos,
+		threat_pos,
+		tgt_pos,
+		dist_threat < min_standoff,
+		dist_tgt,
+		max_standoff,
+		ideal_r,
+		orbit_sign,
+		default_away_y,
+		18.0,
+		18.0,
+		14.0,
+		0.52
+	)
+	_ha_orbit_signs[hasq.id] = float(res["orbit_sign"])
+	var steer_dir: Vector2 = res["steer"] as Vector2
+	var step_dist: float = float(res["step"])
 
 	var dest: Vector2 = world.terrain.clamp_position(ha_pos + steer_dir * step_dist, 9.0)
 	hasq.issue_move(dest, steer_dir)
@@ -344,7 +322,7 @@ func _update_siege_defense(
 		elif siege.is_wing_ladder_raised(is_west):
 			var start_i: int = 0 if is_west else 2
 			var lad_x: float = siege.ladder_xs[start_i] if siege.ladder_raised[start_i] else siege.ladder_xs[start_i + 1]
-			var lad_top: Vector2 = Vector2(lad_x, -16.0)
+			var lad_top: Vector2 = siege.get_ladder_top_pos(lad_x)
 			if ipos.distance_to(lad_top) > 2.0:
 				isq.issue_move(lad_top, Vector2(0.0, 1.0))
 			else:

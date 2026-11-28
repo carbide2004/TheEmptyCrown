@@ -421,6 +421,66 @@ func is_horse_archer() -> bool:
 	return is_mounted() and is_ranged()
 
 
+static func compute_horse_archer_skirmish_steer(
+	origin: Vector2,
+	threat_pos: Vector2,
+	target_pos_in: Vector2,
+	kiting_close: bool,
+	dist_target: float,
+	max_standoff: float,
+	ideal_r: float,
+	orbit_sign: float,
+	default_away_y: float,
+	step_close: float,
+	step_far: float,
+	step_orbit: float,
+	inward_blend_normal: float = 0.48
+) -> Dictionary:
+	## Shared Cantabrian-circle orbit, close-threat kiting, and border corner-peel steering
+	## used by both BattleWorld (per-soldier skirmish) and BattleAI (squad-level skirmish).
+	var near_edge: bool = absf(origin.x) > 54.0 or absf(origin.y) > 54.0
+	var inward: Vector2 = (-origin).normalized() if near_edge else Vector2.ZERO
+	var next_orbit: float = orbit_sign
+
+	var away_threat: Vector2 = (origin - threat_pos).normalized()
+	if away_threat.length_squared() < 0.001:
+		away_threat = Vector2(0.0, default_away_y)
+	var away_tgt: Vector2 = (origin - target_pos_in).normalized()
+	if away_tgt.length_squared() < 0.001:
+		away_tgt = away_threat
+
+	var tang_threat: Vector2 = Vector2(-away_threat.y, away_threat.x) * next_orbit
+	if near_edge and tang_threat.dot(inward) < 0.0:
+		next_orbit = -next_orbit
+		tang_threat = -tang_threat
+
+	var steer: Vector2
+	var step_dist: float
+	if kiting_close:
+		steer = (away_threat * 0.72 + tang_threat * 0.68).normalized()
+		step_dist = step_close
+	elif dist_target > max_standoff:
+		var tang_t: Vector2 = Vector2(-away_tgt.y, away_tgt.x) * next_orbit
+		steer = (-away_tgt * 0.72 + tang_t * 0.56).normalized()
+		step_dist = step_far
+	else:
+		var tang_t: Vector2 = Vector2(-away_tgt.y, away_tgt.x) * next_orbit
+		if near_edge and tang_t.dot(inward) < 0.0:
+			tang_t = -tang_t
+		var radial_bias: float = clampf((ideal_r - dist_target) / 10.0, -0.35, 0.55)
+		steer = (tang_t * 0.86 + away_tgt * radial_bias).normalized()
+		step_dist = step_orbit
+
+	if near_edge:
+		if kiting_close and inward.dot(away_threat) < 0.0:
+			# Pursuer is between us and map center: peel tangentially along border instead of riding through them
+			steer = (tang_threat * 0.86 + away_threat * 0.34 + inward * 0.22).normalized()
+		else:
+			steer = (steer * inward_blend_normal + inward * 0.85).normalized()
+
+	return {"steer": steer, "step": step_dist, "orbit_sign": next_orbit}
+
+
 func has_ammo() -> bool:
 	if not is_ranged():
 		return false

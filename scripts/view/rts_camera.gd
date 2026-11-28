@@ -17,6 +17,7 @@ var yaw_rad: float = 0.0
 var target_yaw_rad: float = 0.0
 var distance: float = 38.0
 var target_distance: float = 38.0
+var input_enabled: bool = true
 
 var _is_rotating_mmb: bool = false
 
@@ -50,6 +51,9 @@ func focus_on(world_xz: Vector2) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not input_enabled:
+		_is_rotating_mmb = false
+		return
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
@@ -64,20 +68,26 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
-	var pan_input: Vector2 = Vector2.ZERO
-	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
-		pan_input.y -= 1.0
-	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
-		pan_input.y += 1.0
-	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
-		pan_input.x -= 1.0
-	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
-		pan_input.x += 1.0
+	var focus_owner: Control = get_viewport().gui_get_focus_owner()
+	var can_kb_pan: bool = input_enabled and not (focus_owner is LineEdit or focus_owner is TextEdit)
+	if not input_enabled:
+		_is_rotating_mmb = false
 
-	if Input.is_physical_key_pressed(KEY_Q):
-		target_yaw_rad += 1.35 * delta
-	if Input.is_physical_key_pressed(KEY_E):
-		target_yaw_rad -= 1.35 * delta
+	var pan_input: Vector2 = Vector2.ZERO
+	if can_kb_pan:
+		if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
+			pan_input.y -= 1.0
+		if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
+			pan_input.y += 1.0
+		if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+			pan_input.x -= 1.0
+		if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+			pan_input.x += 1.0
+
+		if Input.is_physical_key_pressed(KEY_Q):
+			target_yaw_rad += 1.35 * delta
+		if Input.is_physical_key_pressed(KEY_E):
+			target_yaw_rad -= 1.35 * delta
 
 	if pan_input.length_squared() > 0.001:
 		pan_input = pan_input.normalized()

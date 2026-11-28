@@ -281,7 +281,7 @@ func _is_blocked_for_forest_zone(x: float, z: float, is_siege: bool) -> bool:
 	if params != null and params.has_river and absf(z - river_center_z(x)) < 9.5:
 		return true
 	if is_siege:
-		if absf(x) < 51.0 and z > -56.0 and z < 39.0:
+		if SiegeLayout.is_in_prop_exclusion(x, z, 2.0):
 			return true
 	else:
 		# Keep spawn rectangles and central clash corridor clear of dense forest copses

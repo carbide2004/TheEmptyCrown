@@ -1,0 +1,493 @@
+class_name CombatResolver
+extends RefCounted
+## Pure headless-safe combat resolution subsystem for Calardia:
+## cavalry charge impacts & pike bracing, melee attacks, unified ranged/thrown ballistics,
+## projectile stepping, and armor/shield damage mitigation.
+
+const GRAVITY: float = 18.0
+
+
+func resolve_cavalry_charge_impact(world: Variant, attacker: SoldierSim, atk_sq: SquadSim, defender: SoldierSim) -> void:
+	var def_sq: SquadSim = world.get_squad(defender.squad_id)
+	if def_sq == null or not defender.alive:
+		return
+
+	var terrain: TerrainHeightField = world.terrain as TerrainHeightField
+	var to_attacker: Vector2 = (attacker.pos - defender.pos).normalized()
+	var dot_front: float = defender.facing.dot(to_attacker)
+	var def_anti_cav: float = float(def_sq.unit_def.get("anti_cavalry_mult", 1.0))
+	var def_form_charge_res: float = float(def_sq.formation_def.get("charge_resist_mult", 1.0))
+
+	# Hard counter: Frontal Braced Pikemen (anti_cavalry_mult >= 1.95) impale the charging horse!
+	if def_sq.is_braced() and dot_front >= 0.15 and def_anti_cav >= 1.95:
+		var def_atk: float = float(def_sq.unit_def.get("attack_damage", 16.0))
+		var def_fatigue_mult: float = lerpf(1.0, SoldierSim.get_fatigue_melee_mult(defender.stamina), 0.5)
+		var counter_raw: float = def_atk * def_anti_cav * (1.1 + attacker.charge_momentum * 0.95) * def_form_charge_res * def_fatigue_mult
+		var counter_ap: float = float(def_sq.unit_def.get("armor_pierce", 0.35)) + 0.18
+		apply_damage(world, defender, def_sq, attacker, atk_sq, counter_raw, counter_ap, false, false, 1.0)
+
+		# Stop the horse cold and recoil backward
+		var recoil_dir: Vector2 = (attacker.pos - defender.pos).normalized()
+		attacker.knockback += recoil_dir * 4.2
+		attacker.vel *= 0.12
+		attacker.charge_momentum = 0.0
+		attacker.impact_cooldown = 1.6
+		attacker.stamina = maxf(0.0, attacker.stamina - 4.0)
+		defender.attack_lunge = 1.0
+		defender.attack_dir = to_attacker
+
+		# Morale shock to the impaled cavalry squad
+		var counter_shock: float = 5.0
+		atk_sq.shock_penalty = minf(36.0, atk_sq.shock_penalty + counter_shock)
+
+		var impact_world: Vector3 = Vector3(
+			(attacker.pos.x + defender.pos.x) * 0.5,
+			terrain.get_height(defender.pos.x, defender.pos.y) + 1.1,
+			(attacker.pos.y + defender.pos.y) * 0.5
+		)
+		world.push_event(world.recent_charge_impacts, {
+			"pos": impact_world,
+			"dir": recoil_dir,
+			"countered": true,
+			"shock": counter_shock,
+			"team": defender.team,
+		})
+		return
+
+	# Unbraced or Flank/Rear Cavalry Charge: EXPLOSIVE IMPACT!
+	# (Braced shield sergeants still blunt frontal shock and deal minor brace counter-damage)
+	if def_sq.is_braced() and dot_front >= 0.35 and def_anti_cav >= 1.35:
+		var brace_atk: float = float(def_sq.unit_def.get("attack_damage", 16.0)) * def_anti_cav * 0.42
+		apply_damage(world, defender, def_sq, attacker, atk_sq, brace_atk, float(def_sq.unit_def.get("armor_pierce", 0.15)), true, false, 1.0)
+	var dir_mult: float = get_directional_multiplier(dot_front)
+	var charge_bonus: float = float(atk_sq.unit_def.get("charge_bonus", 24.0))
+	var form_charge_mult: float = float(atk_sq.formation_def.get("charge_damage_mult", 1.0))
+	var buff_mult: float = 1.3 if atk_sq.charge_buff_timer > 0.0 else 1.0
+	var fatigue_charge_dmg: float = lerpf(1.0, SoldierSim.get_fatigue_melee_mult(attacker.stamina), 0.65)
+	var def_forest_cov: float = terrain.get_forest_cover(defender.pos.x, defender.pos.y)
+	var forest_charge_damp: float = lerpf(1.0, 0.75, def_forest_cov) if def_forest_cov >= 0.25 else 1.0
+	var raw_dmg: float = charge_bonus * attacker.charge_momentum * form_charge_mult * dir_mult * buff_mult * fatigue_charge_dmg * forest_charge_damp
+	# Reduce damage slightly if enemy is in dense shield_wall frontally
+	if dot_front >= 0.35 and def_form_charge_res > 1.0:
+		raw_dmg /= (1.0 + (def_form_charge_res - 1.0) * 0.55)
+
+	var ap: float = float(atk_sq.unit_def.get("armor_pierce", 0.3)) + 0.12
+	apply_damage(world, attacker, atk_sq, defender, def_sq, raw_dmg, ap, dot_front >= 0.35, false, dir_mult)
+
+	# Knockback proportional to mass ratio
+	var atk_mass: float = float(atk_sq.unit_def.get("mass", 2.5))
+	var def_mass: float = maxf(0.6, float(def_sq.unit_def.get("mass", 1.0)) * def_form_charge_res)
+	var push_dir: Vector2 = attacker.vel.normalized() if attacker.vel.length_squared() > 0.1 else attacker.facing
+	defender.knockback += push_dir * clampf((5.2 * atk_mass / def_mass) * attacker.charge_momentum, 2.2, 9.5)
+
+	# Morale shock to impacted infantry (devastating from flank/rear!)
+	var shock: float = (2.8 + 2.4 * attacker.charge_momentum) * dir_mult * forest_charge_damp
+	def_sq.shock_penalty = minf(40.0, def_sq.shock_penalty + shock)
+	if dot_front < -0.35:
+		def_sq.rear_pressure = minf(2.0, def_sq.rear_pressure + 0.75)
+	elif dot_front < 0.35:
+		def_sq.flank_pressure = minf(2.0, def_sq.flank_pressure + 0.5)
+
+	attacker.attack_lunge = 1.0
+	attacker.attack_dir = push_dir
+	attacker.charge_momentum *= 0.32
+	attacker.impact_cooldown = 1.2
+	attacker.stamina = maxf(0.0, attacker.stamina - 3.5)
+
+	var world_pos: Vector3 = Vector3(
+		defender.pos.x,
+		terrain.get_height(defender.pos.x, defender.pos.y) + 1.0,
+		defender.pos.y
+	)
+	world.push_event(world.recent_charge_impacts, {
+		"pos": world_pos,
+		"dir": push_dir,
+		"countered": false,
+		"shock": shock,
+		"team": attacker.team,
+	})
+
+
+func resolve_melee_attack(world: Variant, attacker: SoldierSim, atk_sq: SquadSim, defender: SoldierSim) -> void:
+	var def_sq: SquadSim = world.get_squad(defender.squad_id)
+	if def_sq == null or not defender.alive:
+		return
+
+	var terrain: TerrainHeightField = world.terrain as TerrainHeightField
+	var rng: RandomNumberGenerator = world.rng as RandomNumberGenerator
+	var to_attacker: Vector2 = (attacker.pos - defender.pos).normalized()
+	var dot_front: float = defender.facing.dot(to_attacker)
+	var is_frontal: bool = dot_front >= 0.35
+	var dir_mult: float = get_directional_multiplier(dot_front)
+
+	var base_dmg: float = float(atk_sq.unit_def.get("attack_damage", 12.0))
+	if atk_sq.is_ranged():
+		# Ranged troops use sidearm daggers/swords in melee (weaker than primary ranged damage)
+		base_dmg *= 0.52
+
+	# Anti-cavalry bonus in regular melee too (e.g., pikemen stabbing stuck horses)
+	if defender.mounted:
+		var anti_cav: float = float(atk_sq.unit_def.get("anti_cavalry_mult", 1.0))
+		base_dmg *= anti_cav
+
+	# Commander charge buff adds melee ferocity
+	if atk_sq.charge_buff_timer > 0.0:
+		base_dmg *= 1.25
+
+	# Elevation melee bonus (slight uphill advantage)
+	var dh: float = terrain.get_height(attacker.pos.x, attacker.pos.y) - terrain.get_height(defender.pos.x, defender.pos.y)
+	if dh > 0.4:
+		base_dmg *= (1.0 + clampf(dh * 0.05, 0.0, 0.15))
+
+	# Fatigue melee penalty
+	base_dmg *= SoldierSim.get_fatigue_melee_mult(attacker.stamina)
+
+	# Mounted troops lose melee leverage inside dense forest woods
+	if attacker.mounted:
+		var atk_forest: float = terrain.get_forest_cover(attacker.pos.x, attacker.pos.y)
+		if atk_forest >= 0.25:
+			base_dmg *= lerpf(1.0, 0.78, atk_forest)
+
+	var raw_dmg: float = base_dmg * dir_mult * rng.randf_range(0.9, 1.1)
+	var ap: float = float(atk_sq.unit_def.get("armor_pierce", 0.2))
+
+	var blocked: bool = apply_damage(world, attacker, atk_sq, defender, def_sq, raw_dmg, ap, is_frontal, false, dir_mult)
+
+	attacker.attack_lunge = 1.0
+	attacker.attack_dir = (defender.pos - attacker.pos).normalized()
+	attacker.stamina = maxf(0.0, attacker.stamina - 1.1)
+
+	# Track flank/rear morale pressure
+	if dot_front < -0.35:
+		def_sq.rear_pressure = minf(2.0, def_sq.rear_pressure + 0.35)
+		def_sq.shock_penalty = minf(42.0, def_sq.shock_penalty + 2.2)
+	elif dot_front < 0.35:
+		def_sq.flank_pressure = minf(2.0, def_sq.flank_pressure + 0.25)
+		def_sq.shock_penalty = minf(42.0, def_sq.shock_penalty + 1.1)
+
+	var mid_pos: Vector2 = attacker.pos.lerp(defender.pos, 0.65)
+	world.push_event(world.recent_melee_hits, {
+		"pos": Vector3(mid_pos.x, terrain.get_height(mid_pos.x, mid_pos.y) + (1.3 if attacker.mounted else 1.0), mid_pos.y),
+		"dir": attacker.attack_dir,
+		"blocked": blocked,
+		"heavy": dir_mult >= 1.5 or attacker.mounted,
+		"team": attacker.team,
+	})
+
+
+func try_launch_projectile(
+	world: Variant,
+	shooter: SoldierSim,
+	sq: SquadSim,
+	preferred_sq: SquadSim,
+	is_thrown: bool
+) -> bool:
+	## Unified projectile launcher for bows/crossbows (is_thrown=false) and throwing axes/javelins (is_thrown=true).
+	var terrain: TerrainHeightField = world.terrain as TerrainHeightField
+	var rng: RandomNumberGenerator = world.rng as RandomNumberGenerator
+	var udef: Dictionary = sq.unit_def
+
+	var base_range: float = float(udef.get("thrown_range", 18.0)) if is_thrown else float(udef.get("attack_range", 36.0))
+	var elev_range_mult: float = 0.9 if is_thrown else 1.6
+	var elev_range_min: float = -2.5 if is_thrown else -4.0
+	var elev_range_max: float = 6.0 if is_thrown else 12.0
+	var min_range: float = 4.2 if is_thrown else 0.0
+	var pref_slack: float = 3.5 if is_thrown else 5.0
+	var shooter_y: float = terrain.get_height(shooter.pos.x, shooter.pos.y)
+
+	# Pick target squad (preferred if in range, including explicitly pursued routing squads)
+	var target_sq: SquadSim = null
+	var pref_valid: bool = preferred_sq != null and (
+		preferred_sq.get_fighting_count() > 0
+		or (sq.pursue_routing and preferred_sq.get_alive_count() > 0)
+	)
+	if pref_valid:
+		var pref_c: Vector2 = preferred_sq.get_centroid()
+		var pref_dh: float = shooter_y - terrain.get_height(pref_c.x, pref_c.y)
+		var eff_range: float = base_range + clampf(pref_dh * elev_range_mult, elev_range_min, elev_range_max)
+		var d_pref: float = shooter.pos.distance_to(pref_c)
+		if d_pref >= min_range and d_pref <= eff_range + pref_slack:
+			target_sq = preferred_sq
+
+	if target_sq == null:
+		var best_dist: float = INF
+		for other_var in world.squads:
+			var other: SquadSim = other_var as SquadSim
+			if other.team == sq.team or other.get_fighting_count() <= 0:
+				continue
+			var c: Vector2 = other.get_centroid()
+			var dh: float = shooter_y - terrain.get_height(c.x, c.y)
+			var eff_range: float = base_range + clampf(dh * elev_range_mult, elev_range_min, elev_range_max)
+			var d: float = shooter.pos.distance_to(c)
+			if d >= min_range and d <= eff_range and d < best_dist:
+				best_dist = d
+				target_sq = other
+
+	if target_sq == null:
+		return false
+
+	# Pick a random living soldier inside target_sq
+	var living_targets: Array[SoldierSim] = []
+	for ts in target_sq.soldiers:
+		if ts.alive and not ts.exited_map:
+			living_targets.append(ts)
+	if living_targets.is_empty():
+		return false
+
+	var target: SoldierSim = living_targets[rng.randi_range(0, living_targets.size() - 1)]
+	var to_t: Vector2 = target.pos - shooter.pos
+	var horiz_dist: float = to_t.length()
+	var target_y: float = terrain.get_height(target.pos.x, target.pos.y)
+	if is_thrown:
+		var max_allowed: float = base_range + clampf((shooter_y - target_y) * 0.9, -2.5, 6.0) + 3.0
+		if horiz_dist < 4.2 or horiz_dist > max_allowed:
+			return false
+	elif horiz_dist < 2.0:
+		return false
+
+	var aim_dir: Vector2 = to_t / horiz_dist
+	var move_thresh: float = 1.8 if is_thrown else 2.5
+	var moving_shot: bool = shooter.vel.length() > move_thresh
+	if not moving_shot:
+		shooter.facing = aim_dir
+
+	var proj_speed: float = maxf(16.0, float(udef.get("thrown_speed", 26.0))) if is_thrown else maxf(18.0, float(udef.get("projectile_speed", 34.0)))
+	var flight_t: float = clampf(horiz_dist / proj_speed, 0.14 if is_thrown else 0.15, 2.2 if is_thrown else 2.8)
+
+	var accuracy: float = clampf(float(udef.get("thrown_accuracy", 0.76)), 0.25, 0.96) if is_thrown else clampf(float(udef.get("ranged_accuracy", 0.72)), 0.2, 0.98)
+	var spread_rad: float = (1.0 - accuracy) * horiz_dist * (0.09 if is_thrown else 0.095)
+	if moving_shot:
+		spread_rad *= (1.14 if is_thrown else 1.18)
+	if terrain.is_in_forest(shooter.pos.x, shooter.pos.y):
+		spread_rad *= (1.15 if is_thrown else 1.18)
+	var lead_factor: float = 0.62 if is_thrown else 0.68
+	var aim_2d: Vector2 = target.pos + target.vel * (flight_t * lead_factor) + Vector2(
+		rng.randf_range(-spread_rad, spread_rad),
+		rng.randf_range(-spread_rad, spread_rad)
+	)
+	var aim_y: float = terrain.get_height(aim_2d.x, aim_2d.y) + (1.45 if target.mounted else 1.05)
+
+	var launch_offset_y: float = 1.42 if is_thrown else (1.75 if shooter.mounted else 1.35)
+	var start_pos: Vector3 = Vector3(shooter.pos.x, shooter_y + launch_offset_y, shooter.pos.y)
+	var vx: float = (aim_2d.x - start_pos.x) / flight_t
+	var vz: float = (aim_2d.y - start_pos.z) / flight_t
+	var vy: float = ((aim_y - start_pos.y) + 0.5 * GRAVITY * flight_t * flight_t) / flight_t
+
+	# High-ground ranged damage bonus
+	var dh_elev: float = shooter_y - target_y
+	var elev_mult: float = 1.0
+	if dh_elev > 0.3:
+		elev_mult = 1.0 + clampf((dh_elev / 3.0) * (0.12 if is_thrown else 0.15), 0.0, 0.30 if is_thrown else 0.45)
+	elif dh_elev < -1.5:
+		elev_mult = 0.92 if is_thrown else 0.90
+
+	var p: ProjectileSim = ProjectileSim.new()
+	p.id = world.allocate_projectile_id()
+	p.pos = start_pos
+	p.prev_pos = start_pos
+	p.vel = Vector3(vx, vy, vz)
+	p.team = sq.team
+	p.source_squad_id = sq.id
+	p.source_soldier_id = shooter.id
+	p.launch_y = shooter_y
+
+	if is_thrown:
+		var weapon_kind: String = sq.get_thrown_weapon_kind()
+		if weapon_kind != "throwing_axe" and weapon_kind != "javelin":
+			weapon_kind = "javelin"
+		p.damage = float(udef.get("thrown_damage", 28.0)) * elev_mult
+		p.armor_pierce = float(udef.get("thrown_armor_pierce", 0.40))
+		p.kind = weapon_kind
+		if weapon_kind == "throwing_axe":
+			p.shield_pen = 0.22
+			p.anti_cavalry_mult = 1.0
+			p.spin_rate = 14.0
+		else:
+			p.shield_pen = 0.14
+			p.anti_cavalry_mult = 1.32
+			p.spin_rate = 0.0
+		shooter.thrown_ammo = maxi(0, shooter.thrown_ammo - 1)
+		shooter.stamina = maxf(0.0, shooter.stamina - 2.2)
+		shooter.recent_fire_timer = 1.1
+		shooter.attack_lunge = 0.65
+	else:
+		var role_str: String = String(udef.get("role", ""))
+		p.damage = float(udef.get("attack_damage", 20.0)) * elev_mult
+		p.armor_pierce = float(udef.get("armor_pierce", 0.4))
+		p.kind = "arrow" if (role_str == "archer" or role_str == "horse_archer") else "bolt"
+		shooter.ammo = maxi(0, shooter.ammo - 1)
+		shooter.stamina = maxf(0.0, shooter.stamina - 2.0)
+		shooter.recent_fire_timer = 1.6
+		shooter.attack_lunge = 0.45
+
+	world.projectiles.append(p)
+	world.push_event(world.recent_ranged_shots, {"pos": start_pos, "kind": p.kind})
+	shooter.attack_dir = aim_dir
+	return true
+
+
+func step_projectiles(world: Variant, dt: float, allow_damage: bool = true) -> void:
+	var terrain: TerrainHeightField = world.terrain as TerrainHeightField
+	var siege_layout: SiegeLayout = world.siege_layout as SiegeLayout
+	var spatial: SpatialHashGrid = world.spatial_grid as SpatialHashGrid
+	var rng: RandomNumberGenerator = world.rng as RandomNumberGenerator
+
+	var kept: Array[ProjectileSim] = []
+	for p_var in world.projectiles:
+		var p: ProjectileSim = p_var as ProjectileSim
+		if not p.alive:
+			continue
+		if p.stuck:
+			p.stuck_timer -= dt
+			if p.stuck_timer > 0.0:
+				kept.append(p)
+			continue
+
+		p.age += dt
+		if p.age >= p.max_flight_time:
+			p.alive = false
+			continue
+
+		p.prev_pos = p.pos
+		p.vel.y -= GRAVITY * dt
+		p.pos += p.vel * dt
+
+		var ground_y: float = terrain.get_height(p.pos.x, p.pos.z)
+
+		# Check soldier collision when projectile is in human/horse height band (disabled post-battle)
+		var hit_soldier: SoldierSim = null
+		if allow_damage:
+			var height_above_ground: float = p.pos.y - ground_y
+			if height_above_ground <= 2.45 and height_above_ground >= -0.2:
+				hit_soldier = spatial.check_projectile_hit(p)
+
+		if hit_soldier != null:
+			var def_sq: SquadSim = world.get_squad(hit_soldier.squad_id)
+			var src_sq: SquadSim = world.get_squad(p.source_squad_id)
+			var src_soldier: SoldierSim = world.soldier_by_id.get(p.source_soldier_id, null) as SoldierSim
+			if def_sq != null:
+				var incoming_2d: Vector2 = Vector2(-p.vel.x, -p.vel.z).normalized()
+				# Forest canopy cover intercepts incoming bolts/arrows and softens glancing hits
+				var def_forest_cov: float = terrain.get_forest_cover(hit_soldier.pos.x, hit_soldier.pos.y)
+				if def_forest_cov >= 0.25 and rng.randf() < (0.35 * def_forest_cov):
+					world.push_event(world.recent_melee_hits, {
+						"pos": p.pos,
+						"dir": -incoming_2d,
+						"blocked": true,
+						"canopy_blocked": true,
+						"ranged": true,
+						"heavy": false,
+						"team": p.team,
+					})
+					p.alive = false
+					continue
+
+				var dot_front: float = hit_soldier.facing.dot(incoming_2d)
+				var is_frontal: bool = dot_front >= 0.25
+				var dir_mult: float = 1.0 if is_frontal else (1.35 if dot_front >= -0.35 else 1.6)
+				var ranged_vuln: float = float(def_sq.formation_def.get("ranged_vuln_mult", 1.0))
+				var raw_dmg: float = p.damage * dir_mult * ranged_vuln
+				if hit_soldier.mounted and p.anti_cavalry_mult > 1.0:
+					raw_dmg *= p.anti_cavalry_mult
+				if def_forest_cov >= 0.25:
+					raw_dmg *= lerpf(1.0, 0.82, def_forest_cov)
+				# Siege rampart crenellations grant 45% incoming frontal ranged cover reduction
+				if siege_layout != null and is_frontal and siege_layout.is_on_rampart(hit_soldier.pos):
+					raw_dmg *= 0.55
+				# Plunging fire + throwing-weapon shield penetration partially bypasses frontal shields
+				var dh_plunge: float = p.launch_y - ground_y
+				var plunge_shield_pen: float = clampf((dh_plunge - 3.0) / 10.0 * 0.14, 0.0, 0.14) if dh_plunge > 3.0 else 0.0
+				var total_shield_pen: float = plunge_shield_pen + p.shield_pen
+				var blocked: bool = apply_damage(world, src_soldier, src_sq, hit_soldier, def_sq, raw_dmg, p.armor_pierce, is_frontal, true, dir_mult, total_shield_pen)
+				if not blocked:
+					var shock_add: float = 1.8 if p.kind == "throwing_axe" else (1.5 if p.kind == "javelin" else 1.2)
+					def_sq.shock_penalty = minf(40.0, def_sq.shock_penalty + shock_add)
+				world.push_event(world.recent_melee_hits, {
+					"pos": p.pos,
+					"dir": -incoming_2d,
+					"blocked": blocked,
+					"ranged": true,
+					"heavy": not blocked and (p.armor_pierce >= 0.5 or p.kind == "throwing_axe" or p.kind == "javelin"),
+					"team": p.team,
+				})
+			p.alive = false
+			continue
+
+		# Check ground impact
+		if p.pos.y <= ground_y:
+			p.pos.y = ground_y
+			p.stuck = true
+			p.stuck_timer = 4.0
+			kept.append(p)
+			continue
+
+		kept.append(p)
+
+	world.projectiles = kept
+
+
+func apply_damage(
+	world: Variant,
+	attacker: SoldierSim,
+	_atk_sq: SquadSim,
+	defender: SoldierSim,
+	def_sq: SquadSim,
+	raw_damage: float,
+	armor_pierce: float,
+	is_frontal: bool,
+	is_ranged: bool,
+	_dir_mult: float,
+	plunge_shield_pen: float = 0.0
+) -> bool:
+	if not defender.alive:
+		return false
+
+	var rng: RandomNumberGenerator = world.rng as RandomNumberGenerator
+	var def_unit: Dictionary = def_sq.unit_def
+	var form_def_mult: float = float(def_sq.formation_def.get("defense_mult", 1.0))
+	if def_sq.hold_buff_timer > 0.0:
+		form_def_mult *= 1.25
+
+	# Frontal Shield Block check
+	var shield_block: float = float(def_unit.get("shield_block_front", 0.0))
+	if is_frontal and shield_block > 0.01:
+		var effective_block: float = clampf(shield_block * (0.85 + 0.25 * form_def_mult) - plunge_shield_pen, 0.0, 0.85)
+		if is_ranged:
+			if rng.randf() < effective_block:
+				defender.hit_flash = 0.35
+				return true
+		else:
+			if rng.randf() < effective_block * 0.45:
+				defender.hit_flash = 0.35
+				return true
+			raw_damage *= (1.0 - effective_block * 0.38)
+
+	# Armor + Armor Pierce calculation
+	var armor: float = float(def_unit.get("armor", 20.0)) * clampf(form_def_mult, 0.8, 1.45)
+	var eff_armor: float = armor * (1.0 - clampf(armor_pierce, 0.0, 0.92))
+	var armor_factor: float = 100.0 / (100.0 + eff_armor * 1.85)
+	var final_dmg: float = maxf(2.0, raw_damage * armor_factor)
+
+	defender.hp -= final_dmg
+	defender.hit_flash = 1.0
+
+	if defender.hp <= 0.0:
+		defender.hp = 0.0
+		defender.alive = false
+		defender.death_time = 0.0
+		defender.vel = Vector2.ZERO
+		def_sq.recent_casualties += 1.0
+		def_sq.shock_penalty = minf(48.0, def_sq.shock_penalty + (4.0 if defender.is_commander else 1.5))
+		if attacker != null:
+			attacker.kills += 1
+
+	return false
+
+
+static func get_directional_multiplier(dot_front: float) -> float:
+	if dot_front >= 0.35:
+		return 1.0
+	elif dot_front >= -0.35:
+		return 1.5
+	else:
+		return 2.1
