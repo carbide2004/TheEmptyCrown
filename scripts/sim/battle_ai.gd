@@ -15,6 +15,7 @@ var decision_interval: float = 0.65
 var _timer: float = 0.2
 var _ranged_anchors: Dictionary = {} # squad_id -> Vector2
 var _ramp_anchors: Dictionary = {} # squad_id -> Vector2
+var _ha_orbit_signs: Dictionary = {} # squad_id -> float (+1.0 or -1.0)
 
 
 func _init(p_team: int = 1) -> void:
@@ -28,6 +29,7 @@ func update(world: Variant, dt: float) -> void:
 	_timer = decision_interval
 
 	var own_ranged: Array[SquadSim] = []
+	var own_horse_archers: Array[SquadSim] = []
 	var own_pikes: Array[SquadSim] = []
 	var own_infantry: Array[SquadSim] = []
 	var own_cavalry: Array[SquadSim] = []
@@ -42,7 +44,9 @@ func update(world: Variant, dt: float) -> void:
 		if sq.get_fighting_count() <= 0:
 			continue
 		if sq.team == team:
-			if sq.is_mounted():
+			if sq.is_horse_archer() and sq.has_ammo():
+				own_horse_archers.append(sq)
+			elif sq.is_mounted():
 				own_cavalry.append(sq)
 			elif sq.is_ranged() and sq.has_ammo():
 				own_ranged.append(sq)
@@ -52,7 +56,7 @@ func update(world: Variant, dt: float) -> void:
 				own_infantry.append(sq)
 		else:
 			enemy_all.append(sq)
-			if sq.is_mounted():
+			if sq.is_mounted() and not (sq.is_horse_archer() and sq.has_ammo()):
 				enemy_cav.append(sq)
 			elif sq.is_ranged():
 				enemy_ranged.append(sq)
@@ -65,11 +69,11 @@ func update(world: Variant, dt: float) -> void:
 	# Branch into Siege AI or Field AI
 	if world.siege_layout != null:
 		if team == 1:
-			_update_siege_defense(world, own_ranged, own_pikes, own_infantry, own_cavalry, enemy_all)
+			_update_siege_defense(world, own_ranged, own_horse_archers, own_pikes, own_infantry, own_cavalry, enemy_all)
 		else:
-			_update_siege_assault(world, own_ranged, own_pikes, own_infantry, own_cavalry, enemy_all)
+			_update_siege_assault(world, own_ranged, own_horse_archers, own_pikes, own_infantry, own_cavalry, enemy_all)
 	else:
-		_update_field_battle(world, own_ranged, own_pikes, own_infantry, own_cavalry, enemy_all, enemy_cav, enemy_ranged)
+		_update_field_battle(world, own_ranged, own_horse_archers, own_pikes, own_infantry, own_cavalry, enemy_all, enemy_cav, enemy_ranged, enemy_infantry)
 
 	_trigger_commander_skills(world)
 
@@ -77,12 +81,14 @@ func update(world: Variant, dt: float) -> void:
 func _update_field_battle(
 	world: Variant,
 	own_ranged: Array[SquadSim],
+	own_horse_archers: Array[SquadSim],
 	own_pikes: Array[SquadSim],
 	own_infantry: Array[SquadSim],
 	own_cavalry: Array[SquadSim],
 	enemy_all: Array[SquadSim],
 	enemy_cav: Array[SquadSim],
-	enemy_ranged: Array[SquadSim]
+	enemy_ranged: Array[SquadSim],
+	enemy_infantry: Array[SquadSim]
 ) -> void:
 	var enemy_center: Vector2 = Vector2.ZERO
 	for esq in enemy_all:
@@ -176,17 +182,99 @@ func _update_field_battle(
 			psq.issue_attack(target_e.id, false)
 		pike_idx += 1
 
-	# 4. AI Cavalry: flank toward enemy ranged or rear
+	# 4. AI Heavy Cavalry: flank toward enemy ranged or rear
 	for csq in own_cavalry:
 		var target_pool: Array[SquadSim] = enemy_ranged if not enemy_ranged.is_empty() else enemy_all
 		var target_e: SquadSim = _find_nearest_squad(csq.get_centroid(), target_pool)
 		_ensure_formation(csq, world, "wedge")
 		csq.issue_attack(target_e.id, true)
 
+	# 5. AI Horse Archers: dedicated Steppe Cantabrian-circle skirmishing & kiting!
+	var ha_idx: int = 0
+	for hasq in own_horse_archers:
+		_step_horse_archer_skirmish(hasq, ha_idx, world, enemy_all, enemy_infantry)
+		ha_idx += 1
+
+
+func _step_horse_archer_skirmish(
+	hasq: SquadSim,
+	ha_idx: int,
+	world: Variant,
+	enemy_all: Array[SquadSim],
+	enemy_infantry: Array[SquadSim]
+) -> void:
+	_ensure_formation(hasq, world, "loose")
+	if not _ha_orbit_signs.has(hasq.id):
+		_ha_orbit_signs[hasq.id] = 1.0 if (ha_idx % 2 == 0) else -1.0
+	var orbit_sign: float = float(_ha_orbit_signs[hasq.id])
+
+	var ha_pos: Vector2 = hasq.get_centroid()
+	var nearest_threat: SquadSim = _find_nearest_squad(ha_pos, enemy_all)
+	var threat_pos: Vector2 = nearest_threat.get_centroid()
+	var dist_threat: float = ha_pos.distance_to(threat_pos)
+
+	# Harass slow infantry when safe, otherwise kite the closest immediate threat
+	var harass_target: SquadSim = nearest_threat
+	if dist_threat > 22.0 and not enemy_infantry.is_empty():
+		harass_target = _find_nearest_squad(ha_pos, enemy_infantry)
+
+	var tgt_pos: Vector2 = harass_target.get_centroid()
+	var dist_tgt: float = ha_pos.distance_to(tgt_pos)
+	var eff_range: float = float(hasq.unit_def.get("attack_range", 36.0))
+	var min_standoff: float = clampf(eff_range * 0.48, 16.0, 21.0)
+	var max_standoff: float = clampf(eff_range * 0.80, 24.0, 32.0)
+
+	# Flip orbit direction if hugging the map edge so horse archers wheel smoothly instead of cornering
+	var near_edge: bool = absf(ha_pos.x) > 54.0 or absf(ha_pos.y) > 54.0
+	var away_threat: Vector2 = (ha_pos - threat_pos).normalized()
+	if away_threat.length_squared() < 0.001:
+		away_threat = Vector2(0.0, -1.0 if team == 1 else 1.0)
+	var away_tgt: Vector2 = (ha_pos - tgt_pos).normalized()
+	if away_tgt.length_squared() < 0.001:
+		away_tgt = away_threat
+
+	var tangent: Vector2 = Vector2(-away_threat.y, away_threat.x) * orbit_sign
+	var inward: Vector2 = (-ha_pos).normalized() if near_edge else Vector2.ZERO
+	if near_edge:
+		if tangent.dot(inward) < 0.0:
+			orbit_sign = -orbit_sign
+			_ha_orbit_signs[hasq.id] = orbit_sign
+			tangent = -tangent
+
+	var steer_dir: Vector2
+	var step_dist: float = 15.0
+	if dist_threat < min_standoff:
+		# Enemy closing in: kite away + laterally at full gallop while firing Parthian shots
+		steer_dir = (away_threat * 0.72 + tangent * 0.68).normalized()
+		step_dist = 18.0
+	elif dist_tgt > max_standoff:
+		# Out of optimal volley band: swoop in diagonally on the flank
+		var tang_t: Vector2 = Vector2(-away_tgt.y, away_tgt.x) * orbit_sign
+		steer_dir = (-away_tgt * 0.68 + tang_t * 0.72).normalized()
+		step_dist = 18.0
+	else:
+		# Optimal skirmish band: Cantabrian circle orbit at gallop!
+		var tang_t: Vector2 = Vector2(-away_tgt.y, away_tgt.x) * orbit_sign
+		var ideal_r: float = 0.5 * (min_standoff + max_standoff)
+		var radial_bias: float = clampf((ideal_r - dist_tgt) / 10.0, -0.30, 0.45)
+		steer_dir = (tang_t * 0.88 + away_tgt * radial_bias).normalized()
+		step_dist = 14.0
+
+	if near_edge:
+		if dist_threat < min_standoff and inward.dot(away_threat) < 0.0:
+			# Threat is between horse archers and center: peel tangentially along border rather than riding into them
+			steer_dir = (tangent * 0.86 + away_threat * 0.34 + inward * 0.22).normalized()
+		else:
+			steer_dir = (steer_dir * 0.52 + inward * 0.85).normalized()
+
+	var dest: Vector2 = world.terrain.clamp_position(ha_pos + steer_dir * step_dist, 9.0)
+	hasq.issue_move(dest, steer_dir)
+
 
 func _update_siege_defense(
 	world: Variant,
 	own_ranged: Array[SquadSim],
+	own_horse_archers: Array[SquadSim],
 	own_pikes: Array[SquadSim],
 	own_infantry: Array[SquadSim],
 	own_cavalry: Array[SquadSim],
@@ -287,7 +375,14 @@ func _update_siege_defense(
 			_move_or_hold(psq, desired_post, Vector2(0.0, 1.0), 3.2, true)
 		pike_idx += 1
 
-	# 4. Any defending cavalry counter-charges courtyard intruders
+	# 4. Defending horse archers hold courtyard & shoot rampart/courtyard intruders
+	for hasq in own_horse_archers:
+		var hpos: Vector2 = hasq.get_centroid()
+		var nearest_e: SquadSim = _find_nearest_squad(hpos, enemy_all)
+		var face_e: Vector2 = (nearest_e.get_centroid() - hpos).normalized()
+		_move_or_hold(hasq, Vector2(clampf(hpos.x, -18.0, 18.0), -32.0), face_e if face_e.length_squared() > 0.001 else Vector2(0.0, 1.0), 4.0, false)
+
+	# 5. Any defending cavalry counter-charges courtyard intruders
 	for csq in own_cavalry:
 		if not courtyard_enemies.is_empty():
 			var tgt: SquadSim = _find_nearest_squad(csq.get_centroid(), courtyard_enemies)
@@ -297,6 +392,7 @@ func _update_siege_defense(
 func _update_siege_assault(
 	world: Variant,
 	own_ranged: Array[SquadSim],
+	own_horse_archers: Array[SquadSim],
 	own_pikes: Array[SquadSim],
 	own_infantry: Array[SquadSim],
 	own_cavalry: Array[SquadSim],
@@ -344,7 +440,19 @@ func _update_siege_assault(
 				rsq.target_facing = face_e
 				rsq.order = SquadSim.Order.HOLD
 
-	# 2. Any mounted units wait outside the sealed castle walls
+	# 2. Horse archers skirmish & suppress wall defenders from south approach; melee cavalry waits outside walls
+	for hasq in own_horse_archers:
+		var hpos: Vector2 = hasq.get_centroid()
+		var nearest_e: SquadSim = _find_nearest_squad(hpos, enemy_all)
+		var epos: Vector2 = nearest_e.get_centroid()
+		var desired_h: Vector2 = Vector2(clampf(epos.x * 0.7, -26.0, 26.0), 8.0)
+		var face_e: Vector2 = (epos - hpos).normalized()
+		if hpos.distance_to(desired_h) > 4.0:
+			hasq.issue_move(desired_h, face_e if face_e.length_squared() > 0.001 else Vector2(0.0, -1.0))
+		else:
+			hasq.target_facing = face_e if face_e.length_squared() > 0.001 else Vector2(0.0, -1.0)
+			hasq.order = SquadSim.Order.HOLD
+
 	for csq in own_cavalry:
 		csq.order = SquadSim.Order.HOLD
 

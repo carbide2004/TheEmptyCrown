@@ -40,6 +40,7 @@ const BIOME_SPECS: Array[Array] = [
 	["highland", "格雷石山地"],
 	["snow", "霜原雪地"],
 	["steppe", "阿什兰荒原"],
+	["desert", "日轮沙漠"],
 ]
 
 var _registry: DataRegistry
@@ -423,6 +424,11 @@ func _refresh_team_column(team: int) -> void:
 		var uid: String = String(u.get("id", ""))
 		var tier: int = int(u.get("tier", 1))
 		var role_zh: String = String(ROLE_LABELS_ZH.get(String(u.get("role", "")), "兵"))
+		var thrown_w: String = String(u.get("thrown_weapon", ""))
+		if thrown_w == "throwing_axe":
+			role_zh += "·投斧"
+		elif thrown_w == "javelin":
+			role_zh += "·标枪"
 		var wage: int = int(u.get("wage", 0))
 		opt_unit.add_item("T%d [%s] %s  (薪%d)" % [tier, role_zh, String(u.get("name_zh", uid)), wage])
 		new_ids.append(uid)
@@ -481,6 +487,11 @@ func _create_roster_row(team: int, idx: int, entry: Dictionary, udef: Dictionary
 
 	var tier: int = int(udef.get("tier", 1))
 	var role_zh: String = String(ROLE_LABELS_ZH.get(String(udef.get("role", "")), "兵"))
+	var thrown_w: String = String(udef.get("thrown_weapon", ""))
+	if thrown_w == "throwing_axe":
+		role_zh += "·投斧"
+	elif thrown_w == "javelin":
+		role_zh += "·标枪"
 	var name_txt: String = "T%d %s [%s]" % [tier, String(udef.get("name_zh", "")), role_zh]
 	var lbl_name: Label = _make_label(name_txt, 12, COLOR_GOLD if is_cmd else COLOR_TEXT)
 	lbl_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -5,7 +5,7 @@ extends RefCounted
 
 var seed: int = 104729
 var battle_mode: String = "field" # "field" | "siege"
-var biome: String = "temperate" # "temperate" | "highland" | "snow" | "steppe"
+var biome: String = "temperate" # "temperate" | "highland" | "snow" | "steppe" | "desert"
 var ruggedness: float = 0.65 # 0.0 .. 1.0
 var forest_density: float = 0.45 # 0.0 .. 1.0
 var has_river: bool = false

@@ -220,7 +220,7 @@ def remove_white_background(img: Image.Image) -> Image.Image:
     return Image.fromarray(out, mode="RGBA")
 
 
-def normalize_sprite(img: Image.Image, category: str) -> Image.Image:
+def normalize_sprite(img: Image.Image, category: str, target_h_override: int = 0) -> Image.Image:
     """Crop tightly and place on standardized canvas anchored at Bottom-Center."""
     if category not in CATEGORY_SPECS:
         raise ValueError(f"Unknown category '{category}'. Choose from: {list(CATEGORY_SPECS)}")
@@ -228,7 +228,7 @@ def normalize_sprite(img: Image.Image, category: str) -> Image.Image:
     spec = CATEGORY_SPECS[category]
     canvas_w = int(spec["canvas_w"])
     canvas_h = int(spec["canvas_h"])
-    target_h = int(spec["target_h"])
+    target_h = int(target_h_override) if target_h_override > 0 else int(spec["target_h"])
     bottom_margin = int(spec["bottom_margin"])
 
     alpha = np.array(img)[:, :, 3]
@@ -345,6 +345,7 @@ def main() -> None:
     parser.add_argument("--input", type=Path, help="Input raw PNG/JPG path")
     parser.add_argument("--output", type=Path, help="Output cleaned PNG path")
     parser.add_argument("--category", type=str, default="infantry", choices=list(CATEGORY_SPECS.keys()))
+    parser.add_argument("--target-h", type=int, default=0, help="Optional visible height override in px (e.g. for tall-bow archers)")
     parser.add_argument("--make-seamless", action="store_true", help="Process input as a 512x512 seamless tileable texture")
     parser.add_argument("--lineup", type=Path, help="Directory of processed PNGs to assemble into a lineup")
     parser.add_argument("--lineup-out", type=Path, help="Output path for lineup PNG")
@@ -359,7 +360,7 @@ def main() -> None:
             print(f"Processed seamless texture {args.input} -> {args.output} ({seamless.size})")
         else:
             cleaned = remove_white_background(raw)
-            normalized = normalize_sprite(cleaned, args.category)
+            normalized = normalize_sprite(cleaned, args.category, args.target_h)
             normalized.save(args.output)
             print(f"Processed {args.input} -> {args.output} ({normalized.size}, category={args.category})")
 

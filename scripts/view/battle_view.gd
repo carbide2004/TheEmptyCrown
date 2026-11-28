@@ -58,6 +58,12 @@ var _shadow_mesh: QuadMesh
 var _shadow_mat: StandardMaterial3D
 var _bolt_mesh: CylinderMesh
 var _bolt_mat: StandardMaterial3D
+var _arrow_mesh: CylinderMesh
+var _arrow_mat: StandardMaterial3D
+var _axe_mesh: BoxMesh
+var _axe_mat: StandardMaterial3D
+var _javelin_mesh: CylinderMesh
+var _javelin_mat: StandardMaterial3D
 var _slash_mesh: QuadMesh
 var _dust_mesh: SphereMesh
 var _ring_mesh: TorusMesh
@@ -175,6 +181,16 @@ func _apply_biome_atmosphere(biome: String) -> void:
 			env.ambient_light_energy = 0.72
 			_sun_light.light_color = Color(1.0, 0.86, 0.64)
 			_sun_light.light_energy = 1.66
+		"desert":
+			_sky_mat.sky_top_color = Color(0.38, 0.62, 0.84)
+			_sky_mat.sky_horizon_color = Color(0.95, 0.84, 0.62)
+			_sky_mat.ground_horizon_color = Color(0.82, 0.68, 0.44)
+			_sky_mat.ground_bottom_color = Color(0.54, 0.40, 0.22)
+			env.fog_light_color = Color(0.93, 0.82, 0.60)
+			env.fog_density = 0.0029
+			env.ambient_light_energy = 0.76
+			_sun_light.light_color = Color(1.0, 0.90, 0.70)
+			_sun_light.light_energy = 1.72
 		_:
 			# Temperate golden-hour
 			_sky_mat.sky_top_color = Color(0.42, 0.55, 0.70)
@@ -209,7 +225,7 @@ func _setup_shared_resources() -> void:
 	_shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_shadow_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 
-	# Crossbow bolt mesh & material
+	# Projectile meshes & materials (crossbow bolt, bow arrow, spinning throwing axe, desert javelin)
 	_bolt_mesh = CylinderMesh.new()
 	_bolt_mesh.top_radius = 0.025
 	_bolt_mesh.bottom_radius = 0.04
@@ -220,6 +236,38 @@ func _setup_shared_resources() -> void:
 	_bolt_mat.emission_enabled = true
 	_bolt_mat.emission = Color(0.75, 0.62, 0.35)
 	_bolt_mat.emission_energy_multiplier = 0.6
+
+	_arrow_mesh = CylinderMesh.new()
+	_arrow_mesh.top_radius = 0.020
+	_arrow_mesh.bottom_radius = 0.032
+	_arrow_mesh.height = 1.10
+	_arrow_mesh.radial_segments = 5
+	_arrow_mat = StandardMaterial3D.new()
+	_arrow_mat.albedo_color = Color(0.96, 0.92, 0.80)
+	_arrow_mat.emission_enabled = true
+	_arrow_mat.emission = Color(0.78, 0.72, 0.54)
+	_arrow_mat.emission_energy_multiplier = 0.55
+
+	_axe_mesh = BoxMesh.new()
+	_axe_mesh.size = Vector3(0.10, 0.56, 0.34)
+	_axe_mat = StandardMaterial3D.new()
+	_axe_mat.albedo_color = Color(0.78, 0.84, 0.90)
+	_axe_mat.metallic = 0.75
+	_axe_mat.roughness = 0.35
+	_axe_mat.emission_enabled = true
+	_axe_mat.emission = Color(0.55, 0.68, 0.80)
+	_axe_mat.emission_energy_multiplier = 0.65
+
+	_javelin_mesh = CylinderMesh.new()
+	_javelin_mesh.top_radius = 0.024
+	_javelin_mesh.bottom_radius = 0.042
+	_javelin_mesh.height = 1.75
+	_javelin_mesh.radial_segments = 6
+	_javelin_mat = StandardMaterial3D.new()
+	_javelin_mat.albedo_color = Color(0.94, 0.74, 0.42)
+	_javelin_mat.emission_enabled = true
+	_javelin_mat.emission = Color(0.86, 0.62, 0.28)
+	_javelin_mat.emission_energy_multiplier = 0.65
 
 	# Slash arc & dust meshes
 	_slash_mesh = QuadMesh.new()
@@ -580,6 +628,7 @@ func _spawn_soldier_visual(
 		"shadow_idx": shadow_idx,
 		"shadow_basis": sh_basis,
 		"flip_x": 1.0,
+		"target_flip": 1.0,
 		"dead_switched": false,
 		"dead_settled": false,
 		"dust_timer": 0.0,
@@ -592,7 +641,12 @@ func _spawn_squad_banner(sq: SquadSim, primary: Color, secondary: Color) -> void
 	root.name = "Banner_%d" % sq.id
 	_banners_root.add_child(root)
 
-	# Billboarded label for unit name & alive count
+	var has_ranged: bool = sq.is_ranged()
+	var has_thrown: bool = sq.has_thrown_weapon()
+	var has_ammo_bar: bool = has_ranged or has_thrown
+	var y_shift: float = 0.12 if has_ammo_bar else 0.0
+
+	# Billboarded label for unit name, headcount & remaining ammo
 	var label: Label3D = Label3D.new()
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.no_depth_test = true
@@ -601,25 +655,39 @@ func _spawn_squad_banner(sq: SquadSim, primary: Color, secondary: Color) -> void
 	label.outline_modulate = Color(0.06, 0.05, 0.04, 0.95)
 	label.modulate = secondary if sq.team == 0 else Color(0.76, 0.92, 0.80)
 	label.pixel_size = 0.0115
-	label.position = Vector3(0.0, 0.78, 0.0)
+	label.position = Vector3(0.0, 0.90 + y_shift, 0.0)
 	root.add_child(label)
 
-	# Dual floating bar plate: Top Red Strength (headcount) + Bottom Gold Morale
-	var bar_bg: MeshInstance3D = _make_banner_quad(Vector2(2.68, 0.44), Color(0.08, 0.07, 0.06, 0.88), true, 0)
-	bar_bg.position = Vector3(0.0, 0.24, 0.0)
+	# Stacked floating bar plate: Red Strength + Gold Morale + Teal Stamina (+ Blue/Amber Ammo if ranged/thrown)
+	var bg_h: float = 0.75 if has_ammo_bar else 0.59
+	var bar_bg: MeshInstance3D = _make_banner_quad(Vector2(2.68, bg_h), Color(0.08, 0.07, 0.06, 0.88), true, 0)
+	bar_bg.position = Vector3(0.0, 0.31 if has_ammo_bar else 0.27, 0.0)
 	root.add_child(bar_bg)
 
-	var strength_fg: MeshInstance3D = _make_banner_quad(Vector2(2.52, 0.16), Color(0.86, 0.26, 0.23, 1.0), false, 1)
-	strength_fg.position = Vector3(0.0, 0.33, 0.0)
+	var strength_fg: MeshInstance3D = _make_banner_quad(Vector2(2.52, 0.15), Color(0.86, 0.26, 0.23, 1.0), false, 1)
+	strength_fg.position = Vector3(0.0, 0.44 + y_shift, 0.0)
 	root.add_child(strength_fg)
 
-	var morale_fg: MeshInstance3D = _make_banner_quad(Vector2(2.52, 0.14), Color(0.90, 0.74, 0.30, 1.0), false, 1)
-	morale_fg.position = Vector3(0.0, 0.14, 0.0)
+	var morale_fg: MeshInstance3D = _make_banner_quad(Vector2(2.52, 0.13), Color(0.90, 0.74, 0.30, 1.0), false, 1)
+	morale_fg.position = Vector3(0.0, 0.26 + y_shift, 0.0)
 	root.add_child(morale_fg)
+
+	var stamina_fg: MeshInstance3D = _make_banner_quad(Vector2(2.52, 0.12), Color(0.32, 0.78, 0.62, 1.0), false, 1)
+	stamina_fg.position = Vector3(0.0, 0.09 + y_shift, 0.0)
+	root.add_child(stamina_fg)
+
+	var ammo_fg: MeshInstance3D = null
+	var ammo_fg_mat: StandardMaterial3D = null
+	if has_ammo_bar:
+		var init_ammo_col: Color = Color(0.45, 0.74, 0.96, 1.0) if has_ranged else Color(0.90, 0.68, 0.34, 1.0)
+		ammo_fg = _make_banner_quad(Vector2(2.52, 0.12), init_ammo_col, false, 1)
+		ammo_fg.position = Vector3(0.0, 0.05, 0.0)
+		root.add_child(ammo_fg)
+		ammo_fg_mat = ammo_fg.material_override as StandardMaterial3D
 
 	# Faction crest diamond badge
 	var crest: MeshInstance3D = _make_banner_quad(Vector2(0.55, 0.68), primary, false, 1)
-	crest.position = Vector3(0.0, 1.38, 0.0)
+	crest.position = Vector3(0.0, 1.50 + y_shift, 0.0)
 	root.add_child(crest)
 
 	_squad_banners[sq.id] = {
@@ -628,6 +696,11 @@ func _spawn_squad_banner(sq: SquadSim, primary: Color, secondary: Color) -> void
 		"strength_fg": strength_fg,
 		"morale_fg": morale_fg,
 		"morale_fg_mat": morale_fg.material_override as StandardMaterial3D,
+		"stamina_fg": stamina_fg,
+		"stamina_fg_mat": stamina_fg.material_override as StandardMaterial3D,
+		"ammo_fg": ammo_fg,
+		"ammo_fg_mat": ammo_fg_mat,
+		"ammo_is_thrown_only": (not has_ranged and has_thrown),
 		"crest_mat": crest.material_override as StandardMaterial3D,
 		"primary": primary,
 		"secondary": secondary,
@@ -947,42 +1020,93 @@ func _handle_right_click(screen_pos: Vector2, shift_held: bool = false) -> void:
 	if enemy_sq != null:
 		var pursue_routed: bool = (enemy_sq.order == SquadSim.Order.ROUTING)
 		for sq in active_selected:
+			# Horse archers with ammo skirmish-orbit on attack click instead of suicidal lance charging
+			var do_charge: bool = sq.is_mounted() and not (sq.is_horse_archer() and sq.has_ammo())
 			if shift_held:
-				sq.queue_attack(enemy_sq.id, sq.is_mounted(), pursue_routed)
+				sq.queue_attack(enemy_sq.id, do_charge, pursue_routed)
 			else:
-				sq.issue_attack(enemy_sq.id, sq.is_mounted(), pursue_routed)
+				sq.issue_attack(enemy_sq.id, do_charge, pursue_routed)
 		var ec: Vector2 = enemy_sq.get_centroid()
 		_spawn_ground_ring_vfx(Vector3(ec.x, world.terrain.get_height(ec.x, ec.y) + 0.12, ec.y), Color(0.95, 0.28, 0.22), 4.5, 0.55)
 		return
 
-	# 2. Otherwise Right-Click Ground -> Move (or Shift+RMB Waypoint Queue) in side-by-side line
+	# 2. Otherwise Right-Click Ground -> Move (or Shift+RMB Waypoint Queue) preserving relative formation
 	if not has_ground:
 		return
 	var dest_2d: Vector2 = world.terrain.clamp_position(ground_xz, 5.0)
+	var move_plan: Dictionary = _compute_preserved_group_move(active_selected, dest_2d, shift_held)
+	var dests: Array[Vector2] = move_plan["dests"] as Array[Vector2]
+	var face: Vector2 = move_plan["facing"] as Vector2
+	var ring_col: Color = Color(0.42, 0.88, 0.82) if shift_held else Color(0.95, 0.82, 0.36)
 
-	var group_origin: Vector2 = Vector2.ZERO
-	for sq in active_selected:
-		group_origin += sq.get_last_planned_pos() if shift_held else sq.get_centroid()
-	group_origin /= float(active_selected.size())
-
-	var face: Vector2 = (dest_2d - group_origin).normalized()
-	if face.length_squared() < 0.001:
-		face = Vector2(0.0, -1.0)
-	var right_vec: Vector2 = Vector2(-face.y, face.x)
-
-	var total_n: int = active_selected.size()
-	for i in range(total_n):
+	for i in range(active_selected.size()):
 		var sq: SquadSim = active_selected[i]
-		var spacing: float = 15.0
-		var offset_x: float = (float(i) - float(total_n - 1) * 0.5) * spacing
-		var sq_dest: Vector2 = world.terrain.clamp_position(dest_2d + right_vec * offset_x, 5.0)
+		var sq_dest: Vector2 = dests[i]
 		if shift_held:
 			sq.queue_move(sq_dest, face)
 		else:
 			sq.issue_move(sq_dest, face)
+		var ring_r: float = 3.2 if active_selected.size() == 1 else 2.2
+		_spawn_ground_ring_vfx(Vector3(sq_dest.x, world.terrain.get_height(sq_dest.x, sq_dest.y) + 0.12, sq_dest.y), ring_col, ring_r, 0.45)
 
-	var ring_col: Color = Color(0.42, 0.88, 0.82) if shift_held else Color(0.95, 0.82, 0.36)
-	_spawn_ground_ring_vfx(Vector3(dest_2d.x, world.terrain.get_height(dest_2d.x, dest_2d.y) + 0.12, dest_2d.y), ring_col, 3.2, 0.45)
+
+func _compute_preserved_group_move(
+	squads_sel: Array[SquadSim],
+	dest_2d: Vector2,
+	shift_held: bool
+) -> Dictionary:
+	## Preserves relative offsets between selected squads (soft-compressing overly scattered groups
+	## and gently separating squads that have collapsed on top of each other).
+	var n: int = squads_sel.size()
+	var origins: Array[Vector2] = []
+	var group_origin: Vector2 = Vector2.ZERO
+	for sq in squads_sel:
+		var orig: Vector2 = sq.get_last_planned_pos() if shift_held else sq.get_centroid()
+		origins.append(orig)
+		group_origin += orig
+	group_origin /= float(maxi(1, n))
+
+	var face: Vector2 = (dest_2d - group_origin).normalized()
+	if face.length_squared() < 0.001:
+		face = squads_sel[0].target_facing if n > 0 else Vector2(0.0, -1.0)
+	var right_vec: Vector2 = Vector2(-face.y, face.x)
+
+	if n == 1:
+		var single_dests: Array[Vector2] = [dest_2d]
+		return {"dests": single_dests, "facing": face}
+
+	var max_rad: float = 0.0
+	var rels: Array[Vector2] = []
+	for orig in origins:
+		var r: Vector2 = orig - group_origin
+		rels.append(r)
+		max_rad = maxf(max_rad, r.length())
+
+	# Soft-compress only if squads are scattered very far apart so destinations stay near the clicked area
+	var compress: float = 26.0 / max_rad if max_rad > 26.0 else 1.0
+	var dests: Array[Vector2] = []
+	for i in range(n):
+		dests.append(dest_2d + rels[i] * compress)
+
+	# Gentle anti-overlap pass so stacked squads (< 8.5m) don't pile onto the exact same spot
+	var min_sep: float = 8.5
+	for _pass in range(2):
+		for i in range(n):
+			for j in range(i + 1, n):
+				var diff: Vector2 = dests[j] - dests[i]
+				var dist: float = diff.length()
+				if dist < min_sep:
+					var push_dir: Vector2 = (diff / dist) if dist > 0.05 else right_vec
+					if dist <= 0.05 and squads_sel[i].is_ranged() != squads_sel[j].is_ranged():
+						# Keep melee ahead of ranged if both squads were completely overlapping
+						push_dir = -face if squads_sel[j].is_ranged() else face
+					var half_push: float = (min_sep - dist) * 0.5
+					dests[i] -= push_dir * half_push
+					dests[j] += push_dir * half_push
+
+	for i in range(n):
+		dests[i] = world.terrain.clamp_position(dests[i], 5.0)
+	return {"dests": dests, "facing": face}
 
 
 func _pick_operational_siege_engine(screen_pos: Vector2, ground_xz: Vector2, has_ground: bool) -> SiegeEngineSim:
@@ -1032,12 +1156,21 @@ func _compute_drag_plan() -> Array[Dictionary]:
 	var facing_dir: Vector2 = Vector2(right_dir.y, -right_dir.x).normalized()
 
 	var n: int = active_selected.size()
+	var shift_held: bool = Input.is_key_pressed(KEY_SHIFT)
+	# Sort squads left-to-right along the drag line so units never cross paths unnecessarily
+	var ordered: Array[SquadSim] = active_selected.duplicate()
+	ordered.sort_custom(func(sa: SquadSim, sb: SquadSim) -> bool:
+		var pa: Vector2 = sa.get_last_planned_pos() if shift_held else sa.get_centroid()
+		var pb: Vector2 = sb.get_last_planned_pos() if shift_held else sb.get_centroid()
+		return (pa - a).dot(right_dir) < (pb - a).dot(right_dir)
+	)
+
 	var gap_between_squads: float = 2.6
 	var usable_len: float = maxf(float(n) * 3.0, drag_len - gap_between_squads * float(maxi(0, n - 1)))
 	var seg_len: float = usable_len / float(n)
 
 	for i in range(n):
-		var sq: SquadSim = active_selected[i]
+		var sq: SquadSim = ordered[i]
 		var alive_n: int = sq.get_alive_count()
 		var sx: float = float(sq.formation_def.get("spacing_x", 1.65)) * (1.24 if sq.is_mounted() else 1.0)
 		var desired_cols: int = clampi(int(round(seg_len / maxf(0.8, sx))) + 1, 2, maxi(2, alive_n))
@@ -1110,6 +1243,8 @@ func _format_drag_terrain_tag(pos_xz: Vector2, elev_m: float) -> String:
 		tag = "▼ 河谷低地"
 	if world.terrain.is_in_snow(pos_xz.x, pos_xz.y):
 		tag = (tag + " · ❄雪地") if not tag.is_empty() else "❄ 雪地减速"
+	elif world.terrain.is_in_desert(pos_xz.x, pos_xz.y):
+		tag = (tag + " · ☀沙漠") if not tag.is_empty() else "☀ 沙漠热浪"
 	return tag
 
 
@@ -1302,7 +1437,8 @@ func _sync_soldier_visuals(delta: float) -> void:
 				lerpf(0.0, slope_roll, ease_fall)
 			)
 			var flip_last: float = float(v["flip_x"])
-			sprite.scale = Vector3(1.0 if flip_last >= 0.0 else -1.0, 1.0, 1.0)
+			sprite.flip_h = (flip_last < 0.0)
+			sprite.scale = Vector3(1.0, 1.0, 1.0)
 			sprite.modulate = Color.WHITE.lerp(Color(0.50, 0.46, 0.44, 0.90), ease_fall)
 			if fall_t >= 1.0:
 				v["dead_settled"] = true
@@ -1315,13 +1451,26 @@ func _sync_soldier_visuals(delta: float) -> void:
 			)
 
 		# Living soldier Layer-1 Paper-Puppet Procedural Animations
-		# 1. Smooth 0.12s 3D paper-flip turn across camera plane
-		var target_flip: float = 1.0 if cam_right_2d.dot(s.facing) >= 0.0 else -1.0
+		# 1. Smooth 0.12s 3D paper-flip turn across camera plane.
+		# NOTE: Godot 4 BILLBOARD_FIXED_Y ignores negative scale.x (uses length of basis axis),
+		# so horizontal mirroring MUST drive sprite.flip_h while abs(safe_flip) drives the card-turn width!
+		var speed: float = s.vel.length()
+		var target_flip: float = float(v.get("target_flip", 1.0))
+		var move_right: float = cam_right_2d.dot(s.vel)
+		if speed > 0.35 and absf(move_right) > 0.18:
+			# Flip immediately whenever movement direction has a leftward/rightward screen component
+			target_flip = -1.0 if move_right < 0.0 else 1.0
+		else:
+			var face_right: float = cam_right_2d.dot(s.facing)
+			if absf(face_right) > 0.08:
+				target_flip = -1.0 if face_right < 0.0 else 1.0
+		v["target_flip"] = target_flip
+
 		var flip_x: float = move_toward(float(v["flip_x"]), target_flip, delta / 0.06)
 		v["flip_x"] = flip_x
 		var safe_flip: float = flip_x if absf(flip_x) >= 0.06 else (0.06 if flip_x >= 0.0 else -0.06)
+		sprite.flip_h = (flip_x < 0.0)
 
-		var speed: float = s.vel.length()
 		var breath: float = sin(s.anim_phase * 0.9) * 0.024
 		var bob_y: float = 0.0
 		var tilt_z: float = 0.0
@@ -1331,11 +1480,15 @@ func _sync_soldier_visuals(delta: float) -> void:
 			if speed > 0.4:
 				bob_y = absf(sin(s.anim_phase * 2.3)) * clampf(speed * 0.055, 0.0, 0.36)
 				tilt_z = sin(s.anim_phase * 2.3) * 0.06 - safe_flip * clampf(s.charge_momentum * 0.18, 0.0, 0.18)
-			# Spawn hoof dust (or frosty snow puffs in snow biome) while charging fast
+			# Spawn hoof dust (snow puffs in snow, golden sand in desert) while galloping/charging fast
 			var dtimer: float = float(v["dust_timer"]) - delta
-			if s.charge_momentum > 0.48 and dtimer <= 0.0:
+			if (s.charge_momentum > 0.48 or speed > 7.8) and dtimer <= 0.0:
 				dtimer = 0.14
-				var puff_col: Color = Color(0.86, 0.91, 0.96, 0.62) if world.terrain.is_in_snow(s.pos.x, s.pos.y) else Color(0.68, 0.62, 0.50, 0.55)
+				var puff_col: Color = Color(0.68, 0.62, 0.50, 0.55)
+				if world.terrain.is_in_snow(s.pos.x, s.pos.y):
+					puff_col = Color(0.86, 0.91, 0.96, 0.62)
+				elif world.terrain.is_in_desert(s.pos.x, s.pos.y):
+					puff_col = Color(0.88, 0.74, 0.46, 0.58)
 				_spawn_dust_puff(Vector3(s.pos.x, ground_y + 0.25, s.pos.y), 0.55, puff_col)
 			v["dust_timer"] = dtimer
 		else:
@@ -1360,7 +1513,7 @@ func _sync_soldier_visuals(delta: float) -> void:
 			base_mod = base_mod.lerp(Color(1.42, 1.04, 0.42, 1.0), 0.65)
 
 		sprite.position = Vector3(lunge_offset.x, bob_y, lunge_offset.z)
-		sprite.scale = Vector3(safe_flip * (1.0 - breath * 0.5), 1.0 + breath, 1.0)
+		sprite.scale = Vector3(absf(safe_flip) * (1.0 - breath * 0.5), 1.0 + breath, 1.0)
 		sprite.rotation = Vector3(0.0, 0.0, tilt_z)
 
 		# Hit flash modulate (bright warm flash on taking damage)
@@ -1382,6 +1535,10 @@ func _sync_squad_banners() -> void:
 		var strength_fg: MeshInstance3D = b["strength_fg"] as MeshInstance3D
 		var morale_fg: MeshInstance3D = b["morale_fg"] as MeshInstance3D
 		var morale_fg_mat: StandardMaterial3D = b["morale_fg_mat"] as StandardMaterial3D
+		var stamina_fg: MeshInstance3D = b["stamina_fg"] as MeshInstance3D
+		var stamina_fg_mat: StandardMaterial3D = b["stamina_fg_mat"] as StandardMaterial3D
+		var ammo_fg: MeshInstance3D = b["ammo_fg"] as MeshInstance3D
+		var ammo_fg_mat: StandardMaterial3D = b["ammo_fg_mat"] as StandardMaterial3D
 		var crest_mat: StandardMaterial3D = b["crest_mat"] as StandardMaterial3D
 
 		var alive_n: int = sq.get_alive_count()
@@ -1427,6 +1584,33 @@ func _sync_squad_banners() -> void:
 		else:
 			morale_fg_mat.albedo_color = Color(0.94, 0.32, 0.22)
 
+		var s_ratio: float = clampf(sq.cached_avg_stamina / 100.0, 0.0, 1.0)
+		stamina_fg.visible = s_ratio > 0.015
+		if stamina_fg.visible:
+			stamina_fg.scale = Vector3(s_ratio, 1.0, 1.0)
+			var f_tier: int = sq.get_fatigue_tier()
+			if f_tier >= SoldierSim.FatigueTier.VERY_TIRED:
+				stamina_fg_mat.albedo_color = Color(0.90, 0.32, 0.26)
+			elif f_tier >= SoldierSim.FatigueTier.TIRED:
+				stamina_fg_mat.albedo_color = Color(0.92, 0.68, 0.24)
+			else:
+				stamina_fg_mat.albedo_color = Color(0.32, 0.78, 0.62)
+
+		if ammo_fg != null and ammo_fg_mat != null:
+			var thrown_only: bool = bool(b["ammo_is_thrown_only"])
+			var max_a: float = float(maxi(1, sq.get_max_thrown_ammo() if thrown_only else sq.get_max_ammo()))
+			var avg_a: float = sq.get_average_thrown_ammo() if thrown_only else sq.get_average_ammo()
+			var a_ratio: float = clampf(avg_a / max_a, 0.0, 1.0)
+			ammo_fg.visible = a_ratio > 0.015
+			if ammo_fg.visible:
+				ammo_fg.scale = Vector3(a_ratio, 1.0, 1.0)
+				if a_ratio <= 0.25:
+					ammo_fg_mat.albedo_color = Color(0.95, 0.56, 0.24)
+				elif thrown_only:
+					ammo_fg_mat.albedo_color = Color(0.90, 0.68, 0.34)
+				else:
+					ammo_fg_mat.albedo_color = Color(0.45, 0.74, 0.96)
+
 		if _selection_rings.has(sq.id):
 			var ring: MeshInstance3D = _selection_rings[sq.id] as MeshInstance3D
 			ring.visible = is_sel and not is_routing
@@ -1453,8 +1637,20 @@ func _format_squad_banner_text(sq: SquadSim, alive_n: int, c: Vector2, gy: float
 		terrain_tag = " ▲高地"
 	elif world.terrain.is_in_snow(c.x, c.y):
 		terrain_tag = " ❄雪地"
+	elif world.terrain.is_in_desert(c.x, c.y):
+		terrain_tag = " ☀沙漠"
 	var fatigue_tag: String = (" [%s]" % sq.get_fatigue_label_zh()) if sq.get_fatigue_tier() >= SoldierSim.FatigueTier.TIRED else ""
-	var ammo_tag: String = " [弹尽]" if (sq.is_ranged() and not sq.has_ammo()) else ""
+	var ammo_tag: String = ""
+	if sq.is_ranged():
+		var avg_a: int = int(round(sq.get_average_ammo()))
+		var max_a: int = sq.get_max_ammo()
+		ammo_tag = " [弹尽]" if not sq.has_ammo() else (" 箭%d/%d" % [avg_a, max_a])
+		if sq.has_thrown_weapon() and sq.has_thrown_ammo():
+			var t_ch: String = "斧" if sq.get_thrown_weapon_kind() == "throwing_axe" else "标"
+			ammo_tag += "·%s%d" % [t_ch, int(round(sq.get_average_thrown_ammo()))]
+	elif sq.has_thrown_weapon():
+		var t_ch: String = "斧" if sq.get_thrown_weapon_kind() == "throwing_axe" else "标"
+		ammo_tag = " [掷尽]" if not sq.has_thrown_ammo() else (" %s%d/%d" % [t_ch, int(round(sq.get_average_thrown_ammo())), sq.get_max_thrown_ammo()])
 	return "%s%s (%d)%s%s%s%s" % [star, unit_name, alive_n, braced_tag, terrain_tag, fatigue_tag, ammo_tag]
 
 
@@ -1467,8 +1663,19 @@ func _sync_projectiles(_delta: float) -> void:
 			mesh_inst = _projectile_nodes[p.id] as MeshInstance3D
 		else:
 			mesh_inst = MeshInstance3D.new()
-			mesh_inst.mesh = _bolt_mesh
-			mesh_inst.material_override = _bolt_mat
+			match p.kind:
+				"throwing_axe":
+					mesh_inst.mesh = _axe_mesh
+					mesh_inst.material_override = _axe_mat
+				"javelin":
+					mesh_inst.mesh = _javelin_mesh
+					mesh_inst.material_override = _javelin_mat
+				"arrow":
+					mesh_inst.mesh = _arrow_mesh
+					mesh_inst.material_override = _arrow_mat
+				_:
+					mesh_inst.mesh = _bolt_mesh
+					mesh_inst.material_override = _bolt_mat
 			mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_projectiles_root.add_child(mesh_inst)
 			_projectile_nodes[p.id] = mesh_inst
@@ -1477,10 +1684,12 @@ func _sync_projectiles(_delta: float) -> void:
 		if p.vel.length_squared() > 0.1:
 			var dir: Vector3 = p.vel.normalized()
 			var up_ref: Vector3 = Vector3.UP if absf(dir.y) < 0.96 else Vector3.RIGHT
-			# CylinderMesh local Y is its shaft axis -> align local Y with flight direction
 			var x_axis: Vector3 = up_ref.cross(dir).normalized()
 			var z_axis: Vector3 = x_axis.cross(dir).normalized()
-			mesh_inst.transform.basis = Basis(x_axis, dir, z_axis)
+			var basis_flight: Basis = Basis(x_axis, dir, z_axis)
+			if p.spin_rate > 0.01 and not p.stuck:
+				basis_flight = basis_flight * Basis(Vector3.RIGHT, p.age * p.spin_rate)
+			mesh_inst.transform.basis = basis_flight
 
 	var to_remove: Array[int] = []
 	for pid_var in _projectile_nodes.keys():

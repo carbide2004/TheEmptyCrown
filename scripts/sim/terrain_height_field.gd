@@ -161,6 +161,21 @@ func is_in_snow(x: float, z: float) -> bool:
 	return get_snow_depth(x, z) >= 0.50
 
 
+func get_desert_heat(x: float, z: float) -> float:
+	## Returns desert sand/heat intensity in [0.0, 1.0]. 0.0 outside desert biome or in oasis water.
+	if params == null or params.biome != "desert":
+		return 0.0
+	if is_in_water(x, z):
+		return 0.0
+	if siege_layout != null and siege_layout.is_on_rampart(Vector2(x, z)):
+		return 0.45
+	return clampf(0.84 + 0.12 * sin(x * 0.05 + _phase_b) * cos(z * 0.05 + _phase_c), 0.70, 1.0)
+
+
+func is_in_desert(x: float, z: float) -> bool:
+	return get_desert_heat(x, z) >= 0.50
+
+
 func get_forest_cover(x: float, z: float) -> float:
 	## Returns canopy/woods cover intensity in [0.0, 1.0] at world XZ position.
 	if forest_zones.is_empty():
@@ -219,9 +234,13 @@ func _generate_forest_zones() -> void:
 	if density <= 0.01:
 		return
 	var biome: String = params.biome
-	var steppe_mult: float = 0.36 if biome == "steppe" else 1.0
+	var biome_tree_mult: float = 1.0
+	if biome == "steppe":
+		biome_tree_mult = 0.36
+	elif biome == "desert":
+		biome_tree_mult = 0.18
 	var is_siege: bool = (siege_layout != null)
-	var target_copses: int = int(round((2.0 + density * 6.5) * steppe_mult))
+	var target_copses: int = int(round((2.0 + density * 6.5) * biome_tree_mult))
 	if is_siege:
 		target_copses = mini(target_copses, 4)
 	if target_copses <= 0:
@@ -283,6 +302,8 @@ func _eval_height_exact(x: float, z: float) -> float:
 		rug_scale *= 1.12
 	elif biome == "steppe":
 		rug_scale *= 0.65
+	elif biome == "desert":
+		rug_scale *= 0.82
 	elif biome == "snow":
 		rug_scale *= 1.05
 
@@ -320,11 +341,16 @@ func _eval_height_exact(x: float, z: float) -> float:
 	var valley_z: float = z - 4.0 * sin(x * 0.045 + _phase_a)
 	var h_valley: float = -1.7 * clampf(0.75 + rug * 0.35, 0.75, 1.15) * exp(-(valley_z * valley_z) / (2.0 * 13.5 * 13.5))
 
-	# 5. Rolling medieval pasture undulations
+	# 5. Rolling medieval pasture undulations (or wind-sculpted sand dunes in desert biome)
 	var undul_scale: float = 0.65 + rug * 0.55
 	var undul_1: float = 0.72 * undul_scale * sin(x * 0.055 + _phase_a) * cos(z * 0.05 + _phase_b)
 	var undul_2: float = 0.42 * undul_scale * sin((x * 0.09 - z * 0.08) + _phase_c)
 	var undul_3: float = 0.22 * undul_scale * cos(x * 0.17 + z * 0.15 + _phase_a * 1.7)
+	if biome == "desert":
+		# Sweeping asymmetric wind-sculpted dune ridges across the sun-baked sands
+		var dune_wave: float = sin(x * 0.068 + z * 0.028 + _phase_a)
+		undul_1 = (0.95 * dune_wave + 0.26 * sin(dune_wave * 2.1)) * undul_scale
+		undul_2 = 0.48 * undul_scale * cos(z * 0.075 - x * 0.022 + _phase_b)
 
 	# 6. Natural basin rim rise near extreme battlefield outskirts
 	var edge_dist: float = maxf(absf(x), absf(z))

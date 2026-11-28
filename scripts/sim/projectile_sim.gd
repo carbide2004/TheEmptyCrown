@@ -13,7 +13,11 @@ var source_soldier_id: int = -1
 
 var damage: float = 20.0
 var armor_pierce: float = 0.4
+var shield_pen: float = 0.0
+var anti_cavalry_mult: float = 1.0
 var launch_y: float = 0.0
+var kind: String = "bolt" # "bolt" | "arrow" | "throwing_axe" | "javelin"
+var spin_rate: float = 0.0
 
 var alive: bool = true
 var stuck: bool = false

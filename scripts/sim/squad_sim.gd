@@ -99,6 +99,7 @@ func setup(
 	var slots: Array[Vector2] = compute_formation_slots(target_pos, target_facing, columns, formation_def, p_count)
 	var base_hp: float = float(unit_def.get("hp", 100.0))
 	var base_ammo: int = int(unit_def.get("ammo", 0))
+	var base_thrown: int = int(unit_def.get("thrown_ammo", 0))
 	var next_id: int = start_soldier_id
 
 	for i in range(p_count):
@@ -115,11 +116,13 @@ func setup(
 		s.stamina = 100.0
 		s.recent_fire_timer = 0.0
 		s.ammo = base_ammo
+		s.thrown_ammo = base_thrown
 		s.pos = slots[i] if i < slots.size() else target_pos
 		s.target_slot = s.pos
 		s.facing = target_facing
 		s.anim_phase = rng.randf_range(0.0, TAU)
 		s.attack_timer = rng.randf_range(0.0, 0.45)
+		s.thrown_timer = s.attack_timer if (base_thrown > 0 and base_ammo > 0) else (rng.randf_range(0.0, 0.45) if base_thrown > 0 else 0.0)
 		s.death_fall_dir = 1.0 if rng.randf() >= 0.5 else -1.0
 		soldiers.append(s)
 
@@ -414,6 +417,10 @@ func is_ranged() -> bool:
 	return int(unit_def.get("ammo", 0)) > 0 and float(unit_def.get("attack_range", 2.0)) > 5.0
 
 
+func is_horse_archer() -> bool:
+	return is_mounted() and is_ranged()
+
+
 func has_ammo() -> bool:
 	if not is_ranged():
 		return false
@@ -437,6 +444,39 @@ func get_average_ammo() -> float:
 			total_ammo += s.ammo
 			count += 1
 	return float(total_ammo) / float(count) if count > 0 else 0.0
+
+
+func has_thrown_weapon() -> bool:
+	return int(unit_def.get("thrown_ammo", 0)) > 0 and float(unit_def.get("thrown_range", 0.0)) > 4.0
+
+
+func get_thrown_weapon_kind() -> String:
+	return String(unit_def.get("thrown_weapon", ""))
+
+
+func has_thrown_ammo() -> bool:
+	if not has_thrown_weapon():
+		return false
+	for s in soldiers:
+		if s.alive and not s.routing and not s.exited_map and s.thrown_ammo > 0:
+			return true
+	return false
+
+
+func get_max_thrown_ammo() -> int:
+	return int(unit_def.get("thrown_ammo", 0)) if has_thrown_weapon() else 0
+
+
+func get_average_thrown_ammo() -> float:
+	if not has_thrown_weapon():
+		return 0.0
+	var total_t: int = 0
+	var count: int = 0
+	for s in soldiers:
+		if s.is_active():
+			total_t += s.thrown_ammo
+			count += 1
+	return float(total_t) / float(count) if count > 0 else 0.0
 
 
 func is_braced() -> bool:

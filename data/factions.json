@@ -25,7 +25,7 @@
       "primary_color": "#3B6E8C",
       "secondary_color": "#C8D1D9",
       "archetype": "elite_shield_infantry",
-      "description_zh": "严寒海岸的劫掠部族联盟，不设骑兵，凭借天下无双的重甲盾步兵与强韧盾墙在近身肉搏与攻城战中碾压敌军。"
+      "description_zh": "严寒海岸的劫掠部族联盟，不设骑兵，凭借天下无双的重甲盾步兵、破盾投斧齐射与强韧盾墙在近身肉搏与攻城战中碾压敌军。"
     },
     "frostmarch": {
       "id": "frostmarch",
@@ -52,7 +52,7 @@
       "primary_color": "#C97A2B",
       "secondary_color": "#EDE4D3",
       "archetype": "armored_shock_cavalry",
-      "description_zh": "炙热沙海与绿洲城邦的富庶苏丹国，凭借披甲重装马穆鲁克冲击骑兵与沙漠精锐射手在开阔沙原中一锤定音。"
+      "description_zh": "炙热沙海与绿洲城邦的富庶苏丹国，凭借披甲重装马穆鲁克冲击骑兵、投掷破甲标枪的沙漠卫士与精锐射手在开阔沙原中一锤定音。"
     }
   }
 }

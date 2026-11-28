@@ -672,7 +672,7 @@
       "ranged_accuracy": 0.0,
       "armor_pierce": 0.08,
       "default_squad_size": 24,
-      "sprite_path": "res://assets/sprites/units/aurelia_levy.png",
+      "sprite_path": "res://assets/sprites/units/valgard_huscarl.png",
       "sprite_world_height": 1.98
     },
     "valgard_footman": {
@@ -703,7 +703,7 @@
       "ranged_accuracy": 0.0,
       "armor_pierce": 0.14,
       "default_squad_size": 22,
-      "sprite_path": "res://assets/sprites/units/aurelia_sergeant.png",
+      "sprite_path": "res://assets/sprites/units/valgard_huscarl.png",
       "sprite_world_height": 2.02
     },
     "valgard_huntsman": {
@@ -734,7 +734,7 @@
       "ranged_accuracy": 0.66,
       "armor_pierce": 0.14,
       "default_squad_size": 16,
-      "sprite_path": "res://assets/sprites/units/aurelia_crossbowman.png",
+      "sprite_path": "res://assets/sprites/units/valgard_archer.png",
       "sprite_world_height": 1.98
     },
     "valgard_warrior": {
@@ -765,8 +765,16 @@
       "ranged_accuracy": 0.0,
       "armor_pierce": 0.2,
       "default_squad_size": 22,
-      "sprite_path": "res://assets/sprites/units/aurelia_sergeant.png",
-      "sprite_world_height": 2.06
+      "sprite_path": "res://assets/sprites/units/valgard_huscarl.png",
+      "sprite_world_height": 2.06,
+      "thrown_weapon": "throwing_axe",
+      "thrown_ammo": 2,
+      "thrown_damage": 23.0,
+      "thrown_range": 16.0,
+      "thrown_speed": 24.5,
+      "thrown_cooldown": 2.05,
+      "thrown_accuracy": 0.7,
+      "thrown_armor_pierce": 0.34
     },
     "valgard_archer": {
       "id": "valgard_archer",
@@ -796,7 +804,7 @@
       "ranged_accuracy": 0.72,
       "armor_pierce": 0.18,
       "default_squad_size": 16,
-      "sprite_path": "res://assets/sprites/units/aurelia_crossbowman.png",
+      "sprite_path": "res://assets/sprites/units/valgard_archer.png",
       "sprite_world_height": 2.02
     },
     "valgard_veteran": {
@@ -827,8 +835,16 @@
       "ranged_accuracy": 0.0,
       "armor_pierce": 0.26,
       "default_squad_size": 20,
-      "sprite_path": "res://assets/sprites/units/aurelia_sergeant.png",
-      "sprite_world_height": 2.1
+      "sprite_path": "res://assets/sprites/units/valgard_huscarl.png",
+      "sprite_world_height": 2.1,
+      "thrown_weapon": "throwing_axe",
+      "thrown_ammo": 2,
+      "thrown_damage": 27.0,
+      "thrown_range": 17.5,
+      "thrown_speed": 25.5,
+      "thrown_cooldown": 1.95,
+      "thrown_accuracy": 0.75,
+      "thrown_armor_pierce": 0.38
     },
     "valgard_veteran_archer": {
       "id": "valgard_veteran_archer",
@@ -856,7 +872,7 @@
       "ranged_accuracy": 0.78,
       "armor_pierce": 0.22,
       "default_squad_size": 16,
-      "sprite_path": "res://assets/sprites/units/aurelia_crossbowman.png",
+      "sprite_path": "res://assets/sprites/units/valgard_archer.png",
       "sprite_world_height": 2.05
     },
     "valgard_huscarl": {
@@ -885,8 +901,16 @@
       "ranged_accuracy": 0.0,
       "armor_pierce": 0.34,
       "default_squad_size": 20,
-      "sprite_path": "res://assets/sprites/units/aurelia_sergeant.png",
-      "sprite_world_height": 2.15
+      "sprite_path": "res://assets/sprites/units/valgard_huscarl.png",
+      "sprite_world_height": 2.15,
+      "thrown_weapon": "throwing_axe",
+      "thrown_ammo": 3,
+      "thrown_damage": 31.0,
+      "thrown_range": 18.5,
+      "thrown_speed": 26.5,
+      "thrown_cooldown": 1.85,
+      "thrown_accuracy": 0.8,
+      "thrown_armor_pierce": 0.42
     },
     "frostmarch_recruit": {
       "id": "frostmarch_recruit",
@@ -916,7 +940,7 @@
       "ranged_accuracy": 0.0,
       "armor_pierce": 0.08,
       "default_squad_size": 24,
-      "sprite_path": "res://assets/sprites/units/aurelia_levy.png",
+      "sprite_path": "res://assets/sprites/units/frostmarch_guard.png",
       "sprite_world_height": 1.95
     },
     "frostmarch_footman": {
@@ -948,7 +972,7 @@
       "ranged_accuracy": 0.0,
       "armor_pierce": 0.12,
       "default_squad_size": 22,
-      "sprite_path": "res://assets/sprites/units/aurelia_levy.png",
+      "sprite_path": "res://assets/sprites/units/frostmarch_guard.png",
       "sprite_world_height": 2.0
     },
     "frostmarch_archer": {
@@ -979,7 +1003,7 @@
       "ranged_accuracy": 0.76,
       "armor_pierce": 0.22,
       "default_squad_size": 16,
-      "sprite_path": "res://assets/sprites/units/aurelia_crossbowman.png",
+      "sprite_path": "res://assets/sprites/units/frostmarch_marksman.png",
       "sprite_world_height": 2.02
     },
     "frostmarch_veteran": {
@@ -1011,7 +1035,7 @@
       "ranged_accuracy": 0.0,
       "armor_pierce": 0.2,
       "default_squad_size": 22,
-      "sprite_path": "res://assets/sprites/units/aurelia_sergeant.png",
+      "sprite_path": "res://assets/sprites/units/frostmarch_guard.png",
       "sprite_world_height": 2.05
     },
     "frostmarch_longbowman": {
@@ -1042,7 +1066,7 @@
       "ranged_accuracy": 0.82,
       "armor_pierce": 0.28,
       "default_squad_size": 16,
-      "sprite_path": "res://assets/sprites/units/aurelia_crossbowman.png",
+      "sprite_path": "res://assets/sprites/units/frostmarch_marksman.png",
       "sprite_world_height": 2.05
     },
     "frostmarch_infantry": {
@@ -1073,7 +1097,7 @@
       "ranged_accuracy": 0.0,
       "armor_pierce": 0.42,
       "default_squad_size": 20,
-      "sprite_path": "res://assets/sprites/units/greystone_pikeman.png",
+      "sprite_path": "res://assets/sprites/units/frostmarch_guard.png",
       "sprite_world_height": 2.15
     },
     "frostmarch_horseman": {
@@ -1104,7 +1128,7 @@
       "ranged_accuracy": 0.0,
       "armor_pierce": 0.28,
       "default_squad_size": 12,
-      "sprite_path": "res://assets/sprites/units/aurelia_knight.png",
+      "sprite_path": "res://assets/sprites/units/frostmarch_knight.png",
       "sprite_world_height": 2.82
     },
     "frostmarch_marksman": {
@@ -1133,7 +1157,7 @@
       "ranged_accuracy": 0.88,
       "armor_pierce": 0.36,
       "default_squad_size": 16,
-      "sprite_path": "res://assets/sprites/units/greystone_sharpshooter.png",
+      "sprite_path": "res://assets/sprites/units/frostmarch_marksman.png",
       "sprite_world_height": 2.08
     },
     "frostmarch_guard": {
@@ -1162,7 +1186,7 @@
       "ranged_accuracy": 0.0,
       "armor_pierce": 0.5,
       "default_squad_size": 20,
-      "sprite_path": "res://assets/sprites/units/greystone_pikeman.png",
+      "sprite_path": "res://assets/sprites/units/frostmarch_guard.png",
       "sprite_world_height": 2.15
     },
     "frostmarch_knight": {
@@ -1191,7 +1215,7 @@
       "ranged_accuracy": 0.0,
       "armor_pierce": 0.36,
       "default_squad_size": 12,
-      "sprite_path": "res://assets/sprites/units/aurelia_knight.png",
+      "sprite_path": "res://assets/sprites/units/frostmarch_knight.png",
       "sprite_world_height": 2.92
     },
     "ashland_tribesman": {
@@ -1222,7 +1246,7 @@
       "ranged_accuracy": 0.0,
       "armor_pierce": 0.05,
       "default_squad_size": 24,
-      "sprite_path": "res://assets/sprites/units/aurelia_levy.png",
+      "sprite_path": "res://assets/sprites/units/ashland_tribesman.png",
       "sprite_world_height": 1.92
     },
     "ashland_skirmisher": {
@@ -1253,7 +1277,7 @@
       "ranged_accuracy": 0.64,
       "armor_pierce": 0.12,
       "default_squad_size": 14,
-      "sprite_path": "res://assets/sprites/units/aurelia_knight.png",
+      "sprite_path": "res://assets/sprites/units/ashland_horse_archer.png",
       "sprite_world_height": 2.7
     },
     "ashland_horseman": {
@@ -1285,7 +1309,7 @@
       "ranged_accuracy": 0.0,
       "armor_pierce": 0.14,
       "default_squad_size": 14,
-      "sprite_path": "res://assets/sprites/units/aurelia_knight.png",
+      "sprite_path": "res://assets/sprites/units/ashland_lancer.png",
       "sprite_world_height": 2.76
     },
     "ashland_horse_archer": {
@@ -1316,7 +1340,7 @@
       "ranged_accuracy": 0.74,
       "armor_pierce": 0.22,
       "default_squad_size": 14,
-      "sprite_path": "res://assets/sprites/units/aurelia_knight.png",
+      "sprite_path": "res://assets/sprites/units/ashland_horse_archer.png",
       "sprite_world_height": 2.78
     },
     "ashland_steppe_lancer": {
@@ -1347,7 +1371,7 @@
       "ranged_accuracy": 0.0,
       "armor_pierce": 0.2,
       "default_squad_size": 14,
-      "sprite_path": "res://assets/sprites/units/aurelia_knight.png",
+      "sprite_path": "res://assets/sprites/units/ashland_lancer.png",
       "sprite_world_height": 2.84
     },
     "ashland_veteran_horse_archer": {
@@ -1376,7 +1400,7 @@
       "ranged_accuracy": 0.82,
       "armor_pierce": 0.28,
       "default_squad_size": 14,
-      "sprite_path": "res://assets/sprites/units/aurelia_knight.png",
+      "sprite_path": "res://assets/sprites/units/ashland_horse_archer.png",
       "sprite_world_height": 2.82
     },
     "ashland_lancer": {
@@ -1405,7 +1429,7 @@
       "ranged_accuracy": 0.0,
       "armor_pierce": 0.26,
       "default_squad_size": 14,
-      "sprite_path": "res://assets/sprites/units/aurelia_knight.png",
+      "sprite_path": "res://assets/sprites/units/ashland_lancer.png",
       "sprite_world_height": 2.9
     },
     "solari_recruit": {
@@ -1436,7 +1460,7 @@
       "ranged_accuracy": 0.0,
       "armor_pierce": 0.06,
       "default_squad_size": 24,
-      "sprite_path": "res://assets/sprites/units/aurelia_levy.png",
+      "sprite_path": "res://assets/sprites/units/solari_guard.png",
       "sprite_world_height": 1.95
     },
     "solari_footman": {
@@ -1468,7 +1492,7 @@
       "ranged_accuracy": 0.0,
       "armor_pierce": 0.1,
       "default_squad_size": 22,
-      "sprite_path": "res://assets/sprites/units/aurelia_levy.png",
+      "sprite_path": "res://assets/sprites/units/solari_guard.png",
       "sprite_world_height": 1.98
     },
     "solari_skirmisher": {
@@ -1499,8 +1523,16 @@
       "ranged_accuracy": 0.72,
       "armor_pierce": 0.22,
       "default_squad_size": 16,
-      "sprite_path": "res://assets/sprites/units/aurelia_crossbowman.png",
-      "sprite_world_height": 2.0
+      "sprite_path": "res://assets/sprites/units/solari_master_archer.png",
+      "sprite_world_height": 2.0,
+      "thrown_weapon": "javelin",
+      "thrown_ammo": 4,
+      "thrown_damage": 28.0,
+      "thrown_range": 25.0,
+      "thrown_speed": 32.5,
+      "thrown_cooldown": 1.7,
+      "thrown_accuracy": 0.82,
+      "thrown_armor_pierce": 0.4
     },
     "solari_veteran_footman": {
       "id": "solari_veteran_footman",
@@ -1531,8 +1563,16 @@
       "ranged_accuracy": 0.0,
       "armor_pierce": 0.15,
       "default_squad_size": 22,
-      "sprite_path": "res://assets/sprites/units/aurelia_sergeant.png",
-      "sprite_world_height": 2.04
+      "sprite_path": "res://assets/sprites/units/solari_guard.png",
+      "sprite_world_height": 2.04,
+      "thrown_weapon": "javelin",
+      "thrown_ammo": 2,
+      "thrown_damage": 22.0,
+      "thrown_range": 20.0,
+      "thrown_speed": 29.5,
+      "thrown_cooldown": 1.95,
+      "thrown_accuracy": 0.72,
+      "thrown_armor_pierce": 0.32
     },
     "solari_archer": {
       "id": "solari_archer",
@@ -1562,7 +1602,7 @@
       "ranged_accuracy": 0.78,
       "armor_pierce": 0.24,
       "default_squad_size": 16,
-      "sprite_path": "res://assets/sprites/units/aurelia_crossbowman.png",
+      "sprite_path": "res://assets/sprites/units/solari_master_archer.png",
       "sprite_world_height": 2.04
     },
     "solari_infantry": {
@@ -1593,8 +1633,16 @@
       "ranged_accuracy": 0.0,
       "armor_pierce": 0.22,
       "default_squad_size": 20,
-      "sprite_path": "res://assets/sprites/units/aurelia_sergeant.png",
-      "sprite_world_height": 2.08
+      "sprite_path": "res://assets/sprites/units/solari_guard.png",
+      "sprite_world_height": 2.08,
+      "thrown_weapon": "javelin",
+      "thrown_ammo": 2,
+      "thrown_damage": 25.0,
+      "thrown_range": 21.5,
+      "thrown_speed": 31.0,
+      "thrown_cooldown": 1.85,
+      "thrown_accuracy": 0.76,
+      "thrown_armor_pierce": 0.36
     },
     "solari_horseman": {
       "id": "solari_horseman",
@@ -1624,7 +1672,7 @@
       "ranged_accuracy": 0.0,
       "armor_pierce": 0.24,
       "default_squad_size": 12,
-      "sprite_path": "res://assets/sprites/units/aurelia_knight.png",
+      "sprite_path": "res://assets/sprites/units/solari_mamluke.png",
       "sprite_world_height": 2.86
     },
     "solari_master_archer": {
@@ -1653,7 +1701,7 @@
       "ranged_accuracy": 0.85,
       "armor_pierce": 0.3,
       "default_squad_size": 16,
-      "sprite_path": "res://assets/sprites/units/greystone_sharpshooter.png",
+      "sprite_path": "res://assets/sprites/units/solari_master_archer.png",
       "sprite_world_height": 2.08
     },
     "solari_guard": {
@@ -1682,8 +1730,16 @@
       "ranged_accuracy": 0.0,
       "armor_pierce": 0.28,
       "default_squad_size": 20,
-      "sprite_path": "res://assets/sprites/units/aurelia_sergeant.png",
-      "sprite_world_height": 2.12
+      "sprite_path": "res://assets/sprites/units/solari_guard.png",
+      "sprite_world_height": 2.12,
+      "thrown_weapon": "javelin",
+      "thrown_ammo": 3,
+      "thrown_damage": 29.0,
+      "thrown_range": 23.0,
+      "thrown_speed": 32.0,
+      "thrown_cooldown": 1.8,
+      "thrown_accuracy": 0.8,
+      "thrown_armor_pierce": 0.4
     },
     "solari_mamluke": {
       "id": "solari_mamluke",
@@ -1711,7 +1767,7 @@
       "ranged_accuracy": 0.0,
       "armor_pierce": 0.34,
       "default_squad_size": 12,
-      "sprite_path": "res://assets/sprites/units/aurelia_knight.png",
+      "sprite_path": "res://assets/sprites/units/solari_mamluke.png",
       "sprite_world_height": 2.95
     }
   }

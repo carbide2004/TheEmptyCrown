@@ -87,6 +87,8 @@ func _biome_to_id(biome: String) -> int:
 			return 2
 		"steppe":
 			return 3
+		"desert":
+			return 4
 		_:
 			return 0
 
@@ -252,6 +254,9 @@ void fragment() {
 		"steppe":
 			wmat.set_shader_parameter("shallow_col", Color(0.42, 0.45, 0.38))
 			wmat.set_shader_parameter("deep_col", Color(0.22, 0.30, 0.30))
+		"desert":
+			wmat.set_shader_parameter("shallow_col", Color(0.28, 0.56, 0.54))
+			wmat.set_shader_parameter("deep_col", Color(0.14, 0.34, 0.38))
 		"highland":
 			wmat.set_shader_parameter("shallow_col", Color(0.26, 0.40, 0.44))
 			wmat.set_shader_parameter("deep_col", Color(0.13, 0.23, 0.30))
@@ -294,6 +299,9 @@ func _scatter_batched_props(terrain: TerrainHeightField, params: BattleScenePara
 	elif biome == "steppe":
 		pine_ratio = 0.10
 		steppe_tree_mult = 0.36
+	elif biome == "desert":
+		pine_ratio = 0.05
+		steppe_tree_mult = 0.16
 
 	# 1. Outer Scenic Horizon Trees (pushed onto outer basin rim >= 65.5m so playable tactical woods match forest_zones 1:1)
 	var outer_tree_attempts: int = int(round((115.0 + density * 120.0) * steppe_tree_mult))
@@ -325,7 +333,7 @@ func _scatter_batched_props(terrain: TerrainHeightField, params: BattleScenePara
 			_append_tree_instance(terrain, rng, tx, tz, pine_ratio, pine_transforms, oak_transforms, shadow_transforms)
 
 	# 3. Steep Slope & Ridge Escarpment Boulders (reinforces 10-16m rock cliff feel!)
-	var boulder_target: int = 105 if biome == "highland" else 76
+	var boulder_target: int = 105 if biome == "highland" else (94 if biome == "desert" else 76)
 	var boulder_attempts: int = boulder_target * 6
 	for _b in range(boulder_attempts):
 		if boulder_transforms.size() >= boulder_target:
@@ -349,6 +357,8 @@ func _scatter_batched_props(terrain: TerrainHeightField, params: BattleScenePara
 	var grass_target: int = 350 if biome != "steppe" else 255
 	if biome == "snow":
 		grass_target = 245
+	elif biome == "desert":
+		grass_target = 135
 	var grass_attempts: int = grass_target * 3
 	for _g in range(grass_attempts):
 		if grass_transforms.size() >= grass_target:
@@ -396,6 +406,10 @@ func _scatter_batched_props(terrain: TerrainHeightField, params: BattleScenePara
 			tree_tint = Color(1.06, 0.95, 0.78)
 			grass_tint = Color(1.12, 0.96, 0.66)
 			rock_tint = Color(1.10, 0.97, 0.80)
+		"desert":
+			tree_tint = Color(0.96, 0.92, 0.72)
+			grass_tint = Color(1.16, 1.00, 0.64)
+			rock_tint = Color(1.18, 0.92, 0.68)
 
 	_add_billboard_prop_multimesh("PineTrees", PROP_PINE_PATH, pine_transforms, tree_tint)
 	_add_billboard_prop_multimesh("OakTrees", PROP_OAK_PATH, oak_transforms, tree_tint)

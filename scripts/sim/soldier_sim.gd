@@ -26,6 +26,8 @@ var stamina: float = 100.0 # 0.0 .. 100.0
 var attack_timer: float = 0.0
 var recent_fire_timer: float = 0.0
 var ammo: int = 0
+var thrown_ammo: int = 0
+var thrown_timer: float = 0.0
 var charge_momentum: float = 0.0 # 0.0 .. 1.0
 
 var alive: bool = true

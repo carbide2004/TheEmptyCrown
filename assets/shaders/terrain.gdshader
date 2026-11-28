@@ -3,7 +3,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 // Hand-painted medieval terrain shader for Calardia.
 // Samples dual-scale rotated grass/mud/rock painterly textures + baked seamless noise,
-// supports 4 biomes (temperate, highland, snow, steppe), dramatic slope cliff exposure,
+// supports 5 biomes (temperate, highland, snow, steppe, desert), dramatic slope cliff exposure,
 // elevation-graded lighting, subtle 2.5m hand-inked contours, and wet riverbanks.
 
 uniform sampler2D grass_tex : source_color, repeat_enable, filter_linear_mipmap;
@@ -11,7 +11,7 @@ uniform sampler2D mud_tex : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D rock_tex : source_color, repeat_enable, filter_linear_mipmap;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 
-uniform int biome_id = 0; // 0=temperate, 1=highland, 2=snow, 3=steppe
+uniform int biome_id = 0; // 0=temperate, 1=highland, 2=snow, 3=steppe, 4=desert
 uniform float arena_half_size = 75.0;
 uniform float has_river = 0.0;
 uniform float water_level = -1.6;
@@ -90,7 +90,7 @@ void fragment() {
 		rock_slope_hi = 0.185;
 		rock_strength = 0.95;
 		contour_strength = 0.125;
-	} else {
+	} else if (biome_id == 3) {
 		// Steppe: sun-baked dry ochre-gold grass, warm terracotta dirt, dusty sandstone cliffs
 		float g_lum = dot(grass_raw, vec3(0.35, 0.48, 0.17));
 		vec3 ochre = vec3(0.66, 0.54, 0.31) * (0.72 + g_lum * 0.68);
@@ -100,6 +100,20 @@ void fragment() {
 		rock_slope_lo = 0.065;
 		rock_slope_hi = 0.19;
 		rock_strength = 0.90;
+	} else {
+		// Desert (biome_id == 4): wind-sculpted golden sand dunes, warm terracotta-ochre wadis, sandstone mesas
+		float sand_lum = dot(grass_raw, vec3(0.34, 0.46, 0.20));
+		float ripple = sin(wp.x * 1.15 + wp.y * 0.42 + macro_n * 6.0) * 0.032;
+		vec3 dune_gold = vec3(0.84, 0.70, 0.44) * (0.86 + sand_lum * 0.32 + ripple);
+		vec3 dune_bright = vec3(0.92, 0.81, 0.56) * (0.88 + detail_n * 0.18 + ripple);
+		float crest_sand = smoothstep(1.5, 10.0, h + (macro_n - 0.5) * 2.6);
+		grass_col = mix(dune_gold, dune_bright, crest_sand * 0.65);
+		mud_col = mix(mud_raw * vec3(1.18, 0.90, 0.58), vec3(0.76, 0.58, 0.36), 0.45);
+		rock_col = rock_raw * vec3(1.22, 0.94, 0.66);
+		rock_slope_lo = 0.078;
+		rock_slope_hi = 0.22;
+		rock_strength = 0.92;
+		contour_strength = 0.095;
 	}
 
 	// Base valley mud & worn dirt patches

@@ -445,6 +445,9 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 	var armor_load: float = 0.88 + clampf(float(unit_def.get("armor", 15.0)) / 80.0, 0.0, 0.48)
 	var is_ranged_unit: bool = sq.is_ranged()
 	var is_mounted_unit: bool = sq.is_mounted()
+	var is_horse_archer_unit: bool = sq.is_horse_archer()
+	var has_thrown_unit: bool = sq.has_thrown_weapon()
+	var thrown_cooldown: float = maxf(0.4, float(unit_def.get("thrown_cooldown", 1.85)))
 
 	var target_enemy_sq: SquadSim = _resolve_squad_attack_target(sq)
 	var pursue_target_id: int = target_enemy_sq.id if (sq.pursue_routing and target_enemy_sq != null) else -1
@@ -461,6 +464,7 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 		s.hit_flash = maxf(0.0, s.hit_flash - dt * 5.0)
 		s.attack_lunge = maxf(0.0, s.attack_lunge - dt * 5.5)
 		s.attack_timer = maxf(0.0, s.attack_timer - dt)
+		s.thrown_timer = maxf(0.0, s.thrown_timer - dt)
 		s.recent_fire_timer = maxf(0.0, s.recent_fire_timer - dt)
 		s.impact_cooldown = maxf(0.0, s.impact_cooldown - dt)
 		s.stun_timer = maxf(0.0, s.stun_timer - dt)
@@ -469,9 +473,10 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 		var in_water: bool = terrain.is_in_water(s.pos.x, s.pos.y)
 		var forest_cover: float = terrain.get_forest_cover(s.pos.x, s.pos.y)
 		var snow_depth: float = terrain.get_snow_depth(s.pos.x, s.pos.y)
+		var desert_heat: float = terrain.get_desert_heat(s.pos.x, s.pos.y)
 
 		if s.routing or sq.order == SquadSim.Order.ROUTING:
-			_step_routing_soldier(s, sq, dt, base_speed, armor_load, in_water, forest_cover, snow_depth)
+			_step_routing_soldier(s, sq, dt, base_speed, armor_load, in_water, forest_cover, snow_depth, desert_heat)
 			continue
 
 		if s.stun_timer > 0.0:
@@ -479,7 +484,7 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 			all_arrived = false
 			continue
 
-		var melee_detect_radius: float = maxf(3.4, atk_range + 1.4) if not is_ranged_unit else 3.2
+		var melee_detect_radius: float = maxf(3.4, atk_range + 1.4) if not is_ranged_unit else (13.5 if is_horse_archer_unit else 3.2)
 		var nearest_enemy: SoldierSim = _find_nearest_enemy_soldier(s.pos, sq.team, melee_detect_radius, pursue_target_id)
 		var melee_reach: float = (atk_range if not is_ranged_unit else 1.85) + s.get_radius() + 0.45
 		var dist_to_nearest: float = s.pos.distance_to(nearest_enemy.pos) if nearest_enemy != null else INF
@@ -490,9 +495,58 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 		var desired_facing: Vector2 = sq.target_facing
 		var engaging_close: bool = false
 		if sq.order == SquadSim.Order.ATTACK_SQUAD or sq.order == SquadSim.Order.CHARGE:
-			if nearest_enemy != null and dist_to_nearest < 10.5:
+			var ha_skirmish_mode: bool = is_horse_archer_unit and s.ammo > 0 and sq.order == SquadSim.Order.ATTACK_SQUAD and sq.fire_at_will
+			if ha_skirmish_mode and target_enemy_sq != null:
+				# Mounted archery skirmish/Cantabrian orbit: keep standoff distance & kite approaching threats!
+				var enemy_center: Vector2 = target_enemy_sq.get_centroid()
+				var to_enemy_c: Vector2 = enemy_center - s.pos
+				var dist_ec: float = to_enemy_c.length()
+				var orbit_sign: float = 1.0 if (sq.id % 2 == 0) else -1.0
+				var opt_r: float = clampf(atk_range * 0.62, 17.0, 26.0)
+				var near_edge: bool = absf(s.pos.x) > 54.0 or absf(s.pos.y) > 54.0
+				var inward: Vector2 = (-s.pos).normalized() if near_edge else Vector2.ZERO
+				var steer_ha: Vector2 = Vector2.ZERO
+				var step_ha: float = 12.0
+				var kiting_close: bool = false
+				var away_close: Vector2 = Vector2.ZERO
+				var tang_close: Vector2 = Vector2.ZERO
+				if nearest_enemy != null and dist_to_nearest < 13.0:
+					kiting_close = true
+					away_close = (s.pos - nearest_enemy.pos).normalized()
+					if away_close.length_squared() < 0.001:
+						away_close = Vector2(0.0, 1.0 if sq.team == 0 else -1.0)
+					tang_close = Vector2(-away_close.y, away_close.x) * orbit_sign
+					if near_edge and tang_close.dot(inward) < 0.0:
+						tang_close = -tang_close
+					steer_ha = (away_close * 0.72 + tang_close * 0.68).normalized()
+					step_ha = 14.0
+				elif dist_ec > opt_r + 5.0:
+					var dir_ec: Vector2 = to_enemy_c / maxf(0.01, dist_ec)
+					var tang_ec: Vector2 = Vector2(-dir_ec.y, dir_ec.x) * orbit_sign
+					steer_ha = (dir_ec * 0.76 + tang_ec * 0.42).normalized()
+					step_ha = 14.0
+				else:
+					var away_ec: Vector2 = (-to_enemy_c / maxf(0.01, dist_ec)) if dist_ec > 0.01 else Vector2(0.0, 1.0)
+					var tang_ec: Vector2 = Vector2(-away_ec.y, away_ec.x) * orbit_sign
+					if near_edge and tang_ec.dot(inward) < 0.0:
+						tang_ec = -tang_ec
+					var radial_bias: float = clampf((opt_r - dist_ec) / 10.0, -0.35, 0.65)
+					steer_ha = (tang_ec * 0.85 + away_ec * radial_bias).normalized()
+					step_ha = 12.0
+				if near_edge:
+					if kiting_close and inward.dot(away_close) < 0.0:
+						# Pursuer is between us and map center: peel tangentially along the border instead of riding through them
+						steer_ha = (tang_close * 0.86 + away_close * 0.34 + inward * 0.22).normalized()
+					else:
+						steer_ha = (steer_ha * 0.45 + inward * 0.85).normalized()
+				desired_pos = terrain.clamp_position(s.pos + steer_ha * step_ha, 8.0)
+				if siege_layout != null and s.pos.y > siege_layout.wall_front_z:
+					# Keep besieging horse archers on the open south approach instead of hugging sealed castle walls
+					desired_pos.y = maxf(desired_pos.y, 2.0)
+				desired_facing = steer_ha
+			elif nearest_enemy != null and dist_to_nearest < 10.5:
 				desired_facing = (nearest_enemy.pos - s.pos).normalized()
-				if is_ranged_unit and s.ammo > 0 and dist_to_nearest > 3.2:
+				if is_ranged_unit and s.ammo > 0 and sq.order != SquadSim.Order.CHARGE and sq.fire_at_will and dist_to_nearest > 3.2:
 					desired_pos = s.pos
 				else:
 					desired_pos = nearest_enemy.pos
@@ -500,7 +554,7 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 			elif target_enemy_sq != null:
 				var enemy_center: Vector2 = target_enemy_sq.get_centroid()
 				desired_facing = (enemy_center - s.pos).normalized()
-				if is_ranged_unit and s.ammo > 0 and s.pos.distance_to(enemy_center) <= atk_range * 0.88:
+				if is_ranged_unit and s.ammo > 0 and sq.order != SquadSim.Order.CHARGE and sq.fire_at_will and s.pos.distance_to(enemy_center) <= atk_range * 0.88:
 					desired_pos = s.pos
 				else:
 					desired_pos = enemy_center + (s.target_slot - sq.target_pos) * 0.65
@@ -524,7 +578,7 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 		var slope_dir: float = terrain.get_directional_slope(s.pos.x, s.pos.y, move_dir) if dist_goal > 0.15 else 0.0
 		var climbing_ladder: bool = (siege_layout != null and not is_mounted_unit and siege_layout.is_climbing_ladder(s.pos))
 		var max_spd: float = _compute_soldier_max_speed(
-			s, base_speed * squad_speed_mult, in_water, forest_cover, snow_depth, climbing_ladder, slope_dir
+			s, base_speed * squad_speed_mult, in_water, forest_cover, snow_depth, desert_heat, climbing_ladder, slope_dir
 		)
 
 		var desired_vel: Vector2 = Vector2.ZERO
@@ -539,9 +593,9 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 		_apply_soldier_motion(s, dt, is_mounted_unit)
 		_step_soldier_facing(s, sq, dt, desired_facing, engaging_close, nearest_enemy, dist_to_nearest, melee_reach)
 		_step_soldier_charge_momentum(s, sq, dt, base_speed, in_water, forest_cover, snow_depth)
-		_step_soldier_stamina(s, sq, dt, armor_load, slope_dir, in_water, forest_cover, snow_depth, climbing_ladder)
+		_step_soldier_stamina(s, sq, dt, armor_load, slope_dir, in_water, forest_cover, snow_depth, desert_heat, climbing_ladder)
 
-		# Combat actions: charge impact, melee, ranged
+		# Combat actions: charge impact, melee, thrown weapons (throwing axes / javelins), primary ranged
 		if is_mounted_unit and s.charge_momentum >= 0.42 and s.impact_cooldown <= 0.0:
 			var impact_target: SoldierSim = _find_nearest_enemy_soldier(s.pos, sq.team, 1.9, pursue_target_id)
 			if impact_target != null:
@@ -550,14 +604,31 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 		if nearest_enemy != null and dist_to_nearest <= melee_reach and s.attack_timer <= 0.0:
 			_resolve_melee_attack(s, sq, nearest_enemy)
 			s.attack_timer = atk_cooldown * SoldierSim.get_fatigue_cooldown_mult(s.stamina) * rng.randf_range(0.88, 1.14)
-		elif is_ranged_unit and s.ammo > 0 and not s.in_melee and s.attack_timer <= 0.0 and sq.fire_at_will:
-			if s.vel.length() < 1.8:
-				var fired: bool = _try_fire_ranged(s, sq, target_enemy_sq)
-				if fired:
-					var ranged_cd_mult: float = lerpf(1.0, SoldierSim.get_fatigue_cooldown_mult(s.stamina), 0.55)
-					s.attack_timer = atk_cooldown * ranged_cd_mult * rng.randf_range(0.9, 1.15)
+		elif not climbing_ladder:
+			var threw_now: bool = false
+			if has_thrown_unit and s.thrown_ammo > 0 and not s.in_melee and s.thrown_timer <= 0.0 and sq.fire_at_will:
+				var threw: bool = _try_throw_weapon(s, sq, target_enemy_sq)
+				if threw:
+					var throw_cd_mult: float = lerpf(1.0, SoldierSim.get_fatigue_cooldown_mult(s.stamina), 0.55)
+					s.thrown_timer = thrown_cooldown * throw_cd_mult * rng.randf_range(0.9, 1.15)
+					if is_ranged_unit:
+						# Share weapon recovery so dual-weapon skirmishers do not fire a bow 0.05s after throwing a javelin
+						s.attack_timer = maxf(s.attack_timer, s.thrown_timer)
+					threw_now = true
 				else:
-					s.attack_timer = 0.35
+					s.thrown_timer = 0.35
+
+			if not threw_now and is_ranged_unit and s.ammo > 0 and not s.in_melee and s.attack_timer <= 0.0 and sq.fire_at_will:
+				var can_fire_now: bool = is_horse_archer_unit or (s.vel.length() < 1.8)
+				if can_fire_now:
+					var fired: bool = _try_fire_ranged(s, sq, target_enemy_sq)
+					if fired:
+						var ranged_cd_mult: float = lerpf(1.0, SoldierSim.get_fatigue_cooldown_mult(s.stamina), 0.55)
+						s.attack_timer = atk_cooldown * ranged_cd_mult * rng.randf_range(0.9, 1.15)
+						if has_thrown_unit:
+							s.thrown_timer = maxf(s.thrown_timer, s.attack_timer)
+					else:
+						s.attack_timer = 0.35
 
 	if sq.order == SquadSim.Order.MOVE:
 		var has_next_wp: bool = not sq.order_queue.is_empty()
@@ -616,7 +687,8 @@ func _step_routing_soldier(
 	armor_load: float,
 	in_water: bool,
 	forest_cover: float,
-	snow_depth: float
+	snow_depth: float,
+	desert_heat: float = 0.0
 ) -> void:
 	s.routing = true
 	s.in_melee = false
@@ -630,6 +702,8 @@ func _step_routing_soldier(
 		flee_speed *= lerpf(1.0, 0.72 if s.mounted else 0.92, forest_cover)
 	if snow_depth >= 0.50:
 		flee_speed *= lerpf(1.0, 0.78 if s.mounted else 0.86, snow_depth)
+	if desert_heat >= 0.50:
+		flee_speed *= lerpf(1.0, 0.95, desert_heat)
 	s.vel = s.vel.lerp(flee_dir * flee_speed, minf(1.0, dt * 6.0))
 	var next_flee: Vector2 = s.pos + (s.vel + s.knockback) * dt
 	if siege_layout != null:
@@ -639,7 +713,8 @@ func _step_routing_soldier(
 	if s.vel.length_squared() > 0.05:
 		s.facing = s.vel.normalized()
 	var snow_drain: float = 1.2 * snow_depth if snow_depth >= 0.50 else 0.0
-	s.stamina = maxf(0.0, s.stamina - (1.8 * armor_load + snow_drain) * dt)
+	var heat_drain: float = 0.75 * armor_load * desert_heat if desert_heat >= 0.50 else 0.0
+	s.stamina = maxf(0.0, s.stamina - (1.8 * armor_load + snow_drain + heat_drain) * dt)
 	if terrain.is_outside_bounds(s.pos, 1.5):
 		s.exited_map = true
 
@@ -660,6 +735,7 @@ func _compute_soldier_max_speed(
 	in_water: bool,
 	forest_cover: float,
 	snow_depth: float,
+	desert_heat: float,
 	climbing_ladder: bool,
 	slope_dir: float
 ) -> float:
@@ -670,6 +746,8 @@ func _compute_soldier_max_speed(
 		spd *= lerpf(1.0, 0.66 if s.mounted else 0.90, forest_cover)
 	if snow_depth >= 0.50:
 		spd *= lerpf(1.0, 0.70 if s.mounted else 0.82, snow_depth)
+	if desert_heat >= 0.50:
+		spd *= lerpf(1.0, 0.94 if s.mounted else 0.96, desert_heat)
 	if climbing_ladder:
 		spd *= 0.58
 	if slope_dir != 0.0:
@@ -731,6 +809,10 @@ func _step_soldier_charge_momentum(
 	if not s.mounted:
 		s.charge_momentum = 0.0
 		return
+	# Skirmishing horse archers with ammo do not build lance-charge momentum unless explicitly charging
+	if sq.is_horse_archer() and s.ammo > 0 and sq.order != SquadSim.Order.CHARGE:
+		s.charge_momentum = maxf(0.0, s.charge_momentum - dt * 1.8)
+		return
 	var fatigue_charge_mult: float = SoldierSim.get_fatigue_charge_mult(s.stamina)
 	var momentum_cap: float = fatigue_charge_mult
 	var build_rate: float = 0.62 * fatigue_charge_mult
@@ -765,15 +847,19 @@ func _step_soldier_stamina(
 	in_water: bool,
 	forest_cover: float,
 	snow_depth: float,
+	desert_heat: float,
 	climbing_ladder: bool
 ) -> void:
 	var in_snow: bool = snow_depth >= 0.50
 	var in_forest: bool = forest_cover >= 0.25
+	var in_desert: bool = desert_heat >= 0.50
 	var stam_delta: float = 0.0
 	if s.in_melee:
 		stam_delta = -2.6 * armor_load
 		if in_snow:
 			stam_delta -= 0.9 * snow_depth
+		if in_desert:
+			stam_delta -= 0.75 * armor_load * desert_heat
 		if in_water:
 			stam_delta -= 1.0
 	elif s.vel.length() >= 0.45:
@@ -789,6 +875,8 @@ func _step_soldier_stamina(
 			stam_delta -= 2.4
 		if in_snow:
 			stam_delta -= (2.3 if s.mounted else 1.45) * snow_depth
+		if in_desert:
+			stam_delta -= (0.95 if s.mounted else 0.85) * armor_load * desert_heat
 		if in_forest:
 			stam_delta -= (1.65 if s.mounted else 0.35) * forest_cover
 		if climbing_ladder:
@@ -801,6 +889,8 @@ func _step_soldier_stamina(
 			rec_rate *= 0.50
 		if in_snow:
 			rec_rate *= lerpf(1.0, 0.72, snow_depth)
+		if in_desert:
+			rec_rate *= lerpf(1.0, 0.84, desert_heat)
 		stam_delta = rec_rate
 	s.stamina = clampf(s.stamina + stam_delta * dt, 0.0, 100.0)
 
@@ -1011,19 +1101,24 @@ func _try_fire_ranged(shooter: SoldierSim, sq: SquadSim, preferred_sq: SquadSim)
 	var target: SoldierSim = living_targets[rng.randi_range(0, living_targets.size() - 1)]
 	var target_y: float = terrain.get_height(target.pos.x, target.pos.y)
 
-	# Face target
+	# Face target (galloping horse archers keep smooth movement facing while loosing Parthian shots)
 	var to_t: Vector2 = (target.pos - shooter.pos)
 	var horiz_dist: float = to_t.length()
 	if horiz_dist < 2.0:
 		return false
-	shooter.facing = to_t / horiz_dist
+	var aim_dir: Vector2 = to_t / horiz_dist
+	var moving_shot: bool = shooter.vel.length() > 2.5
+	if not moving_shot:
+		shooter.facing = aim_dir
 
 	var proj_speed: float = maxf(18.0, float(sq.unit_def.get("projectile_speed", 34.0)))
 	var flight_t: float = clampf(horiz_dist / proj_speed, 0.15, 2.8)
 
-	# Lead moving target + accuracy dispersion (slight obstruction when shooting from dense woods)
+	# Lead moving target + accuracy dispersion (slight obstruction in dense woods or while galloping)
 	var accuracy: float = clampf(float(sq.unit_def.get("ranged_accuracy", 0.72)), 0.2, 0.98)
 	var spread_rad: float = (1.0 - accuracy) * horiz_dist * 0.095
+	if moving_shot:
+		spread_rad *= 1.18
 	if terrain.is_in_forest(shooter.pos.x, shooter.pos.y):
 		spread_rad *= 1.18
 	var aim_2d: Vector2 = target.pos + target.vel * (flight_t * 0.68) + Vector2(
@@ -1032,7 +1127,7 @@ func _try_fire_ranged(shooter: SoldierSim, sq: SquadSim, preferred_sq: SquadSim)
 	)
 	var aim_y: float = terrain.get_height(aim_2d.x, aim_2d.y) + (1.45 if target.mounted else 1.05)
 
-	var start_pos: Vector3 = Vector3(shooter.pos.x, shooter_y + 1.35, shooter.pos.y)
+	var start_pos: Vector3 = Vector3(shooter.pos.x, shooter_y + (1.75 if shooter.mounted else 1.35), shooter.pos.y)
 	var delta_x: float = aim_2d.x - start_pos.x
 	var delta_z: float = aim_2d.y - start_pos.z
 	var delta_y: float = aim_y - start_pos.y
@@ -1049,6 +1144,7 @@ func _try_fire_ranged(shooter: SoldierSim, sq: SquadSim, preferred_sq: SquadSim)
 	elif dh_elev < -1.5:
 		elev_mult = 0.90
 
+	var role_str: String = String(sq.unit_def.get("role", ""))
 	var p: ProjectileSim = ProjectileSim.new()
 	p.id = _next_projectile_id
 	_next_projectile_id += 1
@@ -1061,13 +1157,125 @@ func _try_fire_ranged(shooter: SoldierSim, sq: SquadSim, preferred_sq: SquadSim)
 	p.damage = float(sq.unit_def.get("attack_damage", 20.0)) * elev_mult
 	p.armor_pierce = float(sq.unit_def.get("armor_pierce", 0.4))
 	p.launch_y = shooter_y
+	p.kind = "arrow" if (role_str == "archer" or role_str == "horse_archer") else "bolt"
 
 	projectiles.append(p)
 	shooter.ammo = maxi(0, shooter.ammo - 1)
 	shooter.stamina = maxf(0.0, shooter.stamina - 2.0)
 	shooter.recent_fire_timer = 1.6
 	shooter.attack_lunge = 0.45
-	shooter.attack_dir = shooter.facing
+	shooter.attack_dir = aim_dir
+	return true
+
+
+func _try_throw_weapon(thrower: SoldierSim, sq: SquadSim, preferred_sq: SquadSim) -> bool:
+	var base_range: float = float(sq.unit_def.get("thrown_range", 18.0))
+	var thrower_y: float = terrain.get_height(thrower.pos.x, thrower.pos.y)
+
+	var target_sq: SquadSim = null
+	var pref_valid: bool = preferred_sq != null and (
+		preferred_sq.get_fighting_count() > 0
+		or (sq.pursue_routing and preferred_sq.get_alive_count() > 0)
+	)
+	if pref_valid:
+		var pref_c: Vector2 = preferred_sq.get_centroid()
+		var pref_dh: float = thrower_y - terrain.get_height(pref_c.x, pref_c.y)
+		var eff_range: float = base_range + clampf(pref_dh * 0.9, -2.5, 6.0)
+		var d_pref: float = thrower.pos.distance_to(pref_c)
+		if d_pref >= 4.2 and d_pref <= eff_range + 3.5:
+			target_sq = preferred_sq
+
+	if target_sq == null:
+		var best_dist: float = INF
+		for other in squads:
+			if other.team == sq.team or other.get_fighting_count() <= 0:
+				continue
+			var c: Vector2 = other.get_centroid()
+			var dh: float = thrower_y - terrain.get_height(c.x, c.y)
+			var eff_range: float = base_range + clampf(dh * 0.9, -2.5, 6.0)
+			var d: float = thrower.pos.distance_to(c)
+			if d >= 4.2 and d <= eff_range and d < best_dist:
+				best_dist = d
+				target_sq = other
+
+	if target_sq == null:
+		return false
+
+	var living_targets: Array[SoldierSim] = []
+	for ts in target_sq.soldiers:
+		if ts.alive and not ts.exited_map:
+			living_targets.append(ts)
+	if living_targets.is_empty():
+		return false
+
+	var target: SoldierSim = living_targets[rng.randi_range(0, living_targets.size() - 1)]
+	var to_t: Vector2 = target.pos - thrower.pos
+	var horiz_dist: float = to_t.length()
+	var target_y: float = terrain.get_height(target.pos.x, target.pos.y)
+	var max_allowed: float = base_range + clampf((thrower_y - target_y) * 0.9, -2.5, 6.0) + 3.0
+	if horiz_dist < 4.2 or horiz_dist > max_allowed:
+		return false
+
+	var aim_dir: Vector2 = to_t / horiz_dist
+	if thrower.vel.length() < 1.8:
+		thrower.facing = aim_dir
+
+	var weapon_kind: String = sq.get_thrown_weapon_kind()
+	if weapon_kind != "throwing_axe" and weapon_kind != "javelin":
+		weapon_kind = "javelin"
+	var proj_speed: float = maxf(16.0, float(sq.unit_def.get("thrown_speed", 26.0)))
+	var flight_t: float = clampf(horiz_dist / proj_speed, 0.14, 2.2)
+
+	var accuracy: float = clampf(float(sq.unit_def.get("thrown_accuracy", 0.76)), 0.25, 0.96)
+	var spread_rad: float = (1.0 - accuracy) * horiz_dist * 0.09
+	if thrower.vel.length() > 1.8:
+		spread_rad *= 1.14
+	if terrain.is_in_forest(thrower.pos.x, thrower.pos.y):
+		spread_rad *= 1.15
+	var aim_2d: Vector2 = target.pos + target.vel * (flight_t * 0.62) + Vector2(
+		rng.randf_range(-spread_rad, spread_rad),
+		rng.randf_range(-spread_rad, spread_rad)
+	)
+	var aim_y: float = terrain.get_height(aim_2d.x, aim_2d.y) + (1.45 if target.mounted else 1.05)
+
+	var start_pos: Vector3 = Vector3(thrower.pos.x, thrower_y + 1.42, thrower.pos.y)
+	var vx: float = (aim_2d.x - start_pos.x) / flight_t
+	var vz: float = (aim_2d.y - start_pos.z) / flight_t
+	var vy: float = ((aim_y - start_pos.y) + 0.5 * GRAVITY * flight_t * flight_t) / flight_t
+
+	var dh_elev: float = thrower_y - target_y
+	var elev_mult: float = 1.0 + clampf((dh_elev / 3.0) * 0.12, 0.0, 0.30) if dh_elev > 0.3 else (0.92 if dh_elev < -1.5 else 1.0)
+
+	var p: ProjectileSim = ProjectileSim.new()
+	p.id = _next_projectile_id
+	_next_projectile_id += 1
+	p.pos = start_pos
+	p.prev_pos = start_pos
+	p.vel = Vector3(vx, vy, vz)
+	p.team = sq.team
+	p.source_squad_id = sq.id
+	p.source_soldier_id = thrower.id
+	p.damage = float(sq.unit_def.get("thrown_damage", 28.0)) * elev_mult
+	p.armor_pierce = float(sq.unit_def.get("thrown_armor_pierce", 0.40))
+	p.launch_y = thrower_y
+	p.kind = weapon_kind
+	if weapon_kind == "throwing_axe":
+		# Heavy throwing axes punch through shields and spin end-over-end
+		p.shield_pen = 0.22
+		p.anti_cavalry_mult = 1.0
+		p.spin_rate = 14.0
+	else:
+		# Desert javelins pierce shields and punish mounted charges
+		p.shield_pen = 0.14
+		p.anti_cavalry_mult = 1.32
+		p.spin_rate = 0.0
+
+	projectiles.append(p)
+	thrower.thrown_ammo = maxi(0, thrower.thrown_ammo - 1)
+	thrower.stamina = maxf(0.0, thrower.stamina - 2.2)
+	thrower.recent_fire_timer = 1.1
+	thrower.attack_lunge = 0.65
+	thrower.attack_dir = aim_dir
 	return true
 
 
@@ -1125,22 +1333,26 @@ func _step_projectiles(dt: float) -> void:
 				var dir_mult: float = 1.0 if is_frontal else (1.35 if dot_front >= -0.35 else 1.6)
 				var ranged_vuln: float = float(def_sq.formation_def.get("ranged_vuln_mult", 1.0))
 				var raw_dmg: float = p.damage * dir_mult * ranged_vuln
+				if hit_soldier.mounted and p.anti_cavalry_mult > 1.0:
+					raw_dmg *= p.anti_cavalry_mult
 				if def_forest_cov >= 0.25:
 					raw_dmg *= lerpf(1.0, 0.82, def_forest_cov)
 				# Siege rampart crenellations grant 45% incoming frontal ranged cover reduction
 				if siege_layout != null and is_frontal and siege_layout.is_on_rampart(hit_soldier.pos):
 					raw_dmg *= 0.55
-				# Plunging fire from commanding ridges or battlements partially arcs over frontal shields
+				# Plunging fire + throwing-weapon shield penetration partially bypasses frontal shields
 				var dh_plunge: float = p.launch_y - ground_y
 				var plunge_shield_pen: float = clampf((dh_plunge - 3.0) / 10.0 * 0.14, 0.0, 0.14) if dh_plunge > 3.0 else 0.0
-				var blocked: bool = _apply_damage(src_soldier, src_sq, hit_soldier, def_sq, raw_dmg, p.armor_pierce, is_frontal, true, dir_mult, plunge_shield_pen)
+				var total_shield_pen: float = plunge_shield_pen + p.shield_pen
+				var blocked: bool = _apply_damage(src_soldier, src_sq, hit_soldier, def_sq, raw_dmg, p.armor_pierce, is_frontal, true, dir_mult, total_shield_pen)
 				if not blocked:
-					def_sq.shock_penalty = minf(40.0, def_sq.shock_penalty + 1.2)
+					var shock_add: float = 1.8 if p.kind == "throwing_axe" else (1.5 if p.kind == "javelin" else 1.2)
+					def_sq.shock_penalty = minf(40.0, def_sq.shock_penalty + shock_add)
 				_push_event(recent_melee_hits, {
 					"pos": p.pos,
 					"dir": -incoming_2d,
 					"blocked": blocked,
-					"heavy": not blocked and p.armor_pierce >= 0.5,
+					"heavy": not blocked and (p.armor_pierce >= 0.5 or p.kind == "throwing_axe" or p.kind == "javelin"),
 					"team": p.team,
 				})
 			p.alive = false
@@ -1239,10 +1451,28 @@ func _step_morale(dt: float) -> void:
 	# Locate living commanders per team
 	var cmd_alive: Dictionary = {0: false, 1: false}
 	var cmd_pos: Dictionary = {0: Vector2.ZERO, 1: Vector2.ZERO}
+	var siege_t0_fighting: int = 0
+	var siege_t0_can_assault: bool = false
+	var siege_t1_fighting: int = 0
 	for sq in squads:
 		if sq.is_commander_squad and sq.has_living_commander():
 			cmd_alive[sq.team] = true
 			cmd_pos[sq.team] = sq.get_commander_position()
+		if siege_layout != null and sq.get_fighting_count() > 0:
+			if sq.team == 0:
+				siege_t0_fighting += 1
+				var c0: Vector2 = sq.get_centroid()
+				if not sq.is_mounted() or sq.has_ammo() or sq.has_thrown_ammo() or siege_layout.is_inside_courtyard(c0) or siege_layout.is_on_rampart(c0):
+					siege_t0_can_assault = true
+			elif sq.team == 1:
+				siege_t1_fighting += 1
+	var siege_assault_exhausted: bool = (
+		siege_layout != null
+		and elapsed_time > 10.0
+		and siege_t0_fighting > 0
+		and siege_t1_fighting > 0
+		and not siege_t0_can_assault
+	)
 
 	for sq in squads:
 		if sq.get_alive_count() <= 0:
@@ -1259,6 +1489,22 @@ func _step_morale(dt: float) -> void:
 
 		if sq.order == SquadSim.Order.ROUTING:
 			_step_routing_morale(sq, dt, base_morale, alive_ratio, in_cmd_aura, team_cmd_dead)
+			continue
+
+		if siege_assault_exhausted and sq.team == 0:
+			# Mounted-only attackers with 0 ammo cannot breach sealed castle walls: collapse morale cleanly instead of soft-locking
+			sq.morale = maxf(0.0, sq.morale - dt * 16.0)
+			if sq.morale <= 12.0:
+				sq.order = SquadSim.Order.ROUTING
+				sq.clear_order_queue()
+				sq.rout_triggered = true
+				sq.rout_count += 1
+				sq.rout_elapsed = 0.0
+				sq.pursue_routing = false
+				sq.shattered = true
+				for s in sq.soldiers:
+					if s.alive:
+						s.routing = true
 			continue
 
 		var target_m: float = base_morale
@@ -1610,7 +1856,7 @@ func _get_directional_multiplier(dot_front: float) -> float:
 
 func _default_formation_for_unit(unit_def: Dictionary) -> String:
 	if bool(unit_def.get("mounted", false)):
-		return "wedge"
+		return "loose" if int(unit_def.get("ammo", 0)) > 0 else "wedge"
 	if int(unit_def.get("ammo", 0)) > 0:
 		return "loose"
 	if float(unit_def.get("shield_block_front", 0.0)) >= 0.45:

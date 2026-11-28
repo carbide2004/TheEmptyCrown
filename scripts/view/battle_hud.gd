@@ -209,6 +209,8 @@ func set_drag_elevation_pill(active: bool, screen_pos: Vector2 = Vector2.ZERO, e
 			_elev_pill_label.add_theme_color_override("font_color", Color(0.55, 0.88, 1.0))
 		elif tag.find("雪地") >= 0:
 			_elev_pill_label.add_theme_color_override("font_color", Color(0.76, 0.92, 1.0))
+		elif tag.find("沙漠") >= 0:
+			_elev_pill_label.add_theme_color_override("font_color", Color(0.98, 0.80, 0.44))
 		else:
 			_elev_pill_label.add_theme_color_override("font_color", COLOR_TEXT_MAIN)
 
@@ -398,14 +400,20 @@ func _refresh_squad_cards(world: BattleWorld, selected_ids: Array[int]) -> void:
 		bar_stamina.value = sq.cached_avg_stamina
 
 		if bar_ammo != null and lbl_ammo != null:
-			var max_ammo: int = maxi(1, sq.get_max_ammo())
-			var avg_ammo: int = int(round(sq.get_average_ammo()))
+			var is_thrown_only: bool = bool(w.get("ammo_is_thrown", false))
+			var has_dual_thrown: bool = bool(w.get("has_dual_thrown", false))
+			var max_ammo: int = maxi(1, sq.get_max_thrown_ammo() if is_thrown_only else sq.get_max_ammo())
+			var avg_ammo: int = int(round(sq.get_average_thrown_ammo() if is_thrown_only else sq.get_average_ammo()))
 			bar_ammo.value = clampf(float(avg_ammo) / float(max_ammo) * 100.0, 0.0, 100.0)
-			var ammo_txt: String = "弹尽" if avg_ammo <= 0 else "%d/%d" % [avg_ammo, max_ammo]
+			var ammo_txt: String = "掷尽" if (is_thrown_only and avg_ammo <= 0) else ("弹尽" if avg_ammo <= 0 else "%d/%d" % [avg_ammo, max_ammo])
+			if has_dual_thrown:
+				var avg_t: int = int(round(sq.get_average_thrown_ammo()))
+				var tag_t: String = "斧" if sq.get_thrown_weapon_kind() == "throwing_axe" else "标"
+				ammo_txt = "%s·%s%d" % [ammo_txt, tag_t, avg_t]
 			if ammo_txt != String(w.get("last_ammo_txt", "")):
 				w["last_ammo_txt"] = ammo_txt
 				lbl_ammo.text = ammo_txt
-				var ammo_col: Color = Color(0.95, 0.36, 0.32) if avg_ammo <= 0 else (Color(0.96, 0.72, 0.28) if avg_ammo * 4 <= max_ammo else Color(0.68, 0.84, 0.96))
+				var ammo_col: Color = Color(0.95, 0.36, 0.32) if avg_ammo <= 0 else (Color(0.96, 0.72, 0.28) if avg_ammo * 4 <= max_ammo else (Color(0.96, 0.78, 0.44) if is_thrown_only else Color(0.68, 0.84, 0.96)))
 				lbl_ammo.add_theme_color_override("font_color", ammo_col)
 
 		var stam_col_key: int = 2 if f_tier >= SoldierSim.FatigueTier.VERY_TIRED else (1 if f_tier >= SoldierSim.FatigueTier.TIRED else 0)
@@ -749,7 +757,7 @@ func _build_scene_generator_panel() -> void:
 	_scene_gen_panel.offset_left = 14.0
 	_scene_gen_panel.offset_top = 92.0
 	_scene_gen_panel.offset_right = 338.0
-	_scene_gen_panel.offset_bottom = 486.0
+	_scene_gen_panel.offset_bottom = 582.0
 	_scene_gen_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_scene_gen_panel.add_theme_stylebox_override("panel", _make_panel_style(COLOR_BG_DARK, COLOR_BORDER_GOLD, 2))
 	_root.add_child(_scene_gen_panel)
@@ -788,7 +796,7 @@ func _build_scene_generator_panel() -> void:
 		mode_hb.add_child(btn)
 		_mode_buttons[mid] = btn
 
-	# 2. Biome Selector (2x2 Grid)
+	# 2. Biome Selector (2-column Grid for all 5 biomes)
 	vb.add_child(_make_label("地理风貌", 12, COLOR_TEXT_DIM))
 	var biome_grid: GridContainer = GridContainer.new()
 	biome_grid.columns = 2
@@ -801,6 +809,7 @@ func _build_scene_generator_panel() -> void:
 		["highland", "格雷石山地"],
 		["snow", "霜原雪地"],
 		["steppe", "阿什兰荒原"],
+		["desert", "日轮沙漠"],
 	]
 	for bs in biome_specs:
 		var bid: String = String(bs[0])
@@ -1094,9 +1103,23 @@ func _create_squad_card(
 
 	var a_bar: ProgressBar = null
 	var a_lbl: Label = null
+	var ammo_is_thrown: bool = false
+	var has_dual_thrown: bool = false
 	if sq.is_ranged():
 		var max_ammo: int = sq.get_max_ammo()
-		var a_row: Dictionary = _add_card_stat_bar(vb, "箭", Color(0.45, 0.72, 0.92), 6.0, 100.0, "%d/%d" % [max_ammo, max_ammo])
+		var init_txt: String = "%d/%d" % [max_ammo, max_ammo]
+		if sq.has_thrown_weapon():
+			has_dual_thrown = true
+			var tag_d: String = "斧" if sq.get_thrown_weapon_kind() == "throwing_axe" else "标"
+			init_txt = "%s·%s%d" % [init_txt, tag_d, sq.get_max_thrown_ammo()]
+		var a_row: Dictionary = _add_card_stat_bar(vb, "箭", Color(0.45, 0.72, 0.92), 6.0, 100.0, init_txt)
+		a_bar = a_row["bar"] as ProgressBar
+		a_lbl = a_row["val"] as Label
+	elif sq.has_thrown_weapon():
+		ammo_is_thrown = true
+		var max_t: int = sq.get_max_thrown_ammo()
+		var tag_t: String = "斧" if sq.get_thrown_weapon_kind() == "throwing_axe" else "标"
+		var a_row: Dictionary = _add_card_stat_bar(vb, tag_t, Color(0.90, 0.68, 0.34), 6.0, 100.0, "%d/%d" % [max_t, max_t])
 		a_bar = a_row["bar"] as ProgressBar
 		a_lbl = a_row["val"] as Label
 
@@ -1109,6 +1132,8 @@ func _create_squad_card(
 		"stamina": s_row["bar"] as ProgressBar,
 		"ammo_bar": a_bar,
 		"ammo_lbl": a_lbl,
+		"ammo_is_thrown": ammo_is_thrown,
+		"has_dual_thrown": has_dual_thrown,
 		"last_ammo_txt": "",
 	}
 

@@ -82,3 +82,40 @@ Verified via:
   - Test 6 (Integrated Snow+Forest+River 112v112): Finished cleanly in `58.6s`, `7` forest zones, `min_stam=0.0`, `5` organic rallies, `0` NaNs
   - Test 7 (Edge-Case Regressions): Ranged pursuit of routing squad fires `22` bolts, siege wall blocks pursuit suppression (`siege_wall_rally=true`), partial map-exit before rally preserves exact `BattleResult` / `has_ammo()` / `get_commander_position()`, and AI-vs-AI river+forest skirmish (`seed=202604`) converges in `47.6s` (fixing a 180s ping-pong stalemate)
 
+---
+
+## 2026-11-28 — v0.6.0 Full 6-Faction Roster, Horse Archer Skirmish AI, Thrown Weapons & Desert Biome
+
+### Core Formulas & Systems Added
+
+1. **Ashland Horse Archer Fire-on-the-Move & Skirmish/Kiting AI (`scripts/sim/battle_world.gd`, `scripts/sim/battle_ai.gd`, `scripts/sim/squad_sim.gd`)**
+   - `SquadSim.is_horse_archer()` (`is_mounted() and is_ranged()`) enables firing while galloping at full speed (`moving_shot` dispersion `1.18x`, smooth gallop facing while aiming Parthian shots via `attack_dir`).
+   - Horse archers holding ammo do not accumulate lance-charge momentum unless explicitly ordered `CHARGE` (preventing 4x charge stamina burn while kiting).
+   - Dedicated `BattleAI._step_horse_archer_skirmish()` maintains standoff band `[48%..80%]` of `attack_range` (`~17m..32m`) in `loose` formation with Cantabrian-circle tangential orbiting and map-edge inward steering; automatically falls back into melee cavalry role when ammo reaches `0`.
+   - Player right-click `ATTACK_SQUAD` on an enemy with ammo-bearing horse archers skirmish-orbits instead of charging headfirst into melee.
+
+2. **Secondary Thrown Weapons — Throwing Axes & Javelins (`data/units.json`, `scripts/sim/soldier_sim.gd`, `scripts/sim/projectile_sim.gd`, `scripts/sim/battle_world.gd`)**
+   - Separate `thrown_*` schema keeps melee `shield_infantry` roles intact (`is_ranged() == false`, zero melee sidearm penalty) and preserves all `test_data_integrity.gd` invariants.
+   - **Valgard Throwing Axes** (`valgard_warrior` 2×, `valgard_veteran` 2×, `valgard_huscarl` 3×): range `16.0–18.5m`, dmg `23–31`, AP `0.34–0.42`, `shield_pen = 0.22`, morale shock `+1.8`, spinning flight (`spin_rate = 14.0 rad/s`).
+   - **Solari Javelins** (`solari_veteran_footman` 2×, `solari_infantry` 2×, `solari_guard` 3×, `solari_skirmisher` 4×): range `20.0–25.0m`, dmg `22–29`, AP `0.32–0.40`, `shield_pen = 0.14`, `anti_cavalry_mult = 1.32`, morale shock `+1.5`.
+   - Fired both while advancing and while holding formation within `[4.2m, eff_thrown_range]`.
+
+3. **Desert Biome (`desert` — 日轮沙漠) (`scripts/sim/terrain_height_field.gd`, `scripts/sim/battle_world.gd`, `assets/shaders/terrain.gdshader`, `scripts/view/terrain_mesh_view.gd`, `scripts/view/battle_view.gd`, `scripts/view/pre_battle_panel.gd`, `scripts/view/battle_hud.gd`)**
+   - Wind-sculpted dune heightfield undulations, sparse oasis copses (`0.18x`), golden windswept sand/sandstone shader (`biome_id == 4`), warm desert sky/haze, oasis river palette, and sand/heat stamina drain (`+0.85–0.95 * armor_load * desert_heat` moving, `0.84x` idle rest, excluded inside oasis river water).
+
+### Verified v0.6.0 Headless Simulation Results (All 5 Suites + View/Shader Compile PASS)
+
+- `tests/test_data_integrity.gd`: **PASS** (0 errors, 6 factions, 56 units)
+- `tests/run_balance_sim.gd`: **5/5 PASS** (bit-for-bit preserved; Scenario 5: `39.0s`, Winner: Team 1)
+- `tests/test_siege_and_gen.gd`: **6/6 PASS** (Test 6: `73.5s`, `8` ladder raises, `17` courtyard attackers, keep capture `1.00` in `12.1s`)
+- `tests/test_v040_mechanics.gd`: **7/7 PASS** (bit-for-bit preserved)
+- `tests/test_v060_factions.gd`: **7/7 PASS**
+  - Test 1 (Dedicated 6-Faction Sprites): `11/11` new sprites present on disk, `0` missing, `0` cross-faction placeholder leaks
+  - Test 2 (Distinct 6-Faction Default Rosters): `6/6` unique curated field & siege presets
+  - Test 3 (Horse Archer Skirmish & Kiting): `194` arrows fired (`139` moving events), avg standoff `22.1m`, `0` melee ticks with ammo, `14/14` survivors, `937` DMG; `0`-ammo fallback charges cleanly; player `ATTACK_SQUAD` skirmishes (`72` shots, `0` melee)
+  - Test 4 (Throwing Axes & Javelins): `41` spinning axes (`243` pre-melee DMG vs shield wall); `32` guard + `48` skirmisher anti-cav javelins (`1351` DMG vs knights, dual-weapon cooldown synchronized); `0` out-of-range wasted throws
+  - Test 5 (Desert Biome): deterministic, `33/36` dune height delta vs temperate, sparse oases (`1 < 6`), water excludes desert heat, heavy march stamina `68.9 < 74.5`, desert siege initializes cleanly
+  - Test 6 (6-Faction Cross Matchups): `valgard > frostmarch` (`48.4s`, `25` vs `73` cas), `solari > ashland` (`27.4s`, `64` vs `10` cas), `solari > aurelia` (`38.3s`, `26` vs `53` cas), `valgard > greystone` (`92.5s`, `50` vs `72` cas), `frostmarch > ashland` (`97.3s`, `75` vs `65` cas) — `0` NaNs across all 5 battles
+  - Test 7 (Edge-Case Regressions): explicit `CHARGE` on ammo-bearing horse archers closes into melee (`ha_chg=true`), `solari_skirmisher` shared recovery prevents bow+javelin double-dip (`3s=32j+0b`, `12s=49b`), `0` duplicate siege defender spawns, `0` mid-ladder throws, 0-ammo mounted-only siege attackers withdraw cleanly (`15.5s`), player siege horse archers stay south of walls (`min_z=2.0m`, `95` shots)
+
+

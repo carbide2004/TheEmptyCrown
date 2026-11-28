@@ -163,8 +163,23 @@ static func create_default_faction_roster(
 	faction_id: String,
 	is_siege: bool = false
 ) -> Array[Dictionary]:
-	## Builds an authentic, balanced 5-6 squad army preset for any of the 6 factions from units.json.
+	## Builds a distinct, authentic 5-6 squad army preset for each of the 6 kingdoms from units.json.
 	var roster: Array[Dictionary] = []
+	var preset_specs: Array = _get_curated_faction_preset(faction_id, is_siege)
+	if not preset_specs.is_empty():
+		var valid_all: bool = true
+		for spec_var in preset_specs:
+			var spec: Array = spec_var as Array
+			var udef: Dictionary = registry.get_unit(String(spec[0]))
+			if udef.is_empty():
+				valid_all = false
+				break
+			roster.append(_make_roster_entry(udef, int(spec[1]), bool(spec[2])))
+		if valid_all and not roster.is_empty():
+			return roster
+		roster.clear()
+
+	# Generic fallback for any custom/modded faction
 	var fac_units: Array[Dictionary] = registry.get_units_by_faction(faction_id)
 	if fac_units.is_empty():
 		return roster
@@ -179,7 +194,6 @@ static func create_default_faction_roster(
 	var fallback_foot: Dictionary = best_shield if not best_shield.is_empty() else (best_pike if not best_pike.is_empty() else (best_levy if not best_levy.is_empty() else fac_units[fac_units.size() - 1]))
 
 	if is_siege:
-		# Siege preset favors foot infantry + ranged so units can climb/defend the 4 ladders cleanly
 		var cmd_u: Dictionary = fallback_foot
 		var line_u: Dictionary = best_shield if not best_shield.is_empty() else fallback_foot
 		var spec_u: Dictionary = best_pike if not best_pike.is_empty() else (best_levy if not best_levy.is_empty() else line_u)
@@ -191,13 +205,12 @@ static func create_default_faction_roster(
 		roster.append(_make_roster_entry(rng_u if not best_ranged_foot.is_empty() else line_u, 18, false))
 		return roster
 
-	# Field preset: Commander + 2 Frontline + 1 Specialist/Levy + 1-2 Ranged + 1 Cavalry wing (if faction has cav)
 	var cmd_field: Dictionary = best_cav if not best_cav.is_empty() else fallback_foot
 	var front_a: Dictionary = best_shield if not best_shield.is_empty() else (best_cav if not best_cav.is_empty() else fallback_foot)
 	var front_b: Dictionary = best_pike if not best_pike.is_empty() else front_a
 	var ranged_u: Dictionary = best_ranged_any if not best_ranged_any.is_empty() else front_a
 	var flank_u: Dictionary = best_cav if not best_cav.is_empty() else (best_horse_arch if not best_horse_arch.is_empty() else front_b)
-	var support_u: Dictionary = best_levy if (not best_levy.is_empty() and faction_id == "aurelia") else ranged_u
+	var support_u: Dictionary = best_levy if not best_levy.is_empty() else ranged_u
 
 	roster.append(_make_roster_entry(cmd_field, -1, true))
 	roster.append(_make_roster_entry(front_a, -1, false))
@@ -206,6 +219,119 @@ static func create_default_faction_roster(
 	roster.append(_make_roster_entry(ranged_u, -1, false))
 	roster.append(_make_roster_entry(flank_u, -1, false))
 	return roster
+
+
+static func _get_curated_faction_preset(faction_id: String, is_siege: bool) -> Array:
+	## Distinct Warband-authentic army rosters for each of the 6 Calardia kingdoms.
+	## Each entry: [unit_id, count, is_commander]
+	if is_siege:
+		match faction_id:
+			"aurelia":
+				return [
+					["aurelia_sergeant", 20, true],
+					["aurelia_sergeant", 22, false],
+					["aurelia_infantry", 22, false],
+					["aurelia_levy", 24, false],
+					["aurelia_crossbowman", 20, false],
+				]
+			"greystone":
+				return [
+					["greystone_sergeant", 20, true],
+					["greystone_sergeant", 20, false],
+					["greystone_pikeman", 20, false],
+					["greystone_sharpshooter", 18, false],
+					["greystone_sharpshooter", 18, false],
+				]
+			"valgard":
+				return [
+					["valgard_huscarl", 20, true],
+					["valgard_huscarl", 20, false],
+					["valgard_veteran", 22, false],
+					["valgard_warrior", 24, false],
+					["valgard_veteran_archer", 18, false],
+				]
+			"frostmarch":
+				return [
+					["frostmarch_guard", 20, true],
+					["frostmarch_guard", 20, false],
+					["frostmarch_infantry", 20, false],
+					["frostmarch_marksman", 18, false],
+					["frostmarch_longbowman", 18, false],
+				]
+			"ashland":
+				return [
+					["ashland_tribesman", 24, true],
+					["ashland_tribesman", 24, false],
+					["ashland_tribesman", 24, false],
+					["ashland_veteran_horse_archer", 16, false],
+					["ashland_horse_archer", 16, false],
+				]
+			"solari":
+				return [
+					["solari_guard", 20, true],
+					["solari_guard", 20, false],
+					["solari_infantry", 22, false],
+					["solari_skirmisher", 18, false],
+					["solari_master_archer", 18, false],
+				]
+		return []
+
+	match faction_id:
+		"aurelia":
+			return [
+				["aurelia_knight", 10, true],
+				["aurelia_sergeant", 22, false],
+				["aurelia_sergeant", 22, false],
+				["aurelia_levy", 24, false],
+				["aurelia_crossbowman", 18, false],
+				["aurelia_knight", 12, false],
+			]
+		"greystone":
+			return [
+				["greystone_sergeant", 20, true],
+				["greystone_sergeant", 20, false],
+				["greystone_pikeman", 20, false],
+				["greystone_halberdier", 20, false],
+				["greystone_sharpshooter", 16, false],
+				["greystone_veteran_crossbowman", 16, false],
+			]
+		"valgard":
+			return [
+				["valgard_huscarl", 16, true],
+				["valgard_huscarl", 18, false],
+				["valgard_veteran", 20, false],
+				["valgard_warrior", 22, false],
+				["valgard_archer", 16, false],
+				["valgard_veteran_archer", 16, false],
+			]
+		"frostmarch":
+			return [
+				["frostmarch_knight", 10, true],
+				["frostmarch_guard", 20, false],
+				["frostmarch_guard", 20, false],
+				["frostmarch_infantry", 20, false],
+				["frostmarch_marksman", 18, false],
+				["frostmarch_longbowman", 18, false],
+			]
+		"ashland":
+			return [
+				["ashland_lancer", 14, true],
+				["ashland_lancer", 14, false],
+				["ashland_steppe_lancer", 16, false],
+				["ashland_veteran_horse_archer", 15, false],
+				["ashland_veteran_horse_archer", 15, false],
+				["ashland_horse_archer", 16, false],
+			]
+		"solari":
+			return [
+				["solari_mamluke", 10, true],
+				["solari_mamluke", 12, false],
+				["solari_guard", 20, false],
+				["solari_infantry", 20, false],
+				["solari_skirmisher", 16, false],
+				["solari_master_archer", 16, false],
+			]
+	return []
 
 
 static func create_custom_battle(
@@ -252,6 +378,7 @@ static func _deploy_custom_field_team(
 	var melee: Array[Dictionary] = []
 	var ranged: Array[Dictionary] = []
 	var cav: Array[Dictionary] = []
+	var horse_archers: Array[Dictionary] = []
 	var has_cmd: bool = false
 
 	for entry in roster:
@@ -267,9 +394,13 @@ static func _deploy_custom_field_team(
 		}
 		if bool(item["is_commander"]):
 			has_cmd = true
-		if bool(udef.get("mounted", false)):
+		var is_mnt: bool = bool(udef.get("mounted", false))
+		var is_rng: bool = int(udef.get("ammo", 0)) > 0
+		if is_mnt and is_rng:
+			horse_archers.append(item)
+		elif is_mnt:
 			cav.append(item)
-		elif int(udef.get("ammo", 0)) > 0:
+		elif is_rng:
 			ranged.append(item)
 		else:
 			melee.append(item)
@@ -279,19 +410,33 @@ static func _deploy_custom_field_team(
 			melee[0]["is_commander"] = true
 		elif not cav.is_empty():
 			cav[0]["is_commander"] = true
+		elif not horse_archers.is_empty():
+			horse_archers[0]["is_commander"] = true
 		elif not ranged.is_empty():
 			ranged[0]["is_commander"] = true
 
-	# Place frontline melee across center, ranged behind, cavalry on wings
-	_place_line_group(setup, terrain, team, melee, 26.0 * sign_z, 17.5, facing)
-	_place_line_group(setup, terrain, team, ranged, 35.0 * sign_z, 20.0, facing)
-	for i in range(cav.size()):
-		var c_item: Dictionary = cav[i]
-		var side: float = 1.0 if (i % 2 == 0) else -1.0
-		var wing_x: float = side * (32.0 + float(i / 2) * 10.0)
-		var wing_z: float = (33.0 + (7.0 if bool(c_item["is_commander"]) else 0.0)) * sign_z
-		var pos: Vector2 = _find_valid_field_spawn(terrain, Vector2(wing_x, wing_z), team)
-		setup.add_squad(team, String(c_item["unit_id"]), int(c_item["count"]), pos, facing, bool(c_item["is_commander"]))
+	if melee.is_empty() and ranged.is_empty():
+		# All-mounted nomad horde (e.g., Ashland Khanate): vanguard horse archers ahead, lancers behind across center
+		_place_line_group(setup, terrain, team, horse_archers, 24.0 * sign_z, 22.0, facing)
+		_place_line_group(setup, terrain, team, cav, 36.0 * sign_z, 22.0, facing)
+	else:
+		# Place frontline melee across center, foot ranged behind, cavalry on wings, horse archers on forward flanks
+		_place_line_group(setup, terrain, team, melee, 26.0 * sign_z, 17.5, facing)
+		_place_line_group(setup, terrain, team, ranged, 35.0 * sign_z, 20.0, facing)
+		for i in range(cav.size()):
+			var c_item: Dictionary = cav[i]
+			var side: float = 1.0 if (i % 2 == 0) else -1.0
+			var wing_x: float = side * (32.0 + float(i / 2) * 10.0)
+			var wing_z: float = (33.0 + (7.0 if bool(c_item["is_commander"]) else 0.0)) * sign_z
+			var pos: Vector2 = _find_valid_field_spawn(terrain, Vector2(wing_x, wing_z), team)
+			setup.add_squad(team, String(c_item["unit_id"]), int(c_item["count"]), pos, facing, bool(c_item["is_commander"]))
+		for j in range(horse_archers.size()):
+			var ha_item: Dictionary = horse_archers[j]
+			var side_ha: float = -1.0 if (j % 2 == 0) else 1.0
+			var wing_x_ha: float = side_ha * (34.0 + float(j / 2) * 11.0)
+			var wing_z_ha: float = 23.0 * sign_z
+			var pos_ha: Vector2 = _find_valid_field_spawn(terrain, Vector2(wing_x_ha, wing_z_ha), team)
+			setup.add_squad(team, String(ha_item["unit_id"]), int(ha_item["count"]), pos_ha, facing, bool(ha_item["is_commander"]))
 
 
 static func _place_line_group(
@@ -320,6 +465,7 @@ static func _deploy_custom_siege_team(
 	var facing: Vector2 = Vector2(0.0, -1.0 if team == 0 else 1.0)
 	var melee: Array[Dictionary] = []
 	var ranged: Array[Dictionary] = []
+	var mounted_units: Array[Dictionary] = []
 	var has_cmd: bool = false
 
 	for entry in roster:
@@ -335,7 +481,9 @@ static func _deploy_custom_siege_team(
 		}
 		if bool(item["is_commander"]):
 			has_cmd = true
-		if int(udef.get("ammo", 0)) > 0 and not bool(udef.get("mounted", false)):
+		if bool(udef.get("mounted", false)):
+			mounted_units.append(item)
+		elif int(udef.get("ammo", 0)) > 0:
 			ranged.append(item)
 		else:
 			melee.append(item)
@@ -343,6 +491,8 @@ static func _deploy_custom_siege_team(
 	if not has_cmd:
 		if not melee.is_empty():
 			melee[0]["is_commander"] = true
+		elif not mounted_units.is_empty():
+			mounted_units[0]["is_commander"] = true
 		elif not ranged.is_empty():
 			ranged[0]["is_commander"] = true
 
@@ -355,12 +505,19 @@ static func _deploy_custom_siege_team(
 			Vector2(0.0, 14.0), Vector2(-14.0, 16.5), Vector2(14.0, 16.5),
 			Vector2(-24.0, 19.0), Vector2(24.0, 19.0), Vector2(0.0, 21.0),
 		]
+		var att_mounted_slots: Array[Vector2] = [
+			Vector2(-18.0, 18.0), Vector2(18.0, 18.0), Vector2(-30.0, 22.0),
+			Vector2(30.0, 22.0), Vector2(-8.0, 24.0), Vector2(8.0, 24.0),
+		]
 		for i in range(melee.size()):
 			var it: Dictionary = melee[i]
 			setup.add_squad(0, String(it["unit_id"]), int(it["count"]), att_melee_slots[mini(i, att_melee_slots.size() - 1)], facing, bool(it["is_commander"]))
 		for j in range(ranged.size()):
 			var it_r: Dictionary = ranged[j]
 			setup.add_squad(0, String(it_r["unit_id"]), int(it_r["count"]), att_ranged_slots[mini(j, att_ranged_slots.size() - 1)], facing, bool(it_r["is_commander"]), "loose")
+		for k in range(mounted_units.size()):
+			var it_c: Dictionary = mounted_units[k]
+			setup.add_squad(0, String(it_c["unit_id"]), int(it_c["count"]), att_mounted_slots[mini(k, att_mounted_slots.size() - 1)], facing, bool(it_c["is_commander"]))
 	else:
 		var def_ranged_slots: Array[Vector2] = [
 			Vector2(-11.5, -18.0), Vector2(11.5, -18.0), Vector2(-31.0, -18.0),
@@ -368,17 +525,21 @@ static func _deploy_custom_siege_team(
 		]
 		var def_melee_slots: Array[Vector2] = [
 			Vector2(-20.0, -18.0), Vector2(20.0, -18.0), Vector2(0.0, -28.0),
-			Vector2(0.0, -34.5), Vector2(-14.0, -32.0), Vector2(14.0, -32.0),
+			Vector2(0.0, -34.5), Vector2(-10.0, -30.0), Vector2(10.0, -30.0),
+		]
+		var def_mounted_slots: Array[Vector2] = [
+			Vector2(-14.0, -32.0), Vector2(14.0, -32.0), Vector2(-24.0, -35.0),
+			Vector2(24.0, -35.0), Vector2(-8.0, -37.0), Vector2(8.0, -37.0),
 		]
 		for j in range(ranged.size()):
 			var it_r: Dictionary = ranged[j]
 			setup.add_squad(1, String(it_r["unit_id"]), int(it_r["count"]), def_ranged_slots[mini(j, def_ranged_slots.size() - 1)], facing, bool(it_r["is_commander"]), "line")
 		for i in range(melee.size()):
 			var it_m: Dictionary = melee[i]
-			var mounted_m: bool = bool((it_m["udef"] as Dictionary).get("mounted", false))
-			# Keep mounted defenders safely inside courtyard instead of battlements
-			var slot_idx: int = mini(i + (2 if mounted_m else 0), def_melee_slots.size() - 1)
-			setup.add_squad(1, String(it_m["unit_id"]), int(it_m["count"]), def_melee_slots[slot_idx], facing, bool(it_m["is_commander"]))
+			setup.add_squad(1, String(it_m["unit_id"]), int(it_m["count"]), def_melee_slots[mini(i, def_melee_slots.size() - 1)], facing, bool(it_m["is_commander"]))
+		for k in range(mounted_units.size()):
+			var it_mc: Dictionary = mounted_units[k]
+			setup.add_squad(1, String(it_mc["unit_id"]), int(it_mc["count"]), def_mounted_slots[mini(k, def_mounted_slots.size() - 1)], facing, bool(it_mc["is_commander"]))
 
 
 static func _pick_best_unit(units_list: Array[Dictionary], roles: Array[String], allow_mounted: bool) -> Dictionary:
