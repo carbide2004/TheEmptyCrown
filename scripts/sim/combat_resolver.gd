@@ -178,6 +178,29 @@ func resolve_melee_attack(world: Variant, attacker: SoldierSim, atk_sq: SquadSim
 
 	var blocked: bool = apply_damage(world, attacker, atk_sq, defender, def_sq, raw_dmg, ap, is_frontal, false, dir_mult)
 
+	# Romance Hero bounded melee cleave (unlocked at higher Martial stat; hits up to 1-2 extra adjacent foes)
+	if atk_sq.is_hero_squad and not atk_sq.is_ranged():
+		var cleave_n: int = int(atk_sq.unit_def.get("cleave_targets", 0))
+		if cleave_n > 0:
+			var cleave_mult: float = float(atk_sq.unit_def.get("cleave_mult", 0.55))
+			var cleave_r: float = float(atk_sq.unit_def.get("attack_range", 2.0)) + 1.05
+			var grid: SpatialHashGrid = world.spatial_grid as SpatialHashGrid
+			var extras: Array[SoldierSim] = grid.find_nearby_enemies(attacker.pos, attacker.team, cleave_r, defender.id, cleave_n + 2)
+			var hit_extra: int = 0
+			for ex in extras:
+				if hit_extra >= cleave_n:
+					break
+				var to_ex: Vector2 = (ex.pos - attacker.pos).normalized()
+				if attacker.facing.dot(to_ex) < -0.15:
+					continue
+				var ex_sq: SquadSim = world.get_squad(ex.squad_id)
+				if ex_sq == null:
+					continue
+				var ex_dot: float = ex.facing.dot(-to_ex)
+				apply_damage(world, attacker, atk_sq, ex, ex_sq, raw_dmg * cleave_mult, ap, ex_dot >= 0.35, false, 1.0)
+				ex.knockback += to_ex * 1.4
+				hit_extra += 1
+
 	attacker.attack_lunge = 1.0
 	attacker.attack_dir = (defender.pos - attacker.pos).normalized()
 	attacker.stamina = maxf(0.0, attacker.stamina - 1.1)

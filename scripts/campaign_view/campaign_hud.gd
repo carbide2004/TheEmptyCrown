@@ -1,0 +1,641 @@
+class_name CampaignHUD
+extends CanvasLayer
+## Overworld Campaign HUD: Warband time/resource top bar, controls guide, bounty tracker,
+## event ticker, action dock, interactive 6-kingdom continental minimap, post-battle debrief modal,
+## and embedded Party / Settlement / Pre-Battle Grouping modals.
+
+signal pause_toggled()
+signal speed_toggled()
+signal camp_toggled()
+signal stop_rest_requested()
+signal party_modal_requested()
+signal focus_player_requested()
+signal save_requested()
+signal main_menu_requested()
+signal minimap_clicked(world_xz: Vector2)
+signal encounter_fight_requested(bandit_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
+signal encounter_auto_requested(bandit_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
+signal encounter_retreat_requested(bandit_id: String)
+signal settlement_rest_started(settlement_id: String)
+signal modal_state_changed()
+
+var party_modal: CampaignPartyModal
+var settlement_modal: CampaignSettlementModal
+var battle_group_modal: CampaignBattleGroupModal
+
+var _root: Control
+var _lbl_time: Label
+var _lbl_status: Label
+var _lbl_gold: Label
+var _lbl_food: Label
+var _lbl_morale: Label
+var _lbl_party: Label
+var _lbl_payroll: Label
+var _btn_pause: Button
+var _btn_speed: Button
+var _btn_camp: Button
+var _btn_party: Button
+var _btn_stop_rest: Button
+var _bounty_panel: PanelContainer
+var _lbl_bounty: Label
+var _event_vbox: VBoxContainer
+var _minimap: CampaignMinimapWidget
+var _callout_panel: PanelContainer
+var _lbl_callout: Label
+var _callout_timer: float = 0.0
+
+# Post-battle Debrief Modal
+var _debrief_backdrop: ColorRect
+var _debrief_title: Label
+var _debrief_summary: Label
+var _debrief_rows: VBoxContainer
+var _btn_debrief_upgrade: Button
+
+
+func _ready() -> void:
+	layer = 10
+	_build_ui()
+
+
+func _process(delta: float) -> void:
+	if _callout_timer > 0.0:
+		_callout_timer -= delta
+		if _callout_timer <= 0.0 and _callout_panel != null:
+			_callout_panel.visible = false
+
+
+func is_debrief_open() -> bool:
+	return _debrief_backdrop != null and _debrief_backdrop.visible
+
+
+func close_debrief() -> void:
+	if _debrief_backdrop != null and _debrief_backdrop.visible:
+		_debrief_backdrop.visible = false
+		modal_state_changed.emit()
+
+
+func is_any_modal_open() -> bool:
+	return (
+		(party_modal != null and party_modal.visible)
+		or (settlement_modal != null and settlement_modal.visible)
+		or (battle_group_modal != null and battle_group_modal.visible)
+		or (_debrief_backdrop != null and _debrief_backdrop.visible)
+	)
+
+
+func show_callout(text: String, color: Color = UITheme.GOLD, duration: float = 3.0) -> void:
+	_lbl_callout.text = text
+	_lbl_callout.add_theme_color_override("font_color", color)
+	_callout_panel.visible = true
+	_callout_timer = duration
+
+
+func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
+	if campaign == null or campaign.player == null:
+		return
+	var p: CampaignParty = campaign.player
+	var day: int = campaign.get_current_day()
+	var hour: int = int(floor(campaign.get_current_hour_of_day()))
+	var minute: int = int(floor((campaign.get_current_hour_of_day() - float(hour)) * 60.0))
+
+	_lbl_time.text = "第 %d 天  %02d:%02d" % [day, hour, minute]
+	_lbl_status.text = campaign.get_time_status_zh()
+	_lbl_status.add_theme_color_override("font_color", Color(0.62, 0.94, 0.62) if campaign.is_time_flowing() else UITheme.TEXT_DIM)
+
+	_lbl_gold.text = "💰 %d 金" % p.gold
+	var food_days: float = p.get_food_days_remaining(campaign.rules)
+	_lbl_food.text = "🍞 %.1f天" % food_days
+	_lbl_food.add_theme_color_override("font_color", Color(0.98, 0.45, 0.35) if food_days < 2.5 else UITheme.TEXT_MAIN)
+
+	_lbl_morale.text = "🔥 士气 %.0f" % p.morale
+	_lbl_party.text = "⚔ %d/%d（伤%d）· 英%d · 俘%d" % [
+		p.get_total_troops(), p.get_party_limit(campaign.rules, campaign.hero_rules),
+		p.get_wounded_troops(), p.get_living_heroes().size(), p.get_total_prisoners()
+	]
+	_lbl_payroll.text = "发薪:%d天(%d金)" % [campaign.get_days_until_payroll(), p.get_weekly_wage(campaign.registry, campaign.hero_rules)]
+
+	_btn_pause.text = "▶ 继续" if campaign.time_paused else "⏸ 暂停"
+	_btn_speed.text = "⏩ 2.5x" if campaign.time_speed > 1.5 else "1.0x"
+	_btn_camp.text = "⛺ 停止扎营" if campaign.waiting_in_camp else "⛺ 扎营休整"
+	_btn_stop_rest.visible = not campaign.resting_settlement_id.is_empty()
+
+	var can_up: bool = p.has_any_upgradable_troops(campaign.registry, campaign.rules)
+	var has_h_pts: bool = p.has_any_hero_stat_points()
+	if has_h_pts and can_up:
+		_btn_party.text = "⭐ 英雄加点 & 升兵! (P)"
+	elif has_h_pts:
+		_btn_party.text = "⭐ 英雄属性加点! (P)"
+	elif can_up:
+		_btn_party.text = "⬆ 部队与升级! (P)"
+	else:
+		_btn_party.text = "🛡 部队与英雄 (P)"
+	_btn_party.add_theme_color_override("font_color", Color(0.58, 0.96, 0.56) if (can_up or has_h_pts) else UITheme.TEXT_MAIN)
+
+	# Bounty tracker badge
+	if campaign.active_bounty.is_empty():
+		_bounty_panel.visible = false
+	else:
+		_bounty_panel.visible = true
+		var ab: Dictionary = campaign.active_bounty
+		var prog: int = int(ab.get("progress", 0))
+		var req: int = int(ab.get("required", 2))
+		var done: bool = prog >= req
+		_lbl_bounty.text = "📜 %s悬赏：%s (%d/%d)%s" % [
+			String(ab.get("issuer_name_zh", "")),
+			String(ab.get("target_label_zh", "盗匪")),
+			prog, req,
+			"\n★ 已完成！回城领 %d 金！" % int(ab.get("reward_gold", 0)) if done else " · 赏%d金" % int(ab.get("reward_gold", 0)),
+		]
+		_lbl_bounty.add_theme_color_override("font_color", Color(0.98, 0.88, 0.42) if done else UITheme.TEXT_MAIN)
+
+	# Event ticker (last 5 events)
+	for ch in _event_vbox.get_children():
+		ch.queue_free()
+	var n_ev: int = campaign.event_log.size()
+	var start_i: int = maxi(0, n_ev - 5)
+	for i in range(start_i, n_ev):
+		var ev: Dictionary = campaign.event_log[i]
+		var tone: String = String(ev.get("tone", "info"))
+		var col: Color = UITheme.TEXT_MAIN
+		if tone == "gold":
+			col = UITheme.GOLD
+		elif tone == "good":
+			col = Color(0.64, 0.94, 0.64)
+		elif tone == "warn":
+			col = Color(0.98, 0.72, 0.36)
+		elif tone == "danger":
+			col = Color(0.98, 0.46, 0.40)
+		var lbl: Label = UITheme.make_label("[第%d天] %s" % [int(ev.get("day", 1)), String(ev.get("text", ""))], 11, col)
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_event_vbox.add_child(lbl)
+
+	# Minimap refresh
+	if _minimap != null:
+		_minimap.update_snapshot(campaign, cam_focus)
+
+
+func show_post_battle_debrief(debrief: Dictionary) -> void:
+	if debrief.is_empty():
+		return
+	var won: bool = bool(debrief.get("victory", false))
+	var ret: bool = bool(debrief.get("retreated", false))
+	var enemy_name: String = String(debrief.get("enemy_name_zh", "盗匪"))
+
+	if won:
+		_debrief_title.text = "⚔ 凯旋而归 — 击溃 %s！" % enemy_name
+		_debrief_title.add_theme_color_override("font_color", UITheme.GOLD)
+	elif ret:
+		_debrief_title.text = "🏃 撤出战场 — 脱离 %s" % enemy_name
+		_debrief_title.add_theme_color_override("font_color", Color(0.86, 0.82, 0.68))
+	else:
+		_debrief_title.text = "💀 战败退却 — 败于 %s" % enemy_name
+		_debrief_title.add_theme_color_override("font_color", Color(0.95, 0.42, 0.38))
+
+	var cap_by_e: int = int(debrief.get("player_captured", 0))
+	var des_n: int = int(debrief.get("player_deserted", 0))
+	var cap_txt: String = (" · 被敌俘虏 %d · 逃散 %d" % [cap_by_e, des_n]) if (cap_by_e > 0 or des_n > 0) else ""
+	var summary_lines: String = "我军阵亡 %d · 负伤 %d%s  |  敌军减员 %d  |  全军经验 +%d XP" % [
+		int(debrief.get("player_killed", 0)),
+		int(debrief.get("player_wounded", 0)),
+		cap_txt,
+		int(debrief.get("enemy_casualties", 0)),
+		int(debrief.get("xp_total", 0)),
+	]
+	if won:
+		var rescued_n: int = int(debrief.get("rescued_troops", 0))
+		var rescue_s: String = ("  ·  🛡 解救被俘士兵 +%d 人！" % rescued_n) if rescued_n > 0 else ""
+		summary_lines += "\n💰 缴获金币 +%d 第纳尔  ·  战利品估价 +%d  ·  俘获 %d 人  ·  声望 +%d%s" % [
+			int(debrief.get("gold_loot", 0)),
+			int(debrief.get("loot_value", 0)),
+			int(debrief.get("prisoners_captured", 0)),
+			int(debrief.get("renown_gain", 0)),
+			rescue_s,
+		]
+	var bmsg: String = String(debrief.get("bounty_msg", ""))
+	if not bmsg.is_empty():
+		summary_lines += "\n" + bmsg
+	if bool(debrief.get("regrouped", false)):
+		var rtown: String = String(debrief.get("regroup_town_zh", ""))
+		if not rtown.is_empty():
+			summary_lines += "\n🏳 战团溃败：主帅率英雄突围脱险，已在「%s」附近收拢 4 名残部重整旗鼓。" % rtown
+		else:
+			summary_lines += "\n🏳 战团溃败：主帅率英雄突围脱险，已在附近城镇收拢 4 名残部重整旗鼓。"
+	_debrief_summary.text = summary_lines
+
+	for ch in _debrief_rows.get_children():
+		ch.queue_free()
+
+	# Hero outcome lines first
+	var hero_reps: Array = debrief.get("hero_reports", []) as Array
+	for h_var in hero_reps:
+		var hr: Dictionary = h_var as Dictionary
+		var out_str: String = String(hr.get("outcome", "survived"))
+		var status_s: String = "健康突围" if out_str == "survived" else (
+			"💀 战死沙场！" if out_str == "killed" else ("🩸 重伤撤离（休%d天）" % maxi(1, int(ceil(float(hr.get("wounded_days", 5.0))))))
+		)
+		var lv_g: int = int(hr.get("levels_gained", 0))
+		var lv_tag: String = ("  ⭐升至Lv.%d!" % int(hr.get("level", 1))) if lv_g > 0 else ""
+		var h_col: Color = Color(0.98, 0.40, 0.36) if out_str == "killed" else (Color(0.98, 0.72, 0.36) if out_str != "survived" else UITheme.GOLD)
+		var h_lbl: Label = UITheme.make_label(
+			"★ 英雄 %s (Lv.%d)：击杀 %d · 经验 +%d XP · %s%s" % [
+				String(hr.get("name_zh", "")),
+				int(hr.get("level", 1)),
+				int(hr.get("kills", 0)),
+				int(hr.get("xp", 0)),
+				status_s,
+				lv_tag,
+			],
+			13, h_col
+		)
+		_debrief_rows.add_child(h_lbl)
+
+	var per_u: Array = debrief.get("per_unit", []) as Array
+	for item_var in per_u:
+		var it: Dictionary = item_var as Dictionary
+		var u_cap: int = int(it.get("captured", 0))
+		var u_des: int = int(it.get("deserted", 0))
+		var loss_s: String = (" · 被俘 %d · 逃散 %d" % [u_cap, u_des]) if (u_cap > 0 or u_des > 0) else ""
+		var row_lbl: Label = UITheme.make_label(
+			"· %s：出战 %d 人 · 击杀 %d · 阵亡 %d · 负伤 %d%s · 经验 +%d XP" % [
+				String(it.get("name_zh", "")),
+				int(it.get("deployed", 0)),
+				int(it.get("kills", 0)),
+				int(it.get("killed", 0)),
+				int(it.get("wounded", 0)),
+				loss_s,
+				int(it.get("xp", 0)),
+			],
+			13, UITheme.TEXT_MAIN
+		)
+		_debrief_rows.add_child(row_lbl)
+
+	_btn_debrief_upgrade.visible = bool(debrief.get("has_upgrades", false)) or bool(debrief.get("has_hero_points", false))
+	_debrief_backdrop.visible = true
+
+
+func _build_ui() -> void:
+	_root = Control.new()
+	_root.name = "CampaignHUDRoot"
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_root)
+
+	_build_top_bar()
+	_build_controls_hint_and_bounty()
+	_build_callout_banner()
+	_build_bottom_dock()
+	_build_minimap_panel()
+	_build_debrief_modal()
+
+	# Embedded campaign modals
+	party_modal = CampaignPartyModal.new()
+	party_modal.name = "CampaignPartyModal"
+	party_modal.party_changed.connect(func() -> void: modal_state_changed.emit())
+	party_modal.closed.connect(func() -> void: modal_state_changed.emit())
+	_root.add_child(party_modal)
+
+	settlement_modal = CampaignSettlementModal.new()
+	settlement_modal.name = "CampaignSettlementModal"
+	settlement_modal.state_changed.connect(func() -> void: modal_state_changed.emit())
+	settlement_modal.closed.connect(func() -> void: modal_state_changed.emit())
+	settlement_modal.rest_started.connect(func(sid: String) -> void: settlement_rest_started.emit(sid))
+	_root.add_child(settlement_modal)
+
+	battle_group_modal = CampaignBattleGroupModal.new()
+	battle_group_modal.name = "CampaignBattleGroupModal"
+	battle_group_modal.fight_requested.connect(func(bid: String, gs: Array[Dictionary], hids: Array[String], cmd_id: String) -> void:
+		encounter_fight_requested.emit(bid, gs, hids, cmd_id)
+	)
+	battle_group_modal.auto_resolve_requested.connect(func(bid: String, gs: Array[Dictionary], hids: Array[String], cmd_id: String) -> void:
+		encounter_auto_requested.emit(bid, gs, hids, cmd_id)
+	)
+	battle_group_modal.retreat_requested.connect(func(bid: String) -> void: encounter_retreat_requested.emit(bid))
+	_root.add_child(battle_group_modal)
+
+
+func _build_top_bar() -> void:
+	var top_center: CenterContainer = CenterContainer.new()
+	top_center.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top_center.offset_top = 8.0
+	top_center.offset_bottom = 66.0
+	top_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(top_center)
+
+	var bar: PanelContainer = PanelContainer.new()
+	bar.custom_minimum_size = Vector2(1180.0, 52.0)
+	bar.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 2, 5, 12.0, 6.0))
+	top_center.add_child(bar)
+
+	var hb: HBoxContainer = HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	bar.add_child(hb)
+
+	_lbl_time = UITheme.make_label("第 1 天 08:00", 15, UITheme.GOLD)
+	hb.add_child(_lbl_time)
+
+	_lbl_status = UITheme.make_label("原地静止", 12, UITheme.TEXT_DIM)
+	_lbl_status.custom_minimum_size = Vector2(124.0, 0.0)
+	hb.add_child(_lbl_status)
+
+	_btn_pause = UITheme.make_button("⏸ 暂停", Vector2(72.0, 30.0), 12)
+	_btn_pause.pressed.connect(func() -> void: pause_toggled.emit())
+	hb.add_child(_btn_pause)
+
+	_btn_speed = UITheme.make_button("1.0x", Vector2(64.0, 30.0), 12)
+	_btn_speed.pressed.connect(func() -> void: speed_toggled.emit())
+	hb.add_child(_btn_speed)
+
+	_btn_camp = UITheme.make_button("⛺ 扎营休整", Vector2(96.0, 30.0), 12)
+	_btn_camp.pressed.connect(func() -> void: camp_toggled.emit())
+	hb.add_child(_btn_camp)
+
+	_btn_stop_rest = UITheme.make_button("结束休养", Vector2(80.0, 30.0), 12)
+	_btn_stop_rest.visible = false
+	_btn_stop_rest.add_theme_color_override("font_color", UITheme.GOLD)
+	_btn_stop_rest.pressed.connect(func() -> void: stop_rest_requested.emit())
+	hb.add_child(_btn_stop_rest)
+
+	hb.add_child(VSeparator.new())
+
+	_lbl_gold = UITheme.make_label("💰 650 金", 14, UITheme.GOLD)
+	hb.add_child(_lbl_gold)
+
+	_lbl_food = UITheme.make_label("🍞 12.0天", 14, UITheme.TEXT_MAIN)
+	hb.add_child(_lbl_food)
+
+	_lbl_morale = UITheme.make_label("🔥 士气 74", 14, UITheme.TEXT_MAIN)
+	hb.add_child(_lbl_morale)
+
+	_lbl_party = UITheme.make_label("⚔ 20/30 · 俘0", 14, UITheme.TEXT_MAIN)
+	hb.add_child(_lbl_party)
+
+	_lbl_payroll = UITheme.make_label("发薪:7天", 12, UITheme.TEXT_DIM)
+	hb.add_child(_lbl_payroll)
+
+
+func _build_controls_hint_and_bounty() -> void:
+	var hint_panel: PanelContainer = PanelContainer.new()
+	hint_panel.anchor_left = 0.0
+	hint_panel.anchor_top = 0.0
+	hint_panel.offset_left = 14.0
+	hint_panel.offset_top = 74.0
+	hint_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.11, 0.10, 0.09, 0.80), UITheme.BORDER_MUTED, 1, 4, 8.0, 5.0))
+	hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(hint_panel)
+
+	var hlbl: Label = UITheme.make_label(
+		"右键：行军 / 进村入城 / 拦截盗匪  |  左键拖拽或 Q/E：360°旋转沙盘（短按停止）  |  滚轮：缩放  |  WASD：平移  |  Space：扎营  |  F：回中",
+		11, UITheme.TEXT_DIM
+	)
+	hlbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint_panel.add_child(hlbl)
+
+	_bounty_panel = PanelContainer.new()
+	_bounty_panel.anchor_left = 1.0
+	_bounty_panel.anchor_right = 1.0
+	_bounty_panel.anchor_top = 0.0
+	_bounty_panel.offset_left = -350.0
+	_bounty_panel.offset_right = -14.0
+	_bounty_panel.offset_top = 74.0
+	_bounty_panel.visible = false
+	_bounty_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_PANEL, UITheme.GOLD, 1, 5, 10.0, 6.0))
+	_bounty_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_bounty_panel)
+
+	_lbl_bounty = UITheme.make_label("", 12, UITheme.TEXT_MAIN)
+	_lbl_bounty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lbl_bounty.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bounty_panel.add_child(_lbl_bounty)
+
+
+func _build_callout_banner() -> void:
+	var cwrap: CenterContainer = CenterContainer.new()
+	cwrap.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	cwrap.offset_top = 112.0
+	cwrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(cwrap)
+
+	_callout_panel = PanelContainer.new()
+	_callout_panel.visible = false
+	_callout_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 2, 5, 16.0, 7.0))
+	_callout_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cwrap.add_child(_callout_panel)
+
+	_lbl_callout = UITheme.make_label("", 15, UITheme.GOLD)
+	_lbl_callout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_callout_panel.add_child(_lbl_callout)
+
+
+func _build_bottom_dock() -> void:
+	var dock_vb: VBoxContainer = VBoxContainer.new()
+	dock_vb.anchor_left = 0.0
+	dock_vb.anchor_top = 1.0
+	dock_vb.anchor_bottom = 1.0
+	dock_vb.offset_left = 14.0
+	dock_vb.offset_right = 640.0
+	dock_vb.offset_top = -174.0
+	dock_vb.offset_bottom = -14.0
+	dock_vb.alignment = BoxContainer.ALIGNMENT_END
+	dock_vb.add_theme_constant_override("separation", 6)
+	dock_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(dock_vb)
+
+	# Event log panel
+	var log_panel: PanelContainer = PanelContainer.new()
+	log_panel.custom_minimum_size = Vector2(540.0, 108.0)
+	log_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.10, 0.09, 0.08, 0.84), UITheme.BORDER_MUTED, 1, 4, 8.0, 6.0))
+	log_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dock_vb.add_child(log_panel)
+
+	_event_vbox = VBoxContainer.new()
+	_event_vbox.add_theme_constant_override("separation", 2)
+	_event_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	log_panel.add_child(_event_vbox)
+
+	# Action buttons row
+	var btn_hb: HBoxContainer = HBoxContainer.new()
+	btn_hb.add_theme_constant_override("separation", 8)
+	dock_vb.add_child(btn_hb)
+
+	_btn_party = UITheme.make_button("🛡 部队与行囊 (P)", Vector2(148.0, 38.0), 13)
+	_btn_party.pressed.connect(func() -> void: party_modal_requested.emit())
+	btn_hb.add_child(_btn_party)
+
+	var btn_focus: Button = UITheme.make_button("🎯 回中视角 (F)", Vector2(118.0, 38.0), 12)
+	btn_focus.pressed.connect(func() -> void: focus_player_requested.emit())
+	btn_hb.add_child(btn_focus)
+
+	var btn_save: Button = UITheme.make_button("💾 保存 (F5)", Vector2(102.0, 38.0), 12)
+	btn_save.pressed.connect(func() -> void: save_requested.emit())
+	btn_hb.add_child(btn_save)
+
+	var btn_menu: Button = UITheme.make_button("📜 返回主菜单", Vector2(112.0, 38.0), 12)
+	btn_menu.pressed.connect(func() -> void: main_menu_requested.emit())
+	btn_hb.add_child(btn_menu)
+
+
+func _build_minimap_panel() -> void:
+	var panel: PanelContainer = PanelContainer.new()
+	panel.anchor_left = 1.0
+	panel.anchor_right = 1.0
+	panel.anchor_top = 1.0
+	panel.anchor_bottom = 1.0
+	panel.offset_left = -268.0
+	panel.offset_right = -14.0
+	panel.offset_top = -208.0
+	panel.offset_bottom = -14.0
+	panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 2, 5, 6.0, 6.0))
+	_root.add_child(panel)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
+	panel.add_child(vb)
+
+	var mlbl: Label = UITheme.make_label("🗺 六国战略沙盘（点击跳转视角）", 11, UITheme.GOLD)
+	mlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(mlbl)
+
+	_minimap = CampaignMinimapWidget.new()
+	_minimap.custom_minimum_size = Vector2(236.0, 162.0)
+	_minimap.clicked_world.connect(func(xz: Vector2) -> void: minimap_clicked.emit(xz))
+	vb.add_child(_minimap)
+
+
+func _build_debrief_modal() -> void:
+	_debrief_backdrop = ColorRect.new()
+	_debrief_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_debrief_backdrop.color = Color(0.04, 0.03, 0.03, 0.74)
+	_debrief_backdrop.visible = false
+	_debrief_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(_debrief_backdrop)
+
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_debrief_backdrop.add_child(center)
+
+	var modal: PanelContainer = PanelContainer.new()
+	modal.custom_minimum_size = Vector2(760.0, 440.0)
+	modal.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 3, 6, 18.0, 14.0))
+	center.add_child(modal)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	modal.add_child(vb)
+
+	_debrief_title = UITheme.make_label("战斗结算", 24, UITheme.GOLD)
+	_debrief_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(_debrief_title)
+
+	_debrief_summary = UITheme.make_label("", 14, UITheme.TEXT_MAIN)
+	_debrief_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_debrief_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(_debrief_summary)
+
+	vb.add_child(HSeparator.new())
+
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(scroll)
+	_debrief_rows = VBoxContainer.new()
+	_debrief_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_debrief_rows.add_theme_constant_override("separation", 5)
+	scroll.add_child(_debrief_rows)
+
+	var footer: HBoxContainer = HBoxContainer.new()
+	footer.alignment = BoxContainer.ALIGNMENT_CENTER
+	footer.add_theme_constant_override("separation", 14)
+	vb.add_child(footer)
+
+	_btn_debrief_upgrade = UITheme.make_button("⬆ 立即进阶兵种！", Vector2(180.0, 40.0), 14)
+	_btn_debrief_upgrade.add_theme_color_override("font_color", Color(0.58, 0.96, 0.56))
+	_btn_debrief_upgrade.pressed.connect(func() -> void:
+		_debrief_backdrop.visible = false
+		party_modal_requested.emit()
+	)
+	footer.add_child(_btn_debrief_upgrade)
+
+	var btn_ok: Button = UITheme.make_button("继续征程", Vector2(160.0, 40.0), 14)
+	btn_ok.add_theme_color_override("font_color", UITheme.GOLD)
+	btn_ok.pressed.connect(func() -> void:
+		_debrief_backdrop.visible = false
+		modal_state_changed.emit()
+	)
+	footer.add_child(btn_ok)
+
+
+class CampaignMinimapWidget extends Control:
+	signal clicked_world(xz: Vector2)
+
+	var _half_x: float = 135.0
+	var _half_z: float = 100.0
+	var _settlements: Array[Dictionary] = []
+	var _bandits: Array[Vector2] = []
+	var _player_pos: Vector2 = Vector2.ZERO
+	var _cam_pos: Vector2 = Vector2.ZERO
+
+	func update_snapshot(campaign: CampaignWorld, cam_focus: Vector2) -> void:
+		_half_x = campaign.terrain.half_x
+		_half_z = campaign.terrain.half_z
+		_player_pos = campaign.player.pos
+		_cam_pos = cam_focus
+		_settlements.clear()
+		for s in campaign.settlements:
+			var fdef: Dictionary = campaign.registry.get_faction(s.faction_id)
+			var col: Color = Color.from_string(String(fdef.get("primary_color", "#D4A338")), UITheme.GOLD)
+			_settlements.append({"pos": s.pos, "kind": s.kind, "col": col})
+		_bandits.clear()
+		for b in campaign.bandits:
+			_bandits.append(b.pos)
+		queue_redraw()
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton:
+			var mb: InputEventMouseButton = event as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+				var uv: Vector2 = Vector2(
+					clampf(mb.position.x / maxf(1.0, size.x), 0.0, 1.0),
+					clampf(mb.position.y / maxf(1.0, size.y), 0.0, 1.0)
+				)
+				var wx: float = lerpf(-_half_x, _half_x, uv.x)
+				var wz: float = lerpf(-_half_z, _half_z, uv.y)
+				clicked_world.emit(Vector2(wx, wz))
+
+	func _draw() -> void:
+		# Sea backdrop + rough landmass oval
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.13, 0.22, 0.29, 1.0))
+		var center: Vector2 = size * 0.5
+		var rx: float = size.x * 0.43
+		var ry: float = size.y * 0.41
+		var pts: PackedVector2Array = PackedVector2Array()
+		for i in range(32):
+			var a: float = TAU * float(i) / 32.0
+			pts.append(center + Vector2(cos(a) * rx, sin(a) * ry))
+		draw_colored_polygon(pts, Color(0.36, 0.40, 0.30, 0.92))
+
+		# Settlements
+		for s in _settlements:
+			var sp: Vector2 = _world_to_px(s["pos"] as Vector2)
+			var kind: String = String(s["kind"])
+			var col: Color = s["col"] as Color
+			var r: float = 4.2 if kind == "town" else (3.0 if kind == "castle" else 2.0)
+			draw_circle(sp, r + 1.0, Color(0.08, 0.07, 0.06))
+			draw_circle(sp, r, col.lightened(0.25))
+
+		# Roaming bandits
+		for bp in _bandits:
+			draw_circle(_world_to_px(bp), 2.1, Color(0.92, 0.32, 0.26))
+
+		# Player gold star marker
+		var pp: Vector2 = _world_to_px(_player_pos)
+		draw_circle(pp, 4.8, Color(0.08, 0.06, 0.04))
+		draw_circle(pp, 3.6, Color(1.0, 0.88, 0.32))
+
+		# Camera viewport reticle
+		var cp: Vector2 = _world_to_px(_cam_pos)
+		draw_rect(Rect2(cp - Vector2(14.0, 10.0), Vector2(28.0, 20.0)), Color(1.0, 0.96, 0.82, 0.65), false, 1.2)
+
+	func _world_to_px(xz: Vector2) -> Vector2:
+		var u: float = (xz.x + _half_x) / (2.0 * _half_x)
+		var v: float = (xz.y + _half_z) / (2.0 * _half_z)
+		return Vector2(clampf(u, 0.0, 1.0) * size.x, clampf(v, 0.0, 1.0) * size.y)

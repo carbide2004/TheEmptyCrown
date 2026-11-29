@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/campaign_view/campaign_view.gd" id="1_campaign_view"]
+
+[node name="CampaignScene" type="Node3D"]
+script = ExtResource("1_campaign_view")

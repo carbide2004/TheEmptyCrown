@@ -21,6 +21,10 @@ signal custom_battle_requested(
 signal setup_cancelled()
 signal minimap_camera_requested(world_xz: Vector2)
 signal minimap_order_requested(world_xz: Vector2, shift_held: bool)
+signal return_to_campaign_requested()
+signal retreat_to_campaign_requested()
+signal main_menu_requested()
+signal ai_takeover_toggled()
 
 const COLOR_BG_DARK: Color = UITheme.BG_DARK
 const COLOR_BG_PANEL: Color = UITheme.BG_PANEL
@@ -56,8 +60,20 @@ var _lbl_timer: Label
 var _lbl_fps: Label
 var _btn_pause: Button
 var _btn_speed: Button
+var _btn_ai_takeover: Button
+var _btn_restart: Button
+var _btn_setup: Button
+var _btn_campaign_retreat: Button
+var _btn_main_menu: Button
 var _btn_help: Button
 var _btn_mute: Button
+var _btn_result_again: Button
+var _btn_result_reconfig: Button
+var _btn_result_campaign: Button
+var _is_campaign_mode: bool = false
+var _retreat_confirm_timer: float = 0.0
+var _team0_base_name: String = "奥瑞恩王国"
+var _last_ai_takeover_tier: int = -1
 
 # Siege mode compact status bar (shown only when world.siege_layout != null)
 var _siege_bar_anchor: CenterContainer
@@ -133,6 +149,11 @@ func _process(delta: float) -> void:
 			_callout_panel.visible = false
 		elif _callout_timer < 0.5:
 			_callout_panel.modulate.a = clampf(_callout_timer / 0.5, 0.0, 1.0)
+	if _retreat_confirm_timer > 0.0:
+		_retreat_confirm_timer -= delta
+		if _retreat_confirm_timer <= 0.0 and _btn_campaign_retreat != null:
+			_btn_campaign_retreat.text = "🏃 撤退回大地图"
+			_btn_campaign_retreat.add_theme_color_override("font_color", Color(0.98, 0.72, 0.36))
 
 
 func show_callout(text: String, accent_color: Color = COLOR_BORDER_GOLD, duration: float = 2.6) -> void:
@@ -258,8 +279,10 @@ func setup_for_battle(world: BattleWorld, unit_textures: Dictionary) -> void:
 
 	var t0_name: String = String(f0.get("name_zh", "奥瑞恩王国"))
 	var t1_name: String = String(f1.get("name_zh", "格雷石共和国"))
+	_team0_base_name = t0_name
+	_last_ai_takeover_tier = -1
 	if world.get_ai_difficulty(0) > 0:
-		t0_name += " [AI·%s]" % world.get_ai_difficulty_label(0)
+		t0_name += " [AI接管·%s]" % world.get_ai_difficulty_label(0)
 	if world.get_ai_difficulty(1) > 0:
 		t1_name += " [%s]" % world.get_ai_difficulty_label(1)
 	_lbl_team0_name.text = t0_name
@@ -281,12 +304,18 @@ func setup_for_battle(world: BattleWorld, unit_textures: Dictionary) -> void:
 		child.queue_free()
 	_card_widgets.clear()
 
+	var team0_sq_count: int = 0
+	for sq_c in world.squads:
+		if sq_c.team == 0:
+			team0_sq_count += 1
+	var card_width: float = 132.0 if team0_sq_count > 6 else 150.0
+
 	var hotkey_idx: int = 1
 	for sq in world.squads:
 		if sq.team != 0:
 			continue
 		var tex: Texture2D = unit_textures.get(sq.unit_id, null) as Texture2D
-		var card_info: Dictionary = _create_squad_card(sq, hotkey_idx, c0, c0_sec, tex)
+		var card_info: Dictionary = _create_squad_card(sq, hotkey_idx, c0, c0_sec, tex, card_width)
 		_card_widgets[sq.id] = card_info
 		hotkey_idx += 1
 
@@ -326,6 +355,15 @@ func _refresh_top_bar(world: BattleWorld, paused: bool, time_scale: float) -> vo
 	_lbl_fps.text = "%d FPS" % Engine.get_frames_per_second()
 	_btn_pause.text = "▶ 继续" if paused else "⏸ 暂停"
 	_btn_speed.text = "2x 速度" if time_scale > 1.5 else "1x 速度"
+
+	var t0_ai_tier: int = world.get_ai_difficulty(0)
+	if t0_ai_tier != _last_ai_takeover_tier:
+		_last_ai_takeover_tier = t0_ai_tier
+		var ai_on: bool = t0_ai_tier > 0
+		if _btn_ai_takeover != null:
+			_btn_ai_takeover.text = "🤖 取消接管 (G)" if ai_on else "🤖 AI接管 (G)"
+			_btn_ai_takeover.add_theme_color_override("font_color", COLOR_BORDER_GOLD if ai_on else COLOR_TEXT_MAIN)
+		_lbl_team0_name.text = ("%s [AI接管·%s]" % [_team0_base_name, world.get_ai_difficulty_label(0)]) if ai_on else _team0_base_name
 
 
 func _refresh_siege_bar(world: BattleWorld) -> void:
@@ -378,11 +416,18 @@ func _refresh_squad_cards(world: BattleWorld, selected_ids: Array[int]) -> void:
 		var lbl_ammo: Label = w.get("ammo_lbl", null) as Label
 
 		var alive_n: int = sq.get_alive_count()
-		lbl_count.text = "%d/%d" % [alive_n, sq.initial_count]
-		bar_strength.value = clampf(float(alive_n) / float(maxi(1, sq.initial_count)) * 100.0, 0.0, 100.0)
+		if sq.is_hero_squad:
+			lbl_count.text = "%.0f/%.0f" % [sq.get_hero_hp(), sq.get_hero_max_hp()]
+			bar_strength.value = clampf(sq.get_hero_hp_ratio() * 100.0, 0.0, 100.0)
+		else:
+			lbl_count.text = "%d/%d" % [alive_n, sq.initial_count]
+			bar_strength.value = clampf(float(alive_n) / float(maxi(1, sq.initial_count)) * 100.0, 0.0, 100.0)
 		var f_tier: int = sq.get_fatigue_tier()
 		var is_routing: bool = (sq.order == SquadSim.Order.ROUTING)
-		lbl_order.text = ("%s·%s" % [sq.get_order_label_zh(), sq.get_fatigue_label_zh()]) if (not is_routing and alive_n > 0 and f_tier >= SoldierSim.FatigueTier.TIRED) else sq.get_order_label_zh()
+		if sq.is_hero_squad and alive_n <= 0:
+			lbl_order.text = "重伤撤离"
+		else:
+			lbl_order.text = ("%s·%s" % [sq.get_order_label_zh(), sq.get_fatigue_label_zh()]) if (not is_routing and alive_n > 0 and f_tier >= SoldierSim.FatigueTier.TIRED) else sq.get_order_label_zh()
 		bar_morale.value = sq.morale
 		bar_stamina.value = sq.cached_avg_stamina
 
@@ -468,6 +513,8 @@ func show_result_modal(result: BattleResult, registry: DataRegistry) -> void:
 		int(t1.get("kills", 0)),
 	]
 
+	if _btn_campaign_retreat != null:
+		_btn_campaign_retreat.visible = false
 	for child in _result_rows_vbox.get_children():
 		child.queue_free()
 
@@ -600,14 +647,39 @@ func _build_top_bar() -> void:
 	_btn_speed.pressed.connect(func() -> void: speed_toggled.emit())
 	ctrl_row.add_child(_btn_speed)
 
-	var btn_restart: Button = _make_button("↻ 重开", Vector2(68.0, 26.0), 12)
-	btn_restart.pressed.connect(func() -> void: restart_requested.emit())
-	ctrl_row.add_child(btn_restart)
+	_btn_ai_takeover = _make_button("🤖 AI接管 (G)", Vector2(106.0, 26.0), 12)
+	_btn_ai_takeover.tooltip_text = "快捷键 G：随时切换我方全军由战术 AI 托管接管，或收回手动指挥权"
+	_btn_ai_takeover.pressed.connect(func() -> void: ai_takeover_toggled.emit())
+	ctrl_row.add_child(_btn_ai_takeover)
 
-	var btn_setup: Button = _make_button("⚔ 整军/场景 (B)", Vector2(114.0, 26.0), 12)
-	btn_setup.add_theme_color_override("font_color", COLOR_BORDER_GOLD)
-	btn_setup.pressed.connect(func() -> void: setup_requested.emit())
-	ctrl_row.add_child(btn_setup)
+	_btn_restart = _make_button("↻ 重开", Vector2(68.0, 26.0), 12)
+	_btn_restart.pressed.connect(func() -> void: restart_requested.emit())
+	ctrl_row.add_child(_btn_restart)
+
+	_btn_setup = _make_button("⚔ 整军/场景 (B)", Vector2(114.0, 26.0), 12)
+	_btn_setup.add_theme_color_override("font_color", COLOR_BORDER_GOLD)
+	_btn_setup.pressed.connect(func() -> void: setup_requested.emit())
+	ctrl_row.add_child(_btn_setup)
+
+	_btn_main_menu = _make_button("📜 主菜单", Vector2(74.0, 26.0), 12)
+	_btn_main_menu.pressed.connect(func() -> void: main_menu_requested.emit())
+	ctrl_row.add_child(_btn_main_menu)
+
+	_btn_campaign_retreat = _make_button("🏃 撤退回大地图", Vector2(118.0, 26.0), 12)
+	_btn_campaign_retreat.visible = false
+	_btn_campaign_retreat.add_theme_color_override("font_color", Color(0.98, 0.72, 0.36))
+	_btn_campaign_retreat.pressed.connect(func() -> void:
+		if _retreat_confirm_timer <= 0.0:
+			_retreat_confirm_timer = 3.5
+			_btn_campaign_retreat.text = "⚠ 确认撤退？"
+			_btn_campaign_retreat.add_theme_color_override("font_color", Color(0.98, 0.42, 0.36))
+			show_callout("再次点击「⚠ 确认撤退？」脱离战场返回大地图。", Color(0.98, 0.72, 0.36), 3.0)
+			return
+		_retreat_confirm_timer = 0.0
+		_btn_campaign_retreat.text = "🏃 撤退回大地图"
+		retreat_to_campaign_requested.emit()
+	)
+	ctrl_row.add_child(_btn_campaign_retreat)
 
 	_btn_help = _make_button("? 帮助", Vector2(66.0, 26.0), 12)
 	_btn_help.pressed.connect(toggle_help)
@@ -675,7 +747,8 @@ func _build_help_card() -> void:
 		"• 右键地面：移动 | 右键敌军：进攻/冲锋（右键溃逃敌军可追击阻止重整）",
 		"• Shift+右键 / Shift+右键拖拽：设置连续行军/绕后包抄途径点",
 		"• 右键按住拖拽地面：拉出战线宽度与朝向（显示海拔与密林/雪地/涉水）",
-		"• 1-6：快选部队 | F1-F4：横列/盾墙/散兵/楔形",
+		"• 1-9：快选部队/英雄 | F1-F4：横列/盾墙/散兵/楔形",
+		"• G 或顶部按钮：现场随时切换我方 AI 托管接管 / 恢复手动指挥",
 		"• 云梯攻城：选步兵右键云梯架设攀登，夺城头后沿内阶杀入主堡！",
 		"• B 战前整军与战场设置（6国阵营/编队、野战/攻城、5大地貌与地形参数）",
 		"• WASD/方向键 平移 | 滚轮 缩放 | Q/E 或中键 旋转",
@@ -819,10 +892,11 @@ func _create_squad_card(
 	hotkey: int,
 	faction_color: Color,
 	trim_color: Color,
-	tex: Texture2D
+	tex: Texture2D,
+	card_width: float = 150.0
 ) -> Dictionary:
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(150.0, 156.0)
+	panel.custom_minimum_size = Vector2(card_width, 156.0)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.add_theme_stylebox_override("panel", _make_panel_style(COLOR_BG_PANEL, COLOR_BORDER_MUTED, 1))
 	_cards_hbox.add_child(panel)
@@ -859,9 +933,9 @@ func _create_squad_card(
 	hk_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ribbon.add_child(hk_lbl)
 
-	var star_text: String = " ★统帅" if sq.is_commander_squad else ""
+	var star_text: String = " ★主帅" if (sq.is_hero_squad and sq.is_commander_squad) else (" ⚔英雄" if sq.is_hero_squad else (" ★统帅" if sq.is_commander_squad else ""))
 	var unit_name: String = String(sq.unit_def.get("name_zh", sq.unit_id))
-	var name_lbl: Label = _make_label(unit_name + star_text, 12, COLOR_TEXT_MAIN)
+	var name_lbl: Label = _make_label(unit_name + star_text, 12, COLOR_BORDER_GOLD if sq.is_hero_squad else COLOR_TEXT_MAIN)
 	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_lbl.clip_text = true
 	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -887,8 +961,10 @@ func _create_squad_card(
 	order_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(order_lbl)
 
-	# Unified labeled stat bars: 兵(Red strength) + 士(Gold morale) + 体(Stamina) + 箭(Ammo, ranged only)
-	var hp_row: Dictionary = _add_card_stat_bar(vb, "兵", Color(0.84, 0.26, 0.23), 7.0, 100.0, "%d/%d" % [sq.initial_count, sq.initial_count])
+	# Unified labeled stat bars: 血/兵(Red strength) + 士(Gold morale) + 体(Stamina) + 箭(Ammo, ranged only)
+	var str_label: String = "血" if sq.is_hero_squad else "兵"
+	var init_str_txt: String = ("%.0f/%.0f" % [sq.get_hero_hp(), sq.get_hero_max_hp()]) if sq.is_hero_squad else ("%d/%d" % [sq.initial_count, sq.initial_count])
+	var hp_row: Dictionary = _add_card_stat_bar(vb, str_label, Color(0.84, 0.26, 0.23), 7.0, 100.0, init_str_txt)
 	var m_row: Dictionary = _add_card_stat_bar(vb, "士", Color(0.84, 0.68, 0.28), 6.0, 85.0)
 	var s_row: Dictionary = _add_card_stat_bar(vb, "体", Color(0.32, 0.78, 0.62), 6.0, 100.0)
 
@@ -1011,14 +1087,38 @@ func _build_result_modal() -> void:
 	btn_row.add_theme_constant_override("separation", 14)
 	vb.add_child(btn_row)
 
-	var btn_again: Button = _make_button("⚔ 再来一局 (R)", Vector2(185.0, 42.0), 15)
-	btn_again.add_theme_color_override("font_color", COLOR_BORDER_GOLD)
-	btn_again.pressed.connect(func() -> void: restart_requested.emit())
-	btn_row.add_child(btn_again)
+	_btn_result_again = _make_button("⚔ 再来一局 (R)", Vector2(185.0, 42.0), 15)
+	_btn_result_again.add_theme_color_override("font_color", COLOR_BORDER_GOLD)
+	_btn_result_again.pressed.connect(func() -> void: restart_requested.emit())
+	btn_row.add_child(_btn_result_again)
 
-	var btn_reconfig: Button = _make_button("🛡 重新选阵营/配兵 (B)", Vector2(215.0, 42.0), 15)
-	btn_reconfig.pressed.connect(func() -> void: setup_requested.emit())
-	btn_row.add_child(btn_reconfig)
+	_btn_result_reconfig = _make_button("🛡 重新选阵营/配兵 (B)", Vector2(215.0, 42.0), 15)
+	_btn_result_reconfig.pressed.connect(func() -> void: setup_requested.emit())
+	btn_row.add_child(_btn_result_reconfig)
+
+	_btn_result_campaign = _make_button("🗺 返回大地图 · 结算战果与战利品", Vector2(300.0, 46.0), 16)
+	_btn_result_campaign.visible = false
+	_btn_result_campaign.add_theme_color_override("font_color", COLOR_BORDER_GOLD)
+	_btn_result_campaign.pressed.connect(func() -> void: return_to_campaign_requested.emit())
+	btn_row.add_child(_btn_result_campaign)
+
+
+func set_campaign_battle_mode(enabled: bool) -> void:
+	_is_campaign_mode = enabled
+	if _btn_restart != null:
+		_btn_restart.visible = not enabled
+	if _btn_setup != null:
+		_btn_setup.visible = not enabled
+	if _btn_main_menu != null:
+		_btn_main_menu.visible = not enabled
+	if _btn_campaign_retreat != null:
+		_btn_campaign_retreat.visible = enabled
+	if _btn_result_again != null:
+		_btn_result_again.visible = not enabled
+	if _btn_result_reconfig != null:
+		_btn_result_reconfig.visible = not enabled
+	if _btn_result_campaign != null:
+		_btn_result_campaign.visible = enabled
 
 
 func _add_result_row(c1: String, c2: String, c3: String, c4: String, c5: String, c6: String, is_header: bool) -> void:

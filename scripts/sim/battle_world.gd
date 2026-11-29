@@ -109,7 +109,8 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 	for spec in setup.squads:
 		var team: int = int(spec.get("team", 0))
 		var unit_id: String = String(spec.get("unit_id", ""))
-		var unit_def: Dictionary = registry.get_unit(unit_id)
+		var udef_override: Dictionary = spec.get("unit_def_override", {}) as Dictionary
+		var unit_def: Dictionary = udef_override if not udef_override.is_empty() else registry.get_unit(unit_id)
 		if unit_def.is_empty():
 			push_error("BattleWorld: Unknown unit_id '%s' in BattleSetup." % unit_id)
 			continue
@@ -127,6 +128,7 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 		var form_def: Dictionary = registry.get_formation(form_id)
 
 		var sq: SquadSim = SquadSim.new()
+		sq.start_hp_ratio = float(spec.get("start_hp_ratio", 1.0))
 		next_soldier_id = sq.setup(
 			next_squad_id,
 			team,
@@ -141,6 +143,9 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 			next_soldier_id,
 			rng
 		)
+		if not String(spec.get("hero_id", "")).is_empty():
+			sq.hero_id = String(spec.get("hero_id", ""))
+			sq.is_hero_squad = true
 		next_squad_id += 1
 
 		squads.append(sq)
@@ -410,7 +415,7 @@ func build_result() -> BattleResult:
 		var victory_bonus: int = 80 if (winner_team == sq.team) else 25
 		var xp: int = kills * (28 + tier * 6) + survivors * 8 + victory_bonus
 
-		res.squad_results.append({
+		var sq_entry: Dictionary = {
 			"squad_id": sq.id,
 			"team": sq.team,
 			"unit_id": sq.unit_id,
@@ -422,7 +427,15 @@ func build_result() -> BattleResult:
 			"kills": kills,
 			"xp": xp,
 			"is_commander": sq.is_commander_squad,
-		})
+			"is_hero": sq.is_hero_squad,
+			"hero_id": sq.hero_id,
+		}
+		if sq.is_hero_squad and not sq.soldiers.is_empty():
+			var hs: SoldierSim = sq.soldiers[0]
+			sq_entry["hp_remaining"] = maxf(0.0, hs.hp) if hs.alive else 0.0
+			sq_entry["max_hp"] = maxf(1.0, hs.max_hp)
+			sq_entry["exited_map"] = hs.exited_map
+		res.squad_results.append(sq_entry)
 
 		if res.team_totals.has(sq.team):
 			var tot: Dictionary = res.team_totals[sq.team] as Dictionary
@@ -927,6 +940,7 @@ func _step_morale(dt: float) -> void:
 	# Locate living commanders per team
 	var cmd_alive: Dictionary = {0: false, 1: false}
 	var cmd_pos: Dictionary = {0: Vector2.ZERO, 1: Vector2.ZERO}
+	var cmd_aura_val: Dictionary = {0: COMMANDER_AURA_BONUS, 1: COMMANDER_AURA_BONUS}
 	var siege_t0_fighting: int = 0
 	var siege_t0_can_assault: bool = false
 	var siege_t1_fighting: int = 0
@@ -934,6 +948,7 @@ func _step_morale(dt: float) -> void:
 		if sq.is_commander_squad and sq.has_living_commander():
 			cmd_alive[sq.team] = true
 			cmd_pos[sq.team] = sq.get_commander_position()
+			cmd_aura_val[sq.team] = sq.commander_aura_bonus
 		if siege_layout != null and sq.get_fighting_count() > 0:
 			if sq.team == 0:
 				siege_t0_fighting += 1
@@ -1005,7 +1020,7 @@ func _step_morale(dt: float) -> void:
 		target_m -= float(mini(2, near_routs)) * 9.0
 
 		if in_cmd_aura:
-			target_m += COMMANDER_AURA_BONUS
+			target_m += float(cmd_aura_val.get(sq.team, COMMANDER_AURA_BONUS))
 		elif team_cmd_dead:
 			target_m -= 12.0
 		if siege_layout != null and sq.team == 1:
@@ -1030,7 +1045,7 @@ func _step_morale(dt: float) -> void:
 			sq.rout_count += 1
 			sq.rout_elapsed = 0.0
 			sq.pursue_routing = false
-			sq.shattered = (sq.rout_count >= 2 or alive_ratio < 0.25 or sq.get_alive_count() < 3)
+			sq.shattered = (sq.rout_count >= 2) if sq.is_hero_squad else (sq.rout_count >= 2 or alive_ratio < 0.25 or sq.get_alive_count() < 3)
 			for s in sq.soldiers:
 				if s.alive:
 					s.routing = true
@@ -1051,7 +1066,7 @@ func _step_routing_morale(
 	team_cmd_dead: bool
 ) -> void:
 	sq.rout_elapsed += dt
-	if not sq.shattered and (alive_ratio < 0.25 or sq.get_alive_count() < 3):
+	if not sq.shattered and not sq.is_hero_squad and (alive_ratio < 0.25 or sq.get_alive_count() < 3):
 		sq.shattered = true
 	if sq.shattered:
 		sq.morale = maxf(0.0, sq.morale - dt * 6.0)

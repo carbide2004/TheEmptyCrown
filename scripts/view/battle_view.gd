@@ -34,6 +34,8 @@ var _paused_before_setup: bool = false
 var _suppress_start_horn: bool = false
 
 # Custom pre-battle faction & roster state
+var _is_campaign_battle: bool = false
+var _campaign_setup: BattleSetup = null
 var _has_custom_roster: bool = false
 var _team0_faction: String = "aurelia"
 var _team1_faction: String = "greystone"
@@ -81,12 +83,22 @@ func _ready() -> void:
 
 	_preload_unit_textures()
 	hud.init_pre_battle(registry)
-	_team0_roster = BattleSetup.create_default_faction_roster(registry, _team0_faction, current_params.is_siege())
-	_team1_roster = BattleSetup.create_default_faction_roster(registry, _team1_faction, current_params.is_siege())
-	_suppress_start_horn = true
-	_start_new_battle()
-	_suppress_start_horn = false
-	_open_pre_battle_setup(true)
+	if GameSession.is_campaign_battle():
+		_is_campaign_battle = true
+		_campaign_setup = GameSession.pending_battle_setup
+		current_params = _campaign_setup.scene_params.duplicate_params()
+		hud.set_campaign_battle_mode(true)
+		_start_battle_with_params(current_params)
+	else:
+		_is_campaign_battle = false
+		_campaign_setup = null
+		hud.set_campaign_battle_mode(false)
+		_team0_roster = BattleSetup.create_default_faction_roster(registry, _team0_faction, current_params.is_siege())
+		_team1_roster = BattleSetup.create_default_faction_roster(registry, _team1_faction, current_params.is_siege())
+		_suppress_start_horn = true
+		_start_new_battle()
+		_suppress_start_horn = false
+		_open_pre_battle_setup(true)
 
 
 func _setup_environment() -> void:
@@ -238,6 +250,10 @@ func _setup_scene_roots() -> void:
 	hud.setup_cancelled.connect(_on_pre_battle_cancelled)
 	hud.minimap_camera_requested.connect(_on_minimap_camera_focus)
 	hud.minimap_order_requested.connect(_on_minimap_tactical_order)
+	hud.return_to_campaign_requested.connect(_on_return_to_campaign)
+	hud.retreat_to_campaign_requested.connect(_on_retreat_to_campaign)
+	hud.main_menu_requested.connect(_on_main_menu_requested)
+	hud.ai_takeover_toggled.connect(_toggle_ai_takeover)
 
 
 func _open_pre_battle_setup(allow_cancel: bool) -> void:
@@ -250,6 +266,26 @@ func _open_pre_battle_setup(allow_cancel: bool) -> void:
 func _on_pre_battle_cancelled() -> void:
 	paused = _paused_before_setup
 	_hud_dirty = true
+
+
+func _on_return_to_campaign() -> void:
+	if world != null:
+		GameSession.complete_campaign_battle(world.build_result(), false)
+	get_tree().change_scene_to_file("res://scenes/campaign.tscn")
+
+
+func _on_retreat_to_campaign() -> void:
+	if world != null:
+		if world.battle_over:
+			_on_return_to_campaign()
+			return
+		GameSession.complete_campaign_battle(world.build_result(), true)
+	get_tree().change_scene_to_file("res://scenes/campaign.tscn")
+
+
+func _on_main_menu_requested() -> void:
+	GameSession.start_skirmish_mode()
+	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
 
 func _on_custom_battle_configured(
@@ -302,7 +338,9 @@ func _start_battle_with_params(p_params: BattleSceneParams) -> void:
 	_hud_refresh_timer = 0.0
 
 	var setup: BattleSetup
-	if _has_custom_roster:
+	if _is_campaign_battle and _campaign_setup != null:
+		setup = _campaign_setup
+	elif _has_custom_roster:
 		setup = BattleSetup.create_custom_battle(registry, current_params, _team0_faction, _team0_roster, _team1_faction, _team1_roster)
 	else:
 		setup = BattleSetup.create_from_params(current_params)
@@ -350,7 +388,9 @@ func _start_battle_with_params(p_params: BattleSceneParams) -> void:
 		ai_badge = " [AI观战: %s vs %s]" % [world.get_ai_difficulty_label(0), world.get_ai_difficulty_label(1)]
 	else:
 		ai_badge = " [敌AI: %s]" % world.get_ai_difficulty_label(1)
-	if world.siege_layout != null:
+	if _is_campaign_battle and not GameSession.pending_battle_title.is_empty():
+		hud.show_callout("⚔ 战役遭遇战 — %s%s" % [GameSession.pending_battle_title, ai_badge], Color(0.98, 0.84, 0.38), 3.6)
+	elif world.siege_layout != null:
 		hud.show_callout("🏰 云梯攻城战 — %s 攻打 %s%s" % [f0_name, f1_name, ai_badge], Color(0.98, 0.80, 0.36), 3.6)
 	else:
 		hud.show_callout("⚔ 野外遭遇战 — %s vs %s%s" % [f0_name, f1_name, ai_badge], Color(0.95, 0.82, 0.40), 3.2)
@@ -413,7 +453,7 @@ func _spawn_all_visuals() -> void:
 		var f_primary: Color = Color.from_string(String(fdef.get("primary_color", "#9E2A2B")), Color(0.62, 0.16, 0.17))
 		var f_secondary: Color = Color.from_string(String(fdef.get("secondary_color", "#D4A338")), Color(0.83, 0.64, 0.22))
 
-		var tex: Texture2D = _unit_textures.get(sq.unit_id, null) as Texture2D
+		var tex: Texture2D = _resolve_squad_texture(sq)
 		var is_fallback: bool = bool(_unit_is_fallback_tex.get(sq.unit_id, false))
 		var world_h: float = float(sq.unit_def.get("sprite_world_height", 2.6 if sq.is_mounted() else 2.0))
 
@@ -476,7 +516,7 @@ func _spawn_soldier_visual(
 
 	var tex_h: float = float(tex.get_height()) if tex != null else 512.0
 	var bottom_margin_px: float = 14.0 if is_fallback else 28.0
-	var cmd_boost: float = 1.12 if s.is_commander else 1.0
+	var cmd_boost: float = 1.15 if (s.is_hero and s.is_commander) else (1.10 if (s.is_hero or s.is_commander) else 1.0)
 	# Normalize pixels-per-meter against process_sprites.py CATEGORY_SPECS so all unit classes
 	# (512px infantry/archer/pikeman, 640px cavalry) keep exact human/horse proportions.
 	var ref_body_px: float = tex_h
@@ -486,18 +526,19 @@ func _spawn_soldier_visual(
 	sprite.offset = Vector2(0.0, tex_h * 0.5 - bottom_margin_px)
 	root.add_child(sprite)
 
-	# Commander golden halo crown disc beneath feet
-	if s.is_commander:
+	# Commander / Hero halo crown disc beneath feet
+	if s.is_commander or s.is_hero:
 		var cmd_ring: MeshInstance3D = MeshInstance3D.new()
 		cmd_ring.mesh = vfx_view.get_ring_mesh()
-		cmd_ring.scale = Vector3(1.15, 0.35, 1.15)
+		cmd_ring.scale = Vector3(1.25 if s.is_commander else 1.05, 0.35, 1.25 if s.is_commander else 1.05)
 		cmd_ring.position = Vector3(0.0, 0.06, 0.0)
 		cmd_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var ring_col: Color = commander_gold if s.is_commander else Color(0.86, 0.88, 0.94)
 		var cmat: StandardMaterial3D = StandardMaterial3D.new()
-		cmat.albedo_color = commander_gold
+		cmat.albedo_color = ring_col
 		cmat.emission_enabled = true
-		cmat.emission = commander_gold
-		cmat.emission_energy_multiplier = 1.4
+		cmat.emission = ring_col
+		cmat.emission_energy_multiplier = 1.45 if s.is_commander else 1.1
 		cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		cmd_ring.material_override = cmat
 		root.add_child(cmd_ring)
@@ -737,9 +778,25 @@ func _unhandled_input(event: InputEvent) -> void:
 				_rmb_dragging = true
 
 
+func _resolve_squad_texture(sq: SquadSim) -> Texture2D:
+	if _unit_textures.has(sq.unit_id):
+		return _unit_textures[sq.unit_id] as Texture2D
+	var spath: String = String(sq.unit_def.get("sprite_path", ""))
+	if not spath.is_empty():
+		var loaded: Texture2D = ViewAssetUtils.load_texture(spath)
+		if loaded != null:
+			_unit_textures[sq.unit_id] = loaded
+			_unit_is_fallback_tex[sq.unit_id] = false
+			return loaded
+	var fb: ImageTexture = _generate_fallback_unit_texture(sq.unit_def)
+	_unit_textures[sq.unit_id] = fb
+	_unit_is_fallback_tex[sq.unit_id] = true
+	return fb
+
+
 func _handle_key_press(keycode: int, shift_held: bool) -> void:
 	match keycode:
-		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6:
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 			var idx: int = keycode - KEY_1
 			var player_squads: Array[SquadSim] = _get_player_squads()
 			if idx >= 0 and idx < player_squads.size():
@@ -766,14 +823,18 @@ func _handle_key_press(keycode: int, shift_held: bool) -> void:
 			_toggle_speed()
 		KEY_H:
 			hud.toggle_help()
+		KEY_G:
+			_toggle_ai_takeover()
 		KEY_N:
 			hud.toggle_minimap()
 		KEY_B:
-			_open_pre_battle_setup(true)
+			if not _is_campaign_battle:
+				_open_pre_battle_setup(true)
 		KEY_M:
 			_toggle_mute()
 		KEY_R:
-			_start_new_battle()
+			if not _is_campaign_battle:
+				_start_new_battle()
 
 
 func _get_player_squads() -> Array[SquadSim]:
@@ -809,7 +870,7 @@ func _on_minimap_tactical_order(world_xz: Vector2, shift_held: bool) -> void:
 	if world == null:
 		return
 	if world.get_ai_difficulty(0) > 0:
-		hud.show_callout("👁 当前为 AI 托管观战模式（按 B 可切回玩家指挥）", Color(0.76, 0.86, 0.96), 2.0)
+		hud.show_callout("🤖 当前为 AI 接管模式（按 G 或点顶部「取消接管」随时收回指挥）", Color(0.76, 0.86, 0.96), 2.0)
 		return
 	var active_selected: Array[SquadSim] = _get_active_selected_squads()
 	if active_selected.is_empty():
@@ -851,7 +912,7 @@ func _on_minimap_tactical_order(world_xz: Vector2, shift_held: bool) -> void:
 
 func _apply_formation_to_selected(form_id: String) -> void:
 	if world != null and world.get_ai_difficulty(0) > 0:
-		hud.show_callout("👁 当前为 AI 托管观战模式（按 B 可切回玩家指挥）", Color(0.76, 0.86, 0.96), 2.0)
+		hud.show_callout("🤖 当前为 AI 接管模式（按 G 或点顶部「取消接管」随时收回指挥）", Color(0.76, 0.86, 0.96), 2.0)
 		return
 	_hud_dirty = true
 	var form_def: Dictionary = registry.get_formation(form_id)
@@ -867,6 +928,22 @@ func _apply_formation_to_selected(form_id: String) -> void:
 		if audio_view != null:
 			audio_view.play_command("formation")
 		hud.show_callout("变阵：%s" % String(form_def.get("name_zh", form_id)), Color(0.92, 0.80, 0.42), 1.4)
+
+
+func _toggle_ai_takeover() -> void:
+	if world == null or world.battle_over:
+		return
+	_hud_dirty = true
+	if world.get_ai_difficulty(0) > 0:
+		world.enable_ai_for_team(0, false)
+		hud.show_callout("⚔ 已收回指挥权 — 恢复玩家手动指挥！", Color(0.95, 0.84, 0.38), 2.4)
+	else:
+		var tier: int = current_params.team0_ai_tier if (current_params != null and current_params.team0_ai_tier > 0) else 4
+		world.enable_ai_for_team(0, true, clampi(tier, 1, 5))
+		_rmb_down = false
+		_rmb_dragging = false
+		gizmo_view.clear_preview(hud)
+		hud.show_callout("🤖 我方全军已由战术 AI 接管（%s · 按 G 随时收回指挥）" % world.get_ai_difficulty_label(0), Color(0.76, 0.88, 0.98), 2.8)
 
 
 func _toggle_mute() -> void:
@@ -934,7 +1011,7 @@ func _finish_box_select(p0: Vector2, p1: Vector2, shift_held: bool) -> void:
 
 func _handle_right_click(screen_pos: Vector2, shift_held: bool = false) -> void:
 	if world != null and world.get_ai_difficulty(0) > 0:
-		hud.show_callout("👁 当前为 AI 托管观战模式（按 B 可切回玩家指挥）", Color(0.76, 0.86, 0.96), 2.0)
+		hud.show_callout("🤖 当前为 AI 接管模式（按 G 或点顶部「取消接管」随时收回指挥）", Color(0.76, 0.86, 0.96), 2.0)
 		return
 	var pick_g: Dictionary = rts_camera.screen_to_ground(screen_pos)
 	var has_ground: bool = bool(pick_g["hit"])
@@ -1036,7 +1113,7 @@ func _pick_operational_siege_engine(screen_pos: Vector2, ground_xz: Vector2, has
 
 func _commit_formation_drag_order(shift_held: bool = false) -> void:
 	if world != null and world.get_ai_difficulty(0) > 0:
-		hud.show_callout("👁 当前为 AI 托管观战模式（按 B 可切回玩家指挥）", Color(0.76, 0.86, 0.96), 2.0)
+		hud.show_callout("🤖 当前为 AI 接管模式（按 G 或点顶部「取消接管」随时收回指挥）", Color(0.76, 0.86, 0.96), 2.0)
 		return
 	var plan: Array[Dictionary] = gizmo_view.compute_drag_plan(
 		world,
@@ -1279,7 +1356,7 @@ func _sync_squad_banners() -> void:
 			b["last_text"] = next_text
 			label.text = next_text
 
-		var hp_ratio: float = clampf(float(alive_n) / float(maxi(1, sq.initial_count)), 0.02, 1.0)
+		var hp_ratio: float = clampf(sq.get_hero_hp_ratio(), 0.02, 1.0) if sq.is_hero_squad else clampf(float(alive_n) / float(maxi(1, sq.initial_count)), 0.02, 1.0)
 		strength_fg.scale = Vector3(hp_ratio, 1.0, 1.0)
 
 		var m_ratio: float = clampf(sq.morale / 100.0, 0.02, 1.0)
@@ -1329,6 +1406,11 @@ func _sync_squad_banners() -> void:
 
 func _format_squad_banner_text(sq: SquadSim, alive_n: int, c: Vector2, gy: float) -> String:
 	var unit_name: String = String(sq.unit_def.get("name_zh", sq.unit_id))
+	if sq.is_hero_squad:
+		var h_prefix: String = "★ " if sq.is_commander_squad else "⚔ "
+		if sq.order == SquadSim.Order.ROUTING:
+			return "🏳 %s%s 撤退中" % [h_prefix, unit_name]
+		return "%s%s HP %.0f/%.0f" % [h_prefix, unit_name, sq.get_hero_hp(), sq.get_hero_max_hp()]
 	if sq.order == SquadSim.Order.ROUTING:
 		return ("💀 %s (%d) 溃散!" if sq.shattered else "🏳 %s (%d) 溃逃!") % [unit_name, alive_n]
 	var star: String = "★ " if sq.is_commander_squad else ""

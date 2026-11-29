@@ -31,9 +31,12 @@ func add_squad(
 	start_pos: Vector2,
 	facing: Vector2,
 	is_commander: bool = false,
-	formation_id: String = ""
+	formation_id: String = "",
+	unit_def_override: Dictionary = {},
+	hero_id: String = "",
+	start_hp_ratio: float = 1.0
 ) -> void:
-	squads.append({
+	var rec: Dictionary = {
 		"team": team,
 		"unit_id": unit_id,
 		"count": count,
@@ -41,7 +44,14 @@ func add_squad(
 		"start_pos": start_pos,
 		"facing": facing.normalized() if facing.length_squared() > 0.0001 else Vector2(0.0, -1.0),
 		"formation_id": formation_id,
-	})
+	}
+	if not unit_def_override.is_empty():
+		rec["unit_def_override"] = unit_def_override.duplicate(true)
+	if not hero_id.is_empty():
+		rec["hero_id"] = hero_id
+		rec["is_hero"] = true
+		rec["start_hp_ratio"] = clampf(start_hp_ratio, 0.10, 1.0)
+	squads.append(rec)
 
 
 static func create_from_params(p_params: BattleSceneParams) -> BattleSetup:
@@ -544,6 +554,158 @@ static func _deploy_custom_siege_team(
 		for k in range(mounted_units.size()):
 			var it_mc: Dictionary = mounted_units[k]
 			setup.add_squad(1, String(it_mc["unit_id"]), int(it_mc["count"]), def_mounted_slots[mini(k, def_mounted_slots.size() - 1)], facing, bool(it_mc["is_commander"]))
+
+
+static func create_campaign_battle(
+	registry: DataRegistry,
+	p_params: BattleSceneParams,
+	team0_faction: String,
+	team0_groups: Array[Dictionary],
+	team1_faction: String,
+	team1_groups: Array[Dictionary],
+	auto_assign_commander: bool = false
+) -> BattleSetup:
+	## Builds a BattleSetup directly from overworld campaign battle groups (including Romance Hero units).
+	## Preserves exact soldier counts (>= 1, never inflates small squads) and player-selected formations.
+	var params: BattleSceneParams = p_params.duplicate_params() if p_params != null else BattleSceneParams.create_field_default()
+	var setup: BattleSetup = BattleSetup.new()
+	setup.terrain_seed = params.seed
+	setup.scene_params = params
+	setup.team_factions = {
+		0: team0_faction,
+		1: team1_faction,
+	}
+	var probe_terrain: TerrainHeightField = TerrainHeightField.new(params.seed, params)
+	_deploy_campaign_field_team(setup, registry, probe_terrain, 0, team0_groups, auto_assign_commander)
+	_deploy_campaign_field_team(setup, registry, probe_terrain, 1, team1_groups, auto_assign_commander)
+	return setup
+
+
+static func _deploy_campaign_field_team(
+	setup: BattleSetup,
+	registry: DataRegistry,
+	terrain: TerrainHeightField,
+	team: int,
+	roster: Array[Dictionary],
+	auto_assign_commander: bool = false
+) -> void:
+	## Preserves exact player-configured order (Heroes + Regular Squads -> hotkeys [1]..[9])
+	## while assigning tactical battlefield spawn coordinates by unit role and preserving exact headcounts.
+	var facing: Vector2 = Vector2(0.0, -1.0 if team == 0 else 1.0)
+	var sign_z: float = 1.0 if team == 0 else -1.0
+	var ordered: Array[Dictionary] = []
+	var hero_idxs: Array[int] = []
+	var melee_idxs: Array[int] = []
+	var ranged_idxs: Array[int] = []
+	var cav_idxs: Array[int] = []
+	var ha_idxs: Array[int] = []
+	var has_cmd: bool = false
+
+	for entry in roster:
+		var uid: String = String(entry.get("unit_id", ""))
+		var udef_override: Dictionary = entry.get("unit_def_override", {}) as Dictionary
+		var is_hero_entry: bool = bool(entry.get("is_hero", false)) or not udef_override.is_empty()
+		var udef: Dictionary = udef_override if not udef_override.is_empty() else registry.get_unit(uid)
+		var cnt: int = 1 if is_hero_entry else int(entry.get("count", 0))
+		if udef.is_empty() or cnt <= 0:
+			continue
+		var idx: int = ordered.size()
+		var item: Dictionary = {
+			"unit_id": uid,
+			"count": maxi(1, cnt),
+			"is_commander": bool(entry.get("is_commander", false)),
+			"formation_id": String(entry.get("formation_id", "")),
+			"start_pos": Vector2(0.0, 26.0 * sign_z),
+			"udef": udef,
+			"unit_def_override": udef_override,
+			"hero_id": String(entry.get("hero_id", "")),
+			"start_hp_ratio": float(entry.get("start_hp_ratio", 1.0)),
+			"is_hero": is_hero_entry,
+		}
+		if bool(item["is_commander"]):
+			has_cmd = true
+		ordered.append(item)
+
+		if is_hero_entry:
+			hero_idxs.append(idx)
+			continue
+
+		var is_mnt: bool = bool(udef.get("mounted", false))
+		var is_rng: bool = int(udef.get("ammo", 0)) > 0
+		if is_mnt and is_rng:
+			ha_idxs.append(idx)
+		elif is_mnt:
+			cav_idxs.append(idx)
+		elif is_rng:
+			ranged_idxs.append(idx)
+		else:
+			melee_idxs.append(idx)
+
+	if ordered.is_empty():
+		return
+
+	if not has_cmd and auto_assign_commander:
+		if not hero_idxs.is_empty():
+			ordered[hero_idxs[0]]["is_commander"] = true
+		elif not melee_idxs.is_empty():
+			ordered[melee_idxs[0]]["is_commander"] = true
+		elif not cav_idxs.is_empty():
+			ordered[cav_idxs[0]]["is_commander"] = true
+		elif not ha_idxs.is_empty():
+			ordered[ha_idxs[0]]["is_commander"] = true
+		else:
+			ordered[0]["is_commander"] = true
+
+	if not hero_idxs.is_empty():
+		_assign_campaign_line_positions(ordered, hero_idxs, terrain, team, 29.5 * sign_z, 8.5)
+
+	if melee_idxs.is_empty() and ranged_idxs.is_empty():
+		_assign_campaign_line_positions(ordered, ha_idxs, terrain, team, 24.0 * sign_z, 21.0)
+		_assign_campaign_line_positions(ordered, cav_idxs, terrain, team, 35.0 * sign_z, 21.0)
+	else:
+		_assign_campaign_line_positions(ordered, melee_idxs, terrain, team, 25.0 * sign_z, 17.0)
+		_assign_campaign_line_positions(ordered, ranged_idxs, terrain, team, 34.0 * sign_z, 19.0)
+		for i in range(cav_idxs.size()):
+			var c_item: Dictionary = ordered[cav_idxs[i]]
+			var side: float = 1.0 if (i % 2 == 0) else -1.0
+			var wing_x: float = side * (31.0 + float(i / 2) * 10.0)
+			var wing_z: float = (32.0 + (6.0 if bool(c_item["is_commander"]) else 0.0)) * sign_z
+			c_item["start_pos"] = _find_valid_field_spawn(terrain, Vector2(wing_x, wing_z), team)
+		for j in range(ha_idxs.size()):
+			var ha_item: Dictionary = ordered[ha_idxs[j]]
+			var side_ha: float = -1.0 if (j % 2 == 0) else 1.0
+			var wing_x_ha: float = side_ha * (33.0 + float(j / 2) * 10.0)
+			var wing_z_ha: float = 23.0 * sign_z
+			ha_item["start_pos"] = _find_valid_field_spawn(terrain, Vector2(wing_x_ha, wing_z_ha), team)
+
+	# Emit squads in the EXACT player-configured order so hotkeys [1]..[9] never scramble
+	for item in ordered:
+		setup.add_squad(
+			team,
+			String(item["unit_id"]),
+			int(item["count"]),
+			item["start_pos"] as Vector2,
+			facing,
+			bool(item["is_commander"]),
+			String(item["formation_id"]),
+			item["unit_def_override"] as Dictionary,
+			String(item["hero_id"]),
+			float(item["start_hp_ratio"])
+		)
+
+
+static func _assign_campaign_line_positions(
+	ordered: Array[Dictionary],
+	indices: Array[int],
+	terrain: TerrainHeightField,
+	team: int,
+	base_z: float,
+	spacing_x: float
+) -> void:
+	var n: int = indices.size()
+	for i in range(n):
+		var x: float = (float(i) - float(n - 1) * 0.5) * spacing_x
+		ordered[indices[i]]["start_pos"] = _find_valid_field_spawn(terrain, Vector2(x, base_z), team)
 
 
 static func _pick_best_unit(units_list: Array[Dictionary], roles: Array[String], allow_mounted: bool) -> Dictionary:

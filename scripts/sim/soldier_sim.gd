@@ -42,6 +42,7 @@ var anim_phase: float = 0.0
 var death_time: float = 0.0
 
 var is_commander: bool = false
+var is_hero: bool = false
 var mounted: bool = false
 var kills: int = 0
 

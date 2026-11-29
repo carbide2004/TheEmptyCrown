@@ -30,6 +30,10 @@ var columns: int = 8
 var morale: float = 80.0
 var morale_max: float = 100.0
 var is_commander_squad: bool = false
+var is_hero_squad: bool = false
+var hero_id: String = ""
+var commander_aura_bonus: float = 12.0
+var start_hp_ratio: float = 1.0
 
 var hold_buff_timer: float = 0.0
 var charge_buff_timer: float = 0.0
@@ -81,6 +85,9 @@ func setup(
 	target_facing = p_facing.normalized() if p_facing.length_squared() > 0.0001 else Vector2(0.0, -1.0)
 	focus_target_squad_id = -1
 	is_commander_squad = p_is_commander
+	is_hero_squad = bool(unit_def.get("is_hero", false))
+	hero_id = String(unit_def.get("hero_id", ""))
+	commander_aura_bonus = float(unit_def.get("commander_aura_bonus", 12.0))
 	order = Order.HOLD
 	pursue_routing = false
 	shattered = false
@@ -91,7 +98,7 @@ func setup(
 	cached_avg_stamina = 100.0
 
 	var def_cols: int = int(formation_def.get("default_columns", 8))
-	columns = clampi(def_cols, 2, maxi(2, p_count))
+	columns = 1 if is_hero_squad else clampi(def_cols, 2, maxi(2, p_count))
 	morale = clampf(float(unit_def.get("morale_base", 75.0)) + (10.0 if is_commander_squad else 0.0), 20.0, 100.0)
 	morale_max = 100.0
 	initial_count = p_count
@@ -112,9 +119,10 @@ func setup(
 		s.team = team
 		s.slot_index = i
 		s.is_commander = is_commander_squad and (i == 0)
+		s.is_hero = is_hero_squad
 		s.mounted = is_unit_mounted
-		s.max_hp = base_hp * (1.8 if s.is_commander else 1.0)
-		s.hp = s.max_hp
+		s.max_hp = base_hp if is_hero_squad else (base_hp * (1.8 if s.is_commander else 1.0))
+		s.hp = maxf(1.0, s.max_hp * clampf(start_hp_ratio, 0.10, 1.0)) if is_hero_squad else s.max_hp
 		s.stamina = 100.0
 		s.recent_fire_timer = 0.0
 		s.ammo = base_ammo
@@ -135,7 +143,9 @@ func setup(
 func set_formation(new_form_id: String, new_form_def: Dictionary, preserve_columns: bool = false) -> void:
 	formation_id = new_form_id
 	formation_def = new_form_def
-	if not preserve_columns:
+	if is_hero_squad:
+		columns = 1
+	elif not preserve_columns:
 		var def_cols: int = int(formation_def.get("default_columns", 8))
 		var alive_n: int = maxi(2, get_alive_count())
 		columns = clampi(def_cols, 2, alive_n)
@@ -150,7 +160,9 @@ func issue_move(pos: Vector2, facing: Vector2, custom_columns: int = -1, clear_q
 	target_pos = pos
 	if facing.length_squared() > 0.0001:
 		target_facing = facing.normalized()
-	if custom_columns > 0:
+	if is_hero_squad:
+		columns = 1
+	elif custom_columns > 0:
 		var alive_n: int = maxi(2, get_alive_count())
 		columns = clampi(custom_columns, 2, alive_n)
 	target_squad_id = -1
@@ -378,6 +390,23 @@ func get_casualty_count() -> int:
 		if not s.alive:
 			n += 1
 	return n
+
+
+func get_hero_hp() -> float:
+	if soldiers.is_empty():
+		return 0.0
+	var s: SoldierSim = soldiers[0]
+	return maxf(0.0, s.hp) if s.alive else 0.0
+
+
+func get_hero_max_hp() -> float:
+	if soldiers.is_empty():
+		return 1.0
+	return maxf(1.0, soldiers[0].max_hp)
+
+
+func get_hero_hp_ratio() -> float:
+	return clampf(get_hero_hp() / get_hero_max_hp(), 0.0, 1.0)
 
 
 func get_total_kills() -> int:

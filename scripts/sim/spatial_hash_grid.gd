@@ -107,3 +107,33 @@ func check_projectile_hit(p: ProjectileSim) -> SoldierSim:
 				if s.pos.distance_squared_to(p2d) <= hit_r * hit_r:
 					return s
 	return null
+
+
+func find_nearby_enemies(
+	pos: Vector2,
+	my_team: int,
+	max_radius: float,
+	exclude_id: int,
+	max_count: int
+) -> Array[SoldierSim]:
+	var out: Array[SoldierSim] = []
+	if max_count <= 0:
+		return out
+	var max_r2: float = max_radius * max_radius
+	var cell: Vector2i = pos_to_cell(pos)
+	var cell_range: int = int(ceil(max_radius / CELL_SIZE))
+	for dx in range(-cell_range, cell_range + 1):
+		for dz in range(-cell_range, cell_range + 1):
+			var key: Vector2i = Vector2i(cell.x + dx, cell.y + dz)
+			if not _grid.has(key):
+				continue
+			var bucket: Array = _grid[key] as Array
+			for o_var in bucket:
+				var o: SoldierSim = o_var as SoldierSim
+				if o.id == exclude_id or o.team == my_team or not o.alive or o.exited_map:
+					continue
+				if pos.distance_squared_to(o.pos) <= max_r2:
+					out.append(o)
+					if out.size() >= max_count:
+						return out
+	return out

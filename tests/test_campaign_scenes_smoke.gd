@@ -1,0 +1,294 @@
+extends SceneTree
+## Headless scene instantiation & compile-check smoke test for:
+## 1) scenes/main_menu.tscn
+## 2) scenes/campaign.tscn (fresh start + modal opening)
+## 3) scenes/battle.tscn in campaign_battle mode (prepared from CampaignWorld)
+## 4) scenes/campaign.tscn in campaign_return mode (applying BattleResult + Post-Battle Debrief)
+## 5) scenes/battle.tscn in skirmish mode (preserving custom skirmish/siege)
+
+var _passed: int = 0
+var _failed: int = 0
+
+
+var _ran: bool = false
+
+
+func _process(_delta: float) -> bool:
+	if _ran:
+		return false
+	_ran = true
+	print("=== Calardia Scene Smoke Test (MainMenu / Campaign / Battle Bridge) ===")
+	_test_scene_load_and_lifecycle()
+	print("\nSUMMARY: %d / %d PASSED (%d FAILED)" % [_passed, _passed + _failed, _failed])
+	quit(0 if _failed == 0 else 1)
+	return true
+
+
+func _check(name: String, cond: bool, msg: String = "") -> void:
+	if cond:
+		_passed += 1
+		print("[PASS] %s" % name)
+	else:
+		_failed += 1
+		printerr("[FAIL] %s -- %s" % [name, msg])
+
+
+func _test_scene_load_and_lifecycle() -> void:
+	# 1. MainMenu scene
+	var mm_packed: PackedScene = load("res://scenes/main_menu.tscn") as PackedScene
+	_check("Load main_menu.tscn", mm_packed != null, "PackedScene is null")
+	if mm_packed != null:
+		var mm: Node = mm_packed.instantiate()
+		root.add_child(mm)
+		_check("MainMenuView ready", mm is MainMenuView, "Not MainMenuView")
+		mm.queue_free()
+
+	# 2. Campaign scene (fresh start + open all 3 modals)
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("valgard", "烟测佣兵团", 551122)
+	GameSession.start_campaign_mode(cw)
+
+	var camp_packed: PackedScene = load("res://scenes/campaign.tscn") as PackedScene
+	_check("Load campaign.tscn", camp_packed != null, "PackedScene is null")
+	var setup_for_battle: BattleSetup = null
+	if camp_packed != null:
+		var cv: CampaignView = camp_packed.instantiate() as CampaignView
+		root.add_child(cv)
+		_check("CampaignView initialized with 36 settlements", cv.campaign != null and cv.campaign.settlements.size() == 36, "settlements mismatch")
+
+		# Open Party modal, Settlement modal (Village & Town), and Pre-Battle Grouping modal
+		cv.hud.party_modal.open_modal(cv.campaign, cv._unit_textures)
+		_check("CampaignPartyModal opens cleanly", cv.hud.party_modal.visible, "party modal not visible")
+		cv.hud.party_modal.close_modal()
+
+		var town: CampaignSettlement = cv.campaign.get_settlement("valgard_harbor")
+		cv.hud.settlement_modal.open_for_settlement(cv.campaign, town, cv._unit_textures)
+		_check("CampaignSettlementModal (Town) opens cleanly", cv.hud.settlement_modal.visible, "town modal not visible")
+		cv.hud.settlement_modal.close_modal()
+
+		var vil: CampaignSettlement = cv.campaign.get_settlement("valgard_vil_1")
+		cv.hud.settlement_modal.open_for_settlement(cv.campaign, vil, cv._unit_textures)
+		_check("CampaignSettlementModal (Village) opens cleanly", cv.hud.settlement_modal.visible, "village modal not visible")
+		cv.hud.settlement_modal.close_modal()
+
+		var b0: CampaignParty = cv.campaign.bandits[0]
+		cv.hud.battle_group_modal.open_encounter(cv.campaign, b0, cv._unit_textures)
+		_check("CampaignBattleGroupModal opens cleanly", cv.hud.battle_group_modal.visible, "battle group modal not visible")
+		var sq_before_split: int = cv.hud.battle_group_modal._groups.size()
+		cv.hud.battle_group_modal._split_group(0)
+		_check("CampaignBattleGroupModal splits squad cleanly", cv.hud.battle_group_modal._groups.size() == sq_before_split + 1, "split did not create new squad")
+		cv.hud.battle_group_modal.close_modal()
+
+		# Verify none of the 6 kingdom realm Label3Ds are buried below terrain
+		var buried_labels: int = 0
+		for ch in cv.map_mesh.get_children():
+			if ch is Label3D:
+				var l3: Label3D = ch as Label3D
+				var gh: float = cv.campaign.terrain.get_height(l3.position.x, l3.position.z)
+				if l3.position.y <= gh:
+					buried_labels += 1
+		_check("All 6 kingdom realm labels sit above terrain", buried_labels == 0, "%d labels buried" % buried_labels)
+
+		# Verify camera-aware sprite flip_h responds to 180-deg map rotation
+		cv.campaign.player.facing = Vector2(1.0, 0.0)
+		cv.cam_rig.yaw_rad = 0.0
+		cv._sync_player_token(0.0)
+		var flip_0: bool = (cv._player_token["sprite"] as Sprite3D).flip_h
+		cv.cam_rig.yaw_rad = PI
+		cv._sync_player_token(0.0)
+		var flip_pi: bool = (cv._player_token["sprite"] as Sprite3D).flip_h
+		_check("Party sprite flip_h adapts to 360-deg sandbox rotation", (not flip_0) and flip_pi, "flip_0=%s flip_pi=%s" % [str(flip_0), str(flip_pi)])
+
+		var groups: Array[Dictionary] = cv.campaign.get_initial_battle_groups_for_player()
+		setup_for_battle = cv.campaign.prepare_encounter_battle(b0.id, groups)
+		GameSession.enter_campaign_battle(cv.campaign, setup_for_battle, b0.name_zh, "烟测战斗", Vector2.ZERO, 50.0, 0.35, 9.5)
+		cv.queue_free()
+
+	# 3. Battle scene in campaign_battle mode
+	var battle_packed: PackedScene = load("res://scenes/battle.tscn") as PackedScene
+	_check("Load battle.tscn", battle_packed != null, "PackedScene is null")
+	if battle_packed != null and setup_for_battle != null:
+		var bv: BattleView = battle_packed.instantiate() as BattleView
+		root.add_child(bv)
+		_check("BattleView entered campaign battle mode", bv._is_campaign_battle and bv.world != null and bv.world.squads.size() >= 2, "campaign battle init failed")
+		var ai_init: int = bv.world.get_ai_difficulty(0)
+		bv._toggle_ai_takeover()
+		var ai_on: int = bv.world.get_ai_difficulty(0)
+		bv.world.step(0.05)
+		bv.hud.refresh_state(bv.world, bv.selected_squad_ids, bv.paused, bv.time_scale)
+		var btn_txt_on: String = bv.hud._btn_ai_takeover.text
+		bv._toggle_ai_takeover()
+		var ai_off: int = bv.world.get_ai_difficulty(0)
+		bv.hud.refresh_state(bv.world, bv.selected_squad_ids, bv.paused, bv.time_scale)
+		var btn_txt_off: String = bv.hud._btn_ai_takeover.text
+		_check(
+			"Live battle AI takeover toggles on/off cleanly",
+			ai_init == 0 and ai_on > 0 and ai_off == 0 and btn_txt_on.find("取消接管") >= 0 and btn_txt_off.find("AI接管") >= 0,
+			"init=%d on=%d off=%d txt=(%s, %s)" % [ai_init, ai_on, ai_off, btn_txt_on, btn_txt_off]
+		)
+		var res: BattleResult = bv.world.build_result()
+		res.finished = true
+		res.winner_team = 0
+		GameSession.complete_campaign_battle(res, false)
+		bv.queue_free()
+
+	# 4. Campaign scene returning from battle (campaign_return mode)
+	if camp_packed != null:
+		var cv_ret: CampaignView = camp_packed.instantiate() as CampaignView
+		root.add_child(cv_ret)
+		_check("CampaignView return debrief shown", cv_ret.hud.is_debrief_open(), "debrief modal did not open on return")
+		_check(
+			"CampaignView battle return preserves camera pitch/yaw/distance",
+			is_equal_approx(cv_ret.cam_rig.distance, 50.0)
+			and is_equal_approx(cv_ret.cam_rig.yaw_rad, 0.35)
+			and is_equal_approx(cv_ret.cam_rig.pitch_offset_deg, 9.5),
+			"dist=%.1f yaw=%.2f pitch=%.2f" % [cv_ret.cam_rig.distance, cv_ret.cam_rig.yaw_rad, cv_ret.cam_rig.pitch_offset_deg]
+		)
+		cv_ret.hud.close_debrief()
+		_check("CampaignHUD debrief closes cleanly", not cv_ret.hud.is_debrief_open(), "debrief modal stayed open")
+
+		# Regression A: far auto-resolve wipeout regroup teleport (> 8.0 units) refocuses camera AND preserves pitch/yaw/distance
+		var b_wipe: CampaignParty = cv_ret.campaign.bandits[0] if not cv_ret.campaign.bandits.is_empty() else null
+		var start_far: Vector2 = cv_ret.campaign.terrain.clamp_to_passable(Vector2(0.0, 0.0))
+		var wiped_far: bool = false
+		if b_wipe != null:
+			for _attempt in range(30):
+				cv_ret.hud.close_debrief()
+				cv_ret.campaign.player.pos = start_far
+				cv_ret.campaign.player.target_pos = start_far
+				cv_ret.campaign.player.troops = [{"unit_id": "aurelia_levy", "count": 1, "wounded": 0, "xp": 0}]
+				b_wipe.pos = start_far + Vector2(1.0, 0.0)
+				b_wipe.troops = [{"unit_id": "aurelia_knight", "count": 30, "wounded": 0, "xp": 0}]
+				cv_ret.cam_rig.reset_to(start_far, 48.0, 0.75, 10.0)
+				var wipe_groups: Array[Dictionary] = [{"unit_id": "aurelia_levy", "count": 1, "formation_id": "line", "is_commander": true}]
+				cv_ret._on_encounter_auto_resolve(b_wipe.id, wipe_groups)
+				if bool(cv_ret.campaign.last_debrief.get("regrouped", false)) and cv_ret.campaign.player.pos.distance_to(start_far) > 8.0:
+					wiped_far = true
+					break
+		_check(
+			"Auto-resolve far wipeout teleports player, refocuses camera & preserves pitch",
+			wiped_far
+			and cv_ret.cam_rig.focus_xz.distance_to(cv_ret.campaign.player.pos) < 0.05
+			and cv_ret.cam_rig.target_focus_xz.distance_to(cv_ret.campaign.player.pos) < 0.05
+			and is_equal_approx(cv_ret.cam_rig.distance, 48.0)
+			and is_equal_approx(cv_ret.cam_rig.yaw_rad, 0.75)
+			and is_equal_approx(cv_ret.cam_rig.pitch_offset_deg, 10.0)
+			and is_equal_approx(cv_ret.cam_rig.target_pitch_offset_deg, 10.0)
+			and cv_ret.hud.is_debrief_open(),
+			"wiped=%s player=%s cam=%s dist=%.1f yaw=%.2f pitch=%.2f debrief=%s" % [
+				str(wiped_far),
+				str(cv_ret.campaign.player.pos),
+				str(cv_ret.cam_rig.focus_xz),
+				cv_ret.cam_rig.distance,
+				cv_ret.cam_rig.yaw_rad,
+				cv_ret.cam_rig.pitch_offset_deg,
+				str(cv_ret.hud.is_debrief_open()),
+			]
+		)
+		cv_ret.hud.close_debrief()
+
+		# Regression B: short-distance wipeout regroup (<= 8.0 units from nearest town) with camera panned away MUST STILL refocus camera
+		var nearest_town: CampaignSettlement = cv_ret.campaign.get_settlement("valgard_harbor")
+		var regroup_spot: Vector2 = cv_ret.campaign.terrain.clamp_to_passable(nearest_town.pos + Vector2(0.0, 5.0)) if nearest_town != null else start_far
+		var start_near: Vector2 = cv_ret.campaign.terrain.clamp_to_passable(regroup_spot + Vector2(3.0, 0.0))
+		var cam_panned_away: Vector2 = cv_ret.cam_rig._clamp_xz(start_near + Vector2(30.0, 15.0))
+		var wiped_near: bool = false
+		if b_wipe != null and nearest_town != null:
+			for _attempt in range(30):
+				cv_ret.hud.close_debrief()
+				cv_ret.campaign.player.pos = start_near
+				cv_ret.campaign.player.target_pos = start_near
+				cv_ret.campaign.player.troops = [{"unit_id": "aurelia_levy", "count": 1, "wounded": 0, "xp": 0}]
+				b_wipe.pos = start_near + Vector2(1.0, 0.0)
+				b_wipe.troops = [{"unit_id": "aurelia_knight", "count": 30, "wounded": 0, "xp": 0}]
+				cv_ret.cam_rig.reset_to(cam_panned_away, 56.0, -0.45, -8.0)
+				var near_groups: Array[Dictionary] = [{"unit_id": "aurelia_levy", "count": 1, "formation_id": "line", "is_commander": true}]
+				cv_ret._on_encounter_auto_resolve(b_wipe.id, near_groups)
+				if bool(cv_ret.campaign.last_debrief.get("regrouped", false)):
+					wiped_near = true
+					break
+		_check(
+			"Auto-resolve short-distance wipeout (<=8m) still refocuses panned camera via regrouped flag",
+			wiped_near
+			and cv_ret.campaign.player.pos.distance_to(start_near) <= 8.0
+			and cv_ret.cam_rig.focus_xz.distance_to(cv_ret.campaign.player.pos) < 0.05
+			and cv_ret.cam_rig.target_focus_xz.distance_to(cv_ret.campaign.player.pos) < 0.05
+			and is_equal_approx(cv_ret.cam_rig.distance, 56.0)
+			and is_equal_approx(cv_ret.cam_rig.yaw_rad, -0.45)
+			and is_equal_approx(cv_ret.cam_rig.pitch_offset_deg, -8.0),
+			"wiped_near=%s move_dist=%.2f player=%s cam=%s pitch=%.2f" % [
+				str(wiped_near),
+				cv_ret.campaign.player.pos.distance_to(start_near),
+				str(cv_ret.campaign.player.pos),
+				str(cv_ret.cam_rig.focus_xz),
+				cv_ret.cam_rig.pitch_offset_deg,
+			]
+		)
+		cv_ret.hud.close_debrief()
+
+		# Regression C: normal non-teleport auto-resolve victory does not yank camera focus or pitch
+		var b_win: CampaignParty = cv_ret.campaign.bandits[0] if not cv_ret.campaign.bandits.is_empty() else null
+		var cam_offset_focus: Vector2 = cv_ret.cam_rig._clamp_xz(cv_ret.campaign.player.pos + Vector2(6.0, 0.0))
+		if b_win != null:
+			cv_ret.campaign.player.troops = [{"unit_id": "aurelia_knight", "count": 25, "wounded": 0, "xp": 0}]
+			b_win.pos = cv_ret.campaign.player.pos + Vector2(1.0, 0.0)
+			b_win.troops = [{"unit_id": "aurelia_levy", "count": 2, "wounded": 0, "xp": 0}]
+			cv_ret.cam_rig.reset_to(cam_offset_focus, 48.0, 0.75, 6.5)
+			var win_groups: Array[Dictionary] = [{"unit_id": "aurelia_knight", "count": 25, "formation_id": "wedge", "is_commander": true}]
+			cv_ret._on_encounter_auto_resolve(b_win.id, win_groups)
+		_check(
+			"Auto-resolve victory without teleport preserves camera focus & pitch",
+			b_win != null
+			and not bool(cv_ret.campaign.last_debrief.get("regrouped", true))
+			and cv_ret.cam_rig.focus_xz.distance_to(cam_offset_focus) < 0.05
+			and is_equal_approx(cv_ret.cam_rig.pitch_offset_deg, 6.5)
+			and cv_ret.hud.is_debrief_open(),
+			"cam=%s expected=%s pitch=%.2f" % [str(cv_ret.cam_rig.focus_xz), str(cam_offset_focus), cv_ret.cam_rig.pitch_offset_deg]
+		)
+		cv_ret.hud.close_debrief()
+
+		# Regression D: invalid auto-resolve (nonexistent bandit) returns cleanly without opening debrief or yanking camera
+		cv_ret.cam_rig.reset_to(cam_offset_focus, 48.0, 0.75, 6.5)
+		cv_ret._on_encounter_auto_resolve("nonexistent_bandit_id", [])
+		_check(
+			"Invalid auto-resolve exits cleanly without debrief or camera jump",
+			not cv_ret.hud.is_debrief_open() and cv_ret.cam_rig.focus_xz.distance_to(cam_offset_focus) < 0.05,
+			"debrief=%s cam=%s" % [str(cv_ret.hud.is_debrief_open()), str(cv_ret.cam_rig.focus_xz)]
+		)
+
+		# Regression E: LMB drag rotates sandbox camera & Warband upgrade batch modifiers (Ctrl=All, Shift=5, plain=1)
+		var yaw_before: float = cv_ret.cam_rig.target_yaw_rad
+		var lmb_down: InputEventMouseButton = InputEventMouseButton.new()
+		lmb_down.button_index = MOUSE_BUTTON_LEFT
+		lmb_down.pressed = true
+		cv_ret.cam_rig._unhandled_input(lmb_down)
+		var drag_ev: InputEventMouseMotion = InputEventMouseMotion.new()
+		drag_ev.relative = Vector2(30.0, 4.0)
+		cv_ret.cam_rig._unhandled_input(drag_ev)
+		var lmb_up: InputEventMouseButton = InputEventMouseButton.new()
+		lmb_up.button_index = MOUSE_BUTTON_LEFT
+		lmb_up.pressed = false
+		cv_ret.cam_rig._input(lmb_up)
+		_check(
+			"CampaignCamera LMB drag rotates sandbox cleanly",
+			cv_ret.cam_rig.was_lmb_rotate_drag() and not is_equal_approx(cv_ret.cam_rig.target_yaw_rad, yaw_before) and not cv_ret.cam_rig._is_rotating,
+			"drag=%s yaw=%.3f->%.3f rot=%s" % [str(cv_ret.cam_rig.was_lmb_rotate_drag()), yaw_before, cv_ret.cam_rig.target_yaw_rad, str(cv_ret.cam_rig._is_rotating)]
+		)
+		var mod_ok: bool = (
+			CampaignPartyModal.resolve_upgrade_batch_count(12, false, false) == 1
+			and CampaignPartyModal.resolve_upgrade_batch_count(12, false, true) == 5
+			and CampaignPartyModal.resolve_upgrade_batch_count(3, false, true) == 3
+			and CampaignPartyModal.resolve_upgrade_batch_count(12, true, false) == 12
+			and CampaignPartyModal.resolve_upgrade_batch_count(12, true, true) == 12
+		)
+		_check("Warband upgrade modifiers (Click=1, Shift=5, Ctrl=All)", mod_ok, "modifier batch count mismatch")
+		cv_ret.queue_free()
+
+	# 5. Battle scene in default custom skirmish mode
+	GameSession.start_skirmish_mode()
+	if battle_packed != null:
+		var bv_skirm: BattleView = battle_packed.instantiate() as BattleView
+		root.add_child(bv_skirm)
+		_check("BattleView skirmish mode preserved", not bv_skirm._is_campaign_battle and bv_skirm.world != null, "skirmish init failed")
+		bv_skirm.queue_free()
+	GameSession.clear_all()
