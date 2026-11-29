@@ -19,6 +19,8 @@ signal custom_battle_requested(
 	team1_roster: Array[Dictionary]
 )
 signal setup_cancelled()
+signal minimap_camera_requested(world_xz: Vector2)
+signal minimap_order_requested(world_xz: Vector2, shift_held: bool)
 
 const COLOR_BG_DARK: Color = UITheme.BG_DARK
 const COLOR_BG_PANEL: Color = UITheme.BG_PANEL
@@ -81,8 +83,9 @@ var _style_stamina_tired: StyleBoxFlat
 var _style_stamina_exhausted: StyleBoxFlat
 var _last_active_form: String = "__init__"
 
-# Help card
+# Help card & Battlefield Minimap
 var _help_panel: PanelContainer
+var _minimap: BattleMinimap
 
 # Toast callout
 var _callout_anchor: CenterContainer
@@ -148,6 +151,16 @@ func set_box_select(active: bool, rect: Rect2 = Rect2()) -> void:
 
 func toggle_help() -> void:
 	_help_panel.visible = not _help_panel.visible
+
+
+func toggle_minimap() -> void:
+	if _minimap != null:
+		_minimap.toggle_collapsed()
+
+
+func refresh_minimap(world: BattleWorld, camera: RTSCamera, selected_ids: Array[int]) -> void:
+	if _minimap != null:
+		_minimap.refresh(world, camera, selected_ids)
 
 
 func set_drag_elevation_pill(
@@ -243,8 +256,14 @@ func setup_for_battle(world: BattleWorld, unit_textures: Dictionary) -> void:
 	var c0_sec: Color = Color.from_string(String(f0.get("secondary_color", "#D4A338")), COLOR_BORDER_GOLD)
 	var c1_sec: Color = Color.from_string(String(f1.get("secondary_color", "#C8D1D9")), Color(0.75, 0.82, 0.78))
 
-	_lbl_team0_name.text = String(f0.get("name_zh", "奥瑞恩王国"))
-	_lbl_team1_name.text = String(f1.get("name_zh", "格雷石共和国"))
+	var t0_name: String = String(f0.get("name_zh", "奥瑞恩王国"))
+	var t1_name: String = String(f1.get("name_zh", "格雷石共和国"))
+	if world.get_ai_difficulty(0) > 0:
+		t0_name += " [AI·%s]" % world.get_ai_difficulty_label(0)
+	if world.get_ai_difficulty(1) > 0:
+		t1_name += " [%s]" % world.get_ai_difficulty_label(1)
+	_lbl_team0_name.text = t0_name
+	_lbl_team1_name.text = t1_name
 	_lbl_team0_name.add_theme_color_override("font_color", c0_sec.lerp(Color.WHITE, 0.15))
 	_lbl_team1_name.add_theme_color_override("font_color", c1_sec.lerp(Color.WHITE, 0.25))
 	_bar_team0_fill.color = c0
@@ -253,6 +272,9 @@ func setup_for_battle(world: BattleWorld, unit_textures: Dictionary) -> void:
 	_bar_team1_morale.add_theme_stylebox_override("fill", _make_bar_fill_style(c1_sec.lerp(c1, 0.35)))
 	if _bar_keep_cap != null:
 		_bar_keep_cap.add_theme_stylebox_override("fill", _make_bar_fill_style(c0.lerp(c0_sec, 0.25)))
+
+	if _minimap != null:
+		_minimap.setup_for_battle(world)
 
 	# Rebuild player squad command cards
 	for child in _cards_hbox.get_children():
@@ -482,6 +504,7 @@ func _build_ui() -> void:
 
 	_build_top_bar()
 	_build_siege_status_bar()
+	_build_minimap()
 	_build_help_card()
 	_build_callout_banner()
 	_build_elevation_pill()
@@ -515,7 +538,7 @@ func _build_top_bar() -> void:
 
 	# Team 0 Info
 	var t0_box: VBoxContainer = VBoxContainer.new()
-	t0_box.custom_minimum_size = Vector2(165.0, 0.0)
+	t0_box.custom_minimum_size = Vector2(215.0, 0.0)
 	t0_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	hbox.add_child(t0_box)
 
@@ -596,7 +619,7 @@ func _build_top_bar() -> void:
 
 	# Team 1 Info
 	var t1_box: VBoxContainer = VBoxContainer.new()
-	t1_box.custom_minimum_size = Vector2(165.0, 0.0)
+	t1_box.custom_minimum_size = Vector2(215.0, 0.0)
 	t1_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	hbox.add_child(t1_box)
 
@@ -611,6 +634,17 @@ func _build_top_bar() -> void:
 
 	_bar_team1_morale = _make_morale_bar(Color(0.36, 0.72, 0.48))
 	t1_box.add_child(_bar_team1_morale)
+
+
+func _build_minimap() -> void:
+	_minimap = BattleMinimap.new()
+	_minimap.name = "BattleMinimap"
+	_minimap.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_minimap.offset_left = 14.0
+	_minimap.offset_top = 90.0
+	_minimap.camera_focus_requested.connect(func(world_xz: Vector2) -> void: minimap_camera_requested.emit(world_xz))
+	_minimap.tactical_order_requested.connect(func(world_xz: Vector2, shift_held: bool) -> void: minimap_order_requested.emit(world_xz, shift_held))
+	_root.add_child(_minimap)
 
 
 func _build_help_card() -> void:
@@ -645,6 +679,7 @@ func _build_help_card() -> void:
 		"• 云梯攻城：选步兵右键云梯架设攀登，夺城头后沿内阶杀入主堡！",
 		"• B 战前整军与战场设置（6国阵营/编队、野战/攻城、5大地貌与地形参数）",
 		"• WASD/方向键 平移 | 滚轮 缩放 | Q/E 或中键 旋转",
+		"• 左上角小地图：左键/拖拽快速移镜 | 右键/Shift+右键 下达行军进攻 | N 折叠",
 		"• Space 暂停 | Tab 1x/2x 加速 | M 静音 | R 重开",
 		"• 战术提示：密林挡箭且克骑兵，雪地降速耗体力，轮换休息保持体力充沛！",
 	])

@@ -6,6 +6,7 @@ extends RefCounted
 var factions: Dictionary = {}
 var formations: Dictionary = {}
 var units: Dictionary = {}
+var ai_profiles: Dictionary = {}
 var _loaded: bool = false
 
 
@@ -13,11 +14,13 @@ func load_all(base_dir: String = "res://data") -> bool:
 	factions.clear()
 	formations.clear()
 	units.clear()
+	ai_profiles.clear()
 	_loaded = false
 
 	var factions_root: Dictionary = _load_json_dict(base_dir.path_join("factions.json"))
 	var formations_root: Dictionary = _load_json_dict(base_dir.path_join("formations.json"))
 	var units_root: Dictionary = _load_json_dict(base_dir.path_join("units.json"))
+	var ai_root: Dictionary = _load_json_dict(base_dir.path_join("ai_profiles.json"))
 
 	if factions_root.has("factions") and factions_root["factions"] is Dictionary:
 		factions = factions_root["factions"]
@@ -25,6 +28,8 @@ func load_all(base_dir: String = "res://data") -> bool:
 		formations = formations_root["formations"]
 	if units_root.has("units") and units_root["units"] is Dictionary:
 		units = units_root["units"]
+	if ai_root.has("ai_profiles") and ai_root["ai_profiles"] is Dictionary:
+		ai_profiles = ai_root["ai_profiles"]
 
 	_loaded = (not factions.is_empty()) and (not formations.is_empty()) and (not units.is_empty())
 	return _loaded
@@ -99,6 +104,31 @@ func get_all_formation_ids() -> Array[String]:
 	var out: Array[String] = []
 	for key in formations.keys():
 		out.append(String(key))
+	return out
+
+
+func get_ai_profile(profile_id: String) -> Dictionary:
+	if ai_profiles.has(profile_id):
+		return ai_profiles[profile_id] as Dictionary
+	return {}
+
+
+func get_ai_profile_by_tier(tier: int) -> Dictionary:
+	var clamped: int = clampi(tier, 1, 5)
+	for key in ai_profiles.keys():
+		var p: Dictionary = ai_profiles[key] as Dictionary
+		if int(p.get("tier", 0)) == clamped:
+			return p
+	return {}
+
+
+func get_all_ai_profiles_sorted() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for key in ai_profiles.keys():
+		out.append(ai_profiles[key] as Dictionary)
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.get("tier", 0)) < int(b.get("tier", 0))
+	)
 	return out
 
 

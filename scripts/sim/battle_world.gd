@@ -5,6 +5,8 @@ extends RefCounted
 
 const COMMANDER_AURA_RADIUS: float = 22.0
 const COMMANDER_AURA_BONUS: float = 12.0
+const GARRISON_RESOLVE_BONUS: float = 25.0
+const LADDER_CLIMB_SPEED_MULT: float = 0.32 # one man at a time: an assault column strings out on the rungs
 const HOLD_SKILL_COOLDOWN: float = 28.0
 const HOLD_SKILL_DURATION: float = 10.0
 const CHARGE_SKILL_COOLDOWN: float = 30.0
@@ -49,6 +51,7 @@ var recent_rout_events: Array[Dictionary] = []
 
 var _next_projectile_id: int = 1
 var _slot_recalc_timer: float = 0.0
+var _step_parity: bool = false
 var _team_has_commander_setup: Dictionary = {0: false, 1: false}
 
 
@@ -92,6 +95,7 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 	winner_team = -1
 	_next_projectile_id = 1
 	_slot_recalc_timer = 0.0
+	_step_parity = false
 
 	skill_cooldowns = {
 		0: {"hold": 0.0, "charge": 0.0},
@@ -154,8 +158,11 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 		siege_engines = siege_layout.create_default_engines()
 		siege_layout.sync_engine_access(siege_engines)
 
+	if scene_params != null and scene_params.team0_ai_tier > 0:
+		ai_controllers[0] = BattleAI.new(0, scene_params.team0_ai_tier, registry)
 	if enable_ai_team_1:
-		ai_controllers[1] = BattleAI.new(1)
+		var t1_tier: int = clampi(scene_params.team1_ai_tier, 1, 5) if scene_params != null else 3
+		ai_controllers[1] = BattleAI.new(1, t1_tier, registry)
 
 	spatial_grid.rebuild(all_soldiers)
 	return true
@@ -173,11 +180,25 @@ func push_event(queue: Array[Dictionary], payload: Dictionary) -> void:
 	queue.append(payload)
 
 
-func enable_ai_for_team(team: int, enabled: bool = true) -> void:
+func enable_ai_for_team(team: int, enabled: bool = true, difficulty_tier: int = 3) -> void:
 	if enabled:
-		ai_controllers[team] = BattleAI.new(team)
+		ai_controllers[team] = BattleAI.new(team, clampi(difficulty_tier, 1, 5), registry)
 	else:
 		ai_controllers.erase(team)
+
+
+func get_ai_difficulty(team: int) -> int:
+	if ai_controllers.has(team):
+		var ai: BattleAI = ai_controllers[team] as BattleAI
+		return ai.difficulty_tier
+	return 0
+
+
+func get_ai_difficulty_label(team: int) -> String:
+	if ai_controllers.has(team):
+		var ai: BattleAI = ai_controllers[team] as BattleAI
+		return ai.get_difficulty_name_zh()
+	return "玩家"
 
 
 func clear_visual_events() -> void:
@@ -339,8 +360,15 @@ func step(dt: float) -> void:
 				sq.assign_slots_to_soldiers()
 
 	# 5. Update squad orders & soldier movement + separation + cavalry charge impact + melee + ranged
-	for sq in squads:
-		_step_squad_movement_and_combat(sq, clamped_dt)
+	# Alternate the iteration direction every tick: soldiers resolve melee sequentially, so a fixed
+	# order would let team 0 (spawned first) always strike first.
+	_step_parity = not _step_parity
+	if _step_parity:
+		for sq in squads:
+			_step_squad_movement_and_combat(sq, clamped_dt)
+	else:
+		for i in range(squads.size() - 1, -1, -1):
+			_step_squad_movement_and_combat(squads[i], clamped_dt)
 
 	# 6. Update ballistic projectiles
 	_combat.step_projectiles(self, clamped_dt, true)
@@ -602,9 +630,12 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 			_combat.resolve_melee_attack(self, s, sq, nearest_enemy)
 			s.attack_timer = atk_cooldown * SoldierSim.get_fatigue_cooldown_mult(s.stamina) * rng.randf_range(0.88, 1.14)
 		elif not climbing_ladder:
+			var ranged_pref_sq: SquadSim = target_enemy_sq
+			if ranged_pref_sq == null and sq.focus_target_squad_id > 0:
+				ranged_pref_sq = get_squad(sq.focus_target_squad_id)
 			var threw_now: bool = false
 			if has_thrown_unit and s.thrown_ammo > 0 and not s.in_melee and s.thrown_timer <= 0.0 and sq.fire_at_will:
-				var threw: bool = _combat.try_launch_projectile(self, s, sq, target_enemy_sq, true)
+				var threw: bool = _combat.try_launch_projectile(self, s, sq, ranged_pref_sq, true)
 				if threw:
 					var throw_cd_mult: float = lerpf(1.0, SoldierSim.get_fatigue_cooldown_mult(s.stamina), 0.55)
 					s.thrown_timer = thrown_cooldown * throw_cd_mult * rng.randf_range(0.9, 1.15)
@@ -618,7 +649,7 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 			if not threw_now and is_ranged_unit and s.ammo > 0 and not s.in_melee and s.attack_timer <= 0.0 and sq.fire_at_will:
 				var can_fire_now: bool = is_horse_archer_unit or (s.vel.length() < 1.8)
 				if can_fire_now:
-					var fired: bool = _combat.try_launch_projectile(self, s, sq, target_enemy_sq, false)
+					var fired: bool = _combat.try_launch_projectile(self, s, sq, ranged_pref_sq, false)
 					if fired:
 						var ranged_cd_mult: float = lerpf(1.0, SoldierSim.get_fatigue_cooldown_mult(s.stamina), 0.55)
 						s.attack_timer = atk_cooldown * ranged_cd_mult * rng.randf_range(0.9, 1.15)
@@ -746,7 +777,7 @@ func _compute_soldier_max_speed(
 	if desert_heat >= 0.50:
 		spd *= lerpf(1.0, 0.94 if s.mounted else 0.96, desert_heat)
 	if climbing_ladder:
-		spd *= 0.58
+		spd *= LADDER_CLIMB_SPEED_MULT
 	if slope_dir != 0.0:
 		spd *= clampf(1.0 - slope_dir * 0.65, 0.66, 1.16)
 	return spd
@@ -977,6 +1008,10 @@ func _step_morale(dt: float) -> void:
 			target_m += COMMANDER_AURA_BONUS
 		elif team_cmd_dead:
 			target_m -= 12.0
+		if siege_layout != null and sq.team == 1:
+			var gc: Vector2 = sq.get_centroid()
+			if siege_layout.is_on_rampart(gc) or siege_layout.is_inside_courtyard(gc):
+				target_m += GARRISON_RESOLVE_BONUS # behind walls, with nowhere to run
 		if sq.hold_buff_timer > 0.0:
 			target_m += 24.0
 		if sq.charge_buff_timer > 0.0:
@@ -1023,6 +1058,10 @@ func _step_routing_morale(
 		return
 
 	var baseline_resolve: float = base_morale - (1.0 - alive_ratio) * 60.0
+	if siege_layout != null and sq.team == 1:
+		var gc: Vector2 = sq.get_centroid()
+		if siege_layout.is_on_rampart(gc) or siege_layout.is_inside_courtyard(gc):
+			baseline_resolve += GARRISON_RESOLVE_BONUS # trapped garrisons regroup instead of fleeing
 	if in_cmd_aura:
 		baseline_resolve += COMMANDER_AURA_BONUS
 	elif team_cmd_dead:
@@ -1182,10 +1221,9 @@ func _step_siege_capture(dt: float) -> void:
 	siege_layout.capture_defender_count = def_n
 	siege_layout.capture_contested = (att_n > 0 and def_n > 0)
 
-	if att_n > 0 and att_n > def_n:
-		var adv: float = float(att_n - def_n) / float(maxi(1, att_n + def_n))
-		var rate: float = (1.0 / 12.0) * (1.0 if def_n == 0 else clampf(adv * 1.25, 0.25, 1.0))
-		siege_layout.capture_progress = minf(1.0, siege_layout.capture_progress + dt * rate)
+	if att_n > 0 and def_n == 0:
+		# The keep only falls once it is cleared: any standing defender in the zone halts the capture.
+		siege_layout.capture_progress = minf(1.0, siege_layout.capture_progress + dt / 12.0)
 	elif def_n > att_n and siege_layout.capture_progress > 0.0:
 		siege_layout.capture_progress = maxf(0.0, siege_layout.capture_progress - dt * (1.0 / 16.0))
 

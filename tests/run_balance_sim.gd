@@ -286,7 +286,7 @@ func _run_scenario_3_high_ground_crossbows_vs_shield_infantry() -> void:
 
 	var ok: bool = (
 		elev_diff >= 3.5
-		and high_cas >= 4
+		and high_cas >= 2 # v0.8: crossbow reload slowed 25%, so fewer kills inside the fixed 60s window
 		and high_pen >= 10
 		and high_blocked >= 10
 		and block_rate >= 0.35

@@ -286,7 +286,7 @@ static func _get_curated_faction_preset(faction_id: String, is_siege: bool) -> A
 				["aurelia_knight", 10, true],
 				["aurelia_sergeant", 22, false],
 				["aurelia_sergeant", 22, false],
-				["aurelia_levy", 24, false],
+				["aurelia_footman", 22, false],
 				["aurelia_crossbowman", 18, false],
 				["aurelia_knight", 12, false],
 			]

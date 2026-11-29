@@ -24,6 +24,11 @@ var _north_ridge_center: Vector2 = Vector2(-12.0, -34.0)
 var _south_ridge_center: Vector2 = Vector2(24.0, 30.0)
 var _west_knoll_center: Vector2 = Vector2(-42.0, 4.0)
 var _east_knoll_center: Vector2 = Vector2(44.0, -14.0)
+var _ridge_shoulder_offset: Vector2 = Vector2(30.0, -2.0)
+## Field battles only: when true the whole hill layout is point-reflected through the map centre,
+## so the commanding main ridge sits behind team 0 instead of team 1. Picked per seed (50/50) so
+## neither deployment side gets the high ground systematically.
+var sides_flipped: bool = false
 var _height_grid: PackedFloat32Array = PackedFloat32Array()
 ## Deterministic tactical forest copses (pure simulation source of truth, rendered 1:1 by TerrainMeshView).
 ## Each entry: {"center": Vector2, "radius": float, "density": float}
@@ -84,6 +89,18 @@ func init_seed(seed_value: int) -> void:
 		rng.randf_range(38.0, 49.0),
 		rng.randf_range(-20.0, -6.0)
 	)
+	_ridge_shoulder_offset = Vector2(30.0, -2.0)
+	sides_flipped = false
+	if siege_layout == null:
+		var side_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+		side_rng.seed = seed_value * 53 + 11
+		sides_flipped = side_rng.randf() < 0.5
+	if sides_flipped:
+		_north_ridge_center = -_north_ridge_center
+		_south_ridge_center = -_south_ridge_center
+		_west_knoll_center = -_west_knoll_center
+		_east_knoll_center = -_east_knoll_center
+		_ridge_shoulder_offset = -_ridge_shoulder_offset
 	_bake_height_grid()
 	_generate_forest_zones()
 
@@ -285,9 +302,8 @@ func _is_blocked_for_forest_zone(x: float, z: float, is_siege: bool) -> bool:
 			return true
 	else:
 		# Keep spawn rectangles and central clash corridor clear of dense forest copses
-		if absf(x) < 43.0 and z > 15.0 and z < 48.0:
-			return true
-		if absf(x) < 41.0 and z > -44.0 and z < -13.0:
+		# (symmetric for both deployment sides)
+		if absf(x) < 43.0 and absf(z) > 13.0 and absf(z) < 48.0:
 			return true
 		if absf(x) < 26.0 and absf(z) <= 17.0:
 			return true
@@ -312,7 +328,7 @@ func _eval_height_exact(x: float, z: float) -> float:
 	# Secondary eastern shoulder of northern ridge (smooth-blended to avoid double-stacking peak)
 	var h_north_east: float = _gaussian_ridge(
 		x, z,
-		Vector2(_north_ridge_center.x + 30.0, _north_ridge_center.y - 2.0),
+		_north_ridge_center + _ridge_shoulder_offset,
 		18.0, 13.5, 7.0
 	)
 	var h_north_combined: float = maxf(h_north, h_north_east) + minf(h_north, h_north_east) * 0.25

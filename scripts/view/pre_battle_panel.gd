@@ -67,6 +67,7 @@ func _ready() -> void:
 func initialize(p_registry: DataRegistry) -> void:
 	_registry = p_registry
 	_faction_ids = _registry.get_all_faction_ids()
+	var ai_profs: Array[Dictionary] = _registry.get_all_ai_profiles_sorted()
 	for team in [0, 1]:
 		var ui: Dictionary = _team_ui[team] as Dictionary
 		var opt_fac: OptionButton = ui["opt_faction"] as OptionButton
@@ -74,6 +75,14 @@ func initialize(p_registry: DataRegistry) -> void:
 		for fid in _faction_ids:
 			var fdef: Dictionary = _registry.get_faction(fid)
 			opt_fac.add_item(String(fdef.get("name_zh", fid)))
+		var opt_ai: OptionButton = ui["opt_ai"] as OptionButton
+		opt_ai.clear()
+		if team == 0:
+			opt_ai.add_item("玩家指挥", 0)
+		for ap in ai_profs:
+			var t_val: int = int(ap.get("tier", 3))
+			var label_str: String = String(ap.get("name_zh", "%d档" % t_val))
+			opt_ai.add_item(("AI托管 · " + label_str) if team == 0 else label_str, t_val)
 	_reset_team_roster(0)
 	_reset_team_roster(1)
 
@@ -296,6 +305,27 @@ func _build_team_column(team: int, header_text: String, accent: Color) -> VBoxCo
 	opt_fac.item_selected.connect(func(idx: int) -> void: _on_faction_selected(team, idx))
 	head_hb.add_child(opt_fac)
 
+	# Tactical AI Difficulty / Controller row
+	var ai_hb: HBoxContainer = HBoxContainer.new()
+	ai_hb.add_theme_constant_override("separation", 8)
+	vb.add_child(ai_hb)
+
+	var lbl_ai_tag: Label = _make_label("控制：" if team == 0 else "战术AI：", 12, COLOR_GOLD if team == 1 else COLOR_DIM)
+	ai_hb.add_child(lbl_ai_tag)
+
+	var opt_ai: OptionButton = OptionButton.new()
+	opt_ai.custom_minimum_size = Vector2(150.0, 26.0)
+	opt_ai.focus_mode = Control.FOCUS_NONE
+	opt_ai.add_theme_font_size_override("font_size", 12)
+	opt_ai.item_selected.connect(func(idx: int) -> void: _on_ai_tier_selected(team, idx))
+	ai_hb.add_child(opt_ai)
+
+	var lbl_ai_desc: Label = _make_label("", 11, COLOR_DIM)
+	lbl_ai_desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl_ai_desc.clip_text = true
+	lbl_ai_desc.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	ai_hb.add_child(lbl_ai_desc)
+
 	var lbl_desc: Label = _make_label("", 11, COLOR_DIM)
 	lbl_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(lbl_desc)
@@ -357,6 +387,8 @@ func _build_team_column(team: int, header_text: String, accent: Color) -> VBoxCo
 
 	_team_ui[team] = {
 		"opt_faction": opt_fac,
+		"opt_ai": opt_ai,
+		"lbl_ai_desc": lbl_ai_desc,
 		"lbl_desc": lbl_desc,
 		"lbl_summary": lbl_summary,
 		"rows_vb": rows_vb,
@@ -365,6 +397,37 @@ func _build_team_column(team: int, header_text: String, accent: Color) -> VBoxCo
 		"unit_ids": [] as Array[String],
 	}
 	return vb
+
+
+func _on_ai_tier_selected(team: int, idx: int) -> void:
+	var ui: Dictionary = _team_ui[team] as Dictionary
+	var opt_ai: OptionButton = ui["opt_ai"] as OptionButton
+	var tier_id: int = opt_ai.get_item_id(idx)
+	if team == 0:
+		_params.team0_ai_tier = clampi(tier_id, 0, 5)
+	else:
+		_params.team1_ai_tier = clampi(tier_id, 1, 5)
+	_sync_team_ai_ui(team)
+
+
+func _sync_team_ai_ui(team: int) -> void:
+	if _registry == null or not _team_ui.has(team):
+		return
+	var ui: Dictionary = _team_ui[team] as Dictionary
+	var opt_ai: OptionButton = ui["opt_ai"] as OptionButton
+	var lbl_ai_desc: Label = ui["lbl_ai_desc"] as Label
+	var desired_tier: int = _params.team0_ai_tier if team == 0 else _params.team1_ai_tier
+	var sel_idx: int = opt_ai.get_item_index(desired_tier)
+	if sel_idx >= 0 and opt_ai.selected != sel_idx:
+		opt_ai.select(sel_idx)
+	if desired_tier <= 0:
+		lbl_ai_desc.text = "手动实时指挥部队与阵型"
+		lbl_ai_desc.tooltip_text = lbl_ai_desc.text
+	else:
+		var prof: Dictionary = _registry.get_ai_profile_by_tier(desired_tier)
+		var desc: String = String(prof.get("desc_zh", ""))
+		lbl_ai_desc.text = desc
+		lbl_ai_desc.tooltip_text = desc
 
 
 func _on_mode_changed(new_mode: String) -> void:
@@ -450,6 +513,7 @@ func _refresh_team_column(team: int) -> void:
 
 	var lbl_desc: Label = ui["lbl_desc"] as Label
 	lbl_desc.text = String(fdef.get("description_zh", ""))
+	_sync_team_ai_ui(team)
 
 	# Populate faction troop dropdown
 	var opt_unit: OptionButton = ui["opt_unit"] as OptionButton

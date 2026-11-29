@@ -236,6 +236,8 @@ func _setup_scene_roots() -> void:
 	hud.setup_requested.connect(func() -> void: _open_pre_battle_setup(true))
 	hud.custom_battle_requested.connect(_on_custom_battle_configured)
 	hud.setup_cancelled.connect(_on_pre_battle_cancelled)
+	hud.minimap_camera_requested.connect(_on_minimap_camera_focus)
+	hud.minimap_order_requested.connect(_on_minimap_tactical_order)
 
 
 func _open_pre_battle_setup(allow_cancel: bool) -> void:
@@ -343,10 +345,15 @@ func _start_battle_with_params(p_params: BattleSceneParams) -> void:
 
 	var f0_name: String = String(f0_def.get("name_zh", "奥瑞恩王国"))
 	var f1_name: String = String(f1_def.get("name_zh", "格雷石共和国"))
-	if world.siege_layout != null:
-		hud.show_callout("🏰 云梯攻城战 — %s 攻打 %s" % [f0_name, f1_name], Color(0.98, 0.80, 0.36), 3.6)
+	var ai_badge: String = ""
+	if world.get_ai_difficulty(0) > 0:
+		ai_badge = " [AI观战: %s vs %s]" % [world.get_ai_difficulty_label(0), world.get_ai_difficulty_label(1)]
 	else:
-		hud.show_callout("⚔ 野外遭遇战 — %s vs %s" % [f0_name, f1_name], Color(0.95, 0.82, 0.40), 3.0)
+		ai_badge = " [敌AI: %s]" % world.get_ai_difficulty_label(1)
+	if world.siege_layout != null:
+		hud.show_callout("🏰 云梯攻城战 — %s 攻打 %s%s" % [f0_name, f1_name, ai_badge], Color(0.98, 0.80, 0.36), 3.6)
+	else:
+		hud.show_callout("⚔ 野外遭遇战 — %s vs %s%s" % [f0_name, f1_name, ai_badge], Color(0.95, 0.82, 0.40), 3.2)
 
 
 func _preload_unit_textures() -> void:
@@ -639,6 +646,7 @@ func _process(delta: float) -> void:
 			Input.is_key_pressed(KEY_SHIFT)
 		)
 	gizmo_view.sync_waypoint_paths(world, selected_squad_ids)
+	hud.refresh_minimap(world, rts_camera, selected_squad_ids)
 
 	_hud_refresh_timer += delta
 	if _hud_dirty or _hud_refresh_timer >= HUD_REFRESH_INTERVAL:
@@ -758,6 +766,8 @@ func _handle_key_press(keycode: int, shift_held: bool) -> void:
 			_toggle_speed()
 		KEY_H:
 			hud.toggle_help()
+		KEY_N:
+			hud.toggle_minimap()
 		KEY_B:
 			_open_pre_battle_setup(true)
 		KEY_M:
@@ -790,7 +800,59 @@ func _on_hud_squad_card_clicked(squad_id: int, shift_held: bool, double_click: b
 			rts_camera.focus_on(sq.get_centroid())
 
 
+func _on_minimap_camera_focus(world_xz: Vector2) -> void:
+	if rts_camera != null:
+		rts_camera.focus_on(world_xz)
+
+
+func _on_minimap_tactical_order(world_xz: Vector2, shift_held: bool) -> void:
+	if world == null:
+		return
+	if world.get_ai_difficulty(0) > 0:
+		hud.show_callout("👁 当前为 AI 托管观战模式（按 B 可切回玩家指挥）", Color(0.76, 0.86, 0.96), 2.0)
+		return
+	var active_selected: Array[SquadSim] = _get_active_selected_squads()
+	if active_selected.is_empty():
+		return
+	_hud_dirty = true
+
+	var enemy_sq: SquadSim = _pick_squad_near_world(world_xz, 1, 9.0)
+	if enemy_sq != null:
+		var pursue_routed: bool = (enemy_sq.order == SquadSim.Order.ROUTING)
+		for sq in active_selected:
+			var do_charge: bool = sq.is_mounted() and not (sq.is_horse_archer() and sq.has_ammo())
+			if shift_held:
+				sq.queue_attack(enemy_sq.id, do_charge, pursue_routed)
+			else:
+				sq.issue_attack(enemy_sq.id, do_charge, pursue_routed)
+		var ec: Vector2 = enemy_sq.get_centroid()
+		if audio_view != null:
+			audio_view.play_command("attack")
+		vfx_view.spawn_ground_ring(Vector3(ec.x, world.terrain.get_height(ec.x, ec.y) + 0.12, ec.y), Color(0.95, 0.28, 0.22), 4.5, 0.55)
+		return
+
+	var dest_2d: Vector2 = world.terrain.clamp_position(world_xz, 5.0)
+	var move_plan: Dictionary = gizmo_view.compute_preserved_group_move(world, active_selected, dest_2d, shift_held)
+	var dests: Array[Vector2] = move_plan["dests"] as Array[Vector2]
+	var face: Vector2 = move_plan["facing"] as Vector2
+	var ring_col: Color = Color(0.42, 0.88, 0.82) if shift_held else Color(0.95, 0.82, 0.36)
+	for i in range(active_selected.size()):
+		var sq: SquadSim = active_selected[i]
+		var sq_dest: Vector2 = dests[i]
+		if shift_held:
+			sq.queue_move(sq_dest, face)
+		else:
+			sq.issue_move(sq_dest, face)
+		var ring_r: float = 3.2 if active_selected.size() == 1 else 2.2
+		vfx_view.spawn_ground_ring(Vector3(sq_dest.x, world.terrain.get_height(sq_dest.x, sq_dest.y) + 0.12, sq_dest.y), ring_col, ring_r, 0.45)
+	if audio_view != null:
+		audio_view.play_command("move")
+
+
 func _apply_formation_to_selected(form_id: String) -> void:
+	if world != null and world.get_ai_difficulty(0) > 0:
+		hud.show_callout("👁 当前为 AI 托管观战模式（按 B 可切回玩家指挥）", Color(0.76, 0.86, 0.96), 2.0)
+		return
 	_hud_dirty = true
 	var form_def: Dictionary = registry.get_formation(form_id)
 	if form_def.is_empty():
@@ -871,6 +933,9 @@ func _finish_box_select(p0: Vector2, p1: Vector2, shift_held: bool) -> void:
 
 
 func _handle_right_click(screen_pos: Vector2, shift_held: bool = false) -> void:
+	if world != null and world.get_ai_difficulty(0) > 0:
+		hud.show_callout("👁 当前为 AI 托管观战模式（按 B 可切回玩家指挥）", Color(0.76, 0.86, 0.96), 2.0)
+		return
 	var pick_g: Dictionary = rts_camera.screen_to_ground(screen_pos)
 	var has_ground: bool = bool(pick_g["hit"])
 	var ground_xz: Vector2 = Vector2.ZERO
@@ -970,6 +1035,9 @@ func _pick_operational_siege_engine(screen_pos: Vector2, ground_xz: Vector2, has
 
 
 func _commit_formation_drag_order(shift_held: bool = false) -> void:
+	if world != null and world.get_ai_difficulty(0) > 0:
+		hud.show_callout("👁 当前为 AI 托管观战模式（按 B 可切回玩家指挥）", Color(0.76, 0.86, 0.96), 2.0)
+		return
 	var plan: Array[Dictionary] = gizmo_view.compute_drag_plan(
 		world,
 		_get_active_selected_squads(),

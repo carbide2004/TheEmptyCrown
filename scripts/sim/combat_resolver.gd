@@ -5,6 +5,13 @@ extends RefCounted
 ## projectile stepping, and armor/shield damage mitigation.
 
 const GRAVITY: float = 18.0
+# Siege wall tuning (defender advantage; historically an assault needed several times the garrison)
+const LADDER_ATTACK_MULT: float = 0.45 # melee dealt by a man still on the ladder
+const LADDER_EXPOSED_MULT: float = 1.6 # melee taken by a man on the ladder
+const RAMPART_MELEE_COVER_MULT: float = 0.75 # melee taken on the wall walk from attackers below it
+const RAMPART_RANGED_COVER_MULT: float = 0.7 # frontal missiles that get past the merlons
+const RANGED_SHOCK_CAP: float = 28.0 # morale shock missile hits alone can build up
+const RAMPART_MERLON_BLOCK_CHANCE: float = 0.55 # frontal missiles from below stopped by the stonework
 
 
 func resolve_cavalry_charge_impact(world: Variant, attacker: SoldierSim, atk_sq: SquadSim, defender: SoldierSim) -> void:
@@ -23,7 +30,8 @@ func resolve_cavalry_charge_impact(world: Variant, attacker: SoldierSim, atk_sq:
 		var def_atk: float = float(def_sq.unit_def.get("attack_damage", 16.0))
 		var def_fatigue_mult: float = lerpf(1.0, SoldierSim.get_fatigue_melee_mult(defender.stamina), 0.5)
 		var counter_raw: float = def_atk * def_anti_cav * (1.1 + attacker.charge_momentum * 0.95) * def_form_charge_res * def_fatigue_mult
-		var counter_ap: float = float(def_sq.unit_def.get("armor_pierce", 0.35)) + 0.18
+		# A braced pike head meeting a galloping horse goes through mail and plate alike.
+		var counter_ap: float = float(def_sq.unit_def.get("armor_pierce", 0.35)) + 0.4
 		apply_damage(world, defender, def_sq, attacker, atk_sq, counter_raw, counter_ap, false, false, 1.0)
 
 		# Stop the horse cold and recoil backward
@@ -70,6 +78,9 @@ func resolve_cavalry_charge_impact(world: Variant, attacker: SoldierSim, atk_sq:
 	# Reduce damage slightly if enemy is in dense shield_wall frontally
 	if dot_front >= 0.35 and def_form_charge_res > 1.0:
 		raw_dmg /= (1.0 + (def_form_charge_res - 1.0) * 0.55)
+	# Even unbraced, a hedge of pike/spear points facing the horses blunts a frontal charge.
+	if dot_front >= 0.35 and def_anti_cav >= 1.35:
+		raw_dmg /= clampf(def_anti_cav * 0.8, 1.0, 1.9)
 
 	var ap: float = float(atk_sq.unit_def.get("armor_pierce", 0.3)) + 0.12
 	apply_damage(world, attacker, atk_sq, defender, def_sq, raw_dmg, ap, dot_front >= 0.35, false, dir_mult)
@@ -142,6 +153,17 @@ func resolve_melee_attack(world: Variant, attacker: SoldierSim, atk_sq: SquadSim
 	# Fatigue melee penalty
 	base_dmg *= SoldierSim.get_fatigue_melee_mult(attacker.stamina)
 
+	# Siege walls: a man on a ladder fights one-handed and off balance; defenders on the wall walk
+	# fight from behind crenellations against men below them.
+	var siege: SiegeLayout = world.siege_layout as SiegeLayout
+	if siege != null:
+		if siege.is_climbing_ladder(attacker.pos):
+			base_dmg *= LADDER_ATTACK_MULT
+		if siege.is_climbing_ladder(defender.pos):
+			base_dmg *= LADDER_EXPOSED_MULT
+		elif siege.is_on_rampart(defender.pos) and not siege.is_on_rampart(attacker.pos):
+			base_dmg *= RAMPART_MELEE_COVER_MULT
+
 	# Mounted troops lose melee leverage inside dense forest woods
 	if attacker.mounted:
 		var atk_forest: float = terrain.get_forest_cover(attacker.pos.x, attacker.pos.y)
@@ -150,6 +172,9 @@ func resolve_melee_attack(world: Variant, attacker: SoldierSim, atk_sq: SquadSim
 
 	var raw_dmg: float = base_dmg * dir_mult * rng.randf_range(0.9, 1.1)
 	var ap: float = float(atk_sq.unit_def.get("armor_pierce", 0.2))
+	# Polearms go for the horse, which wears far less armour than its rider.
+	if defender.mounted and float(atk_sq.unit_def.get("anti_cavalry_mult", 1.0)) >= 1.8:
+		ap += 0.25
 
 	var blocked: bool = apply_damage(world, attacker, atk_sq, defender, def_sq, raw_dmg, ap, is_frontal, false, dir_mult)
 
@@ -227,9 +252,11 @@ func try_launch_projectile(
 		return false
 
 	# Pick a random living soldier inside target_sq
+	# Shooters hold fire on enemies locked in melee with friends (no friendly-fire model, so the
+	# restraint is modelled directly): only the unengaged ranks of a squad can be targeted.
 	var living_targets: Array[SoldierSim] = []
 	for ts in target_sq.soldiers:
-		if ts.alive and not ts.exited_map:
+		if ts.alive and not ts.exited_map and not ts.in_melee:
 			living_targets.append(ts)
 	if living_targets.is_empty():
 		return false
@@ -384,6 +411,18 @@ func step_projectiles(world: Variant, dt: float, allow_damage: bool = true) -> v
 
 				var dot_front: float = hit_soldier.facing.dot(incoming_2d)
 				var is_frontal: bool = dot_front >= 0.25
+				# Merlons: most missiles fired up at the wall walk strike stone, not the man behind it.
+				if siege_layout != null and is_frontal and siege_layout.is_on_rampart(hit_soldier.pos) 						and p.launch_y < ground_y - 1.0 and rng.randf() < RAMPART_MERLON_BLOCK_CHANCE:
+					world.push_event(world.recent_melee_hits, {
+						"pos": p.pos,
+						"dir": -incoming_2d,
+						"blocked": true,
+						"ranged": true,
+						"heavy": false,
+						"team": p.team,
+					})
+					p.alive = false
+					continue
 				var dir_mult: float = 1.0 if is_frontal else (1.35 if dot_front >= -0.35 else 1.6)
 				var ranged_vuln: float = float(def_sq.formation_def.get("ranged_vuln_mult", 1.0))
 				var raw_dmg: float = p.damage * dir_mult * ranged_vuln
@@ -391,17 +430,25 @@ func step_projectiles(world: Variant, dt: float, allow_damage: bool = true) -> v
 					raw_dmg *= p.anti_cavalry_mult
 				if def_forest_cov >= 0.25:
 					raw_dmg *= lerpf(1.0, 0.82, def_forest_cov)
-				# Siege rampart crenellations grant 45% incoming frontal ranged cover reduction
+				# Siege rampart crenellations cover the wall walk against frontal missiles
 				if siege_layout != null and is_frontal and siege_layout.is_on_rampart(hit_soldier.pos):
-					raw_dmg *= 0.55
+					raw_dmg *= RAMPART_RANGED_COVER_MULT
 				# Plunging fire + throwing-weapon shield penetration partially bypasses frontal shields
 				var dh_plunge: float = p.launch_y - ground_y
 				var plunge_shield_pen: float = clampf((dh_plunge - 3.0) / 10.0 * 0.14, 0.0, 0.14) if dh_plunge > 3.0 else 0.0
 				var total_shield_pen: float = plunge_shield_pen + p.shield_pen
+				var hp_before: float = hit_soldier.hp
 				var blocked: bool = apply_damage(world, src_soldier, src_sq, hit_soldier, def_sq, raw_dmg, p.armor_pierce, is_frontal, true, dir_mult, total_shield_pen)
 				if not blocked:
 					var shock_add: float = 1.8 if p.kind == "throwing_axe" else (1.5 if p.kind == "javelin" else 1.2)
-					def_sq.shock_penalty = minf(40.0, def_sq.shock_penalty + shock_add)
+					# Morale shock scales with how much the hit actually hurt: a bolt glancing off plate
+					# barely shakes armoured knights, while one that guts a levy is as frightening as ever.
+					var max_hp: float = maxf(1.0, float(def_sq.unit_def.get("hp", 100.0)))
+					var hurt: float = (hp_before - hit_soldier.hp) / max_hp
+					shock_add *= clampf(hurt / 0.16, 0.3, 1.4)
+					# Missiles alone can shake a squad but not break fresh troops (melee/casualty shock can go higher).
+					if def_sq.shock_penalty < RANGED_SHOCK_CAP:
+						def_sq.shock_penalty = minf(RANGED_SHOCK_CAP, def_sq.shock_penalty + shock_add)
 				world.push_event(world.recent_melee_hits, {
 					"pos": p.pos,
 					"dir": -incoming_2d,

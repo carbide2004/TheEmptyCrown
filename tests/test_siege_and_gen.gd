@@ -243,10 +243,20 @@ func _test_5_ladder_raise_climb_and_pushdown() -> void:
 
 
 func _test_6_full_ladder_siege_and_keep_capture() -> void:
-	print("\n--- Test 6: Full 116v104 Ladder Siege Assault & Courtyard Keep Capture ---")
+	print("\n--- Test 6: Full 2x Assault vs 104 Ladder Siege Assault & Courtyard Keep Capture ---")
 	# 6A: Full AI vs AI Ladder Siege Assault
 	var params: BattleSceneParams = BattleSceneParams.create_siege_default(204811)
 	var setup: BattleSetup = BattleSetup.create_from_params(params)
+	# Walls give the garrison a real edge (v0.8 balance), so an even assault is expected to fail.
+	# Double the assault column here so this test still exercises ladder -> rampart -> courtyard pathing.
+	var extra: Array[Dictionary] = []
+	for spec in setup.squads:
+		if int(spec.get("team", 0)) == 0:
+			var dup: Dictionary = (spec as Dictionary).duplicate(true)
+			dup["start_pos"] = (dup["start_pos"] as Vector2) + Vector2(0.0, 7.0)
+			dup["is_commander"] = false
+			extra.append(dup)
+	setup.squads.append_array(extra)
 	var world: BattleWorld = BattleWorld.new()
 	world.initialize(setup, _registry, true)
 	world.enable_ai_for_team(0, true)

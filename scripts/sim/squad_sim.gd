@@ -22,6 +22,7 @@ var order: Order = Order.HOLD
 var target_pos: Vector2 = Vector2.ZERO
 var target_facing: Vector2 = Vector2(0.0, -1.0)
 var target_squad_id: int = -1
+var focus_target_squad_id: int = -1 # Optional ranged/thrown priority target while holding or moving
 var pursue_routing: bool = false
 var order_queue: Array[Dictionary] = [] # Shift+RMB Total War waypoint queue (max 10)
 var columns: int = 8
@@ -78,6 +79,7 @@ func setup(
 	formation_def = p_formation_def
 	target_pos = p_pos
 	target_facing = p_facing.normalized() if p_facing.length_squared() > 0.0001 else Vector2(0.0, -1.0)
+	focus_target_squad_id = -1
 	is_commander_squad = p_is_commander
 	order = Order.HOLD
 	pursue_routing = false
@@ -180,6 +182,11 @@ func issue_hold() -> void:
 
 func clear_order_queue() -> void:
 	order_queue.clear()
+
+
+func set_focus_target(enemy_squad_id: int) -> void:
+	## Assigns a priority ranged/thrown target without changing movement/hold orders.
+	focus_target_squad_id = enemy_squad_id
 
 
 func get_last_planned_pos() -> Vector2:
