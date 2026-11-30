@@ -9,6 +9,7 @@ signal speed_toggled()
 signal camp_toggled()
 signal stop_rest_requested()
 signal party_modal_requested()
+signal character_modal_requested(hero_id: String)
 signal focus_player_requested()
 signal save_requested()
 signal main_menu_requested()
@@ -23,6 +24,7 @@ signal tutorial_helper_requested(action_id: String)
 signal tutorial_finished(track: String)
 
 var party_modal: CampaignPartyModal
+var character_modal: CampaignCharacterModal
 var settlement_modal: CampaignSettlementModal
 var battle_group_modal: CampaignBattleGroupModal
 var tutorial_panel: TutorialGuidePanel
@@ -32,6 +34,7 @@ var _lbl_time: Label
 var _lbl_status: Label
 var _lbl_gold: Label
 var _lbl_food: Label
+var _lbl_weight: Label
 var _lbl_morale: Label
 var _lbl_party: Label
 var _lbl_payroll: Label
@@ -39,6 +42,7 @@ var _btn_pause: Button
 var _btn_speed: Button
 var _btn_camp: Button
 var _btn_party: Button
+var _btn_character: Button
 var _btn_stop_rest: Button
 var _btn_tutorial: Button
 var _bounty_panel: PanelContainer
@@ -55,6 +59,7 @@ var _debrief_title: Label
 var _debrief_summary: Label
 var _debrief_rows: VBoxContainer
 var _btn_debrief_upgrade: Button
+var _btn_debrief_character: Button
 
 
 func _ready() -> void:
@@ -82,6 +87,7 @@ func close_debrief() -> void:
 func is_any_modal_open() -> bool:
 	return (
 		(party_modal != null and party_modal.visible)
+		or (character_modal != null and character_modal.visible)
 		or (settlement_modal != null and settlement_modal.visible)
 		or (battle_group_modal != null and battle_group_modal.visible)
 		or (_debrief_backdrop != null and _debrief_backdrop.visible)
@@ -107,34 +113,37 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 	_lbl_status.text = campaign.get_time_status_zh()
 	_lbl_status.add_theme_color_override("font_color", Color(0.62, 0.94, 0.62) if campaign.is_time_flowing() else UITheme.TEXT_DIM)
 
+	var mods: Dictionary = campaign.get_player_modifiers()
+	var cat: ItemCatalog = campaign.item_catalog
 	_lbl_gold.text = "%d 金" % p.gold
-	var food_days: float = p.get_food_days_remaining(campaign.rules)
-	_lbl_food.text = "%.1f天" % food_days
+	var food_days: float = p.get_food_days_remaining(campaign.rules, cat, mods, campaign.waiting_in_camp)
+	_lbl_food.text = "粮%.1f天" % food_days
 	_lbl_food.add_theme_color_override("font_color", Color(0.98, 0.45, 0.35) if food_days < 2.5 else UITheme.TEXT_MAIN)
 
-	_lbl_morale.text = "士气 %.0f" % p.morale
-	_lbl_party.text = "%d/%d（伤%d）· 英%d · 俘%d" % [
-		p.get_total_troops(), p.get_party_limit(campaign.rules, campaign.hero_rules),
+	var used_w: float = p.get_inventory_weight(cat)
+	var max_w: float = p.get_carry_capacity(cat, mods)
+	var over_w: bool = used_w > max_w + 0.01
+	_lbl_weight.text = "重%.0f/%.0f%s" % [used_w, max_w, "!" if over_w else ""]
+	_lbl_weight.add_theme_color_override("font_color", Color(0.98, 0.45, 0.35) if over_w else UITheme.TEXT_DIM)
+
+	_lbl_morale.text = "士气%.0f" % p.morale
+	_lbl_party.text = "%d/%d(伤%d)·英%d·俘%d" % [
+		p.get_total_troops(), p.get_party_limit(campaign.rules, mods),
 		p.get_wounded_troops(), p.get_living_heroes().size(), p.get_total_prisoners()
 	]
-	_lbl_payroll.text = "发薪:%d天(%d金)" % [campaign.get_days_until_payroll(), p.get_weekly_wage(campaign.registry, campaign.hero_rules)]
+	_lbl_payroll.text = "薪:%d天(%d金)" % [campaign.get_days_until_payroll(), p.get_weekly_wage(campaign.registry, campaign.rules, mods)]
 
 	_btn_pause.text = "▶ 继续" if campaign.time_paused else "暂停"
 	_btn_speed.text = "2.5x" if campaign.time_speed > 1.5 else "1.0x"
 	_btn_camp.text = "停止扎营" if campaign.waiting_in_camp else "扎营休整"
 	_btn_stop_rest.visible = not campaign.resting_settlement_id.is_empty()
 
-	var can_up: bool = p.has_any_upgradable_troops(campaign.registry, campaign.rules)
-	var has_h_pts: bool = p.has_any_hero_stat_points()
-	if has_h_pts and can_up:
-		_btn_party.text = "英雄加点 & 升兵! (P)"
-	elif has_h_pts:
-		_btn_party.text = "英雄属性加点! (P)"
-	elif can_up:
-		_btn_party.text = "⬆ 部队与升级! (P)"
-	else:
-		_btn_party.text = "部队与英雄 (P)"
-	_btn_party.add_theme_color_override("font_color", Color(0.58, 0.96, 0.56) if (can_up or has_h_pts) else UITheme.TEXT_MAIN)
+	var can_up: bool = p.has_any_upgradable_troops(campaign.registry, campaign.rules, mods)
+	var has_h_pts: bool = p.has_any_hero_progression_pending(campaign.skill_data)
+	_btn_party.text = "⬆ 部队与升级! (P)" if can_up else "部队与行囊 (P)"
+	_btn_party.add_theme_color_override("font_color", Color(0.58, 0.96, 0.56) if can_up else UITheme.TEXT_MAIN)
+	_btn_character.text = "★ 技能加点! (C)" if has_h_pts else "角色技能 (C)"
+	_btn_character.add_theme_color_override("font_color", Color(0.58, 0.96, 0.56) if has_h_pts else UITheme.TEXT_MAIN)
 
 	# Bounty tracker badge
 	if campaign.active_bounty.is_empty():
@@ -221,9 +230,8 @@ func show_post_battle_debrief(debrief: Dictionary) -> void:
 	if won:
 		var rescued_n: int = int(debrief.get("rescued_troops", 0))
 		var rescue_s: String = ("  ·  解救被俘士兵 +%d 人！" % rescued_n) if rescued_n > 0 else ""
-		summary_lines += "\n缴获金币 +%d 第纳尔  ·  战利品估价 +%d  ·  俘获 %d 人  ·  声望 +%d%s" % [
+		summary_lines += "\n直接缴获金币 +%d 第纳尔  ·  俘获 %d 人  ·  声望 +%d%s" % [
 			int(debrief.get("gold_loot", 0)),
-			int(debrief.get("loot_value", 0)),
 			int(debrief.get("prisoners_captured", 0)),
 			int(debrief.get("renown_gain", 0)),
 			rescue_s,
@@ -286,7 +294,8 @@ func show_post_battle_debrief(debrief: Dictionary) -> void:
 		)
 		_debrief_rows.add_child(row_lbl)
 
-	_btn_debrief_upgrade.visible = bool(debrief.get("has_upgrades", false)) or bool(debrief.get("has_hero_points", false))
+	_btn_debrief_upgrade.visible = bool(debrief.get("has_upgrades", false))
+	_btn_debrief_character.visible = bool(debrief.get("has_hero_points", false))
 	_debrief_backdrop.visible = true
 
 
@@ -309,7 +318,15 @@ func _build_ui() -> void:
 	party_modal.name = "CampaignPartyModal"
 	party_modal.party_changed.connect(func() -> void: modal_state_changed.emit())
 	party_modal.closed.connect(func() -> void: modal_state_changed.emit())
+	party_modal.open_character_requested.connect(func(hid: String) -> void: character_modal_requested.emit(hid))
 	_root.add_child(party_modal)
+
+	character_modal = CampaignCharacterModal.new()
+	character_modal.name = "CampaignCharacterModal"
+	character_modal.character_changed.connect(func() -> void: modal_state_changed.emit())
+	character_modal.closed.connect(func() -> void: modal_state_changed.emit())
+	character_modal.open_party_requested.connect(func() -> void: party_modal_requested.emit())
+	_root.add_child(character_modal)
 
 	settlement_modal = CampaignSettlementModal.new()
 	settlement_modal.name = "CampaignSettlementModal"
@@ -356,12 +373,12 @@ func _build_top_bar() -> void:
 	_root.add_child(top_center)
 
 	var bar: PanelContainer = PanelContainer.new()
-	bar.custom_minimum_size = Vector2(1180.0, 52.0)
+	bar.custom_minimum_size = Vector2(1280.0, 52.0)
 	bar.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 2, 5, 12.0, 6.0))
 	top_center.add_child(bar)
 
 	var hb: HBoxContainer = HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 12)
+	hb.add_theme_constant_override("separation", 10)
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	bar.add_child(hb)
 
@@ -369,22 +386,22 @@ func _build_top_bar() -> void:
 	hb.add_child(_lbl_time)
 
 	_lbl_status = UITheme.make_label("原地静止", 12, UITheme.TEXT_DIM)
-	_lbl_status.custom_minimum_size = Vector2(124.0, 0.0)
+	_lbl_status.custom_minimum_size = Vector2(118.0, 0.0)
 	hb.add_child(_lbl_status)
 
-	_btn_pause = UITheme.make_button("暂停", Vector2(72.0, 30.0), 12)
+	_btn_pause = UITheme.make_button("暂停", Vector2(68.0, 30.0), 12)
 	_btn_pause.pressed.connect(func() -> void: pause_toggled.emit())
 	hb.add_child(_btn_pause)
 
-	_btn_speed = UITheme.make_button("1.0x", Vector2(64.0, 30.0), 12)
+	_btn_speed = UITheme.make_button("1.0x", Vector2(60.0, 30.0), 12)
 	_btn_speed.pressed.connect(func() -> void: speed_toggled.emit())
 	hb.add_child(_btn_speed)
 
-	_btn_camp = UITheme.make_button("扎营休整", Vector2(96.0, 30.0), 12)
+	_btn_camp = UITheme.make_button("扎营休整", Vector2(92.0, 30.0), 12)
 	_btn_camp.pressed.connect(func() -> void: camp_toggled.emit())
 	hb.add_child(_btn_camp)
 
-	_btn_stop_rest = UITheme.make_button("结束休养", Vector2(80.0, 30.0), 12)
+	_btn_stop_rest = UITheme.make_button("结束休养", Vector2(78.0, 30.0), 12)
 	_btn_stop_rest.visible = false
 	_btn_stop_rest.add_theme_color_override("font_color", UITheme.GOLD)
 	_btn_stop_rest.pressed.connect(func() -> void: stop_rest_requested.emit())
@@ -395,16 +412,19 @@ func _build_top_bar() -> void:
 	_lbl_gold = UITheme.make_label("650 金", 14, UITheme.GOLD)
 	hb.add_child(_lbl_gold)
 
-	_lbl_food = UITheme.make_label("12.0天", 14, UITheme.TEXT_MAIN)
+	_lbl_food = UITheme.make_label("粮12.0天", 13, UITheme.TEXT_MAIN)
 	hb.add_child(_lbl_food)
 
-	_lbl_morale = UITheme.make_label("士气 74", 14, UITheme.TEXT_MAIN)
+	_lbl_weight = UITheme.make_label("重35/340", 12, UITheme.TEXT_DIM)
+	hb.add_child(_lbl_weight)
+
+	_lbl_morale = UITheme.make_label("士气74", 13, UITheme.TEXT_MAIN)
 	hb.add_child(_lbl_morale)
 
-	_lbl_party = UITheme.make_label("20/30 · 俘0", 14, UITheme.TEXT_MAIN)
+	_lbl_party = UITheme.make_label("20/30·俘0", 13, UITheme.TEXT_MAIN)
 	hb.add_child(_lbl_party)
 
-	_lbl_payroll = UITheme.make_label("发薪:7天", 12, UITheme.TEXT_DIM)
+	_lbl_payroll = UITheme.make_label("薪:7天", 12, UITheme.TEXT_DIM)
 	hb.add_child(_lbl_payroll)
 
 
@@ -467,7 +487,7 @@ func _build_bottom_dock() -> void:
 	dock_vb.anchor_top = 1.0
 	dock_vb.anchor_bottom = 1.0
 	dock_vb.offset_left = 14.0
-	dock_vb.offset_right = 700.0
+	dock_vb.offset_right = 820.0
 	dock_vb.offset_top = -174.0
 	dock_vb.offset_bottom = -14.0
 	dock_vb.alignment = BoxContainer.ALIGNMENT_END
@@ -492,11 +512,15 @@ func _build_bottom_dock() -> void:
 	btn_hb.add_theme_constant_override("separation", 8)
 	dock_vb.add_child(btn_hb)
 
-	_btn_party = UITheme.make_button("部队与行囊 (P)", Vector2(148.0, 38.0), 13)
+	_btn_party = UITheme.make_button("部队与行囊 (P)", Vector2(142.0, 38.0), 13)
 	_btn_party.pressed.connect(func() -> void: party_modal_requested.emit())
 	btn_hb.add_child(_btn_party)
 
-	var btn_focus: Button = UITheme.make_button("回中视角 (F)", Vector2(118.0, 38.0), 12)
+	_btn_character = UITheme.make_button("角色技能 (C)", Vector2(128.0, 38.0), 13)
+	_btn_character.pressed.connect(func() -> void: character_modal_requested.emit(""))
+	btn_hb.add_child(_btn_character)
+
+	var btn_focus: Button = UITheme.make_button("回中视角 (F)", Vector2(114.0, 38.0), 12)
 	btn_focus.pressed.connect(func() -> void: focus_player_requested.emit())
 	btn_hb.add_child(btn_focus)
 
@@ -586,13 +610,21 @@ func _build_debrief_modal() -> void:
 	footer.add_theme_constant_override("separation", 14)
 	vb.add_child(footer)
 
-	_btn_debrief_upgrade = UITheme.make_button("⬆ 立即进阶兵种！", Vector2(180.0, 40.0), 14)
+	_btn_debrief_upgrade = UITheme.make_button("⬆ 立即进阶兵种 (P)", Vector2(180.0, 40.0), 14)
 	_btn_debrief_upgrade.add_theme_color_override("font_color", Color(0.58, 0.96, 0.56))
 	_btn_debrief_upgrade.pressed.connect(func() -> void:
 		_debrief_backdrop.visible = false
 		party_modal_requested.emit()
 	)
 	footer.add_child(_btn_debrief_upgrade)
+
+	_btn_debrief_character = UITheme.make_button("★ 分配英雄技能 (C)", Vector2(180.0, 40.0), 14)
+	_btn_debrief_character.add_theme_color_override("font_color", UITheme.GOLD)
+	_btn_debrief_character.pressed.connect(func() -> void:
+		_debrief_backdrop.visible = false
+		character_modal_requested.emit("")
+	)
+	footer.add_child(_btn_debrief_character)
 
 	var btn_ok: Button = UITheme.make_button("继续征程", Vector2(160.0, 40.0), 14)
 	btn_ok.add_theme_color_override("font_color", UITheme.GOLD)
@@ -612,12 +644,14 @@ class CampaignMinimapWidget extends Control:
 	var _bandits: Array[Vector2] = []
 	var _player_pos: Vector2 = Vector2.ZERO
 	var _cam_pos: Vector2 = Vector2.ZERO
+	var _vision_radius: float = 38.0
 
 	func update_snapshot(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 		_half_x = campaign.terrain.half_x
 		_half_z = campaign.terrain.half_z
 		_player_pos = campaign.player.pos
 		_cam_pos = cam_focus
+		_vision_radius = campaign.get_player_vision_radius()
 		_settlements.clear()
 		for s in campaign.settlements:
 			var fdef: Dictionary = campaign.registry.get_faction(s.faction_id)
@@ -625,7 +659,8 @@ class CampaignMinimapWidget extends Control:
 			_settlements.append({"pos": s.pos, "kind": s.kind, "col": col})
 		_bandits.clear()
 		for b in campaign.bandits:
-			_bandits.append(b.pos)
+			if campaign.is_bandit_spotted(b):
+				_bandits.append(b.pos)
 		queue_redraw()
 
 	func _gui_input(event: InputEvent) -> void:
@@ -665,8 +700,10 @@ class CampaignMinimapWidget extends Control:
 		for bp in _bandits:
 			draw_circle(_world_to_px(bp), 2.1, Color(0.92, 0.32, 0.26))
 
-		# Player gold star marker
+		# Player scouting vision ring & gold star marker
 		var pp: Vector2 = _world_to_px(_player_pos)
+		var vis_px_r: float = (_vision_radius / maxf(1.0, 2.0 * _half_x)) * size.x
+		draw_arc(pp, vis_px_r, 0.0, TAU, 36, Color(0.96, 0.86, 0.44, 0.34), 1.2)
 		draw_circle(pp, 4.8, Color(0.08, 0.06, 0.04))
 		draw_circle(pp, 3.6, Color(1.0, 0.88, 0.32))
 

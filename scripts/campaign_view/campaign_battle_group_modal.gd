@@ -241,8 +241,8 @@ func _refresh() -> void:
 
 	# Populate Hero Deployment Strip
 	if _lbl_heroes_header != null:
-		_lbl_heroes_header.text = "★ 演义英雄出战位（已选 %d / %d 人 · 快捷键 [1]~[%d] · 不占常规 6 队上限）" % [
-			_deployed_hero_ids.size(), _max_heroes, maxi(1, _deployed_hero_ids.size())
+		_lbl_heroes_header.text = "★ 演义英雄出战位（已选 %d / %d 人 · 快捷键 [1]~[%d] · 不占常规 %d 队上限）" % [
+			_deployed_hero_ids.size(), _max_heroes, maxi(1, _deployed_hero_ids.size()), _max_squads
 		]
 	if _heroes_hbox != null:
 		for ch in _heroes_hbox.get_children():

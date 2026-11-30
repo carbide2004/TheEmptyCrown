@@ -1,0 +1,654 @@
+{
+  "schema_version": 1,
+  "rules": {
+    "max_level": 30,
+    "min_attribute": 1,
+    "max_attribute": 10,
+    "min_focus": 0,
+    "max_focus": 5,
+    "max_skill_level": 100,
+    "focus_points_per_level": 1,
+    "attribute_point_every_n_levels": 3,
+    "level_xp_base": 120,
+    "level_xp_per_level": 65,
+    "skill_xp_base": 24.0,
+    "skill_xp_per_level": 4.5,
+    "hero_xp_per_skill_level": 35,
+    "learning_limit_base": 5.0,
+    "learning_limit_per_attr": 8.0,
+    "learning_limit_per_focus": 12.0,
+    "learning_hard_cap_over_soft": 15.0,
+    "learning_rate_base": 0.65,
+    "learning_rate_per_attr": 0.45,
+    "learning_rate_per_focus": 1.15,
+    "perk_tiers": [25, 50, 75]
+  },
+  "party_roles": [
+    {
+      "id": "scout",
+      "name_zh": "斥候",
+      "skill_id": "scouting",
+      "desc_zh": "负责大地图侦察视野、行军速度与山地/林地/雪原/沙海地形减免。"
+    },
+    {
+      "id": "quartermaster",
+      "name_zh": "军需官",
+      "skill_id": "steward",
+      "desc_zh": "负责战团核心人数上限、军粮消耗优化、多种军粮士气加成与负重上限。"
+    },
+    {
+      "id": "surgeon",
+      "name_zh": "医官",
+      "skill_id": "medicine",
+      "desc_zh": "负责士兵战伤保命率、每日伤员恢复量与英雄重伤韧性休养速度。"
+    },
+    {
+      "id": "engineer",
+      "name_zh": "工程师",
+      "skill_id": "engineering",
+      "desc_zh": "负责攻城云梯/器械作业效率与扎营/城镇旅店休养效率（适配后续攻城体系）。"
+    }
+  ],
+  "attributes": [
+    {
+      "id": "vigor",
+      "name_zh": "体魄",
+      "short_zh": "体",
+      "desc_zh": "决定英雄个人武勇与步兵战阵的成长上限与学习效率。",
+      "skills": ["prowess", "infantry_tactics"]
+    },
+    {
+      "id": "control",
+      "name_zh": "掌控",
+      "short_zh": "控",
+      "desc_zh": "决定骑兵冲锋机动与远程弓弩投掷指挥的成长上限与学习效率。",
+      "skills": ["riding_combat", "ranged_command"]
+    },
+    {
+      "id": "endurance",
+      "name_zh": "耐力",
+      "short_zh": "耐",
+      "desc_zh": "决定日常操练新兵与攻城工程/营地整备的成长上限与学习效率。",
+      "skills": ["drill", "engineering"]
+    },
+    {
+      "id": "cunning",
+      "name_zh": "狡诈",
+      "short_zh": "狡",
+      "desc_zh": "决定大地图侦察行军与大军战术调度、自动结算的成长上限。",
+      "skills": ["scouting", "tactics"]
+    },
+    {
+      "id": "social",
+      "name_zh": "社交",
+      "short_zh": "社",
+      "desc_zh": "决定大军统御威望与城镇商路交易议价的成长上限。",
+      "skills": ["leadership", "trade"]
+    },
+    {
+      "id": "intelligence",
+      "name_zh": "智力",
+      "short_zh": "智",
+      "desc_zh": "决定军需后勤管理与战地医术救治的成长上限。",
+      "skills": ["steward", "medicine"]
+    }
+  ],
+  "skills": {
+    "prowess": {
+      "id": "prowess",
+      "name_zh": "武勇",
+      "attribute": "vigor",
+      "scope": "personal",
+      "desc_zh": "提升演义英雄个人生命、护甲、攻击、冲锋、穿甲与近战顺劈目标数（35级顺劈+1，70级顺劈+2）。",
+      "train_hint_zh": "英雄亲自参战与击杀敌军提升经验。",
+      "perks": {
+        "25": [
+          {
+            "id": "prowess_25_a",
+            "name_zh": "铁壁体魄",
+            "desc_zh": "英雄个人生命 +35、护甲 +5。"
+          },
+          {
+            "id": "prowess_25_b",
+            "name_zh": "破阵锐锋",
+            "desc_zh": "英雄个人攻击 +5、穿甲 +6%。"
+          }
+        ],
+        "50": [
+          {
+            "id": "prowess_50_a",
+            "name_zh": "百战不殆",
+            "desc_zh": "英雄重伤休养天数 -25%，轻伤出战血量下限 +15%。"
+          },
+          {
+            "id": "prowess_50_b",
+            "name_zh": "横扫千军",
+            "desc_zh": "英雄顺劈伤害倍率 +15%，攻击间隔 -8%。"
+          }
+        ],
+        "75": [
+          {
+            "id": "prowess_75_a",
+            "name_zh": "无双战体",
+            "desc_zh": "英雄个人生命 +60、护甲 +8、正面格挡 +8%。"
+          },
+          {
+            "id": "prowess_75_b",
+            "name_zh": "万人敌",
+            "desc_zh": "英雄顺劈额外 +1 目标上限，个人冲锋加成 +10。"
+          }
+        ]
+      }
+    },
+    "infantry_tactics": {
+      "id": "infantry_tactics",
+      "name_zh": "步阵",
+      "attribute": "vigor",
+      "scope": "army",
+      "desc_zh": "强化全军征召兵、盾步兵与长枪兵的生命、护甲、近战伤害与反骑倍率。",
+      "train_hint_zh": "指挥步兵、盾步兵、长枪兵在战场杀敌与缠斗提升经验。",
+      "perks": {
+        "25": [
+          {
+            "id": "inf_25_a",
+            "name_zh": "厚盾方阵",
+            "desc_zh": "盾步兵正面格挡 +6%，步兵护甲 +6%。"
+          },
+          {
+            "id": "inf_25_b",
+            "name_zh": "长枪如林",
+            "desc_zh": "长枪兵反骑倍率 +15%，步兵近战攻击 +6%。"
+          }
+        ],
+        "50": [
+          {
+            "id": "inf_50_a",
+            "name_zh": "钢铁意志",
+            "desc_zh": "步兵基础士气 +8，更不易因减员溃逃。"
+          },
+          {
+            "id": "inf_50_b",
+            "name_zh": "破甲重击",
+            "desc_zh": "步兵穿甲 +6%，步兵近战伤害 +8%。"
+          }
+        ],
+        "75": [
+          {
+            "id": "inf_75_a",
+            "name_zh": "不动如山",
+            "desc_zh": "全军步兵生命 +12%、护甲 +10%。"
+          },
+          {
+            "id": "inf_75_b",
+            "name_zh": "白刃死士",
+            "desc_zh": "全军步兵攻击 +12%、冲锋加成 +20%。"
+          }
+        ]
+      }
+    },
+    "riding_combat": {
+      "id": "riding_combat",
+      "name_zh": "骑战",
+      "attribute": "control",
+      "scope": "army",
+      "desc_zh": "提升骑乘英雄移速，并强化全军重骑兵与弓骑兵的冲锋伤害、移速与近战威力。",
+      "train_hint_zh": "骑乘英雄或骑兵部队在战场作战、大地图骑行赶路提升经验。",
+      "perks": {
+        "25": [
+          {
+            "id": "rid_25_a",
+            "name_zh": "轻鞍疾驰",
+            "desc_zh": "骑兵战场移速 +6%，大地图骑兵加速效果 +15%。"
+          },
+          {
+            "id": "rid_25_b",
+            "name_zh": "重骑冲击",
+            "desc_zh": "骑兵冲锋伤害 +15%，冲锋质量 +10%。"
+          }
+        ],
+        "50": [
+          {
+            "id": "rid_50_a",
+            "name_zh": "草原游射",
+            "desc_zh": "弓骑兵装填速度 +10%，骑射精准度 +6%。"
+          },
+          {
+            "id": "rid_50_b",
+            "name_zh": "铁骑践踏",
+            "desc_zh": "骑兵护甲 +10%，近战穿甲 +6%。"
+          }
+        ],
+        "75": [
+          {
+            "id": "rid_75_a",
+            "name_zh": "疾风突骑",
+            "desc_zh": "骑兵战场移速 +8%，大地图行军速度 +0.35。"
+          },
+          {
+            "id": "rid_75_b",
+            "name_zh": "骑士冲阵",
+            "desc_zh": "骑兵冲锋伤害 +22%，骑兵近战攻击 +10%。"
+          }
+        ]
+      }
+    },
+    "ranged_command": {
+      "id": "ranged_command",
+      "name_zh": "远程",
+      "attribute": "control",
+      "scope": "army",
+      "desc_zh": "强化远程英雄及全军弓手、弩手、骑射与投掷单位的命中率、射速、弹药量与高地优势。",
+      "train_hint_zh": "指挥弓手、弩手、弓骑兵与远程英雄射击杀敌提升经验。",
+      "perks": {
+        "25": [
+          {
+            "id": "rng_25_a",
+            "name_zh": "扩容箭囊",
+            "desc_zh": "所有远程单位弹药 +4，投掷武器弹药 +1。"
+          },
+          {
+            "id": "rng_25_b",
+            "name_zh": "精准齐射",
+            "desc_zh": "全军远程命中率 +6%，装填速度 +6%。"
+          }
+        ],
+        "50": [
+          {
+            "id": "rng_50_a",
+            "name_zh": "破甲重矢",
+            "desc_zh": "远程穿甲 +7%，远程基础伤害 +6%。"
+          },
+          {
+            "id": "rng_50_b",
+            "name_zh": "居高临下",
+            "desc_zh": "高地射击伤害与射程优势额外 +15%。"
+          }
+        ],
+        "75": [
+          {
+            "id": "rng_75_a",
+            "name_zh": "遮天箭雨",
+            "desc_zh": "全军远程装填速度 +12%，弹药 +6。"
+          },
+          {
+            "id": "rng_75_b",
+            "name_zh": "百步穿杨",
+            "desc_zh": "全军远程伤害 +14%，远程命中率 +8%。"
+          }
+        ]
+      }
+    },
+    "drill": {
+      "id": "drill",
+      "name_zh": "操练",
+      "attribute": "endurance",
+      "scope": "party_leader",
+      "desc_zh": "每日为低阶士兵提供被动训练经验，并降低所有兵种的进阶金币花费。",
+      "train_hint_zh": "每日行军/扎营操练士兵，以及在部队界面进阶士兵时提升经验。",
+      "perks": {
+        "25": [
+          {
+            "id": "drl_25_a",
+            "name_zh": "新兵教官",
+            "desc_zh": "每日 T1–T2 士兵额外获得 +12 操练经验/人。"
+          },
+          {
+            "id": "drl_25_b",
+            "name_zh": "节俭军备",
+            "desc_zh": "所有兵种进阶金币花费额外 -12%。"
+          }
+        ],
+        "50": [
+          {
+            "id": "drl_50_a",
+            "name_zh": "全军演武",
+            "desc_zh": "T3–T4 士兵同样获得每日操练经验，扎营操练效率 +40%。"
+          },
+          {
+            "id": "drl_50_b",
+            "name_zh": "骑术训导",
+            "desc_zh": "骑兵进阶金币花费额外 -18%，骑兵战后经验 +15%。"
+          }
+        ],
+        "75": [
+          {
+            "id": "drl_75_a",
+            "name_zh": "铁军教范",
+            "desc_zh": "每日全军操练经验 +50%，新招募士兵自带 45 点初始经验。"
+          },
+          {
+            "id": "drl_75_b",
+            "name_zh": "身经百战",
+            "desc_zh": "战斗结束后全军士兵经验获取 +25%。"
+          }
+        ]
+      }
+    },
+    "engineering": {
+      "id": "engineering",
+      "name_zh": "工程",
+      "attribute": "endurance",
+      "scope": "party_role",
+      "party_role": "engineer",
+      "desc_zh": "提升攻城云梯攀爬与攻城器械速度，提高野外扎营与城镇休养效率并降低旅店住宿费。",
+      "train_hint_zh": "在野外扎营休整、城镇旅店休养伤员或参与攻城战时提升经验。",
+      "perks": {
+        "25": [
+          {
+            "id": "eng_25_a",
+            "name_zh": "筑营老手",
+            "desc_zh": "野外扎营伤员恢复量 +35%，城镇旅店休养费用 -20%。"
+          },
+          {
+            "id": "eng_25_b",
+            "name_zh": "云梯巧匠",
+            "desc_zh": "攻城战云梯攀爬速度 +18%，器械推进效率提升。"
+          }
+        ],
+        "50": [
+          {
+            "id": "eng_50_a",
+            "name_zh": "战地工事",
+            "desc_zh": "全军部队基础护甲 +4%，休养期间士气恢复提升。"
+          },
+          {
+            "id": "eng_50_b",
+            "name_zh": "强攻破城",
+            "desc_zh": "攻城战中我军近战伤害与士气 +12%。"
+          }
+        ],
+        "75": [
+          {
+            "id": "eng_75_a",
+            "name_zh": "后勤营垒",
+            "desc_zh": "扎营期间军粮消耗 -25%，旅店休养英雄恢复速度 +35%。"
+          },
+          {
+            "id": "eng_75_b",
+            "name_zh": "攻城大师",
+            "desc_zh": "攻城云梯攀爬速度再 +30%（已预留适配后续大世界围城）。"
+          }
+        ]
+      }
+    },
+    "scouting": {
+      "id": "scouting",
+      "name_zh": "侦察",
+      "attribute": "cunning",
+      "scope": "party_role",
+      "party_role": "scout",
+      "desc_zh": "扩大地图侦察视野、提高大地图基础行军速度，并减免山地、森林、雪原、沙漠地形减速。",
+      "train_hint_zh": "在大地图长途行军（尤其穿越山地、森林、雪地与沙漠）提升经验。",
+      "perks": {
+        "25": [
+          {
+            "id": "sct_25_a",
+            "name_zh": "山地向导",
+            "desc_zh": "山地与密林地形减速额外减免 35%。"
+          },
+          {
+            "id": "sct_25_b",
+            "name_zh": "疾行哨骑",
+            "desc_zh": "大地图基础行军速度 +0.40。"
+          }
+        ],
+        "50": [
+          {
+            "id": "sct_50_a",
+            "name_zh": "夜行斥候",
+            "desc_zh": "大地图侦察视野 +8，遭遇战撤退更易摆脱追击。"
+          },
+          {
+            "id": "sct_50_b",
+            "name_zh": "雪原沙海通",
+            "desc_zh": "雪地与沙漠地形减速额外减免 50%。"
+          }
+        ],
+        "75": [
+          {
+            "id": "sct_75_a",
+            "name_zh": "千里奔袭",
+            "desc_zh": "大地图基础行军速度再 +0.55。"
+          },
+          {
+            "id": "sct_75_b",
+            "name_zh": "先敌洞察",
+            "desc_zh": "大地图侦察视野 +10，遭遇战开战全军士气 +6。"
+          }
+        ]
+      }
+    },
+    "tactics": {
+      "id": "tactics",
+      "name_zh": "战术",
+      "attribute": "cunning",
+      "scope": "party_leader",
+      "desc_zh": "提升坐镇自动结算胜率与减损、大幅降低撤退/战败时的被俘与逃散率；高阶解锁额外战前战术编组位。",
+      "train_hint_zh": "赢得战斗、坐镇指挥结算、以少胜多或有序撤退提升经验。",
+      "perks": {
+        "25": [
+          {
+            "id": "tac_25_a",
+            "name_zh": "有序殿后",
+            "desc_zh": "战败或撤退时，士兵被俘与逃散概率额外 -30%。"
+          },
+          {
+            "id": "tac_25_b",
+            "name_zh": "坐镇调度",
+            "desc_zh": "坐镇自动结算我军战力 +12%、战损 -12%。"
+          }
+        ],
+        "50": [
+          {
+            "id": "tac_50_a",
+            "name_zh": "多路编组",
+            "desc_zh": "战前常规战术编组上限 +1 队（6 → 7 队）！"
+          },
+          {
+            "id": "tac_50_b",
+            "name_zh": "临机应变",
+            "desc_zh": "战场全军初始士气 +6，全军移动速度 +5%。"
+          }
+        ],
+        "75": [
+          {
+            "id": "tac_75_a",
+            "name_zh": "大军统帅",
+            "desc_zh": "战前常规战术编组上限再 +1 队（最高 8 队）！"
+          },
+          {
+            "id": "tac_75_b",
+            "name_zh": "决胜千里",
+            "desc_zh": "自动结算战力 +18%、战损 -18%，战后缴获金币 +15%。"
+          }
+        ]
+      }
+    },
+    "leadership": {
+      "id": "leadership",
+      "name_zh": "统御",
+      "attribute": "social",
+      "scope": "party_leader",
+      "desc_zh": "提升战团人数上限、降低每周军饷、增强战场主帅士气光环与大地图士气上限。",
+      "train_hint_zh": "保持高士气行军、赢得战斗、招募士兵与完成城镇悬赏提升经验。",
+      "perks": {
+        "25": [
+          {
+            "id": "ldr_25_a",
+            "name_zh": "鼓舞士气",
+            "desc_zh": "大地图目标士气 +6，全军战场基础士气 +5。"
+          },
+          {
+            "id": "ldr_25_b",
+            "name_zh": "募兵号召",
+            "desc_zh": "部队人数上限 +6，村庄与酒馆招募费 -10%。"
+          }
+        ],
+        "50": [
+          {
+            "id": "ldr_50_a",
+            "name_zh": "铁律军饷",
+            "desc_zh": "每周军饷额外 -12%，按时发薪士气加成翻倍。"
+          },
+          {
+            "id": "ldr_50_b",
+            "name_zh": "主帅威仪",
+            "desc_zh": "主帅战场士气光环额外 +8。"
+          }
+        ],
+        "75": [
+          {
+            "id": "ldr_75_a",
+            "name_zh": "万人旗帜",
+            "desc_zh": "部队人数上限 +12，战斗与悬赏声望收益 +25%。"
+          },
+          {
+            "id": "ldr_75_b",
+            "name_zh": "百战雄师",
+            "desc_zh": "全军战场基础士气 +10，大地图士气上限 +6。"
+          }
+        ]
+      }
+    },
+    "trade": {
+      "id": "trade",
+      "name_zh": "交易",
+      "attribute": "social",
+      "scope": "party_leader",
+      "desc_zh": "缩小城镇买卖价差；15级解锁市场绿/红高低价提示，40级显示相对大陆均价精确百分比。",
+      "train_hint_zh": "在六国城镇市场低买高卖特产、坐骑与物资提升经验。",
+      "perks": {
+        "25": [
+          {
+            "id": "trd_25_a",
+            "name_zh": "商路慧眼",
+            "desc_zh": "立即解锁城镇市场绿/红差价百分比提示，买入价格 -4%。"
+          },
+          {
+            "id": "trd_25_b",
+            "name_zh": "精明行商",
+            "desc_zh": "向城镇出售特产与坐骑价格 +8%。"
+          }
+        ],
+        "50": [
+          {
+            "id": "trd_50_a",
+            "name_zh": "大宗批发",
+            "desc_zh": "城镇市场全品类买入价格额外 -7%。"
+          },
+          {
+            "id": "trd_50_b",
+            "name_zh": "赎金掮客",
+            "desc_zh": "城镇赎卖俘虏收益 +20%，悬赏金币报酬 +12%。"
+          }
+        ],
+        "75": [
+          {
+            "id": "trd_75_a",
+            "name_zh": "卡拉迪亚巨贾",
+            "desc_zh": "城镇买入再 -6%、卖出再 +10%，贸易经验获取 +25%。"
+          },
+          {
+            "id": "trd_75_b",
+            "name_zh": "军团赞助",
+            "desc_zh": "战后金币与悬赏金币 +15%，每周军饷额外 -6%。"
+          }
+        ]
+      }
+    },
+    "steward": {
+      "id": "steward",
+      "name_zh": "管理",
+      "attribute": "intelligence",
+      "scope": "party_role",
+      "party_role": "quartermaster",
+      "desc_zh": "大幅提升战团核心人数上限与负重上限，降低每日军粮消耗并放大多种军粮的士气加成。",
+      "train_hint_zh": "保持多种军粮供给、大编队行军不断粮并按时发饷提升经验。",
+      "perks": {
+        "25": [
+          {
+            "id": "stw_25_a",
+            "name_zh": "精打细算",
+            "desc_zh": "每日全军军粮消耗额外 -12%。"
+          },
+          {
+            "id": "stw_25_b",
+            "name_zh": "丰盛伙食",
+            "desc_zh": "军粮种类多样性士气加成额外 +25%。"
+          }
+        ],
+        "50": [
+          {
+            "id": "stw_50_a",
+            "name_zh": "辎重整备",
+            "desc_zh": "战团负重上限 +120，超重时的移速惩罚减半。"
+          },
+          {
+            "id": "stw_50_b",
+            "name_zh": "扩编军需",
+            "desc_zh": "部队人数上限 +10，俘虏押解上限 +4。"
+          }
+        ],
+        "75": [
+          {
+            "id": "stw_75_a",
+            "name_zh": "后勤宗师",
+            "desc_zh": "每日军粮消耗再 -15%，每周军饷额外 -8%。"
+          },
+          {
+            "id": "stw_75_b",
+            "name_zh": "大军粮道",
+            "desc_zh": "部队人数上限再 +15，战团负重上限 +200。"
+          }
+        ]
+      }
+    },
+    "medicine": {
+      "id": "medicine",
+      "name_zh": "医术",
+      "attribute": "intelligence",
+      "scope": "party_role",
+      "party_role": "surgeon",
+      "desc_zh": "提高士兵战损保命（转轻重伤而非阵亡）概率，加快士兵每日伤愈与英雄重伤韧性恢复速度。",
+      "train_hint_zh": "战后救治伤员、行军与城内休养恢复伤兵/英雄提升经验。",
+      "perks": {
+        "25": [
+          {
+            "id": "med_25_a",
+            "name_zh": "战地止血",
+            "desc_zh": "士兵战伤保命率额外 +6%。"
+          },
+          {
+            "id": "med_25_b",
+            "name_zh": "草药敷伤",
+            "desc_zh": "每日行军、扎营与城内伤员恢复量 +35%。"
+          }
+        ],
+        "50": [
+          {
+            "id": "med_50_a",
+            "name_zh": "名医随行",
+            "desc_zh": "英雄重伤休养恢复速度 +35%。"
+          },
+          {
+            "id": "med_50_b",
+            "name_zh": "仁心救治",
+            "desc_zh": "士兵战伤保命率再 +7%，战后俘获敌军伤兵概率 +6%。"
+          }
+        ],
+        "75": [
+          {
+            "id": "med_75_a",
+            "name_zh": "起死回生",
+            "desc_zh": "同伴无韧性重伤再倒地时的阵亡风险减半，伤员恢复 +50%。"
+          },
+          {
+            "id": "med_75_b",
+            "name_zh": "外科圣手",
+            "desc_zh": "士兵保命率上限提升至 88%，全军基础生命 +6%。"
+          }
+        ]
+      }
+    }
+  }
+}

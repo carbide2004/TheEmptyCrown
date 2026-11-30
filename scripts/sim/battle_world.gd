@@ -57,6 +57,8 @@ var _next_squad_id: int = 1
 var _next_soldier_id: int = 1
 ## When true the battle never ends on its own (scripted scenarios that bring enemies in stages).
 var hold_battle_end: bool = false
+## Optional per-team campaign skill/perk tactical modifiers (empty in skirmish/balance tests).
+var team_modifiers: Dictionary = {}
 
 
 func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai_team_1: bool = true) -> bool:
@@ -110,6 +112,7 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 	_next_squad_id = 1
 	_next_soldier_id = 1
 	hold_battle_end = false
+	team_modifiers = setup.team_modifiers.duplicate(true) if setup != null else {}
 
 	for spec in setup.squads:
 		spawn_squad(spec)
@@ -139,6 +142,12 @@ func spawn_squad(spec: Dictionary) -> SquadSim:
 	if unit_def.is_empty():
 		push_error("BattleWorld: Unknown unit_id '%s' in squad spec." % unit_id)
 		return null
+
+	var is_hero_spec: bool = bool(spec.get("is_hero", false)) or not String(spec.get("hero_id", "")).is_empty()
+	if not is_hero_spec and team_modifiers.has(team) and team_modifiers[team] is Dictionary:
+		var tmod: Dictionary = team_modifiers[team] as Dictionary
+		if not tmod.is_empty():
+			unit_def = _apply_team_modifiers_to_unit_def(unit_def, tmod, siege_layout != null)
 
 	var count: int = int(spec.get("count", int(unit_def.get("default_squad_size", 16))))
 	var start_pos: Vector2 = terrain.clamp_position(spec.get("start_pos", Vector2.ZERO) as Vector2, 5.0)
@@ -804,10 +813,77 @@ func _compute_soldier_max_speed(
 	if desert_heat >= 0.50:
 		spd *= lerpf(1.0, 0.94 if s.mounted else 0.96, desert_heat)
 	if climbing_ladder:
-		spd *= LADDER_CLIMB_SPEED_MULT
+		var ladder_mult: float = 1.0
+		if team_modifiers.has(s.team) and team_modifiers[s.team] is Dictionary:
+			ladder_mult = clampf(float((team_modifiers[s.team] as Dictionary).get("siege_ladder_speed_mult", 1.0)), 0.5, 2.2)
+		spd *= LADDER_CLIMB_SPEED_MULT * ladder_mult
 	if slope_dir != 0.0:
 		spd *= clampf(1.0 - slope_dir * 0.65, 0.66, 1.16)
 	return spd
+
+
+static func _apply_team_modifiers_to_unit_def(base_def: Dictionary, tmod: Dictionary, is_siege: bool = false) -> Dictionary:
+	## Applies campaign skill & perk tactical bonuses to a cloned unit_def without mutating units.json.
+	var u: Dictionary = base_def.duplicate(true)
+	var role: String = String(u.get("role", ""))
+	var is_mounted: bool = bool(u.get("mounted", false))
+	var is_ranged: bool = int(u.get("ammo", 0)) > 0
+	var is_infantry: bool = (role == "levy" or role == "shield_infantry" or role == "pikeman")
+
+	# Army-wide modifiers
+	u["hp"] = float(u.get("hp", 100.0)) * float(tmod.get("army_hp_mult", 1.0))
+	u["armor"] = float(u.get("armor", 10.0)) * float(tmod.get("army_armor_mult", 1.0))
+	u["move_speed"] = float(u.get("move_speed", 4.5)) * float(tmod.get("army_speed_mult", 1.0))
+	u["morale_base"] = clampf(float(u.get("morale_base", 65.0)) + float(tmod.get("army_morale_add", 0.0)), 15.0, 100.0)
+	var siege_atk_m: float = float(tmod.get("siege_attack_mult", 1.0))
+	if not is_equal_approx(siege_atk_m, 1.0):
+		u["siege_attack_mult"] = siege_atk_m
+	if is_siege:
+		var siege_mor_m: float = float(tmod.get("siege_morale_mult", 1.0))
+		if not is_equal_approx(siege_mor_m, 1.0):
+			u["morale_base"] = clampf(float(u["morale_base"]) * siege_mor_m, 15.0, 100.0)
+
+	# Infantry / Shield / Pike bonuses (步阵)
+	if is_infantry:
+		u["hp"] = float(u["hp"]) * float(tmod.get("infantry_hp_mult", 1.0))
+		u["armor"] = float(u["armor"]) * float(tmod.get("infantry_armor_mult", 1.0))
+		u["attack_damage"] = float(u.get("attack_damage", 15.0)) * float(tmod.get("infantry_damage_mult", 1.0))
+		u["armor_pierce"] = clampf(float(u.get("armor_pierce", 0.1)) + float(tmod.get("infantry_ap_add", 0.0)), 0.0, 0.85)
+		u["charge_bonus"] = float(u.get("charge_bonus", 5.0)) * float(tmod.get("infantry_charge_mult", 1.0))
+		u["morale_base"] = clampf(float(u["morale_base"]) + float(tmod.get("infantry_morale_add", 0.0)), 15.0, 100.0)
+		if role == "shield_infantry" and float(u.get("shield_block_front", 0.0)) > 0.01:
+			u["shield_block_front"] = clampf(float(u["shield_block_front"]) + float(tmod.get("infantry_shield_add", 0.0)), 0.0, 0.85)
+		if role == "pikeman":
+			u["anti_cavalry_mult"] = float(u.get("anti_cavalry_mult", 1.0)) * float(tmod.get("pike_anti_cav_mult", 1.0))
+
+	# Cavalry & Horse Archer bonuses (骑战)
+	if is_mounted:
+		u["move_speed"] = float(u["move_speed"]) * float(tmod.get("cavalry_speed_mult", 1.0))
+		u["charge_bonus"] = float(u.get("charge_bonus", 15.0)) * float(tmod.get("cavalry_charge_mult", 1.0))
+		u["armor"] = float(u["armor"]) * float(tmod.get("cavalry_armor_mult", 1.0))
+		u["mass"] = float(u.get("mass", 2.0)) * float(tmod.get("cavalry_mass_mult", 1.0))
+		if not is_ranged:
+			u["attack_damage"] = float(u.get("attack_damage", 24.0)) * float(tmod.get("cavalry_damage_mult", 1.0))
+			u["armor_pierce"] = clampf(float(u.get("armor_pierce", 0.15)) + float(tmod.get("cavalry_ap_add", 0.0)), 0.0, 0.85)
+		else:
+			u["attack_cooldown"] = maxf(0.8, float(u.get("attack_cooldown", 2.0)) * float(tmod.get("horse_archer_reload_mult", 1.0)))
+			u["ranged_accuracy"] = clampf(float(u.get("ranged_accuracy", 0.7)) + float(tmod.get("horse_archer_acc_add", 0.0)), 0.2, 0.98)
+
+	# Ranged & Thrown bonuses (远程)
+	if is_ranged:
+		u["ranged_accuracy"] = clampf(float(u.get("ranged_accuracy", 0.7)) + float(tmod.get("ranged_acc_add", 0.0)), 0.2, 0.98)
+		u["attack_cooldown"] = maxf(0.75, float(u.get("attack_cooldown", 2.0)) * float(tmod.get("ranged_reload_mult", 1.0)))
+		u["ammo"] = maxi(1, int(u.get("ammo", 24)) + int(tmod.get("ranged_ammo_add", 0)))
+		u["attack_damage"] = float(u.get("attack_damage", 20.0)) * float(tmod.get("ranged_damage_mult", 1.0))
+		u["armor_pierce"] = clampf(float(u.get("armor_pierce", 0.2)) + float(tmod.get("ranged_ap_add", 0.0)), 0.0, 0.85)
+		u["ranged_high_ground_mult"] = float(tmod.get("ranged_high_ground_mult", 1.0))
+	if int(u.get("thrown_ammo", 0)) > 0:
+		u["thrown_ammo"] = int(u.get("thrown_ammo", 0)) + int(tmod.get("thrown_ammo_add", 0))
+		u["thrown_accuracy"] = clampf(float(u.get("thrown_accuracy", 0.76)) + float(tmod.get("ranged_acc_add", 0.0)), 0.25, 0.96)
+		u["thrown_damage"] = float(u.get("thrown_damage", 28.0)) * float(tmod.get("ranged_damage_mult", 1.0))
+		u["thrown_armor_pierce"] = clampf(float(u.get("thrown_armor_pierce", 0.40)) + float(tmod.get("ranged_ap_add", 0.0)), 0.0, 0.85)
+		u["ranged_high_ground_mult"] = float(tmod.get("ranged_high_ground_mult", 1.0))
+	return u
 
 
 func _apply_soldier_motion(s: SoldierSim, dt: float, is_mounted_unit: bool) -> void:

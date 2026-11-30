@@ -174,6 +174,7 @@ func _setup_scene_nodes() -> void:
 	hud.camp_toggled.connect(_on_camp_toggled)
 	hud.stop_rest_requested.connect(_on_stop_rest_requested)
 	hud.party_modal_requested.connect(_open_party_modal)
+	hud.character_modal_requested.connect(_open_character_modal)
 	hud.focus_player_requested.connect(_focus_on_player)
 	hud.save_requested.connect(_on_save_requested)
 	hud.main_menu_requested.connect(_on_main_menu_requested)
@@ -252,9 +253,20 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_P:
 				if hud.party_modal.visible:
 					hud.party_modal.close_modal()
+				elif hud.character_modal.visible:
+					hud.character_modal.visible = false
+					_open_party_modal()
 				elif not hud.is_any_modal_open():
 					_open_party_modal()
-			KEY_F, KEY_C:
+			KEY_C:
+				if hud.character_modal.visible:
+					hud.character_modal.close_modal()
+				elif hud.party_modal.visible:
+					hud.party_modal.visible = false
+					_open_character_modal("")
+				elif not hud.is_any_modal_open():
+					_open_character_modal("")
+			KEY_F:
 				if not hud.is_any_modal_open():
 					_focus_on_player()
 			KEY_F5:
@@ -262,6 +274,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_ESCAPE:
 				if hud.party_modal.visible:
 					hud.party_modal.close_modal()
+				elif hud.character_modal.visible:
+					hud.character_modal.close_modal()
 				elif hud.settlement_modal.visible:
 					hud.settlement_modal.close_modal()
 				elif hud.is_debrief_open():
@@ -337,6 +351,8 @@ func _pick_bandit_near_screen(screen_pos: Vector2, max_px: float) -> CampaignPar
 	var best: CampaignParty = null
 	var best_d: float = max_px
 	for b in campaign.bandits:
+		if not campaign.is_bandit_spotted(b):
+			continue
 		var gy: float = campaign.terrain.get_height(b.pos.x, b.pos.y)
 		var p3: Vector3 = Vector3(b.pos.x, gy + 2.0, b.pos.y)
 		if cam_rig.camera.is_position_behind(p3):
@@ -479,6 +495,11 @@ func _sync_bandit_tokens(_delta: float) -> void:
 		var sp: Sprite3D = rec["sprite"] as Sprite3D
 		var lbl: Label3D = rec["label"] as Label3D
 
+		var spotted: bool = campaign.is_bandit_spotted(b)
+		root.visible = spotted
+		if not spotted:
+			continue
+
 		var gy: float = campaign.terrain.get_height(b.pos.x, b.pos.y)
 		var bob: float = absf(sin(_anim_clock * 7.5 + float(b.id.hash() % 17))) * 0.22 if b.is_moving else 0.0
 		root.position = Vector3(b.pos.x, gy, b.pos.y)
@@ -583,6 +604,12 @@ func _open_party_modal() -> void:
 	campaign.stop_player()
 	hud.party_modal.open_modal(campaign, _unit_textures)
 	_report_tutorial_action("camp_party")
+	hud.sync_tutorial_overlay()
+
+
+func _open_character_modal(hero_id: String = "") -> void:
+	campaign.stop_player()
+	hud.character_modal.open_modal(campaign, _unit_textures, hero_id)
 	hud.sync_tutorial_overlay()
 
 

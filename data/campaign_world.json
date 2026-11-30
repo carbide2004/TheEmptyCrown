@@ -47,45 +47,11 @@
       "3": 115,
       "4": 185,
       "5": 290
-    }
+    },
+    "cavalry_upgrade_cost_mult": 1.65,
+    "cavalry_tavern_hire_mult": 1.45,
+    "cavalry_wage_mult": 1.25
   },
-  "food_catalog": [
-    {
-      "id": "grain",
-      "name_zh": "大麦口粮",
-      "price": 24,
-      "rations": 14.0,
-      "morale_bonus": 1.0
-    },
-    {
-      "id": "bread",
-      "name_zh": "行军面包",
-      "price": 38,
-      "rations": 18.0,
-      "morale_bonus": 2.5
-    },
-    {
-      "id": "dried_meat",
-      "name_zh": "风干咸肉",
-      "price": 62,
-      "rations": 22.0,
-      "morale_bonus": 4.5
-    },
-    {
-      "id": "cheese",
-      "name_zh": "山谷奶酪",
-      "price": 54,
-      "rations": 16.0,
-      "morale_bonus": 4.0
-    },
-    {
-      "id": "spiced_wine",
-      "name_zh": "香料麦酒",
-      "price": 75,
-      "rations": 12.0,
-      "morale_bonus": 6.5
-    }
-  ],
   "starting_retinues": {
     "aurelia": [
       {"unit_id": "aurelia_levy", "count": 10},

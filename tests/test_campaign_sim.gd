@@ -52,7 +52,7 @@ func _test_13_shared_rules_and_battle_return() -> void:
 		cw.player.troops = [{"unit_id": "aurelia_knight", "count": 6, "wounded": 2, "xp": 0}]
 		ok = _assert_true(is_equal_approx(cw.player.get_combat_strength(cw.registry), modal._compute_groups_strength(regular_groups, cw.registry)), "Party and UI regular strength diverged") and ok
 		var hero: CampaignHero = CampaignHero.create_player_hero("Estimate contract", "aurelia", cw.hero_data)
-		hero.martial = [1, 4, 8][case_idx % 3]
+		hero.skills["prowess"] = [10, 40, 75][case_idx % 3]
 		hero.hp_ratio = [0.4, 0.7, 1.0][case_idx % 3]
 		cw.player.heroes = [hero]
 		cw.player.troops.clear()
@@ -63,7 +63,8 @@ func _test_13_shared_rules_and_battle_return() -> void:
 		var expected_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 		expected_rng.seed = cw.rng.seed
 		expected_rng.state = cw.rng.state
-		var expected_player: float = hero.get_combat_strength(cw.hero_rules) * expected_rng.randf_range(0.88, 1.12) * clampf(0.85 + cw.player.morale * 0.003, 0.75, 1.15)
+		var tac_mult: float = float(cw.get_player_modifiers().get("auto_resolve_power_mult", 1.0))
+		var expected_player: float = hero.get_combat_strength(cw.hero_rules) * tac_mult * expected_rng.randf_range(0.88, 1.12) * clampf(0.85 + cw.player.morale * 0.003, 0.75, 1.15)
 		var expected_enemy: float = bandit.get_combat_strength(cw.registry, cw.hero_rules) * expected_rng.randf_range(0.88, 1.12)
 		var hero_ids: Array[String] = [hero.id]
 		var debrief: Dictionary = cw.resolve_auto_battle(bandit.id, [], hero_ids, hero.id, true)
@@ -191,18 +192,23 @@ func _test_3_settlements_economy_and_bounties() -> void:
 	ok = _assert_true(cw.player.get_total_troops() == before_troops + 3, "Troop count mismatch after recruit") and ok
 	ok = _assert_true(cw.player.gold == before_gold - 3 * vil.recruit_cost, "Gold mismatch after recruit") and ok
 
-	# Town food purchase, loot sale, prisoner ransom
+	# Town food purchase, dynamic trade good buy/sell, prisoner ransom
 	var town: CampaignSettlement = cw.get_settlement("aurelia_capital")
-	var food_before: float = cw.player.get_total_food_rations()
+	var food_before: float = cw.player.get_total_food_rations(cw.item_catalog)
 	var buy_res: Dictionary = cw.buy_food_from_town(town.id, "cheese", 1)
 	ok = _assert_true(bool(buy_res.get("ok", false)), "Buy cheese failed") and ok
-	ok = _assert_true(cw.player.get_total_food_rations() > food_before + 10.0, "Food rations did not increase") and ok
+	ok = _assert_true(cw.player.get_total_food_rations(cw.item_catalog) > food_before + 10.0, "Food rations did not increase") and ok
 
-	cw.player.add_loot("测试银杯", 90, 2)
-	var g_pre_loot: int = cw.player.gold
-	var sell_res: Dictionary = cw.sell_all_loot_at_town(town.id)
-	ok = _assert_true(bool(sell_res.get("ok", false)) and int(sell_res["gold_earned"]) == 180, "Sell loot mismatch") and ok
-	ok = _assert_true(cw.player.gold == g_pre_loot + 180 and cw.player.loot_items.is_empty(), "Loot not cleared/paid") and ok
+	var wine_spec: Dictionary = cw.item_catalog.get_item("aurelia_wine")
+	var wine_buy_before: int = town.get_item_buy_price(wine_spec, cw.item_catalog, cw.get_player_modifiers())
+	var buy_wine: Dictionary = cw.buy_item_from_town(town.id, "aurelia_wine", 2)
+	ok = _assert_true(bool(buy_wine.get("ok", false)) and int(buy_wine["bought"]) == 2, "Buy trade wine failed") and ok
+	var wine_buy_after: int = town.get_item_buy_price(wine_spec, cw.item_catalog, cw.get_player_modifiers())
+	ok = _assert_true(wine_buy_after >= wine_buy_before, "Buying from town should not decrease local price") and ok
+	var g_pre_sell: int = cw.player.gold
+	var sell_res: Dictionary = cw.sell_item_to_town(town.id, "aurelia_wine", 2)
+	ok = _assert_true(bool(sell_res.get("ok", false)) and int(sell_res["gold_earned"]) > 0, "Sell trade wine failed") and ok
+	ok = _assert_true(cw.player.gold == g_pre_sell + int(sell_res["gold_earned"]) and cw.player.get_item_count("aurelia_wine") == 0, "Trade item not cleared/paid") and ok
 
 	cw.player.add_prisoners("aurelia_levy", 2, 12)
 	var g_pre_ransom: int = cw.player.gold
@@ -221,7 +227,7 @@ func _test_3_settlements_economy_and_bounties() -> void:
 	ok = _assert_true(bool(turn_res.get("ok", false)), "Bounty turn-in failed") and ok
 	ok = _assert_true(cw.player.gold > g_pre_bounty and cw.player.renown > r_pre_bounty, "Bounty rewards missing") and ok
 	ok = _assert_true(cw.active_bounty.is_empty(), "Active bounty not cleared") and ok
-	_record("Test 3 (Settlements, Economy & Bounties)", ok, "recruit=3, loot=+180, ransom=+56, bounty=ok")
+	_record("Test 3 (Settlements, Economy & Bounties)", ok, "recruit=3, trade=ok, ransom=+56, bounty=ok")
 
 
 func _test_4_branching_troop_upgrades() -> void:
@@ -368,14 +374,13 @@ func _test_7_end_to_end_tactical_battle_bridge() -> void:
 	ok = _assert_true(bool(debrief.get("victory", false)), "Debrief should report victory") and ok
 	ok = _assert_true(cw.player.get_ready_count_for("aurelia_knight") == 4, "Reserve knights must be 100%% untouched!") and ok
 	ok = _assert_true(cw.bandits.size() == bandits_before - 1, "Defeated bandit was not removed") and ok
-	ok = _assert_true(cw.player.gold > gold_before, "Victory did not grant gold") and ok
-	ok = _assert_true(cw.player.get_total_loot_value() > 0, "Victory did not generate sellable loot") and ok
+	ok = _assert_true(cw.player.gold > gold_before, "Victory did not grant direct gold") and ok
+	ok = _assert_true(cw.player.gold - gold_before == int(debrief.get("gold_loot", 0)) and int(debrief.get("gold_loot", 0)) >= 70, "Victory direct gold reward mismatch") and ok
 	ok = _assert_true(cw.player.renown > renown_before, "Victory did not grant renown") and ok
 	ok = _assert_true(int(debrief.get("xp_total", 0)) > 0, "No XP awarded") and ok
-	_record("Test 7 (End-to-End Overworld <-> BattleWorld)", ok, "time=%.1fs, gold=+%d, loot=%d, xp=+%d, reserve=4/4" % [
+	_record("Test 7 (End-to-End Overworld <-> BattleWorld)", ok, "time=%.1fs, direct_gold=+%d, xp=+%d, reserve=4/4" % [
 		bw.elapsed_time,
 		cw.player.gold - gold_before,
-		cw.player.get_total_loot_value(),
 		int(debrief.get("xp_total", 0)),
 	])
 
@@ -388,11 +393,11 @@ func _test_8_payroll_starvation_and_town_rest() -> void:
 	cw.bandit_templates = []
 	var ok: bool = true
 
-	var expected_wage: int = cw.player.get_weekly_wage(cw.registry)
+	var expected_wage: int = cw.player.get_weekly_wage(cw.registry, cw.rules, cw.get_player_modifiers())
 	ok = _assert_true(expected_wage > 0, "Weekly wage should be > 0") and ok
 	cw.player.gold = expected_wage + 100
 	# Give plenty of food so starvation doesn't trigger
-	cw.player.add_food("grain", 200.0)
+	cw.player.add_food_rations("grain", 200.0, cw.item_catalog)
 
 	# Simulate 7 full days camping (7 * 24 = 168 hours -> at 2.5x * 1.65 = 4.125 h/s -> ~42s)
 	cw.time_speed = 2.5
@@ -431,7 +436,8 @@ func _test_9_json_save_load_roundtrip() -> void:
 	cw1.player.renown = 42
 	cw1.player.add_xp("solari_recruit", 180)
 	cw1.player.add_prisoners("aurelia_levy", 3, 12)
-	cw1.player.add_loot("苏丹银匕首", 150, 2)
+	cw1.player.add_item("solari_silk", 3)
+	cw1.player.add_item("desert_camel", 2)
 	cw1.accept_town_bounty("solari_oasis")
 
 	var save_path: String = "res://.tmp_test_campaign_save.json"
@@ -443,7 +449,7 @@ func _test_9_json_save_load_roundtrip() -> void:
 		ok = _assert_true(cw2.player.name_zh == "沙漠鹰佣兵团", "Party name mismatch") and ok
 		ok = _assert_true(cw2.player.gold == 1234 and cw2.player.renown == 42, "Gold/renown mismatch") and ok
 		ok = _assert_true(cw2.player.get_total_prisoners() == 3, "Prisoners mismatch") and ok
-		ok = _assert_true(cw2.player.get_total_loot_value() == 300, "Loot value mismatch") and ok
+		ok = _assert_true(cw2.player.get_item_count("solari_silk") == 3 and cw2.player.get_item_count("desert_camel") == 2, "Strategic inventory mismatch") and ok
 		ok = _assert_true(cw2.settlements.size() == 36 and cw2.bandits.size() == cw1.bandits.size(), "Entity count mismatch") and ok
 		ok = _assert_true(not cw2.active_bounty.is_empty(), "Active bounty lost on reload") and ok
 	else:
@@ -559,15 +565,17 @@ func _test_11_romance_heroes_leveling_resilience_and_tavern() -> void:
 	var lv1_atk: float = ph.get_computed_attack(cw.hero_rules)
 	ok = _assert_true(lv1_hp >= 90.0 and lv1_hp <= 125.0 and lv1_atk <= 22.0 and ph.get_cleave_targets(cw.hero_rules) == 0, "Lv.1 hero stats out of soldier-like range: hp=%.1f atk=%.1f" % [lv1_hp, lv1_atk]) and ok
 
-	# 2. Leveling & stat points grow hero into elite general with bounded cleave
+	# 2. Leveling grants Focus (1/lv) + Attribute (every 3 lvs); skills grow leadership party limit & prowess cleave
 	var gained: int = ph.add_xp(1200, cw.hero_rules)
-	ok = _assert_true(gained >= 4 and ph.stat_points == gained, "Hero leveling failed: lv=%d pts=%d" % [ph.level, ph.stat_points]) and ok
-	var lead_before: int = cw.player.get_party_limit(cw.rules, cw.hero_rules)
-	cw.spend_hero_stat_point(ph.id, "leadership")
-	ok = _assert_true(cw.player.get_party_limit(cw.rules, cw.hero_rules) > lead_before, "Leadership stat should raise party limit") and ok
-	for _i in range(3):
-		cw.spend_hero_stat_point(ph.id, "martial")
-	ok = _assert_true(ph.get_cleave_targets(cw.hero_rules) >= 1 and ph.get_computed_attack(cw.hero_rules) > lv1_atk + 8.0, "Martial growth & cleave unlock failed") and ok
+	ok = _assert_true(gained >= 4 and ph.focus_points == gained and ph.attribute_points >= 1, "Hero leveling failed: lv=%d foc=%d attr=%d" % [ph.level, ph.focus_points, ph.attribute_points]) and ok
+	var lead_before: int = cw.player.get_party_limit(cw.rules, cw.get_player_modifiers())
+	var a_res: Dictionary = cw.spend_hero_attribute_point(ph.id, "vigor")
+	var f_res: Dictionary = cw.spend_hero_focus_point(ph.id, "prowess")
+	ok = _assert_true(bool(a_res.get("ok", false)) and bool(f_res.get("ok", false)), "Spending attr/focus failed") and ok
+	ph.skills["leadership"] = 40
+	ok = _assert_true(cw.player.get_party_limit(cw.rules, cw.get_player_modifiers()) > lead_before, "Leadership skill should raise party limit") and ok
+	ph.skills["prowess"] = 45
+	ok = _assert_true(ph.get_cleave_targets(cw.hero_rules) >= 1 and ph.get_computed_attack(cw.hero_rules) > lv1_atk + 8.0, "Prowess growth & cleave unlock failed") and ok
 
 	# 3. Tavern NPC companions populated across towns, hireable, max 3 deployed heroes enforced
 	var total_tavern_heroes: int = 0
@@ -705,7 +713,7 @@ func _test_12_defeat_capture_rescue_and_hero_save_roundtrip() -> void:
 	ok = _assert_true(cw2.load_from_dict(snap, cw.registry), "Hero save load_from_dict failed") and ok
 	var ph2: CampaignHero = cw2.player.get_player_hero()
 	ok = _assert_true(
-		ph2 != null and ph2.level == ph.level and ph2.stat_points == ph.stat_points and ph2.resilient == ph.resilient and is_equal_approx(ph2.wounded_days, ph.wounded_days),
+		ph2 != null and ph2.level == ph.level and ph2.focus_points == ph.focus_points and ph2.attribute_points == ph.attribute_points and ph2.resilient == ph.resilient and is_equal_approx(ph2.wounded_days, ph.wounded_days),
 		"Hero state mismatch after JSON roundtrip"
 	) and ok
 

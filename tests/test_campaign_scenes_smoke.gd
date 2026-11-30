@@ -56,14 +56,40 @@ func _test_scene_load_and_lifecycle() -> void:
 		root.add_child(cv)
 		_check("CampaignView initialized with 36 settlements", cv.campaign != null and cv.campaign.settlements.size() == 36, "settlements mismatch")
 
-		# Open Party modal, Settlement modal (Village & Town), and Pre-Battle Grouping modal
+		# Open Party modal, Character modal (v0.10.0), Settlement modal (Village & Town tabs), and Pre-Battle Grouping modal
 		cv.hud.party_modal.open_modal(cv.campaign, cv._unit_textures)
 		_check("CampaignPartyModal opens cleanly", cv.hud.party_modal.visible, "party modal not visible")
+		cv.hud.party_modal._inv_filter_cat = "mount"
+		cv.hud.party_modal._refresh()
 		cv.hud.party_modal.close_modal()
+
+		cv.hud.character_modal.open_modal(cv.campaign, cv._unit_textures)
+		_check("CampaignCharacterModal opens cleanly", cv.hud.character_modal.visible, "character modal not visible")
+		cv.hud.character_modal._selected_skill_id = "tactics"
+		cv.hud.character_modal._refresh()
+		# Direct P <-> C hotkey switching
+		var k_p: InputEventKey = InputEventKey.new()
+		k_p.keycode = KEY_P
+		k_p.pressed = true
+		cv._unhandled_input(k_p)
+		var switched_to_party: bool = cv.hud.party_modal.visible and not cv.hud.character_modal.visible
+		var k_c: InputEventKey = InputEventKey.new()
+		k_c.keycode = KEY_C
+		k_c.pressed = true
+		cv._unhandled_input(k_c)
+		var switched_to_char: bool = cv.hud.character_modal.visible and not cv.hud.party_modal.visible
+		_check("Direct P <-> C modal hotkey switching works", switched_to_party and switched_to_char, "to_party=%s to_char=%s" % [str(switched_to_party), str(switched_to_char)])
+		cv.hud.character_modal.close_modal()
 
 		var town: CampaignSettlement = cv.campaign.get_settlement("valgard_harbor")
 		cv.hud.settlement_modal.open_for_settlement(cv.campaign, town, cv._unit_textures)
-		_check("CampaignSettlementModal (Town) opens cleanly", cv.hud.settlement_modal.visible, "town modal not visible")
+		_check("CampaignSettlementModal (Town Market) opens cleanly", cv.hud.settlement_modal.visible, "town modal not visible")
+		cv.hud.settlement_modal._market_cat = "trade"
+		cv.hud.settlement_modal._refresh()
+		cv.hud.settlement_modal._town_tab = "tavern"
+		cv.hud.settlement_modal._refresh()
+		cv.hud.settlement_modal._town_tab = "bounty"
+		cv.hud.settlement_modal._refresh()
 		cv.hud.settlement_modal.close_modal()
 
 		var vil: CampaignSettlement = cv.campaign.get_settlement("valgard_vil_1")

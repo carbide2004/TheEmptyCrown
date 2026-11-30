@@ -157,6 +157,7 @@ func resolve_melee_attack(world: Variant, attacker: SoldierSim, atk_sq: SquadSim
 	# fight from behind crenellations against men below them.
 	var siege: SiegeLayout = world.siege_layout as SiegeLayout
 	if siege != null:
+		base_dmg *= float(atk_sq.unit_def.get("siege_attack_mult", 1.0))
 		if siege.is_climbing_ladder(attacker.pos):
 			base_dmg *= LADDER_ATTACK_MULT
 		if siege.is_climbing_ladder(defender.pos):
@@ -236,9 +237,10 @@ func try_launch_projectile(
 	var udef: Dictionary = sq.unit_def
 
 	var base_range: float = float(udef.get("thrown_range", 18.0)) if is_thrown else float(udef.get("attack_range", 36.0))
-	var elev_range_mult: float = 0.9 if is_thrown else 1.6
+	var hg_skill_mult: float = clampf(float(udef.get("ranged_high_ground_mult", 1.0)), 1.0, 1.5)
+	var elev_range_mult: float = (0.9 if is_thrown else 1.6) * hg_skill_mult
 	var elev_range_min: float = -2.5 if is_thrown else -4.0
-	var elev_range_max: float = 6.0 if is_thrown else 12.0
+	var elev_range_max: float = (6.0 if is_thrown else 12.0) * hg_skill_mult
 	var min_range: float = 4.2 if is_thrown else 0.0
 	var pref_slack: float = 3.5 if is_thrown else 5.0
 	var shooter_y: float = terrain.get_height(shooter.pos.x, shooter.pos.y)
@@ -327,7 +329,7 @@ func try_launch_projectile(
 	var dh_elev: float = shooter_y - target_y
 	var elev_mult: float = 1.0
 	if dh_elev > 0.3:
-		elev_mult = 1.0 + clampf((dh_elev / 3.0) * (0.12 if is_thrown else 0.15), 0.0, 0.30 if is_thrown else 0.45)
+		elev_mult = 1.0 + clampf((dh_elev / 3.0) * (0.12 if is_thrown else 0.15) * hg_skill_mult, 0.0, (0.30 if is_thrown else 0.45) * hg_skill_mult)
 	elif dh_elev < -1.5:
 		elev_mult = 0.92 if is_thrown else 0.90
 

@@ -171,7 +171,7 @@ func _build_menu_ui() -> void:
 	_lbl_feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(_lbl_feedback)
 
-	var ver: Label = UITheme.make_label("v0.9 佣兵闭环 · 可旋转六国3D沙盘 · 战前自由编组(上限6队) · 六国56兵种分支树", 11, UITheme.TEXT_DIM)
+	var ver: Label = UITheme.make_label("v0.10.0 六属性十二技能树与专精 · 军粮/特产/坐骑战略商贸 · 可旋转六国3D沙盘", 11, UITheme.TEXT_DIM)
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(ver)
 

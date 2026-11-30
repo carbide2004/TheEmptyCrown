@@ -1,7 +1,9 @@
 class_name CampaignParty
 extends RefCounted
 ## Pure headless-safe simulation state for an overworld party (Player Mercenary Band or Roaming Bandit Party).
-## Tracks troop stacks (count, wounded, XP), prisoners, rations, loot, gold, morale, renown, and battle grouping preferences.
+## v0.10.0: Tracks troops, Romance heroes, Party Roles (Scout/Quartermaster/Surgeon/Engineer),
+## unified strategic inventory (Food, Trade Goods, Mounts & Pack Animals — no equipment or spoils bags),
+## carry capacity, herd speed mechanics, prisoners, gold, morale, renown, and battle grouping preferences.
 
 var id: String = ""
 var name_zh: String = ""
@@ -28,25 +30,42 @@ var encounter_cooldown: float = 0.0
 # Troop, hero & prisoner rosters
 ## Romance Heroes in party (Player protagonist + hired Tavern NPCs; rare bandit boss for bandits)
 var heroes: Array[CampaignHero] = []
+## Party Role assignments: role_id -> hero_id (empty string = Player Leader automatically covers role)
+var party_roles: Dictionary = {
+	"scout": "",
+	"quartermaster": "",
+	"surgeon": "",
+	"engineer": "",
+}
 ## Each entry: {"unit_id": String, "count": int, "wounded": int, "xp": int}
 var troops: Array[Dictionary] = []
 ## Each entry: {"unit_id": String, "count": int}
 var prisoners: Array[Dictionary] = []
 
-# Player mercenary economy & progression
+# Player mercenary economy & strategic inventory (3 categories: food / trade / mount)
 var gold: int = 650
 var morale: float = 72.0
 var renown: int = 10
-## Food stock by item id (from campaign_world.json food_catalog): item_id -> float remaining rations
-var food_inventory: Dictionary = {}
-## Battle loot bags waiting to be sold in towns: [{"name_zh": String, "value": int, "count": int}]
-var loot_items: Array[Dictionary] = []
+## Unified item inventory: item_id -> int quantity (whole packs/goods/animals)
+var inventory: Dictionary = {}
+## Weighted average purchase cost per owned item_id -> float (for Bannerlord profit-based Trade XP & UI display)
+var inventory_avg_cost: Dictionary = {}
+## Opened food pack fractional ration buffer: food_item_id -> float remaining rations in open pack
+var food_partial_rations: Dictionary = {}
 ## Saved pre-battle grouping preference: [{"unit_id": String, "count": int, "formation_id": String, "is_commander": bool}]
 var battle_groups_pref: Array[Dictionary] = []
 ## Saved pre-battle deployed hero IDs (max 3) & chosen battle commander hero ID
 var battle_heroes_pref: Array[String] = []
 var battle_commander_hero_id: String = ""
 
+# Transient legacy migration buffers (only populated when loading pre-v0.10.0 saves)
+var _legacy_food_inventory: Dictionary = {}
+var _legacy_loot_gold: int = 0
+
+
+# =========================================================================
+# Troop, Prisoner & Hero Queries
+# =========================================================================
 
 func get_total_troops() -> int:
 	var n: int = 0
@@ -80,7 +99,7 @@ func get_total_prisoners() -> int:
 	return n
 
 
-func get_total_prisoner_ransom(registry: DataRegistry, rules: Dictionary) -> int:
+func get_total_prisoner_ransom(registry: DataRegistry, rules: Dictionary, mods: Dictionary = {}) -> int:
 	var ransom_tbl: Dictionary = rules.get("ransom_by_tier", {}) as Dictionary
 	var gold_sum: int = 0
 	for pr in prisoners:
@@ -89,15 +108,27 @@ func get_total_prisoner_ransom(registry: DataRegistry, rules: Dictionary) -> int
 		var udef: Dictionary = registry.get_unit(uid)
 		var tier_k: String = str(int(udef.get("tier", 1)))
 		gold_sum += int(ransom_tbl.get(tier_k, 35)) * cnt
-	return gold_sum
+	var mult: float = float(mods.get("ransom_mult", 1.0))
+	return maxi(0, int(round(float(gold_sum) * mult)))
 
 
-func get_party_limit(rules: Dictionary, hero_rules: Dictionary = {}) -> int:
+func get_party_limit(rules: Dictionary, mods: Dictionary = {}) -> int:
 	var base_lim: int = int(rules.get("base_party_limit", 28))
 	var per_slot: int = maxi(1, int(rules.get("renown_per_extra_slot", 4)))
-	var g: Dictionary = hero_rules.get("stat_growth", {}) as Dictionary
-	var lead_cap: int = int(g.get("leadership_party_cap", 4))
-	return base_lim + (renown / per_slot) + get_best_leadership() * lead_cap
+	var skill_bonus: int = int(mods.get("party_limit_bonus", 0))
+	if not mods.has("party_limit_bonus"):
+		# Compute directly from heroes if caller did not precompute mods
+		var ldr: CampaignHero = get_player_hero()
+		var qm: CampaignHero = get_role_holder("quartermaster")
+		var sk_l: int = ldr.get_skill("leadership") if ldr != null else 0
+		var sk_s: int = qm.get_skill("steward") if qm != null else 0
+		skill_bonus = int(floor(float(sk_l) * 0.28 + float(sk_s) * 0.35))
+	return base_lim + (renown / per_slot) + skill_bonus
+
+
+func get_prisoner_limit(rules: Dictionary, mods: Dictionary = {}) -> int:
+	var base_p: int = int(rules.get("base_prisoner_limit", 12))
+	return base_p + (renown / 15) + int(mods.get("prisoner_limit_bonus", 0))
 
 
 func get_hero(hero_id: String) -> CampaignHero:
@@ -129,32 +160,60 @@ func has_any_wounded_hero() -> bool:
 	return false
 
 
-func has_any_hero_stat_points() -> bool:
+func has_any_hero_progression_pending(skill_data: Dictionary = {}) -> bool:
 	for h in heroes:
-		if h.alive and h.stat_points > 0:
+		if h.alive and h.has_unspent_points(skill_data):
 			return true
 	return false
 
 
-func get_best_leadership() -> int:
-	var best: int = 0
-	for h in heroes:
-		if h.alive and h.leadership > best:
-			best = h.leadership
-	return best
+# =========================================================================
+# Party Roles (Scout / Quartermaster / Surgeon / Engineer)
+# =========================================================================
+
+func set_party_role(role_id: String, hero_id: String) -> bool:
+	if not SkillSystem.PARTY_ROLE_TO_SKILL.has(role_id):
+		return false
+	if hero_id.is_empty():
+		party_roles[role_id] = ""
+		return true
+	var h: CampaignHero = get_hero(hero_id)
+	if h == null or not h.alive:
+		return false
+	party_roles[role_id] = hero_id
+	return true
 
 
-func get_best_medicine() -> int:
-	var best: int = 0
-	for h in heroes:
-		if h.alive and h.medicine > best:
-			best = h.medicine
-	return best
+func clear_roles_for_hero(hero_id: String) -> void:
+	for rid in SkillSystem.PARTY_ROLE_TO_SKILL.keys():
+		if String(party_roles.get(rid, "")) == hero_id:
+			party_roles[rid] = ""
 
 
-func get_prisoner_limit(rules: Dictionary) -> int:
-	var base_p: int = int(rules.get("base_prisoner_limit", 12))
-	return base_p + (renown / 15)
+func get_role_holder(role_id: String) -> CampaignHero:
+	var assigned_id: String = String(party_roles.get(role_id, ""))
+	if not assigned_id.is_empty():
+		var h: CampaignHero = get_hero(assigned_id)
+		if h != null and h.alive:
+			return h
+	var ph: CampaignHero = get_player_hero()
+	if ph != null and ph.alive:
+		return ph
+	var living: Array[CampaignHero] = get_living_heroes()
+	return living[0] if not living.is_empty() else null
+
+
+func get_hero_assigned_roles(hero_id: String) -> Array[String]:
+	var out: Array[String] = []
+	var ph: CampaignHero = get_player_hero()
+	for rid_var in SkillSystem.PARTY_ROLE_TO_SKILL.keys():
+		var rid: String = String(rid_var)
+		var assigned: String = String(party_roles.get(rid, ""))
+		if assigned == hero_id:
+			out.append(rid)
+		elif assigned.is_empty() and ph != null and ph.id == hero_id:
+			out.append(rid)
+	return out
 
 
 func get_troop_stack(unit_id: String) -> Dictionary:
@@ -197,7 +256,6 @@ func remove_troops(unit_id: String, count: int, prefer_healthy: bool = false) ->
 		if prefer_healthy:
 			new_w = mini(cur_w, new_c)
 		else:
-			# Remove wounded first when dismissing/deserting
 			var w_removed: int = mini(cur_w, rem)
 			new_w = mini(cur_w - w_removed, new_c)
 		if new_c <= 0:
@@ -247,110 +305,323 @@ func add_prisoners(unit_id: String, count: int, max_prisoners: int) -> int:
 	return add_n
 
 
-func add_loot(item_name_zh: String, unit_value: int, count: int = 1) -> void:
-	if count <= 0 or unit_value <= 0:
+# =========================================================================
+# Unified Strategic Inventory: Food, Trade Goods, Mounts & Carry Weight
+# =========================================================================
+
+func get_item_count(item_id: String) -> int:
+	return maxi(0, int(inventory.get(item_id, 0)))
+
+
+func add_item(item_id: String, count: int) -> void:
+	if item_id.is_empty() or count <= 0:
 		return
-	for i in range(loot_items.size()):
-		if String(loot_items[i].get("name_zh", "")) == item_name_zh and int(loot_items[i].get("value", 0)) == unit_value:
-			loot_items[i]["count"] = int(loot_items[i].get("count", 0)) + count
-			return
-	loot_items.append({
-		"name_zh": item_name_zh,
-		"value": unit_value,
-		"count": count,
-	})
+	inventory[item_id] = get_item_count(item_id) + count
 
 
-func get_total_loot_value() -> int:
-	var total: int = 0
-	for item in loot_items:
-		total += int(item.get("value", 0)) * int(item.get("count", 0))
-	return total
+func remove_item(item_id: String, count: int) -> int:
+	if item_id.is_empty() or count <= 0:
+		return 0
+	var cur: int = get_item_count(item_id)
+	var rem: int = mini(cur, count)
+	if rem <= 0:
+		return 0
+	var left: int = cur - rem
+	if left <= 0:
+		inventory.erase(item_id)
+		inventory_avg_cost.erase(item_id)
+	else:
+		inventory[item_id] = left
+	return rem
 
 
-func get_total_food_rations() -> float:
+func record_item_purchase(item_id: String, added_qty: int, total_gold_spent: int, fallback_price: float = 30.0) -> void:
+	## Updates weighted average unit acquisition cost after buying added_qty units (called BEFORE add_item).
+	if item_id.is_empty() or added_qty <= 0 or total_gold_spent <= 0:
+		return
+	var prev_qty: int = get_item_count(item_id)
+	var prev_avg: float = float(inventory_avg_cost.get(item_id, fallback_price))
+	var new_qty: int = prev_qty + added_qty
+	inventory_avg_cost[item_id] = (prev_avg * float(prev_qty) + float(total_gold_spent)) / float(maxi(1, new_qty))
+
+
+func get_item_avg_cost(item_id: String, fallback_price: float = 30.0) -> float:
+	if inventory_avg_cost.has(item_id):
+		return maxf(1.0, float(inventory_avg_cost[item_id]))
+	return maxf(1.0, fallback_price)
+
+
+func get_inventory_weight(catalog: ItemCatalog) -> float:
+	if catalog == null:
+		return 0.0
 	var total: float = 0.0
-	for k in food_inventory.keys():
-		total += maxf(0.0, float(food_inventory[k]))
+	for iid_var in inventory.keys():
+		var iid: String = String(iid_var)
+		var cnt: int = int(inventory[iid_var])
+		if cnt <= 0:
+			continue
+		var spec: Dictionary = catalog.get_item(iid)
+		total += float(spec.get("weight", 0.0)) * float(cnt)
+	# Include proportional weight of opened food packs
+	for fid_var in food_partial_rations.keys():
+		var fid: String = String(fid_var)
+		var rem_r: float = maxf(0.0, float(food_partial_rations[fid_var]))
+		if rem_r <= 0.05:
+			continue
+		var spec: Dictionary = catalog.get_item(fid)
+		var pack_r: float = maxf(1.0, float(spec.get("rations", 14.0)))
+		total += float(spec.get("weight", 0.0)) * clampf(rem_r / pack_r, 0.0, 1.0)
 	return total
 
 
-func get_food_variety_count() -> int:
+func get_mount_summary(registry: DataRegistry, catalog: ItemCatalog) -> Dictionary:
+	var pack_n: int = 0
+	var riding_n: int = 0
+	var warhorse_n: int = 0
+	var carry_bonus: float = 0.0
+	var total_animals: float = 0.0
+	var riding_speed_sum: float = 0.0
+	var riding_total: int = 0
+
+	if catalog != null:
+		for iid_var in inventory.keys():
+			var iid: String = String(iid_var)
+			var cnt: int = int(inventory[iid_var])
+			if cnt <= 0:
+				continue
+			var spec: Dictionary = catalog.get_item(iid)
+			if String(spec.get("category", "")) != "mount":
+				continue
+			var sub: String = String(spec.get("subkind", "pack"))
+			if sub == "pack":
+				pack_n += cnt
+			elif sub == "warhorse":
+				warhorse_n += cnt
+			else:
+				riding_n += cnt
+			carry_bonus += float(spec.get("carry_bonus", 0.0)) * float(cnt)
+			total_animals += float(spec.get("herd_weight", 1.0)) * float(cnt)
+			if bool(spec.get("riding_bonus", false)):
+				riding_total += cnt
+				riding_speed_sum += float(spec.get("speed_bonus", 1.0)) * float(cnt)
+
+	var total_tr: int = get_total_troops()
+	var mounted_tr: int = 0
+	if registry != null:
+		for st in troops:
+			var udef: Dictionary = registry.get_unit(String(st.get("unit_id", "")))
+			if bool(udef.get("mounted", false)):
+				mounted_tr += int(st.get("count", 0))
+	var foot_tr: int = maxi(0, total_tr - mounted_tr)
+	var mounted_foot: int = mini(foot_tr, riding_total)
+
+	var irules: Dictionary = catalog.rules if catalog != null else {}
+	var min_free: float = float(irules.get("herd_min_free_animals", 6))
+	var per_foot: float = float(irules.get("herd_animals_per_footman", 2.0))
+	var per_cav: float = float(irules.get("herd_animals_per_cavalry", 3.0))
+	var herd_limit: float = maxf(min_free, float(foot_tr) * per_foot + float(mounted_tr) * per_cav + float(get_living_heroes().size()) * 2.0)
+	var herd_excess: float = maxf(0.0, total_animals - herd_limit)
+	var herd_pen: float = clampf(
+		herd_excess * float(irules.get("herd_penalty_per_excess", 0.06)),
+		0.0,
+		float(irules.get("herd_penalty_max", 1.6))
+	)
+
+	var max_foot_spd: float = float(irules.get("foot_mount_max_speed_bonus", 1.35))
+	var avg_quality: float = (riding_speed_sum / float(riding_total)) if riding_total > 0 else 1.0
+	var foot_ratio: float = float(mounted_foot) / float(maxi(1, total_tr))
+	var foot_speed_bonus: float = clampf(foot_ratio * max_foot_spd * clampf(avg_quality, 0.85, 1.35), 0.0, max_foot_spd * 1.25)
+
+	return {
+		"pack_count": pack_n,
+		"riding_count": riding_n,
+		"warhorse_count": warhorse_n,
+		"total_riding": riding_total,
+		"total_animals": int(round(total_animals)),
+		"carry_bonus": carry_bonus,
+		"foot_soldiers": foot_tr,
+		"mounted_soldiers": mounted_tr,
+		"mounted_foot_soldiers": mounted_foot,
+		"herd_limit": int(floor(herd_limit)),
+		"herd_excess": int(ceil(herd_excess)),
+		"herd_penalty": herd_pen,
+		"foot_speed_bonus": foot_speed_bonus,
+	}
+
+
+func get_carry_capacity(catalog: ItemCatalog, mods: Dictionary = {}) -> float:
+	var irules: Dictionary = catalog.rules if catalog != null else {}
+	var base_c: float = float(irules.get("base_carry_weight", 85.0))
+	var per_man: float = float(irules.get("carry_per_soldier", 12.0))
+	var per_hero: float = float(irules.get("carry_per_hero", 20.0))
+	var mount_carry: float = 0.0
+	if catalog != null:
+		for iid_var in inventory.keys():
+			var cnt: int = int(inventory[iid_var])
+			if cnt <= 0:
+				continue
+			var spec: Dictionary = catalog.get_item(String(iid_var))
+			if String(spec.get("category", "")) == "mount":
+				mount_carry += float(spec.get("carry_bonus", 0.0)) * float(cnt)
+	var skill_c: float = float(mods.get("carry_weight_bonus", 0.0))
+	return base_c + float(get_total_troops()) * per_man + float(get_living_heroes().size()) * per_hero + mount_carry + skill_c
+
+
+func is_overweight(catalog: ItemCatalog, mods: Dictionary = {}) -> bool:
+	return get_inventory_weight(catalog) > get_carry_capacity(catalog, mods) + 0.01
+
+
+func get_food_rations_for(food_id: String, catalog: ItemCatalog) -> float:
+	if catalog == null:
+		return 0.0
+	var spec: Dictionary = catalog.get_item(food_id)
+	if String(spec.get("category", "")) != "food":
+		return 0.0
+	var pack_r: float = float(spec.get("rations", 14.0))
+	var whole: int = get_item_count(food_id)
+	var partial: float = maxf(0.0, float(food_partial_rations.get(food_id, 0.0)))
+	return float(whole) * pack_r + partial
+
+
+func get_total_food_rations(catalog: ItemCatalog) -> float:
+	if catalog == null:
+		return 0.0
+	var total: float = 0.0
+	for fspec in catalog.get_food_items():
+		var fid: String = String(fspec.get("id", ""))
+		total += get_food_rations_for(fid, catalog)
+	return total
+
+
+func get_food_variety_count(catalog: ItemCatalog) -> int:
+	if catalog == null:
+		return 0
 	var n: int = 0
-	for k in food_inventory.keys():
-		if float(food_inventory[k]) >= 0.25:
+	for fspec in catalog.get_food_items():
+		var fid: String = String(fspec.get("id", ""))
+		if get_food_rations_for(fid, catalog) >= 0.25:
 			n += 1
 	return n
 
 
-func get_food_morale_bonus(food_catalog: Array) -> float:
+func get_food_morale_bonus(catalog: ItemCatalog, mods: Dictionary = {}) -> float:
+	if catalog == null:
+		return 0.0
 	var bonus: float = 0.0
-	for item_var in food_catalog:
-		var item: Dictionary = item_var as Dictionary
-		var fid: String = String(item.get("id", ""))
-		if float(food_inventory.get(fid, 0.0)) >= 0.25:
-			bonus += float(item.get("morale_bonus", 1.0))
-	return bonus
+	for fspec in catalog.get_food_items():
+		var fid: String = String(fspec.get("id", ""))
+		if get_food_rations_for(fid, catalog) >= 0.25:
+			bonus += float(fspec.get("morale_bonus", 1.0))
+	var mult: float = float(mods.get("food_variety_morale_mult", 1.0))
+	return bonus * mult
 
 
-func add_food(food_id: String, rations: float) -> void:
-	if food_id.is_empty() or rations <= 0.0:
+func add_food_rations(food_id: String, rations: float, catalog: ItemCatalog) -> void:
+	## Helper that converts a ration amount into whole packs + partial buffer (useful for tests/migration).
+	if catalog == null or food_id.is_empty() or rations <= 0.0:
 		return
-	food_inventory[food_id] = maxf(0.0, float(food_inventory.get(food_id, 0.0))) + rations
+	var spec: Dictionary = catalog.get_item(food_id)
+	if String(spec.get("category", "")) != "food":
+		return
+	var pack_r: float = maxf(1.0, float(spec.get("rations", 14.0)))
+	var combined: float = maxf(0.0, float(food_partial_rations.get(food_id, 0.0))) + rations
+	var whole_add: int = int(floor(combined / pack_r))
+	var rem: float = combined - float(whole_add) * pack_r
+	if whole_add > 0:
+		add_item(food_id, whole_add)
+	if rem >= 0.05:
+		food_partial_rations[food_id] = rem
+	else:
+		food_partial_rations.erase(food_id)
 
 
-func consume_food(amount: float) -> bool:
-	## Consumes food evenly across available food types so variety persists naturally.
+func consume_food(amount: float, catalog: ItemCatalog) -> bool:
+	## Consumes food proportionally across all available food varieties so Bannerlord food variety persists naturally.
+	## Opens whole packs from inventory into food_partial_rations seamlessly.
 	## Returns true if party was fully fed, false if starving.
 	if amount <= 0.0001:
 		return true
-	var avail_keys: Array[String] = []
-	var total: float = 0.0
-	for k in food_inventory.keys():
-		var val: float = float(food_inventory[k])
-		if val > 0.001:
-			avail_keys.append(String(k))
-			total += val
-	if total <= 0.001:
-		food_inventory.clear()
+	if catalog == null:
 		return false
 
-	var ratio: float = minf(1.0, amount / total)
-	for k in avail_keys:
-		var remain: float = float(food_inventory[k]) * (1.0 - ratio)
-		if remain < 0.05:
-			food_inventory.erase(k)
+	var avail_ids: Array[String] = []
+	var avail_totals: Dictionary = {}
+	var grand_total: float = 0.0
+	for fspec in catalog.get_food_items():
+		var fid: String = String(fspec.get("id", ""))
+		var r: float = get_food_rations_for(fid, catalog)
+		if r > 0.01:
+			avail_ids.append(fid)
+			avail_totals[fid] = r
+			grand_total += r
+
+	if grand_total <= 0.01:
+		food_partial_rations.clear()
+		return false
+
+	var ratio: float = minf(1.0, amount / grand_total)
+	for fid in avail_ids:
+		var spec: Dictionary = catalog.get_item(fid)
+		var pack_r: float = maxf(1.0, float(spec.get("rations", 14.0)))
+		var cur_total: float = float(avail_totals[fid])
+		var remain_total: float = maxf(0.0, cur_total * (1.0 - ratio))
+		if remain_total < 0.05:
+			inventory.erase(fid)
+			food_partial_rations.erase(fid)
 		else:
-			food_inventory[k] = remain
-	return total >= amount - 0.001
+			var whole_packs: int = int(floor(remain_total / pack_r))
+			var rem_partial: float = remain_total - float(whole_packs) * pack_r
+			if whole_packs > 0:
+				inventory[fid] = whole_packs
+			else:
+				inventory.erase(fid)
+			if rem_partial >= 0.05:
+				food_partial_rations[fid] = rem_partial
+			else:
+				food_partial_rations.erase(fid)
+
+	return grand_total >= amount - 0.001
 
 
-func get_daily_food_need(rules: Dictionary) -> float:
+func get_daily_food_need(rules: Dictionary, mods: Dictionary = {}, is_camping: bool = false) -> float:
 	var per_man: float = float(rules.get("food_per_soldier_per_day", 0.22))
-	# Commander + active soldiers
-	return maxf(0.5, float(get_total_troops() + 1) * per_man)
+	var heads: int = get_total_troops() + maxi(1, get_living_heroes().size())
+	var mult: float = float(mods.get("food_consumption_mult", 1.0))
+	if is_camping:
+		mult *= float(mods.get("camp_food_mult", 1.0))
+	return maxf(0.4, float(heads) * per_man * mult)
 
 
-func get_food_days_remaining(rules: Dictionary) -> float:
-	var daily: float = get_daily_food_need(rules)
+func get_food_days_remaining(rules: Dictionary, catalog: ItemCatalog, mods: Dictionary = {}, is_camping: bool = false) -> float:
+	var daily: float = get_daily_food_need(rules, mods, is_camping)
 	if daily <= 0.001:
 		return 99.0
-	return get_total_food_rations() / daily
+	return get_total_food_rations(catalog) / daily
 
 
-func get_weekly_wage(registry: DataRegistry, hero_rules: Dictionary = {}) -> int:
+# =========================================================================
+# Wages, Combat Strength & Map Speed (with Cavalry Higher Upkeep & Mounts)
+# =========================================================================
+
+static func get_unit_weekly_wage(udef: Dictionary, rules: Dictionary = {}) -> int:
+	var base_w: float = float(udef.get("wage", 5))
+	if bool(udef.get("mounted", false)):
+		var cav_mult: float = float(rules.get("cavalry_wage_mult", 1.25))
+		return maxi(1, int(round(base_w * cav_mult)))
+	return maxi(1, int(round(base_w)))
+
+
+func get_weekly_wage(registry: DataRegistry, rules: Dictionary = {}, mods: Dictionary = {}) -> int:
 	var total: int = 0
 	for st in troops:
 		var uid: String = String(st.get("unit_id", ""))
 		var cnt: int = int(st.get("count", 0))
 		var udef: Dictionary = registry.get_unit(uid)
-		total += int(udef.get("wage", 5)) * cnt
+		total += get_unit_weekly_wage(udef, rules) * cnt
 	for h in heroes:
 		if h.alive and not h.is_player:
 			total += h.weekly_wage
-	var g: Dictionary = hero_rules.get("stat_growth", {}) as Dictionary
-	var disc_per: float = float(g.get("leadership_wage_discount", 0.03))
-	var discount: float = clampf(float(get_best_leadership()) * disc_per, 0.0, 0.30)
+	var discount: float = clampf(float(mods.get("wage_discount", 0.0)), 0.0, 0.48)
 	return maxi(0, int(round(float(total) * (1.0 - discount))))
 
 
@@ -369,9 +640,13 @@ func get_combat_strength(registry: DataRegistry, hero_rules: Dictionary = {}) ->
 	return total
 
 
-func get_map_speed(registry: DataRegistry, terrain_mult: float = 1.0) -> float:
-	## Warband-inspired map travel speed (world units per campaign hour):
-	## Higher cavalry share = faster; larger party & prisoners = slightly slower.
+func get_map_speed_breakdown(
+	registry: DataRegistry,
+	terrain_mult: float = 1.0,
+	catalog: ItemCatalog = null,
+	mods: Dictionary = {},
+	terrain_feat: Dictionary = {}
+) -> Dictionary:
 	var total: int = get_total_troops()
 	var mounted_n: int = 0
 	for st in troops:
@@ -379,16 +654,78 @@ func get_map_speed(registry: DataRegistry, terrain_mult: float = 1.0) -> float:
 		if bool(udef.get("mounted", false)):
 			mounted_n += int(st.get("count", 0))
 	var cav_ratio: float = float(mounted_n) / float(maxi(1, total))
-	var base_spd: float = 5.6 + cav_ratio * 2.2
+	var cav_spd_mult: float = float(mods.get("cavalry_map_speed_mult", 1.0))
+	var cav_bonus: float = cav_ratio * 2.2 * cav_spd_mult
+	var base_spd: float = 5.6
+
+	var mnt_sum: Dictionary = get_mount_summary(registry, catalog)
+	var foot_mount_bonus: float = float(mnt_sum["foot_speed_bonus"])
+	var herd_penalty: float = float(mnt_sum["herd_penalty"])
+
+	var scouting_bonus: float = float(mods.get("map_speed_flat", 0.0))
 	var size_penalty: float = clampf(float(total) * 0.028, 0.0, 1.45)
 	var prisoner_penalty: float = clampf(float(get_total_prisoners()) * 0.045, 0.0, 0.85)
 	var wounded_ratio: float = float(get_wounded_troops()) / float(maxi(1, total))
 	var wound_penalty: float = wounded_ratio * 0.75
-	var morale_bonus: float = clampf((morale - 50.0) * 0.014, -0.45, 0.65)
+	var morale_bonus: float = clampf((morale - 50.0) * 0.014, -0.45, 0.85)
+
+	# Overweight penalty
+	var overweight_penalty: float = 0.0
+	if catalog != null:
+		var used_w: float = get_inventory_weight(catalog)
+		var max_w: float = maxf(1.0, get_carry_capacity(catalog, mods))
+		if used_w > max_w:
+			var irules: Dictionary = catalog.rules
+			var scale: float = float(irules.get("overweight_speed_penalty_scale", 2.4))
+			var cap_p: float = float(irules.get("overweight_speed_penalty_max", 2.6))
+			var pen_mult: float = float(mods.get("overweight_penalty_mult", 1.0))
+			overweight_penalty = clampf((used_w / max_w - 1.0) * scale, 0.0, cap_p) * pen_mult
+
+	# Apply Scouting terrain slowdown reduction
+	var eff_terrain_mult: float = terrain_mult
+	if eff_terrain_mult < 1.0:
+		var slow_red: float = float(mods.get("terrain_slowdown_reduction", 0.0))
+		if not terrain_feat.is_empty():
+			var biome: String = String(terrain_feat.get("biome", "temperate"))
+			if float(terrain_feat.get("height", 0.0)) > 4.6 or float(terrain_feat.get("forest_density", 0.0)) > 0.62:
+				slow_red += float(mods.get("mountain_forest_reduction", 0.0))
+			if biome == "snow" or biome == "desert":
+				slow_red += float(mods.get("snow_desert_reduction", 0.0))
+		slow_red = clampf(slow_red, 0.0, 0.85)
+		eff_terrain_mult = 1.0 - (1.0 - eff_terrain_mult) * (1.0 - slow_red)
+
+	var pre_terrain: float = (
+		base_spd + cav_bonus + foot_mount_bonus + scouting_bonus + morale_bonus
+		- size_penalty - prisoner_penalty - wound_penalty - overweight_penalty - herd_penalty
+	)
 	if kind == "bandit":
-		# Slight tuning so small bandits are catchable by agile mercenary bands
-		base_spd *= 0.94
-	return maxf(2.6, (base_spd - size_penalty - prisoner_penalty - wound_penalty + morale_bonus) * terrain_mult)
+		pre_terrain *= 0.94
+	var final_spd: float = maxf(2.2, pre_terrain * eff_terrain_mult)
+
+	return {
+		"total": final_spd,
+		"base": base_spd,
+		"cavalry_bonus": cav_bonus,
+		"foot_mount_bonus": foot_mount_bonus,
+		"scouting_bonus": scouting_bonus,
+		"morale_bonus": morale_bonus,
+		"size_penalty": size_penalty,
+		"prisoner_penalty": prisoner_penalty,
+		"wound_penalty": wound_penalty,
+		"overweight_penalty": overweight_penalty,
+		"herd_penalty": herd_penalty,
+		"terrain_mult": eff_terrain_mult,
+	}
+
+
+func get_map_speed(
+	registry: DataRegistry,
+	terrain_mult: float = 1.0,
+	catalog: ItemCatalog = null,
+	mods: Dictionary = {},
+	terrain_feat: Dictionary = {}
+) -> float:
+	return float(get_map_speed_breakdown(registry, terrain_mult, catalog, mods, terrain_feat)["total"])
 
 
 func get_leader_unit_id(registry: DataRegistry) -> String:
@@ -417,6 +754,10 @@ func get_leader_unit_id(registry: DataRegistry) -> String:
 	return best_uid
 
 
+# =========================================================================
+# Branching Troop Upgrades (NO warhorse gating; Cavalry costs higher gold!)
+# =========================================================================
+
 func get_upgradable_count(unit_id: String, registry: DataRegistry, rules: Dictionary) -> int:
 	var st: Dictionary = get_troop_stack(unit_id)
 	if st.is_empty():
@@ -433,18 +774,37 @@ func get_upgradable_count(unit_id: String, registry: DataRegistry, rules: Dictio
 	return mini(cnt, xp_pool / xp_req)
 
 
-func get_upgrade_gold_cost(unit_id: String, registry: DataRegistry, rules: Dictionary) -> int:
+func get_upgrade_gold_cost(
+	unit_id: String,
+	registry: DataRegistry,
+	rules: Dictionary,
+	to_unit_id: String = "",
+	mods: Dictionary = {}
+) -> int:
 	var udef: Dictionary = registry.get_unit(unit_id)
 	var tier_key: String = str(int(udef.get("tier", 1)))
 	var costs: Dictionary = rules.get("upgrade_gold_costs", {}) as Dictionary
-	return int(costs.get(tier_key, 25))
+	var base_cost: float = float(costs.get(tier_key, 25))
+	var target_mounted: bool = false
+	if not to_unit_id.is_empty():
+		var tdef: Dictionary = registry.get_unit(to_unit_id)
+		target_mounted = bool(tdef.get("mounted", false))
+	if target_mounted:
+		base_cost *= float(rules.get("cavalry_upgrade_cost_mult", 1.65))
+		base_cost *= float(mods.get("cavalry_upgrade_discount_mult", 1.0))
+	base_cost *= float(mods.get("upgrade_cost_mult", 1.0))
+	return maxi(5, int(round(base_cost)))
 
 
-func has_any_upgradable_troops(registry: DataRegistry, rules: Dictionary) -> bool:
+func has_any_upgradable_troops(registry: DataRegistry, rules: Dictionary, mods: Dictionary = {}) -> bool:
 	for st in troops:
 		var uid: String = String(st.get("unit_id", ""))
-		if get_upgradable_count(uid, registry, rules) > 0:
-			var cost: int = get_upgrade_gold_cost(uid, registry, rules)
+		if get_upgradable_count(uid, registry, rules) <= 0:
+			continue
+		var udef: Dictionary = registry.get_unit(uid)
+		var upgrades: Array = udef.get("upgrade_to", []) as Array
+		for target_var in upgrades:
+			var cost: int = get_upgrade_gold_cost(uid, registry, rules, String(target_var), mods)
 			if gold >= cost:
 				return true
 	return false
@@ -455,9 +815,12 @@ func upgrade_troop(
 	to_unit_id: String,
 	requested_count: int,
 	registry: DataRegistry,
-	rules: Dictionary
+	rules: Dictionary,
+	mods: Dictionary = {},
+	max_battle_squads_override: int = -1
 ) -> Dictionary:
 	## Upgrades up to requested_count troops along a valid units.json upgrade_to branch.
+	## Per v0.10.0 design: Warhorses NEVER gate cavalry upgrades; mounted targets simply cost more gold.
 	if requested_count <= 0:
 		return {"ok": false, "reason": "数量无效"}
 	var udef: Dictionary = registry.get_unit(from_unit_id)
@@ -472,7 +835,7 @@ func upgrade_troop(
 	if can_n <= 0:
 		return {"ok": false, "reason": "经验不足"}
 
-	var gold_per: int = get_upgrade_gold_cost(from_unit_id, registry, rules)
+	var gold_per: int = get_upgrade_gold_cost(from_unit_id, registry, rules, to_unit_id, mods)
 	var afford_n: int = gold / gold_per if gold_per > 0 else requested_count
 	if afford_n <= 0:
 		return {"ok": false, "reason": "第纳尔不足（需要 %d）" % gold_per}
@@ -482,7 +845,6 @@ func upgrade_troop(
 	var thresholds: Dictionary = rules.get("xp_upgrade_thresholds", {}) as Dictionary
 	var xp_req: int = maxi(1, int(thresholds.get(tier_key, 100)))
 
-	# Deduct from source stack
 	var transferred_wounded: int = 0
 	for i in range(troops.size()):
 		var st: Dictionary = troops[i]
@@ -491,7 +853,6 @@ func upgrade_troop(
 		var cur_c: int = int(st.get("count", 0))
 		var cur_w: int = clampi(int(st.get("wounded", 0)), 0, cur_c)
 		var new_c: int = cur_c - do_n
-		# Keep wounded with remaining troops first; spill over only if necessary
 		if cur_w > new_c:
 			transferred_wounded = cur_w - new_c
 			cur_w = new_c
@@ -507,12 +868,13 @@ func upgrade_troop(
 
 	gold -= do_n * gold_per
 	add_troops(to_unit_id, do_n, transferred_wounded, 0)
-	_sync_battle_groups_after_upgrade(from_unit_id, to_unit_id, do_n, registry, rules)
+	_sync_battle_groups_after_upgrade(from_unit_id, to_unit_id, do_n, registry, rules, max_battle_squads_override)
 	return {
 		"ok": true,
 		"upgraded": do_n,
 		"gold_spent": do_n * gold_per,
 		"to_name_zh": String(target_def.get("name_zh", to_unit_id)),
+		"target_mounted": bool(target_def.get("mounted", false)),
 	}
 
 
@@ -521,13 +883,12 @@ func _sync_battle_groups_after_upgrade(
 	to_unit_id: String,
 	upgraded_count: int,
 	registry: DataRegistry,
-	rules: Dictionary
+	rules: Dictionary,
+	max_sq_override: int = -1
 ) -> void:
-	## Keeps saved pre-battle grouping preferences in sync when troops promote along a branch,
-	## so newly upgraded veterans are not silently dropped into reserve on the next encounter.
 	if battle_groups_pref.is_empty() or upgraded_count <= 0:
 		return
-	var max_sq: int = clampi(int(rules.get("max_battle_squads", 6)), 1, 8)
+	var max_sq: int = max_sq_override if max_sq_override > 0 else clampi(int(rules.get("max_battle_squads", 6)), 1, 8)
 	var target_def: Dictionary = registry.get_unit(to_unit_id)
 	var target_form: String = DataRegistry.default_formation_for(target_def)
 	var from_ready_left: int = get_ready_count_for(from_unit_id)
@@ -545,14 +906,12 @@ func _sync_battle_groups_after_upgrade(
 		return
 
 	if from_ready_left <= 0:
-		# Entire source stack was promoted: transfer its squad slot(s) directly to the upgraded unit
 		for idx in from_indices:
 			battle_groups_pref[idx]["unit_id"] = to_unit_id
 			battle_groups_pref[idx]["formation_id"] = target_form
 		battle_groups_pref = validate_battle_groups(battle_groups_pref, registry, max_sq)
 		return
 
-	# Partial promotion: trim excess from source groups and route promoted ready troops to target group
 	var cur_from_assigned: int = 0
 	for idx in from_indices:
 		cur_from_assigned += int(battle_groups_pref[idx].get("count", 0))
@@ -584,7 +943,6 @@ func heal_wounded(heal_budget: int) -> int:
 	if heal_budget <= 0:
 		return 0
 	var healed_total: int = 0
-	# Heal higher-tier or earlier stacks first
 	for i in range(troops.size()):
 		if healed_total >= heal_budget:
 			break
@@ -597,8 +955,11 @@ func heal_wounded(heal_budget: int) -> int:
 	return healed_total
 
 
+# =========================================================================
+# Pre-Battle Grouping & Hero Deployment
+# =========================================================================
+
 func build_default_battle_groups(registry: DataRegistry, max_squads: int = 6) -> Array[Dictionary]:
-	## Builds a smart tactical battle grouping (<= max_squads) from ready troops.
 	var candidates: Array[Dictionary] = []
 	for st in troops:
 		var uid: String = String(st.get("unit_id", ""))
@@ -631,7 +992,6 @@ func build_default_battle_groups(registry: DataRegistry, max_squads: int = 6) ->
 			"is_commander": (i == 0),
 		})
 
-	# If we have spare squad slots and a single squad is large (>= 20), split it into two flanking squads
 	while groups.size() < max_squads:
 		var split_idx: int = -1
 		var max_cnt: int = 19
@@ -663,7 +1023,6 @@ func validate_battle_groups(
 	registry: DataRegistry,
 	max_squads: int = 6
 ) -> Array[Dictionary]:
-	## Sanitizes player-configured battle squads against actual healthy troop pool and squad cap.
 	var remaining: Dictionary = {}
 	for st in troops:
 		var uid: String = String(st.get("unit_id", ""))
@@ -707,16 +1066,13 @@ func validate_battle_groups(
 
 
 func build_default_deployed_heroes(max_heroes: int = 3) -> Dictionary:
-	## Defaults to deploying up to max_heroes living heroes (preferring healthy ones first).
 	var chosen: Array[String] = []
 	var living: Array[CampaignHero] = get_living_heroes()
-	# Prefer healthy heroes first so wounded companions aren't risked automatically
 	for h in living:
 		if chosen.size() >= max_heroes:
 			break
 		if h.resilient:
 			chosen.append(h.id)
-	# If player hero is wounded and no healthy heroes exist, keep player hero unselected by default unless no troops either
 	if chosen.is_empty() and get_ready_troops() <= 0 and not living.is_empty():
 		chosen.append(living[0].id)
 	var cmd_id: String = ""
@@ -756,11 +1112,16 @@ func validate_deployed_heroes(
 	}
 
 
+# =========================================================================
+# Serialization (v2 + Legacy v1 Migration Support)
+# =========================================================================
+
 func to_dict() -> Dictionary:
 	var h_arr: Array = []
 	for h in heroes:
 		h_arr.append(h.to_dict())
 	return {
+		"schema_version": 2,
 		"id": id,
 		"name_zh": name_zh,
 		"kind": kind,
@@ -780,13 +1141,15 @@ func to_dict() -> Dictionary:
 		"patrol_radius": patrol_radius,
 		"encounter_cooldown": encounter_cooldown,
 		"heroes": h_arr,
+		"party_roles": party_roles.duplicate(true),
 		"troops": troops.duplicate(true),
 		"prisoners": prisoners.duplicate(true),
 		"gold": gold,
 		"morale": morale,
 		"renown": renown,
-		"food_inventory": food_inventory.duplicate(true),
-		"loot_items": loot_items.duplicate(true),
+		"inventory": inventory.duplicate(true),
+		"inventory_avg_cost": inventory_avg_cost.duplicate(true),
+		"food_partial_rations": food_partial_rations.duplicate(true),
 		"battle_groups_pref": battle_groups_pref.duplicate(true),
 		"battle_heroes_pref": battle_heroes_pref.duplicate(),
 		"battle_commander_hero_id": battle_commander_hero_id,
@@ -829,6 +1192,12 @@ static func from_dict(d: Dictionary) -> CampaignParty:
 		if h_var is Dictionary:
 			p.heroes.append(CampaignHero.from_dict(h_var as Dictionary))
 
+	p.party_roles = {"scout": "", "quartermaster": "", "surgeon": "", "engineer": ""}
+	if d.has("party_roles") and d["party_roles"] is Dictionary:
+		var pr_d: Dictionary = d["party_roles"] as Dictionary
+		for rid in p.party_roles.keys():
+			p.party_roles[rid] = String(pr_d.get(rid, ""))
+
 	p.troops.clear()
 	for st_var in (d.get("troops", []) as Array):
 		var st: Dictionary = st_var as Dictionary
@@ -852,22 +1221,49 @@ static func from_dict(d: Dictionary) -> CampaignParty:
 			})
 
 	p.gold = int(d.get("gold", 650))
-	p.morale = clampf(float(d.get("morale", 72.0)), 0.0, 100.0)
+	p.morale = clampf(float(d.get("morale", 72.0)), 0.0, 120.0)
 	p.renown = maxi(0, int(d.get("renown", 10)))
 
-	p.food_inventory.clear()
-	var fi: Dictionary = d.get("food_inventory", {}) as Dictionary
-	for k in fi.keys():
-		p.food_inventory[String(k)] = maxf(0.0, float(fi[k]))
+	p.inventory.clear()
+	if d.has("inventory") and d["inventory"] is Dictionary:
+		var inv_d: Dictionary = d["inventory"] as Dictionary
+		for k in inv_d.keys():
+			var v: int = int(inv_d[k])
+			if v > 0:
+				p.inventory[String(k)] = v
 
-	p.loot_items.clear()
-	for li_var in (d.get("loot_items", []) as Array):
-		var li: Dictionary = li_var as Dictionary
-		p.loot_items.append({
-			"name_zh": String(li.get("name_zh", "战利品")),
-			"value": int(li.get("value", 10)),
-			"count": int(li.get("count", 1)),
-		})
+	p.inventory_avg_cost.clear()
+	if d.has("inventory_avg_cost") and d["inventory_avg_cost"] is Dictionary:
+		var iac_d: Dictionary = d["inventory_avg_cost"] as Dictionary
+		for k in iac_d.keys():
+			var ks: String = String(k)
+			var fv: float = float(iac_d[k])
+			if fv > 0.0 and p.inventory.has(ks):
+				p.inventory_avg_cost[ks] = fv
+
+	p.food_partial_rations.clear()
+	if d.has("food_partial_rations") and d["food_partial_rations"] is Dictionary:
+		var fp_d: Dictionary = d["food_partial_rations"] as Dictionary
+		for k in fp_d.keys():
+			var fv: float = maxf(0.0, float(fp_d[k]))
+			if fv >= 0.05:
+				p.food_partial_rations[String(k)] = fv
+
+	# Capture legacy v0.9 food_inventory and loot_items for clean migration by CampaignWorld.load_from_dict
+	p._legacy_food_inventory.clear()
+	if d.has("food_inventory") and d["food_inventory"] is Dictionary:
+		var lfi: Dictionary = d["food_inventory"] as Dictionary
+		for k in lfi.keys():
+			var lv: float = maxf(0.0, float(lfi[k]))
+			if lv >= 0.05:
+				p._legacy_food_inventory[String(k)] = lv
+
+	p._legacy_loot_gold = 0
+	if d.has("loot_items") and d["loot_items"] is Array:
+		for li_var in (d["loot_items"] as Array):
+			if li_var is Dictionary:
+				var li: Dictionary = li_var as Dictionary
+				p._legacy_loot_gold += maxi(0, int(li.get("value", 0))) * maxi(0, int(li.get("count", 1)))
 
 	p.battle_groups_pref.clear()
 	for bg_var in (d.get("battle_groups_pref", []) as Array):

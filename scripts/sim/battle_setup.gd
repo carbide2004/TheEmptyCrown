@@ -22,6 +22,8 @@ var team_factions: Dictionary = {
 ## facing: Vector2
 ## formation_id: String (optional, defaults by unit role)
 var squads: Array[Dictionary] = []
+## Optional campaign skill/perk battle bonuses per team: team_id (int) -> Dictionary
+var team_modifiers: Dictionary = {}
 
 
 func add_squad(

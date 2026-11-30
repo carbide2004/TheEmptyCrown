@@ -1,8 +1,9 @@
 class_name CampaignSettlement
 extends RefCounted
 ## Pure headless-safe state for a Calardia overworld settlement (Town, Castle, or Village).
-## Villages replenish T1 faction recruits; Towns offer food markets, loot sales, prisoner ransoms,
-## tavern mercenary hires, resting/healing, and mercenary bandit-clearing bounties.
+## v0.10.0: Villages replenish T1 faction recruits; Towns run a dynamic supply/demand 3-category market
+## (Food, Trade Goods incl. alcohol, Mounts & Pack Animals), Tavern companions/mercenaries (with higher
+## cavalry hire costs), prisoner ransom, inn rest, and mercenary bounties.
 
 var id: String = ""
 var name_zh: String = ""
@@ -19,9 +20,11 @@ var recruits_available: int = 0
 var recruits_max: int = 9
 var recruit_cost: int = 18
 
-# Town market & tavern stock
-## food_id -> available packs
-var market_food_stock: Dictionary = {}
+# Town dynamic market & tavern stock
+## item_id -> int current stock in town market
+var market_stock: Dictionary = {}
+## item_id -> int equilibrium/target stock for this town's regional economy
+var market_target_stock: Dictionary = {}
 ## Tavern mercenaries: [{"unit_id": String, "count": int, "cost_per_unit": int}]
 var tavern_mercenaries: Array[Dictionary] = []
 ## Named Tavern NPC Heroes waiting for hire in this town
@@ -34,7 +37,7 @@ static func create_from_spec(
 	spec: Dictionary,
 	registry: DataRegistry,
 	rules: Dictionary,
-	food_catalog: Array,
+	catalog: ItemCatalog,
 	rng: RandomNumberGenerator
 ) -> CampaignSettlement:
 	var s: CampaignSettlement = CampaignSettlement.new()
@@ -53,38 +56,66 @@ static func create_from_spec(
 		s.recruits_max = rng.randi_range(7, 11)
 		s.recruits_available = rng.randi_range(4, s.recruits_max)
 	elif s.kind == "town":
-		s.restock_town(registry, food_catalog, rng, true, rules)
+		s.restock_town(registry, catalog, rng, true, rules)
 	return s
 
 
-func restock_daily(registry: DataRegistry, food_catalog: Array, rng: RandomNumberGenerator, rules: Dictionary = {}) -> void:
+func restock_daily(registry: DataRegistry, catalog: ItemCatalog, rng: RandomNumberGenerator, rules: Dictionary = {}) -> void:
 	if kind == "village":
 		var add_n: int = rng.randi_range(1, 3)
 		recruits_available = mini(recruits_max, recruits_available + add_n)
 	elif kind == "town":
-		restock_town(registry, food_catalog, rng, false, rules)
+		restock_town(registry, catalog, rng, false, rules)
 
 
 func restock_town(
 	registry: DataRegistry,
-	food_catalog: Array,
+	catalog: ItemCatalog,
 	rng: RandomNumberGenerator,
 	full_reset: bool,
 	rules: Dictionary = {}
 ) -> void:
-	for item_var in food_catalog:
-		var item: Dictionary = item_var as Dictionary
-		var fid: String = String(item.get("id", ""))
-		if full_reset:
-			market_food_stock[fid] = rng.randi_range(4, 7)
-		else:
-			var cur: int = int(market_food_stock.get(fid, 0))
-			market_food_stock[fid] = mini(8, cur + rng.randi_range(1, 2))
+	if catalog != null and catalog.is_loaded():
+		for item in catalog.items_list:
+			var iid: String = String(item.get("id", ""))
+			var cat: String = String(item.get("category", "food"))
+			var producers: Array = item.get("producer_factions", []) as Array
+			var consumers: Array = item.get("consumer_factions", []) as Array
+			var is_prod: bool = producers.has(faction_id)
+			var is_cons: bool = consumers.has(faction_id)
+
+			var target: int = int(market_target_stock.get(iid, 0))
+			if full_reset or target <= 0:
+				if cat == "food":
+					target = rng.randi_range(13, 19) if is_prod else (rng.randi_range(4, 7) if is_cons else rng.randi_range(8, 12))
+				elif cat == "trade":
+					target = rng.randi_range(12, 18) if is_prod else (rng.randi_range(2, 5) if is_cons else rng.randi_range(6, 10))
+				else: # mount
+					var sub: String = String(item.get("subkind", "pack"))
+					if sub == "warhorse":
+						target = rng.randi_range(4, 7) if is_prod else (rng.randi_range(1, 2) if is_cons else rng.randi_range(2, 4))
+					else:
+						target = rng.randi_range(6, 10) if is_prod else (rng.randi_range(2, 4) if is_cons else rng.randi_range(3, 6))
+				target = maxi(1, int(round(float(target) * clampf(prosperity, 0.85, 1.25))))
+				market_target_stock[iid] = target
+
+			if full_reset or not market_stock.has(iid):
+				var init_jitter: int = rng.randi_range(-1, 0) if is_cons else rng.randi_range(-1, 2)
+				market_stock[iid] = maxi(1, target + init_jitter)
+			else:
+				# Drift gradually toward regional equilibrium stock (local production & consumption)
+				var cur: int = int(market_stock.get(iid, 0))
+				var step: int = rng.randi_range(1, 3) if cat != "mount" else 1
+				if cur < target:
+					market_stock[iid] = mini(target, cur + step)
+				elif cur > target:
+					market_stock[iid] = maxi(target, cur - step)
 
 	# Refresh tavern mercenaries when empty or on full reset
 	if full_reset or tavern_mercenaries.is_empty():
 		tavern_mercenaries.clear()
 		var hire_costs: Dictionary = rules.get("tavern_hire_costs", {}) as Dictionary
+		var cav_hire_mult: float = float(rules.get("cavalry_tavern_hire_mult", 1.45))
 		var fac_units: Array[Dictionary] = registry.get_units_by_faction(faction_id)
 		var mid_units: Array[Dictionary] = []
 		for u in fac_units:
@@ -93,25 +124,121 @@ func restock_town(
 				mid_units.append(u)
 		if not mid_units.is_empty():
 			var picks: int = mini(2, mid_units.size())
-			for i in range(picks):
+			for _i in range(picks):
 				var idx: int = rng.randi_range(0, mid_units.size() - 1)
 				var udef: Dictionary = mid_units[idx]
 				mid_units.remove_at(idx)
 				var tier: int = int(udef.get("tier", 2))
 				var default_cost: int = maxi(25, int(udef.get("wage", 8)) * 7)
-				var cost_u: int = int(hire_costs.get(str(tier), default_cost))
+				var cost_u: float = float(hire_costs.get(str(tier), default_cost))
+				if bool(udef.get("mounted", false)):
+					cost_u *= cav_hire_mult
 				tavern_mercenaries.append({
 					"unit_id": String(udef.get("id", "")),
 					"count": rng.randi_range(3, 6),
-					"cost_per_unit": cost_u,
+					"cost_per_unit": maxi(20, int(round(cost_u))),
 				})
 
 
-func get_food_price(item_spec: Dictionary) -> int:
-	var base_p: float = float(item_spec.get("price", 30))
-	# Higher prosperity = slightly more plentiful/competitive market
-	var mult: float = clampf(1.12 - (prosperity - 0.9) * 0.35, 0.85, 1.18)
-	return maxi(10, int(round(base_p * mult)))
+func get_market_stock(item_id: String) -> int:
+	return maxi(0, int(market_stock.get(item_id, 0)))
+
+
+func get_item_local_price_float(item_spec: Dictionary, catalog: ItemCatalog, stock_override: int = -1) -> float:
+	## Dynamic regional + supply/demand unit price before buy/sell spread & Trade skill.
+	var iid: String = String(item_spec.get("id", ""))
+	var base_p: float = float(item_spec.get("base_price", 30))
+	var irules: Dictionary = catalog.rules if catalog != null else {}
+
+	var producers: Array = item_spec.get("producer_factions", []) as Array
+	var consumers: Array = item_spec.get("consumer_factions", []) as Array
+	var regional_mult: float = 1.0
+	if producers.has(faction_id):
+		regional_mult = float(irules.get("market_producer_price_mult", 0.78))
+	elif consumers.has(faction_id):
+		regional_mult = float(irules.get("market_consumer_price_mult", 1.24))
+
+	var target: int = maxi(1, int(market_target_stock.get(iid, 8)))
+	var cur_stock: int = stock_override if stock_override >= 0 else get_market_stock(iid)
+	var stock_ratio: float = float(cur_stock) / float(target)
+	var sensitivity: float = float(irules.get("market_stock_price_sensitivity", 0.36))
+	var min_m: float = float(irules.get("market_price_mult_min", 0.65))
+	var max_m: float = float(irules.get("market_price_mult_max", 1.62))
+	var supply_mult: float = clampf(1.0 + (1.0 - stock_ratio) * sensitivity, min_m, max_m)
+	var prosp_mult: float = clampf(1.04 - (prosperity - 1.0) * 0.16, 0.94, 1.08)
+	return maxf(6.0, base_p * regional_mult * supply_mult * prosp_mult)
+
+
+func get_item_buy_price(item_spec: Dictionary, catalog: ItemCatalog, mods: Dictionary = {}, stock_override: int = -1) -> int:
+	var irules: Dictionary = catalog.rules if catalog != null else {}
+	var local_p: float = get_item_local_price_float(item_spec, catalog, stock_override)
+	var buy_spread: float = float(irules.get("market_buy_spread_base", 1.06))
+	var trade_buy_mult: float = clampf(float(mods.get("buy_price_mult", 1.0)), 0.72, 1.05)
+	return maxi(5, int(round(local_p * buy_spread * trade_buy_mult)))
+
+
+func get_item_sell_price(item_spec: Dictionary, catalog: ItemCatalog, mods: Dictionary = {}, stock_override: int = -1) -> int:
+	## Marginal sell price for adding 1 unit into town stock (S -> S + 1).
+	## Evaluated at post-sale stock (S + 1) so buying from S+1 -> S and selling back S -> S+1
+	## always compares against the exact same stock slot, making same-town arbitrage mathematically impossible.
+	var iid: String = String(item_spec.get("id", ""))
+	var cur_stock: int = stock_override if stock_override >= 0 else get_market_stock(iid)
+	var post_sale_stock: int = cur_stock + 1
+	var irules: Dictionary = catalog.rules if catalog != null else {}
+	var local_p: float = get_item_local_price_float(item_spec, catalog, post_sale_stock)
+	var sell_spread: float = float(irules.get("market_sell_spread_base", 0.84))
+	var trade_sell_mult: float = float(mods.get("sell_price_mult", 1.0))
+	var cat: String = String(item_spec.get("category", "food"))
+	if cat == "trade" or cat == "mount":
+		trade_sell_mult *= float(mods.get("trade_sell_bonus_mult", 1.0))
+	var raw_sell: int = maxi(4, int(round(local_p * sell_spread * trade_sell_mult)))
+	# Never allow selling a unit back into slot (S+1) to exceed the buy price of slot (S+1)
+	var buy_p: int = get_item_buy_price(item_spec, catalog, mods, post_sale_stock)
+	return mini(raw_sell, maxi(4, buy_p - 1))
+
+
+func get_price_hint(item_spec: Dictionary, catalog: ItemCatalog, is_buying: bool, mods: Dictionary = {}) -> Dictionary:
+	var hint_lv: int = int(mods.get("price_hint_level", 0))
+	var base_p: float = maxf(1.0, float(item_spec.get("base_price", 30)))
+	var price: int = get_item_buy_price(item_spec, catalog, mods) if is_buying else get_item_sell_price(item_spec, catalog, mods)
+	var pct_diff: int = int(round(((float(price) - base_p) / base_p) * 100.0))
+
+	if hint_lv <= 0:
+		return {"show": false, "tier": "neutral", "pct_diff": pct_diff, "label_zh": ""}
+
+	var tier: String = "neutral"
+	if is_buying:
+		if float(price) <= base_p * 0.90:
+			tier = "good"
+		elif float(price) >= base_p * 1.12:
+			tier = "bad"
+	else:
+		if float(price) >= base_p * 1.05:
+			tier = "good"
+		elif float(price) <= base_p * 0.82:
+			tier = "bad"
+
+	var label: String = ""
+	if hint_lv >= 2:
+		var sign_s: String = "+" if pct_diff > 0 else ""
+		var tag_s: String = ""
+		if is_buying:
+			tag_s = "低价" if tier == "good" else ("偏贵" if tier == "bad" else "平价")
+		else:
+			tag_s = "高收" if tier == "good" else ("压价" if tier == "bad" else "平价")
+		label = "%s %s%d%%" % [tag_s, sign_s, pct_diff]
+	else:
+		if is_buying:
+			label = "低价" if tier == "good" else ("偏贵" if tier == "bad" else "平价")
+		else:
+			label = "高收" if tier == "good" else ("压价" if tier == "bad" else "平价")
+
+	return {
+		"show": true,
+		"tier": tier,
+		"pct_diff": pct_diff,
+		"label_zh": label,
+	}
 
 
 static func _find_faction_t1_unit(registry: DataRegistry, fid: String) -> String:
@@ -129,6 +256,7 @@ func to_dict() -> Dictionary:
 	for h in tavern_companions:
 		comp_arr.append(h.to_dict())
 	return {
+		"schema_version": 2,
 		"id": id,
 		"name_zh": name_zh,
 		"name_en": name_en,
@@ -141,7 +269,8 @@ func to_dict() -> Dictionary:
 		"recruits_available": recruits_available,
 		"recruits_max": recruits_max,
 		"recruit_cost": recruit_cost,
-		"market_food_stock": market_food_stock.duplicate(true),
+		"market_stock": market_stock.duplicate(true),
+		"market_target_stock": market_target_stock.duplicate(true),
 		"tavern_mercenaries": tavern_mercenaries.duplicate(true),
 		"tavern_companions": comp_arr,
 		"offered_bounty": offered_bounty.duplicate(true),
@@ -165,10 +294,25 @@ static func from_dict(d: Dictionary) -> CampaignSettlement:
 	s.recruits_max = int(d.get("recruits_max", 9))
 	s.recruit_cost = int(d.get("recruit_cost", 18))
 
-	s.market_food_stock.clear()
-	var mfs: Dictionary = d.get("market_food_stock", {}) as Dictionary
-	for k in mfs.keys():
-		s.market_food_stock[String(k)] = int(mfs[k])
+	s.market_stock.clear()
+	if d.has("market_stock") and d["market_stock"] is Dictionary:
+		var ms: Dictionary = d["market_stock"] as Dictionary
+		for k in ms.keys():
+			s.market_stock[String(k)] = maxi(0, int(ms[k]))
+	elif d.has("market_food_stock") and d["market_food_stock"] is Dictionary:
+		# Legacy v0.9 save fallback (will be top-filled with full 3-category market on CampaignWorld load)
+		var mfs: Dictionary = d["market_food_stock"] as Dictionary
+		for k in mfs.keys():
+			var ks: String = String(k)
+			if ks == "spiced_wine":
+				ks = "spiced_ale"
+			s.market_stock[ks] = maxi(0, int(mfs[k]))
+
+	s.market_target_stock.clear()
+	if d.has("market_target_stock") and d["market_target_stock"] is Dictionary:
+		var mts: Dictionary = d["market_target_stock"] as Dictionary
+		for k in mts.keys():
+			s.market_target_stock[String(k)] = maxi(1, int(mts[k]))
 
 	s.tavern_mercenaries.clear()
 	for m_var in (d.get("tavern_mercenaries", []) as Array):
