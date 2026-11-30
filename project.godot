@@ -17,6 +17,10 @@ config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="res://assets/icon.png"
 config/windows_native_icon="res://assets/icon.ico"
 
+[autoload]
+
+UIAudio="*res://scripts/view/ui_audio.gd"
+
 [display]
 
 window/size/viewport_width=1600

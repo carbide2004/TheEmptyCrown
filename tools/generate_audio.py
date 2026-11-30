@@ -359,7 +359,43 @@ def synth_battle_defeat(seed: int = 702) -> np.ndarray:
     return add_field_reverb(sig, 0.32)
 
 
+def synth_ui_click(seed: int = 801, pitch_scale: float = 1.0) -> np.ndarray:
+    """Restrained, dry medieval oak-wood & leather tactile UI click (~75 ms, zero chime/tail)."""
+    rng = np.random.default_rng(seed)
+    dur = 0.075
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    # Warm low-mid wooden tap (fast pitch drop, heavily damped, no metallic ring)
+    f_body = (295.0 * np.exp(-t * 85.0) + 165.0) * pitch_scale
+    ph_body = 2.0 * np.pi * np.cumsum(f_body) / SR
+    env_body = np.exp(-t / 0.0105) * np.minimum(1.0, t / 0.0009)
+    wood_body = np.sin(ph_body) * env_body * 0.72
+    wood_mode2 = np.sin(2.0 * np.pi * (620.0 * pitch_scale) * t) * np.exp(-t / 0.0055) * 0.24
+    # Crisp, dry parchment/leather contact transient right at onset
+    snap_noise = fft_bandpass(rng.standard_normal(n), 850.0, 2600.0)
+    snap_env = np.exp(-t / 0.0032) * np.minimum(1.0, t / 0.0006)
+    tactile_snap = snap_noise * snap_env * 0.55
+    sig = wood_body + wood_mode2 + tactile_snap
+    sig = fft_bandpass(sig, 95.0, 3800.0)
+    # Smooth tail fade to exact zero so rapid clicks never pop
+    fade_n = int(0.012 * SR)
+    sig[-fade_n:] *= np.linspace(1.0, 0.0, fade_n)
+    return sig
+
+
 def main() -> None:
+    import sys
+
+    ui_assets = {
+        "ui_click_01.wav": (synth_ui_click(801, 1.00), 0.68),
+        "ui_click_02.wav": (synth_ui_click(802, 0.94), 0.68),
+    }
+    if "--only-ui" in sys.argv[1:]:
+        for fname, (samples, peak) in ui_assets.items():
+            save_wav(fname, samples, peak=peak)
+        print(f"Generated {len(ui_assets)} UI WAV assets in {OUT_DIR}")
+        return
+
     assets = {
         "amb_wind_field.wav": (synth_wind(101, 160.0, 560.0), 0.45),
         "amb_wind_snow.wav": (synth_wind(102, 130.0, 480.0, whistle_hz=640.0), 0.48),
@@ -383,6 +419,7 @@ def main() -> None:
         "rout_drum.wav": (synth_rout_drum(603), 0.80),
         "battle_victory.wav": (synth_battle_victory(701), 0.82),
         "battle_defeat.wav": (synth_battle_defeat(702), 0.80),
+        **ui_assets,
     }
     for fname, (samples, peak) in assets.items():
         save_wav(fname, samples, peak=peak)

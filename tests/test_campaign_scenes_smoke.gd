@@ -291,4 +291,27 @@ func _test_scene_load_and_lifecycle() -> void:
 		root.add_child(bv_skirm)
 		_check("BattleView skirmish mode preserved", not bv_skirm._is_campaign_battle and bv_skirm.world != null, "skirmish init failed")
 		bv_skirm.queue_free()
+
+	# 6. Global UIAudio autoload hooks buttons across scenes & respects silent opt-out
+	var ui_audio: Node = root.get_node_or_null("UIAudio")
+	var ui_streams: Array = ui_audio.get("_streams") as Array if ui_audio != null else []
+	var click_ok: bool = false
+	if ui_audio != null and ui_streams.size() == 2:
+		ui_audio.set("_last_play_ms", -99999)
+		var next_before: int = int(ui_audio.get("_next_player"))
+		var probe_btn: Button = UITheme.make_button("Probe", Vector2(40.0, 24.0), 12)
+		root.add_child(probe_btn)
+		probe_btn.pressed.emit()
+		var after_click: int = int(ui_audio.get("_next_player"))
+		probe_btn.queue_free()
+
+		ui_audio.set("_last_play_ms", -99999)
+		var silent_btn: Button = UITheme.make_button("Silent", Vector2(40.0, 24.0), 12)
+		silent_btn.set_meta("ui_audio_silent", true)
+		root.add_child(silent_btn)
+		silent_btn.pressed.emit()
+		var after_silent: int = int(ui_audio.get("_next_player"))
+		silent_btn.queue_free()
+		click_ok = (after_click != next_before) and (after_silent == after_click)
+	_check("UIAudio autoload loads click SFX, hooks buttons & obeys silent opt-out", click_ok, "ui_audio=%s streams=%d" % [str(ui_audio), ui_streams.size()])
 	GameSession.clear_all()
