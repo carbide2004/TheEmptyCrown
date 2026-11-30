@@ -23,6 +23,7 @@ var bandit_templates: Array = []
 
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var world_seed: int = 420619
+var is_tutorial_campaign: bool = false
 
 # World clock (Warband style: starts Day 1, 08:00)
 var campaign_hours: float = 8.0
@@ -106,6 +107,7 @@ func start_new_campaign(
 		return false
 
 	world_seed = p_seed
+	is_tutorial_campaign = false
 	rng = RandomNumberGenerator.new()
 	rng.seed = world_seed
 
@@ -190,6 +192,84 @@ func start_new_campaign(
 	var town_label: String = start_town.name_zh if start_town != null else "卡拉迪亚"
 	_log_event("佣兵团「%s」在 %s 扬旗启程！主角策马领军，可在城镇酒馆结识同伴英雄、清剿盗匪。" % [player.name_zh, town_label], "gold")
 	return true
+
+
+func start_tutorial_campaign(p_registry: DataRegistry = null) -> bool:
+	## Starts a curated beginner Aurelia campaign with a nearby weak training bandit band
+	## so new players can smoothly learn overworld controls, settlement visits, party upgrades, and 3D combat.
+	if not start_new_campaign("aurelia", "晨曦新兵佣兵团", 202601, p_registry):
+		return false
+	is_tutorial_campaign = true
+
+	# Ensure a beginner-friendly training bandit party sits nearby on passable land
+	var spawn_pos: Vector2 = terrain.clamp_to_passable(player.pos + Vector2(12.0, 6.0))
+	for a_idx in range(12):
+		var ang: float = TAU * float(a_idx) / 12.0
+		var cand: Vector2 = player.pos + Vector2(cos(ang), sin(ang)) * 13.5
+		if not terrain.is_in_sea(cand.x, cand.y):
+			var clamped: Vector2 = terrain.clamp_to_passable(cand)
+			if clamped.distance_to(player.pos) >= 9.0:
+				spawn_pos = clamped
+				break
+
+	var tb: CampaignParty = CampaignParty.new()
+	tb.id = "tutorial_bandits"
+	tb.name_zh = "河畔流寇（新手演练）"
+	tb.kind = "bandit"
+	tb.template_id = "looters"
+	tb.faction_id = "aurelia"
+	tb.color_hex = "#8C7456"
+	tb.ai_tier = 1
+	tb.loot_mult = 1.25
+	tb.pos = spawn_pos
+	tb.home_pos = spawn_pos
+	tb.patrol_radius = 6.0
+	tb.target_pos = spawn_pos
+	tb.ai_rethink_timer = 5.0
+	if registry.has_unit("aurelia_levy"):
+		tb.add_troops("aurelia_levy", 7)
+	if registry.has_unit("greystone_tribesman"):
+		tb.add_troops("greystone_tribesman", 3)
+	if tb.get_total_troops() > 0:
+		bandits.insert(0, tb)
+
+	_log_event("新手演练启动！跟随右上角指引熟悉沙盘行军、进城补给与 3D 战场指挥。", "gold")
+	return true
+
+
+func find_nearest_settlement(from_pos: Vector2, prefer_town: bool = true) -> CampaignSettlement:
+	var best: CampaignSettlement = null
+	var best_d: float = INF
+	for s in settlements:
+		if prefer_town and s.kind != "town":
+			continue
+		var d: float = s.pos.distance_to(from_pos)
+		if d < best_d:
+			best_d = d
+			best = s
+	if best == null and prefer_town:
+		return find_nearest_settlement(from_pos, false)
+	return best
+
+
+func find_nearest_weak_bandit(from_pos: Vector2) -> CampaignParty:
+	for b in bandits:
+		if b.id == "tutorial_bandits":
+			return b
+	var p_str: float = player.get_combat_strength(registry, hero_rules) if player != null else 100.0
+	var best_weak: CampaignParty = null
+	var best_weak_d: float = INF
+	var best_any: CampaignParty = null
+	var best_any_d: float = INF
+	for b in bandits:
+		var d: float = b.pos.distance_to(from_pos)
+		if d < best_any_d:
+			best_any_d = d
+			best_any = b
+		if b.get_combat_strength(registry, hero_rules) <= p_str * 1.1 and d < best_weak_d:
+			best_weak_d = d
+			best_weak = b
+	return best_weak if best_weak != null else best_any
 
 
 func get_max_battle_squads() -> int:
@@ -411,7 +491,7 @@ func _step_town_rest(dh: float) -> void:
 	var med_spd: float = 1.0 + float(med_bonus) * float(g_stat.get("medicine_hero_heal_speed", 0.18))
 	for h in player.heroes:
 		if h.tick_daily_recovery(1.2 * med_spd):
-			_log_event("✨ %s 伤势痊愈，恢复了演义韧性！" % h.name_zh, "gold")
+			_log_event("%s 伤势痊愈，恢复了演义韧性！" % h.name_zh, "gold")
 	player.morale = clampf(player.morale + 5.5, 0.0, 100.0)
 	if healed > 0:
 		_log_event("在 %s 休养一日（-%d 第纳尔），%d 名伤员痊愈归队。" % [s.name_zh if s != null else "城镇", cost, healed], "good")
@@ -438,8 +518,12 @@ func _step_bandits(dh: float) -> void:
 			return
 
 		# Decide bandit AI state (Chase weaker / Flee stronger / Patrol)
+		# Keep the beginner training bandit patrolling calmly near camp so new players can reliably intercept it.
+		var is_tut_bandit: bool = (b.id == "tutorial_bandits")
 		var b_str: float = b.get_combat_strength(registry, hero_rules)
-		if not player_safe and d_player <= vision_r and b.encounter_cooldown <= 0.0:
+		if is_tut_bandit:
+			b.ai_state = "patrol"
+		elif not player_safe and d_player <= vision_r and b.encounter_cooldown <= 0.0:
 			if b_str >= player_str * 1.06:
 				b.ai_state = "chase"
 				b.target_pos = player.pos
@@ -461,7 +545,9 @@ func _step_bandits(dh: float) -> void:
 		# Move bandit
 		var b_feat: Dictionary = terrain.get_terrain_features(b.pos.x, b.pos.y)
 		var b_spd: float = b.get_map_speed(registry, float(b_feat["move_speed_mult"]))
-		if b.ai_state == "patrol":
+		if is_tut_bandit:
+			b_spd *= 0.45
+		elif b.ai_state == "patrol":
 			b_spd *= 0.62
 		var to_b_tgt: Vector2 = b.target_pos - b.pos
 		var d_tgt: float = to_b_tgt.length()
@@ -497,7 +583,7 @@ func _process_daily_tick(day_idx: int) -> void:
 	var camp_hero_mult: float = (1.45 if waiting_in_camp else 1.0) * med_hero_mult
 	for h in player.heroes:
 		if h.tick_daily_recovery(camp_hero_mult):
-			_log_event("✨ %s 伤势痊愈，重新恢复了演义韧性！" % h.name_zh, "gold")
+			_log_event("%s 伤势痊愈，重新恢复了演义韧性！" % h.name_zh, "gold")
 
 	if resting_settlement_id.is_empty() and player.get_wounded_troops() > 0:
 		var heal_n: int = (3 + med_lvl + player.get_wounded_troops() / 3) if waiting_in_camp else (1 + med_lvl / 2 + player.get_wounded_troops() / 5)
@@ -529,7 +615,7 @@ func _process_weekly_payroll() -> void:
 	if player.gold >= wage:
 		player.gold -= wage
 		player.morale = clampf(player.morale + 2.0, 0.0, 100.0)
-		_log_event("💰 周薪发放日：支付了 %d 第纳尔军饷（剩余 %d 第纳尔）。" % [wage, player.gold], "gold")
+		_log_event("周薪发放日：支付了 %d 第纳尔军饷（剩余 %d 第纳尔）。" % [wage, player.gold], "gold")
 	else:
 		var paid: int = player.gold
 		var shortfall: int = wage - paid
@@ -705,7 +791,7 @@ func hire_tavern_companion(settlement_id: String, hero_id: String) -> Dictionary
 	# Auto-add to deployed hero preference if under cap
 	if player.battle_heroes_pref.size() < get_max_deployed_heroes() and not player.battle_heroes_pref.has(h.id):
 		player.battle_heroes_pref.append(h.id)
-	_log_event("🌟 %s（%s，Lv.%d）在 %s 酒馆加入了战团（-%d 第纳尔）！" % [h.name_zh, h.title_zh, h.level, s.name_zh, h.hire_cost], "gold")
+	_log_event("%s（%s，Lv.%d）在 %s 酒馆加入了战团（-%d 第纳尔）！" % [h.name_zh, h.title_zh, h.level, s.name_zh, h.hire_cost], "gold")
 	return {"ok": true, "hero_name_zh": h.name_zh, "gold_spent": h.hire_cost}
 
 
@@ -752,7 +838,7 @@ func accept_town_bounty(settlement_id: String) -> Dictionary:
 		s.offered_bounty = _generate_town_bounty(s)
 	active_bounty = s.offered_bounty.duplicate(true)
 	s.offered_bounty.clear()
-	_log_event("📜 接取悬赏：%s 委托清剿 %d 股%s（赏金 %d 第纳尔）。" % [
+	_log_event("接取悬赏：%s 委托清剿 %d 股%s（赏金 %d 第纳尔）。" % [
 		s.name_zh,
 		int(active_bounty["required"]),
 		String(active_bounty["target_label_zh"]),
@@ -780,7 +866,7 @@ func turn_in_bounty(settlement_id: String) -> Dictionary:
 	var s: CampaignSettlement = get_settlement(settlement_id)
 	if s != null:
 		s.offered_bounty = _generate_town_bounty(s)
-	_log_event("🏆 完成 %s 悬赏令！获得 +%d 第纳尔，+%d 声望！" % [issuer_name, reward_g, reward_r], "gold")
+	_log_event("完成 %s 悬赏令！获得 +%d 第纳尔，+%d 声望！" % [issuer_name, reward_g, reward_r], "gold")
 	return {"ok": true, "gold_earned": reward_g, "renown_earned": reward_r}
 
 
@@ -1056,9 +1142,9 @@ func apply_battle_result(result: BattleResult, player_retreated: bool = false) -
 					if player.battle_commander_hero_id == h.id:
 						var ph_f: CampaignHero = player.get_player_hero()
 						player.battle_commander_hero_id = ph_f.id if ph_f != null else ""
-					_log_event("💀 噩耗！同伴 %s 在重伤无韧性状态下强行出战，力竭战死沙场！" % h.name_zh, "danger")
+					_log_event("噩耗！同伴 %s 在重伤无韧性状态下强行出战，力竭战死沙场！" % h.name_zh, "danger")
 				else:
-					_log_event("🩸 %s 在战场上重伤撤离（需休养约 %d 天恢复韧性）。" % [h.name_zh, maxi(1, int(ceil(w_days)))], "warn")
+					_log_event("%s 在战场上重伤撤离（需休养约 %d 天恢复韧性）。" % [h.name_zh, maxi(1, int(ceil(w_days)))], "warn")
 			else:
 				h.hp_ratio = clampf(hp_rem / hp_max, 0.20, 1.0)
 
@@ -1067,7 +1153,7 @@ func apply_battle_result(result: BattleResult, player_retreated: bool = false) -
 				lv_up = h.add_xp(h_xp, hero_rules)
 				total_xp += h_xp
 				if lv_up > 0:
-					_log_event("⭐ %s 升至 Lv.%d！获得 %d 点可分配属性点！" % [h.name_zh, h.level, lv_up], "gold")
+					_log_event("%s 升至 Lv.%d！获得 %d 点可分配属性点！" % [h.name_zh, h.level, lv_up], "gold")
 
 			hero_reports.append({
 				"hero_id": h.id,
@@ -1307,7 +1393,7 @@ func apply_battle_result(result: BattleResult, player_retreated: bool = false) -
 			)
 
 			var rescue_tag: String = ("，解救被俘士兵 %d 人" % rescued_troops) if rescued_troops > 0 else ""
-			_log_event("⚔ 战胜 %s！缴获 %d 金 + 战利品 %d，俘虏 %d 人%s，声望 +%d。" % [
+			_log_event("战胜 %s！缴获 %d 金 + 战利品 %d，俘虏 %d 人%s，声望 +%d。" % [
 				bandit_name, gold_loot, loot_value_added, captured_prisoners, rescue_tag, renown_gain
 			], "gold")
 		else:
@@ -1602,7 +1688,7 @@ func save_to_file(path: String = GameSession.DEFAULT_SAVE_PATH) -> bool:
 		return false
 	f.store_string(JSON.stringify(to_dict(), "  "))
 	f.close()
-	_log_event("💾 战役进度已保存。", "info")
+	_log_event("战役进度已保存。", "info")
 	return true
 
 
@@ -1828,10 +1914,10 @@ func _check_bounty_progress(bandit_region_faction: String, _bandit_template_id: 
 		var req: int = int(active_bounty.get("required", 2))
 		active_bounty["progress"] = mini(prog, req)
 		if int(active_bounty["progress"]) >= req:
-			return "📜 悬赏目标已达成（%d/%d）！可返回 %s 领取 %d 第纳尔赏金！" % [
+			return "悬赏目标已达成（%d/%d）！可返回 %s 领取 %d 第纳尔赏金！" % [
 				req, req, String(active_bounty["issuer_name_zh"]), int(active_bounty["reward_gold"])
 			]
-		return "📜 悬赏进度更新：%d / %d" % [int(active_bounty["progress"]), req]
+		return "悬赏进度更新：%d / %d" % [int(active_bounty["progress"]), req]
 	return ""
 
 

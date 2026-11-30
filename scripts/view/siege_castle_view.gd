@@ -218,7 +218,7 @@ func sync_from_layout(siege: SiegeLayout, delta: float) -> void:
 		_keep_ring_mesh.scale = Vector3(r_pulse, 0.32, r_pulse)
 
 	var pct: int = int(round(prog * 100.0))
-	var keep_txt: String = "⚔ 主堡争夺中 %d%%" % pct if siege.capture_contested else ("👑 主堡已占领!" if pct >= 100 else "🚩 主堡旗帜 %d%%" % pct)
+	var keep_txt: String = "主堡争夺中 %d%%" % pct if siege.capture_contested else ("主堡已占领!" if pct >= 100 else "主堡旗帜 %d%%" % pct)
 	if keep_txt != _last_keep_text and _keep_label != null:
 		_last_keep_text = keep_txt
 		_keep_label.text = keep_txt
@@ -680,7 +680,7 @@ func _build_keep_capture_objective(siege: SiegeLayout, court_y: float) -> void:
 	_keep_label.modulate = Color(0.76, 0.94, 0.80)
 	_keep_label.pixel_size = 0.014
 	_keep_label.position = Vector3(fp.x, _keep_flag_base_y + pole_h + 1.4, fp.y)
-	_keep_label.text = "🚩 主堡旗帜 0%"
+	_keep_label.text = "主堡旗帜 0%"
 	_last_keep_text = _keep_label.text
 	add_child(_keep_label)
 

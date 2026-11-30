@@ -79,7 +79,7 @@ func refresh_settlement_badges(campaign: CampaignWorld) -> void:
 				and int(campaign.active_bounty.get("progress", 0)) >= int(campaign.active_bounty.get("required", 1))
 			)
 			var b_tag: String = " ★领赏" if has_turnin else (" !" if (campaign.active_bounty.is_empty() and not s.offered_bounty.is_empty()) else "")
-			lbl.text = "🏰 %s%s" % [s.name_zh, b_tag]
+			lbl.text = "%s%s" % [s.name_zh, b_tag]
 
 
 func _init_shared_materials(registry: DataRegistry) -> void:

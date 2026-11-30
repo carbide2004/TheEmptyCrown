@@ -3,15 +3,14 @@ extends Node3D
 ## Total War-style 3D formation drag-preview gizmos, preserved group-move planner,
 ## and terrain-hugging Shift+RMB waypoint breadcrumb paths.
 
-var _preview_dot_mesh: CylinderMesh
-var _preview_dot_mat: StandardMaterial3D
-var _preview_arrow_mesh: PrismMesh
-var _preview_arrow_mat: StandardMaterial3D
-var _waypoint_mat: StandardMaterial3D
-
-var _preview_dots: Array[MeshInstance3D] = []
-var _preview_arrows: Array[MeshInstance3D] = []
-var _waypoint_dots: Array[MeshInstance3D] = []
+# Painted ground markers (see GroundMarkerKit): one ImmediateMesh for the drag preview, one for routes.
+var _preview_mi: MeshInstance3D
+var _path_mi: MeshInstance3D
+var _mat_slot: StandardMaterial3D
+var _mat_arrow: StandardMaterial3D
+var _mat_route_move: StandardMaterial3D
+var _mat_route_attack: StandardMaterial3D
+var _mat_node: StandardMaterial3D
 var _initialized: bool = false
 
 
@@ -23,37 +22,13 @@ func ensure_initialized() -> void:
 	if _initialized:
 		return
 	_initialized = true
-
-	_preview_dot_mesh = CylinderMesh.new()
-	_preview_dot_mesh.top_radius = 0.42
-	_preview_dot_mesh.bottom_radius = 0.48
-	_preview_dot_mesh.height = 0.14
-	_preview_dot_mesh.radial_segments = 10
-	_preview_dot_mat = StandardMaterial3D.new()
-	_preview_dot_mat.albedo_color = Color(0.95, 0.82, 0.36, 0.88)
-	_preview_dot_mat.emission_enabled = true
-	_preview_dot_mat.emission = Color(0.95, 0.78, 0.25)
-	_preview_dot_mat.emission_energy_multiplier = 1.25
-	_preview_dot_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_preview_dot_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-
-	_preview_arrow_mesh = PrismMesh.new()
-	_preview_arrow_mesh.size = Vector3(2.2, 2.4, 0.25)
-	_preview_arrow_mat = StandardMaterial3D.new()
-	_preview_arrow_mat.albedo_color = Color(1.0, 0.88, 0.42, 0.94)
-	_preview_arrow_mat.emission_enabled = true
-	_preview_arrow_mat.emission = Color(1.0, 0.80, 0.28)
-	_preview_arrow_mat.emission_energy_multiplier = 1.5
-	_preview_arrow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_preview_arrow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-
-	_waypoint_mat = StandardMaterial3D.new()
-	_waypoint_mat.albedo_color = Color(0.45, 0.88, 0.82, 0.88)
-	_waypoint_mat.emission_enabled = true
-	_waypoint_mat.emission = Color(0.36, 0.82, 0.76)
-	_waypoint_mat.emission_energy_multiplier = 1.25
-	_waypoint_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_waypoint_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_mat_slot = GroundMarkerKit.make_material(GroundMarkerKit.TEX_BLOB, GroundMarkerKit.COLOR_PREVIEW, 1)
+	_mat_arrow = GroundMarkerKit.make_material(GroundMarkerKit.TEX_ARROW, Color(0.96, 0.88, 0.66, 0.92), 2)
+	_mat_route_move = GroundMarkerKit.make_material(GroundMarkerKit.TEX_CHEVRON, GroundMarkerKit.COLOR_MOVE, 1)
+	_mat_route_attack = GroundMarkerKit.make_material(GroundMarkerKit.TEX_CHEVRON, GroundMarkerKit.COLOR_ATTACK, 1)
+	_mat_node = GroundMarkerKit.make_material(GroundMarkerKit.TEX_STROKE, GroundMarkerKit.COLOR_MOVE, 1)
+	_preview_mi = GroundMarkerKit.make_instance(self, "DragPreviewMarkers")
+	_path_mi = GroundMarkerKit.make_instance(self, "RouteMarkers")
 
 
 func compute_preserved_group_move(
@@ -182,8 +157,10 @@ func update_drag_preview(
 ) -> void:
 	ensure_initialized()
 	var plan: Array[Dictionary] = compute_drag_plan(world, active_selected, start_ground, current_ground, shift_held)
-	var dot_idx: int = 0
-	var arrow_idx: int = 0
+	var im: ImmediateMesh = _preview_mi.mesh as ImmediateMesh
+	im.clear_surfaces()
+	var height_fn: Callable = world.terrain.get_height
+	var dabs: PackedVector3Array = PackedVector3Array()
 
 	for item in plan:
 		var slots: Array[Vector2] = item["slots"] as Array[Vector2]
@@ -192,24 +169,15 @@ func update_drag_preview(
 
 		for slot in slots:
 			var clamped: Vector2 = world.terrain.clamp_position(slot, 2.5)
-			var dot: MeshInstance3D = _get_or_create_preview_dot(dot_idx)
-			dot.visible = true
-			dot.position = Vector3(clamped.x, world.terrain.get_height(clamped.x, clamped.y) + 0.14, clamped.y)
-			dot_idx += 1
+			dabs.append(Vector3(clamped.x, world.terrain.get_height(clamped.x, clamped.y) + 0.12, clamped.y))
 
-		# Facing arrow hovering slightly ahead of squad center
-		var arrow: MeshInstance3D = _get_or_create_preview_arrow(arrow_idx)
-		arrow.visible = true
-		var arrow_p: Vector2 = world.terrain.clamp_position(center + facing * 3.8, 3.0)
-		arrow.position = Vector3(arrow_p.x, world.terrain.get_height(arrow_p.x, arrow_p.y) + 0.35, arrow_p.y)
-		var yaw: float = atan2(facing.x, facing.y)
-		arrow.rotation = Vector3(PI * 0.5, yaw, 0.0)
-		arrow_idx += 1
+		# Brushed facing arrow painted on the ground just ahead of the squad's new line.
+		var a0: Vector2 = world.terrain.clamp_position(center + facing * 2.6, 3.0)
+		var a1: Vector2 = world.terrain.clamp_position(center + facing * 5.6, 3.0)
+		var arrow_pts: Array[Vector2] = [a0, a1]
+		GroundMarkerKit.add_ribbon(im, _mat_arrow, arrow_pts, 3.0, a0.distance_to(a1), height_fn, 0.16, 1.0)
 
-	for i in range(dot_idx, _preview_dots.size()):
-		_preview_dots[i].visible = false
-	for j in range(arrow_idx, _preview_arrows.size()):
-		_preview_arrows[j].visible = false
+	GroundMarkerKit.add_dabs(im, _mat_slot, dabs, 0.95)
 
 	# Update floating HUD elevation & terrain pill for the dragged formation midpoint
 	if hud != null:
@@ -224,14 +192,14 @@ func update_drag_preview(
 
 func format_drag_terrain_info(world: BattleWorld, pos_xz: Vector2, elev_m: float) -> Dictionary:
 	if world.siege_layout != null and world.siege_layout.is_on_rampart(pos_xz):
-		return {"text": "🏰 城墙之上", "color": Color(0.98, 0.84, 0.36)}
+		return {"text": "城墙之上", "color": Color(0.98, 0.84, 0.36)}
 	if world.terrain.is_in_water(pos_xz.x, pos_xz.y):
-		return {"text": "🌊 浅滩涉水", "color": Color(0.42, 0.78, 0.96)}
+		return {"text": "浅滩涉水", "color": Color(0.42, 0.78, 0.96)}
 
 	var tag: String = ""
 	var col: Color = Color(0.92, 0.88, 0.78)
 	if world.terrain.is_in_forest(pos_xz.x, pos_xz.y):
-		tag = "🌲 密林掩护"
+		tag = "密林掩护"
 		col = Color(0.55, 0.86, 0.50)
 	elif elev_m >= 6.5:
 		tag = "▲ 高地优势"
@@ -241,11 +209,11 @@ func format_drag_terrain_info(world: BattleWorld, pos_xz: Vector2, elev_m: float
 		col = Color(0.76, 0.78, 0.82)
 
 	if world.terrain.is_in_snow(pos_xz.x, pos_xz.y):
-		tag = (tag + " · ❄雪地") if not tag.is_empty() else "❄ 雪地减速"
+		tag = (tag + " · 雪地") if not tag.is_empty() else "雪地减速"
 		if col == Color(0.92, 0.88, 0.78):
 			col = Color(0.74, 0.88, 0.98)
 	elif world.terrain.is_in_desert(pos_xz.x, pos_xz.y):
-		tag = (tag + " · ☀沙漠") if not tag.is_empty() else "☀ 沙漠热浪"
+		tag = (tag + " · 沙漠") if not tag.is_empty() else "沙漠热浪"
 		if col == Color(0.92, 0.88, 0.78):
 			col = Color(0.96, 0.80, 0.44)
 	return {"text": tag, "color": col}
@@ -254,7 +222,9 @@ func format_drag_terrain_info(world: BattleWorld, pos_xz: Vector2, elev_m: float
 func sync_waypoint_paths(world: BattleWorld, selected_squad_ids: Array[int]) -> void:
 	## Draws terrain-hugging route breadcrumbs & waypoint nodes for selected squads with active/queued waypoints.
 	ensure_initialized()
-	var dot_idx: int = 0
+	var im: ImmediateMesh = _path_mi.mesh as ImmediateMesh
+	im.clear_surfaces()
+	var height_fn: Callable = world.terrain.get_height
 	for sq_id in selected_squad_ids:
 		var sq: SquadSim = world.get_squad(sq_id)
 		if sq == null or sq.team != 0 or sq.get_fighting_count() <= 0:
@@ -262,83 +232,47 @@ func sync_waypoint_paths(world: BattleWorld, selected_squad_ids: Array[int]) -> 
 		if sq.order != SquadSim.Order.MOVE and sq.order_queue.is_empty():
 			continue
 
+		# Route nodes with a per-leg kind so attack legs are painted in red ochre.
 		var pts: Array[Vector2] = [sq.get_centroid()]
+		var kinds: Array[bool] = [] # true = attack leg
 		if sq.order == SquadSim.Order.MOVE:
 			pts.append(sq.target_pos)
+			kinds.append(false)
 		elif (sq.order == SquadSim.Order.ATTACK_SQUAD or sq.order == SquadSim.Order.CHARGE) and sq.target_squad_id > 0:
 			var tsq: SquadSim = world.get_squad(sq.target_squad_id)
 			if tsq != null and tsq.get_alive_count() > 0:
 				pts.append(tsq.get_centroid())
+				kinds.append(true)
 
 		for q_item in sq.order_queue:
 			var q_type: String = String(q_item.get("type", ""))
 			if q_type == "move":
 				pts.append(q_item["pos"] as Vector2)
+				kinds.append(false)
 			elif q_type == "attack":
 				var q_sq: SquadSim = world.get_squad(int(q_item.get("target_squad_id", -1)))
 				if q_sq != null and q_sq.get_alive_count() > 0:
 					pts.append(q_sq.get_centroid())
+					kinds.append(true)
 
 		if pts.size() < 2:
 			continue
 
+		var u_off: float = 0.0
 		for leg in range(pts.size() - 1):
 			var a: Vector2 = pts[leg]
 			var b: Vector2 = pts[leg + 1]
-			var leg_len: float = a.distance_to(b)
-			var steps: int = clampi(int(leg_len / 3.4), 1, 16)
-			for s_i in range(1, steps + 1):
-				var t: float = float(s_i) / float(steps)
-				var p: Vector2 = a.lerp(b, t)
-				var is_node: bool = (s_i == steps)
-				var dot: MeshInstance3D = _get_or_create_waypoint_dot(dot_idx)
-				dot.visible = true
-				dot.position = Vector3(p.x, world.terrain.get_height(p.x, p.y) + 0.16, p.y)
-				var sc: float = 1.55 if is_node else 0.52
-				dot.scale = Vector3(sc, 1.0, sc)
-				dot_idx += 1
-
-	for i in range(dot_idx, _waypoint_dots.size()):
-		_waypoint_dots[i].visible = false
+			if a.distance_to(b) < 0.5:
+				continue
+			var leg_pts: Array[Vector2] = [a, b]
+			GroundMarkerKit.add_ribbon(im, _mat_route_attack if kinds[leg] else _mat_route_move, leg_pts, 1.3, 1.6, height_fn, 0.14, 1.5, u_off)
+			u_off += a.distance_to(b) / 1.6
+			if not kinds[leg]:
+				GroundMarkerKit.add_ring(im, _mat_node, b, 1.5, 0.45, height_fn, 0.15)
 
 
 func clear_preview(hud: BattleHUD = null) -> void:
-	for d in _preview_dots:
-		d.visible = false
-	for a in _preview_arrows:
-		a.visible = false
+	if _preview_mi != null:
+		(_preview_mi.mesh as ImmediateMesh).clear_surfaces()
 	if hud != null:
 		hud.set_drag_elevation_pill(false)
-
-
-func _get_or_create_waypoint_dot(idx: int) -> MeshInstance3D:
-	while _waypoint_dots.size() <= idx:
-		var m: MeshInstance3D = MeshInstance3D.new()
-		m.mesh = _preview_dot_mesh
-		m.material_override = _waypoint_mat
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(m)
-		_waypoint_dots.append(m)
-	return _waypoint_dots[idx]
-
-
-func _get_or_create_preview_dot(idx: int) -> MeshInstance3D:
-	while _preview_dots.size() <= idx:
-		var m: MeshInstance3D = MeshInstance3D.new()
-		m.mesh = _preview_dot_mesh
-		m.material_override = _preview_dot_mat
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(m)
-		_preview_dots.append(m)
-	return _preview_dots[idx]
-
-
-func _get_or_create_preview_arrow(idx: int) -> MeshInstance3D:
-	while _preview_arrows.size() <= idx:
-		var m: MeshInstance3D = MeshInstance3D.new()
-		m.mesh = _preview_arrow_mesh
-		m.material_override = _preview_arrow_mat
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(m)
-		_preview_arrows.append(m)
-	return _preview_arrows[idx]

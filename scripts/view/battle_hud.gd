@@ -25,6 +25,8 @@ signal return_to_campaign_requested()
 signal retreat_to_campaign_requested()
 signal main_menu_requested()
 signal ai_takeover_toggled()
+signal tutorial_toggle_requested()
+signal tutorial_finished(track: String)
 
 const COLOR_BG_DARK: Color = UITheme.BG_DARK
 const COLOR_BG_PANEL: Color = UITheme.BG_PANEL
@@ -32,6 +34,12 @@ const COLOR_BORDER_GOLD: Color = UITheme.GOLD
 const COLOR_BORDER_MUTED: Color = UITheme.BORDER_MUTED
 const COLOR_TEXT_MAIN: Color = UITheme.TEXT_MAIN
 const COLOR_TEXT_DIM: Color = UITheme.TEXT_DIM
+# Stat bar pigments: earthy, low-saturation (blood, ochre, verdigris, steel).
+const BAR_STRENGTH: Color = Color(0.62, 0.20, 0.16)
+const BAR_MORALE: Color = Color(0.72, 0.57, 0.27)
+const BAR_STAMINA: Color = Color(0.38, 0.55, 0.45)
+const BAR_AMMO: Color = Color(0.45, 0.54, 0.62)
+const BAR_THROWN: Color = Color(0.66, 0.50, 0.30)
 
 # Box selection overlay child class
 class BoxSelectOverlay extends Control:
@@ -66,10 +74,14 @@ var _btn_setup: Button
 var _btn_campaign_retreat: Button
 var _btn_main_menu: Button
 var _btn_help: Button
+var _btn_tutorial: Button
 var _btn_mute: Button
 var _btn_result_again: Button
 var _btn_result_reconfig: Button
 var _btn_result_campaign: Button
+var _btn_result_menu: Button
+var _menu_pulse_timer: float = 0.0
+var _tut_highlight: TutorialHighlightOverlay
 var _is_campaign_mode: bool = false
 var _retreat_confirm_timer: float = 0.0
 var _team0_base_name: String = "奥瑞恩王国"
@@ -88,19 +100,20 @@ var _elev_pill_label: Label
 var _last_elev_pill_text: String = ""
 
 # Cached reusable StyleBoxes (eliminates per-frame StyleBoxFlat allocations & layout invalidation)
-var _style_form_normal: StyleBoxFlat
-var _style_form_active: StyleBoxFlat
-var _style_card_normal: StyleBoxFlat
-var _style_card_selected: StyleBoxFlat
-var _style_card_routing: StyleBoxFlat
-var _style_card_dead: StyleBoxFlat
-var _style_stamina_fresh: StyleBoxFlat
-var _style_stamina_tired: StyleBoxFlat
-var _style_stamina_exhausted: StyleBoxFlat
+var _style_form_normal: StyleBox
+var _style_form_active: StyleBox
+var _style_card_normal: StyleBox
+var _style_card_selected: StyleBox
+var _style_card_routing: StyleBox
+var _style_card_dead: StyleBox
+var _style_stamina_fresh: StyleBox
+var _style_stamina_tired: StyleBox
+var _style_stamina_exhausted: StyleBox
 var _last_active_form: String = "__init__"
 
-# Help card & Battlefield Minimap
+# Help card, Tutorial guide & Battlefield Minimap
 var _help_panel: PanelContainer
+var tutorial_panel: TutorialGuidePanel
 var _minimap: BattleMinimap
 
 # Toast callout
@@ -136,9 +149,9 @@ func _ready() -> void:
 	_style_card_selected = _make_panel_style(Color(0.26, 0.21, 0.13, 0.96), COLOR_BORDER_GOLD, 3)
 	_style_card_routing = _make_panel_style(Color(0.28, 0.14, 0.14, 0.92), Color(0.92, 0.88, 0.82, 0.95), 2)
 	_style_card_dead = _make_panel_style(Color(0.10, 0.09, 0.09, 0.65), COLOR_BORDER_MUTED, 1)
-	_style_stamina_fresh = _make_bar_fill_style(Color(0.32, 0.78, 0.62))
-	_style_stamina_tired = _make_bar_fill_style(Color(0.92, 0.68, 0.24))
-	_style_stamina_exhausted = _make_bar_fill_style(Color(0.88, 0.30, 0.25))
+	_style_stamina_fresh = _make_bar_fill_style(BAR_STAMINA)
+	_style_stamina_tired = _make_bar_fill_style(Color(0.72, 0.54, 0.24))
+	_style_stamina_exhausted = _make_bar_fill_style(Color(0.66, 0.24, 0.18))
 	_build_ui()
 
 
@@ -152,13 +165,65 @@ func _process(delta: float) -> void:
 	if _retreat_confirm_timer > 0.0:
 		_retreat_confirm_timer -= delta
 		if _retreat_confirm_timer <= 0.0 and _btn_campaign_retreat != null:
-			_btn_campaign_retreat.text = "🏃 撤退回大地图"
+			_btn_campaign_retreat.text = "撤退回大地图"
 			_btn_campaign_retreat.add_theme_color_override("font_color", Color(0.98, 0.72, 0.36))
+	if _menu_pulse_timer > 0.0:
+		_menu_pulse_timer -= delta
+		var glow: float = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.007)
+		for b in [_btn_main_menu, _btn_result_menu]:
+			if b != null:
+				b.modulate = Color(1.0, 1.0, 1.0).lerp(Color(1.35, 1.15, 0.7), glow) if _menu_pulse_timer > 0.0 else Color.WHITE
+				b.add_theme_color_override("font_color", COLOR_BORDER_GOLD if _menu_pulse_timer > 0.0 else COLOR_TEXT_MAIN)
+
+
+## Tutorial attention marks. Keys: btn_pause, btn_speed, btn_ai, btn_main_menu, minimap, cards,
+## formation_bar, formation:<form_id>, card:<squad_id>. Unknown keys are ignored.
+func set_tutorial_highlights(keys: Array[String]) -> void:
+	if _tut_highlight == null:
+		return
+	var targets: Array[Control] = []
+	for k in keys:
+		var c: Control = _resolve_highlight_key(k)
+		if c != null:
+			targets.append(c)
+	_tut_highlight.set_targets(targets)
+
+
+func _resolve_highlight_key(key: String) -> Control:
+	match key:
+		"btn_pause":
+			return _btn_pause
+		"btn_speed":
+			return _btn_speed
+		"btn_ai":
+			return _btn_ai_takeover
+		"btn_main_menu":
+			return _btn_main_menu
+		"minimap":
+			return _minimap
+		"cards":
+			return _cards_hbox
+		"formation_bar":
+			return (_form_buttons.values()[0] as Control).get_parent() as Control if not _form_buttons.is_empty() else null
+	if key.begins_with("formation:"):
+		return _form_buttons.get(key.substr(10), null) as Control
+	if key.begins_with("card:"):
+		var w: Dictionary = _card_widgets.get(int(key.substr(5)), {}) as Dictionary
+		return w.get("panel", null) as Control
+	return null
+
+
+## Draws the eye to the "主菜单" buttons (top-right strip and result window) for a while,
+## e.g. after the standalone battle tutorial is finished.
+func pulse_main_menu_button(seconds: float = 10.0) -> void:
+	_menu_pulse_timer = seconds
 
 
 func show_callout(text: String, accent_color: Color = COLOR_BORDER_GOLD, duration: float = 2.6) -> void:
 	_callout_label.text = text
-	_callout_label.add_theme_color_override("font_color", accent_color)
+	# Callers pass bright signal colours; pull them toward parchment white so they read as ink, not neon.
+	var tone: Color = accent_color.lerp(COLOR_TEXT_MAIN, 0.6)
+	_callout_label.add_theme_color_override("font_color", tone)
 	_callout_panel.visible = true
 	_callout_panel.modulate.a = 1.0
 	_callout_timer = duration
@@ -172,6 +237,25 @@ func set_box_select(active: bool, rect: Rect2 = Rect2()) -> void:
 
 func toggle_help() -> void:
 	_help_panel.visible = not _help_panel.visible
+	if _help_panel.visible and GameSession.tutorial.active and GameSession.tutorial.track == "battle":
+		GameSession.tutorial.collapsed = true
+		if tutorial_panel != null:
+			tutorial_panel.refresh()
+
+
+func sync_tutorial_overlay() -> void:
+	var tut_on: bool = GameSession.tutorial.active and GameSession.tutorial.track == "battle"
+	if tut_on and not GameSession.tutorial.collapsed and _help_panel != null:
+		_help_panel.visible = false
+	if tutorial_panel != null:
+		tutorial_panel.set_top_offset(92.0)
+		if is_pre_battle_open():
+			tutorial_panel.visible = false
+		else:
+			tutorial_panel.set_compact_mode(is_result_modal_open())
+			tutorial_panel.refresh()
+	if _btn_tutorial != null:
+		_btn_tutorial.add_theme_color_override("font_color", UITheme.ACCENT_GOOD if tut_on else COLOR_TEXT_MAIN)
 
 
 func toggle_minimap() -> void:
@@ -214,6 +298,7 @@ func set_drag_elevation_pill(
 
 func hide_result_modal() -> void:
 	_result_backdrop.visible = false
+	sync_tutorial_overlay()
 
 
 func is_result_modal_open() -> bool:
@@ -236,11 +321,13 @@ func open_pre_battle(
 	if _pre_battle_panel != null:
 		hide_result_modal()
 		_pre_battle_panel.open_panel(params, f0, r0, f1, r1, allow_cancel)
+		sync_tutorial_overlay()
 
 
 func close_pre_battle() -> void:
 	if _pre_battle_panel != null:
 		_pre_battle_panel.close_panel()
+		sync_tutorial_overlay()
 
 
 func is_pre_battle_open() -> bool:
@@ -249,7 +336,7 @@ func is_pre_battle_open() -> bool:
 
 func set_muted(is_muted: bool) -> void:
 	if _btn_mute != null:
-		_btn_mute.text = "🔇 静音" if is_muted else "🔊 音效"
+		_btn_mute.text = "静音" if is_muted else "音效"
 		_btn_mute.add_theme_color_override("font_color", COLOR_TEXT_DIM if is_muted else COLOR_TEXT_MAIN)
 
 
@@ -353,7 +440,7 @@ func _refresh_top_bar(world: BattleWorld, paused: bool, time_scale: float) -> vo
 	var secs: int = int(world.elapsed_time) % 60
 	_lbl_timer.text = "%02d:%02d" % [mins, secs]
 	_lbl_fps.text = "%d FPS" % Engine.get_frames_per_second()
-	_btn_pause.text = "▶ 继续" if paused else "⏸ 暂停"
+	_btn_pause.text = "▶ 继续" if paused else "暂停"
 	_btn_speed.text = "2x 速度" if time_scale > 1.5 else "1x 速度"
 
 	var t0_ai_tier: int = world.get_ai_difficulty(0)
@@ -361,7 +448,7 @@ func _refresh_top_bar(world: BattleWorld, paused: bool, time_scale: float) -> vo
 		_last_ai_takeover_tier = t0_ai_tier
 		var ai_on: bool = t0_ai_tier > 0
 		if _btn_ai_takeover != null:
-			_btn_ai_takeover.text = "🤖 取消接管 (G)" if ai_on else "🤖 AI接管 (G)"
+			_btn_ai_takeover.text = "取消接管 (G)" if ai_on else "AI接管 (G)"
 			_btn_ai_takeover.add_theme_color_override("font_color", COLOR_BORDER_GOLD if ai_on else COLOR_TEXT_MAIN)
 		_lbl_team0_name.text = ("%s [AI接管·%s]" % [_team0_base_name, world.get_ai_difficulty_label(0)]) if ai_on else _team0_base_name
 
@@ -377,10 +464,10 @@ func _refresh_siege_bar(world: BattleWorld) -> void:
 	_siege_bar_anchor.visible = true
 
 	var raised_cnt: int = siege.ladders_raised_count
-	_set_siege_label("ladders", _lbl_ladders_count, "🪜 已架云梯: %d / 4" % raised_cnt, Color(1.0, 0.86, 0.36) if raised_cnt > 0 else COLOR_TEXT_MAIN)
+	_set_siege_label("ladders", _lbl_ladders_count, "已架云梯: %d / 4" % raised_cnt, Color(1.0, 0.86, 0.36) if raised_cnt > 0 else COLOR_TEXT_MAIN)
 
 	var cap_pct: int = int(round(siege.capture_progress * 100.0))
-	var keep_txt: String = "⚔ 主堡争夺: %d%%" % cap_pct if siege.capture_contested else "🚩 主堡占领: %d%%" % cap_pct
+	var keep_txt: String = "主堡争夺: %d%%" % cap_pct if siege.capture_contested else "主堡占领: %d%%" % cap_pct
 	_set_siege_label("keep", _lbl_keep_cap, keep_txt, Color(1.0, 0.78, 0.32) if (siege.capture_contested or cap_pct >= 50) else COLOR_BORDER_GOLD)
 	_bar_keep_cap.value = siege.capture_progress * 100.0
 
@@ -485,13 +572,13 @@ func show_result_modal(result: BattleResult, registry: DataRegistry) -> void:
 	var f1_name: String = String(registry.get_faction(f1_id).get("name_zh", "格雷石共和国"))
 
 	if result.winner_team == 0:
-		_result_title.text = "⚔ 大获全胜 — %s 凯旋" % f0_name
+		_result_title.text = "大获全胜 — %s 凯旋" % f0_name
 		_result_title.add_theme_color_override("font_color", Color(0.95, 0.80, 0.36))
 	elif result.winner_team == 1:
-		_result_title.text = "☠ 遗憾败北 — %s 击溃我军" % f1_name
+		_result_title.text = "遗憾败北 — %s 击溃我军" % f1_name
 		_result_title.add_theme_color_override("font_color", Color(0.90, 0.38, 0.35))
 	else:
-		_result_title.text = "⚖ 惨烈平局"
+		_result_title.text = "惨烈平局"
 		_result_title.add_theme_color_override("font_color", COLOR_TEXT_MAIN)
 
 	var t0: Dictionary = result.team_totals.get(0, {}) as Dictionary
@@ -533,6 +620,7 @@ func show_result_modal(result: BattleResult, registry: DataRegistry) -> void:
 			"+%d" % int(sq_res.get("xp", 0)),
 			false
 		)
+	sync_tutorial_overlay()
 
 
 func _build_ui() -> void:
@@ -562,8 +650,32 @@ func _build_ui() -> void:
 	_pre_battle_panel.battle_configured.connect(func(p: BattleSceneParams, f0: String, r0: Array[Dictionary], f1: String, r1: Array[Dictionary]) -> void:
 		custom_battle_requested.emit(p, f0, r0, f1, r1)
 	)
-	_pre_battle_panel.cancelled.connect(func() -> void: setup_cancelled.emit())
+	_pre_battle_panel.cancelled.connect(func() -> void:
+		sync_tutorial_overlay()
+		setup_cancelled.emit()
+	)
 	_root.add_child(_pre_battle_panel)
+
+	# Tutorial overlay on a higher CanvasLayer so compact guidance stays visible above result modal
+	var tut_layer: CanvasLayer = CanvasLayer.new()
+	tut_layer.name = "BattleTutorialLayer"
+	tut_layer.layer = 15
+	add_child(tut_layer)
+
+	tutorial_panel = TutorialGuidePanel.new()
+	tutorial_panel.name = "TutorialGuidePanel"
+	tutorial_panel.set_top_offset(92.0)
+	tutorial_panel.tutorial_closed.connect(func() -> void: sync_tutorial_overlay())
+	tutorial_panel.tutorial_expanded.connect(func() -> void: sync_tutorial_overlay())
+	tutorial_panel.tutorial_finished.connect(func(tr: String) -> void:
+		sync_tutorial_overlay()
+		tutorial_finished.emit(tr)
+	)
+	tut_layer.add_child(tutorial_panel)
+
+	_tut_highlight = TutorialHighlightOverlay.new()
+	_tut_highlight.name = "TutorialHighlightOverlay"
+	tut_layer.add_child(_tut_highlight)
 
 
 func _build_top_bar() -> void:
@@ -575,8 +687,8 @@ func _build_top_bar() -> void:
 	_root.add_child(top_anchor)
 
 	var bar_panel: PanelContainer = PanelContainer.new()
-	bar_panel.custom_minimum_size = Vector2(1120.0, 68.0)
-	bar_panel.add_theme_stylebox_override("panel", _make_panel_style(COLOR_BG_DARK, COLOR_BORDER_GOLD, 2))
+	bar_panel.custom_minimum_size = Vector2(820.0, 66.0)
+	bar_panel.add_theme_stylebox_override("panel", _make_panel_style(COLOR_BG_DARK, COLOR_BORDER_GOLD, 3))
 	top_anchor.add_child(bar_panel)
 
 	var hbox: HBoxContainer = HBoxContainer.new()
@@ -585,19 +697,21 @@ func _build_top_bar() -> void:
 
 	# Team 0 Info
 	var t0_box: VBoxContainer = VBoxContainer.new()
-	t0_box.custom_minimum_size = Vector2(215.0, 0.0)
+	t0_box.custom_minimum_size = Vector2(200.0, 0.0)
 	t0_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	hbox.add_child(t0_box)
 
 	var t0_top: HBoxContainer = HBoxContainer.new()
 	t0_box.add_child(t0_top)
-	_lbl_team0_name = _make_label("奥瑞恩王国", 15, COLOR_BORDER_GOLD)
+	_lbl_team0_name = _make_label("奥瑞恩王国", 16, COLOR_BORDER_GOLD)
 	_lbl_team0_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lbl_team0_name.clip_text = true
+	_lbl_team0_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	t0_top.add_child(_lbl_team0_name)
 	_lbl_team0_count = _make_label("112 / 112", 14, COLOR_TEXT_MAIN)
 	t0_top.add_child(_lbl_team0_count)
 
-	_bar_team0_morale = _make_morale_bar(Color(0.84, 0.65, 0.25))
+	_bar_team0_morale = _make_morale_bar(Color(0.70, 0.55, 0.27))
 	t0_box.add_child(_bar_team0_morale)
 
 	# Center Power Balance + Timer + Speed Controls
@@ -608,18 +722,18 @@ func _build_top_bar() -> void:
 	hbox.add_child(center_box)
 
 	var power_track: HBoxContainer = HBoxContainer.new()
-	power_track.custom_minimum_size = Vector2(360.0, 14.0)
+	power_track.custom_minimum_size = Vector2(340.0, 10.0)
 	power_track.add_theme_constant_override("separation", 2)
 	center_box.add_child(power_track)
 
 	_bar_team0_fill = ColorRect.new()
-	_bar_team0_fill.color = Color(0.62, 0.16, 0.17)
+	_bar_team0_fill.color = Color(0.52, 0.17, 0.14)
 	_bar_team0_fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bar_team0_fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	power_track.add_child(_bar_team0_fill)
 
 	_bar_team1_fill = ColorRect.new()
-	_bar_team1_fill.color = Color(0.18, 0.35, 0.24)
+	_bar_team1_fill.color = Color(0.22, 0.34, 0.25)
 	_bar_team1_fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bar_team1_fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	power_track.add_child(_bar_team1_fill)
@@ -629,69 +743,98 @@ func _build_top_bar() -> void:
 	ctrl_row.add_theme_constant_override("separation", 8)
 	center_box.add_child(ctrl_row)
 
-	_lbl_timer = _make_label("00:00", 14, COLOR_TEXT_MAIN)
+	# Secondary/system commands live in their own small strip at the top-right, keeping the
+	# main banner to what matters mid-battle (time, pause, speed, AI).
+	var sys_panel: PanelContainer = PanelContainer.new()
+	sys_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	sys_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	sys_panel.offset_left = -10.0
+	sys_panel.offset_right = -14.0
+	sys_panel.offset_top = 12.0
+	sys_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(COLOR_BG_DARK, COLOR_BORDER_MUTED, 1, 3, 4.0, 3.0))
+	_root.add_child(sys_panel)
+	var sys_row: HBoxContainer = HBoxContainer.new()
+	sys_row.add_theme_constant_override("separation", 4)
+	sys_panel.add_child(sys_row)
+
+	_lbl_timer = _make_label("00:00", 17, COLOR_TEXT_MAIN)
 	_lbl_timer.custom_minimum_size = Vector2(52.0, 0.0)
 	_lbl_timer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ctrl_row.add_child(_lbl_timer)
 
-	_lbl_fps = _make_label("60 FPS", 12, COLOR_TEXT_DIM)
+	_lbl_fps = _make_label("60 FPS", 11, COLOR_TEXT_DIM)
 	_lbl_fps.custom_minimum_size = Vector2(54.0, 0.0)
 	_lbl_fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ctrl_row.add_child(_lbl_fps)
+	# FPS readout sits unobtrusively in the bottom-right corner.
+	_lbl_fps.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_lbl_fps.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_lbl_fps.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_lbl_fps.offset_left = -70.0
+	_lbl_fps.offset_top = -22.0
+	_lbl_fps.offset_right = -8.0
+	_lbl_fps.offset_bottom = -4.0
+	_lbl_fps.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_lbl_fps.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_lbl_fps)
 
-	_btn_pause = _make_button("⏸ 暂停", Vector2(78.0, 26.0), 12)
+	_btn_pause = _make_button("暂停", Vector2(84.0, 28.0), 14)
 	_btn_pause.pressed.connect(func() -> void: pause_toggled.emit())
 	ctrl_row.add_child(_btn_pause)
 
-	_btn_speed = _make_button("1x 速度", Vector2(76.0, 26.0), 12)
+	_btn_speed = _make_button("1x 速度", Vector2(84.0, 28.0), 14)
 	_btn_speed.pressed.connect(func() -> void: speed_toggled.emit())
 	ctrl_row.add_child(_btn_speed)
 
-	_btn_ai_takeover = _make_button("🤖 AI接管 (G)", Vector2(106.0, 26.0), 12)
+	_btn_ai_takeover = _make_button("AI接管 (G)", Vector2(112.0, 28.0), 14)
 	_btn_ai_takeover.tooltip_text = "快捷键 G：随时切换我方全军由战术 AI 托管接管，或收回手动指挥权"
 	_btn_ai_takeover.pressed.connect(func() -> void: ai_takeover_toggled.emit())
 	ctrl_row.add_child(_btn_ai_takeover)
 
-	_btn_restart = _make_button("↻ 重开", Vector2(68.0, 26.0), 12)
+	_btn_restart = _make_button("重开", Vector2(50.0, 26.0), 13)
 	_btn_restart.pressed.connect(func() -> void: restart_requested.emit())
-	ctrl_row.add_child(_btn_restart)
+	sys_row.add_child(_btn_restart)
 
-	_btn_setup = _make_button("⚔ 整军/场景 (B)", Vector2(114.0, 26.0), 12)
+	_btn_setup = _make_button("整军 (B)", Vector2(70.0, 26.0), 13)
 	_btn_setup.add_theme_color_override("font_color", COLOR_BORDER_GOLD)
 	_btn_setup.pressed.connect(func() -> void: setup_requested.emit())
-	ctrl_row.add_child(_btn_setup)
+	sys_row.add_child(_btn_setup)
 
-	_btn_main_menu = _make_button("📜 主菜单", Vector2(74.0, 26.0), 12)
+	_btn_main_menu = _make_button("主菜单", Vector2(60.0, 26.0), 13)
 	_btn_main_menu.pressed.connect(func() -> void: main_menu_requested.emit())
-	ctrl_row.add_child(_btn_main_menu)
+	sys_row.add_child(_btn_main_menu)
 
-	_btn_campaign_retreat = _make_button("🏃 撤退回大地图", Vector2(118.0, 26.0), 12)
+	_btn_campaign_retreat = _make_button("撤退回大地图", Vector2(104.0, 26.0), 13)
 	_btn_campaign_retreat.visible = false
 	_btn_campaign_retreat.add_theme_color_override("font_color", Color(0.98, 0.72, 0.36))
 	_btn_campaign_retreat.pressed.connect(func() -> void:
 		if _retreat_confirm_timer <= 0.0:
 			_retreat_confirm_timer = 3.5
-			_btn_campaign_retreat.text = "⚠ 确认撤退？"
+			_btn_campaign_retreat.text = "确认撤退？"
 			_btn_campaign_retreat.add_theme_color_override("font_color", Color(0.98, 0.42, 0.36))
-			show_callout("再次点击「⚠ 确认撤退？」脱离战场返回大地图。", Color(0.98, 0.72, 0.36), 3.0)
+			show_callout("再次点击「确认撤退？」脱离战场返回大地图。", Color(0.98, 0.72, 0.36), 3.0)
 			return
 		_retreat_confirm_timer = 0.0
-		_btn_campaign_retreat.text = "🏃 撤退回大地图"
+		_btn_campaign_retreat.text = "撤退回大地图"
 		retreat_to_campaign_requested.emit()
 	)
-	ctrl_row.add_child(_btn_campaign_retreat)
+	sys_row.add_child(_btn_campaign_retreat)
 
-	_btn_help = _make_button("? 帮助", Vector2(66.0, 26.0), 12)
+	_btn_help = _make_button("帮助", Vector2(50.0, 26.0), 13)
 	_btn_help.pressed.connect(toggle_help)
-	ctrl_row.add_child(_btn_help)
+	sys_row.add_child(_btn_help)
 
-	_btn_mute = _make_button("🔊 音效", Vector2(72.0, 26.0), 12)
+	_btn_tutorial = _make_button("教程", Vector2(50.0, 26.0), 13)
+	_btn_tutorial.tooltip_text = "开启或关闭 3D 战场新手实操指引"
+	_btn_tutorial.pressed.connect(func() -> void: tutorial_toggle_requested.emit())
+	sys_row.add_child(_btn_tutorial)
+
+	_btn_mute = _make_button("音效", Vector2(50.0, 26.0), 13)
 	_btn_mute.pressed.connect(func() -> void: mute_toggled.emit())
-	ctrl_row.add_child(_btn_mute)
+	sys_row.add_child(_btn_mute)
 
 	# Team 1 Info
 	var t1_box: VBoxContainer = VBoxContainer.new()
-	t1_box.custom_minimum_size = Vector2(215.0, 0.0)
+	t1_box.custom_minimum_size = Vector2(200.0, 0.0)
 	t1_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	hbox.add_child(t1_box)
 
@@ -699,12 +842,14 @@ func _build_top_bar() -> void:
 	t1_box.add_child(t1_top)
 	_lbl_team1_count = _make_label("112 / 112", 14, COLOR_TEXT_MAIN)
 	t1_top.add_child(_lbl_team1_count)
-	_lbl_team1_name = _make_label("格雷石共和国", 15, Color(0.68, 0.85, 0.72))
+	_lbl_team1_name = _make_label("格雷石共和国", 16, Color(0.66, 0.76, 0.62))
 	_lbl_team1_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lbl_team1_name.clip_text = true
+	_lbl_team1_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_lbl_team1_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	t1_top.add_child(_lbl_team1_name)
 
-	_bar_team1_morale = _make_morale_bar(Color(0.36, 0.72, 0.48))
+	_bar_team1_morale = _make_morale_bar(Color(0.40, 0.55, 0.40))
 	t1_box.add_child(_bar_team1_morale)
 
 
@@ -735,7 +880,7 @@ func _build_help_card() -> void:
 
 	var head: HBoxContainer = HBoxContainer.new()
 	vb.add_child(head)
-	var title: Label = _make_label("⚔ 战场指挥指南 (H 收起)", 14, COLOR_BORDER_GOLD)
+	var title: Label = _make_label("战场指挥指南 (H 收起)", 14, COLOR_BORDER_GOLD)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	var close_btn: Button = _make_button("×", Vector2(24.0, 22.0), 12)
@@ -783,13 +928,13 @@ func _build_siege_status_bar() -> void:
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(hb)
 
-	_lbl_ladders_count = _make_label("🪜 已架云梯: 0 / 4", 13, COLOR_TEXT_MAIN)
+	_lbl_ladders_count = _make_label("已架云梯: 0 / 4", 13, COLOR_TEXT_MAIN)
 	hb.add_child(_lbl_ladders_count)
 
 	var sep: VSeparator = VSeparator.new()
 	hb.add_child(sep)
 
-	_lbl_keep_cap = _make_label("🚩 主堡占领: 0%", 13, COLOR_BORDER_GOLD)
+	_lbl_keep_cap = _make_label("主堡占领: 0%", 13, COLOR_BORDER_GOLD)
 	_lbl_keep_cap.custom_minimum_size = Vector2(124.0, 0.0)
 	hb.add_child(_lbl_keep_cap)
 
@@ -843,6 +988,7 @@ func _build_bottom_dock() -> void:
 	var bottom_vbox: VBoxContainer = VBoxContainer.new()
 	bottom_vbox.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom_vbox.offset_top = -226.0
+	bottom_vbox.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	bottom_vbox.offset_bottom = -10.0
 	bottom_vbox.alignment = BoxContainer.ALIGNMENT_END
 	bottom_vbox.add_theme_constant_override("separation", 8)
@@ -896,7 +1042,7 @@ func _create_squad_card(
 	card_width: float = 150.0
 ) -> Dictionary:
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(card_width, 156.0)
+	panel.custom_minimum_size = Vector2(card_width, 164.0)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.add_theme_stylebox_override("panel", _make_panel_style(COLOR_BG_PANEL, COLOR_BORDER_MUTED, 1))
 	_cards_hbox.add_child(panel)
@@ -929,26 +1075,41 @@ func _create_squad_card(
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ribbon.add_child(badge)
 
-	var hk_lbl: Label = _make_label("[%d]" % hotkey, 12, trim_color)
+	var hk_lbl: Label = _make_label("%d" % hotkey, 13, trim_color)
 	hk_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ribbon.add_child(hk_lbl)
 
-	var star_text: String = " ★主帅" if (sq.is_hero_squad and sq.is_commander_squad) else (" ⚔英雄" if sq.is_hero_squad else (" ★统帅" if sq.is_commander_squad else ""))
 	var unit_name: String = String(sq.unit_def.get("name_zh", sq.unit_id))
-	var name_lbl: Label = _make_label(unit_name + star_text, 12, COLOR_BORDER_GOLD if sq.is_hero_squad else COLOR_TEXT_MAIN)
+	var name_lbl: Label = _make_label(unit_name, 13, COLOR_BORDER_GOLD if sq.is_hero_squad else COLOR_TEXT_MAIN)
 	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_lbl.clip_text = true
+	name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_lbl.tooltip_text = unit_name
 	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ribbon.add_child(name_lbl)
+	# Rank mark kept separate so long unit names can never truncate it.
+	var rank_text: String = "帅" if sq.is_commander_squad else ("英" if sq.is_hero_squad else "")
+	if not rank_text.is_empty():
+		var rank_lbl: Label = _make_label(rank_text, 12, Color(0.12, 0.08, 0.05))
+		rank_lbl.add_theme_constant_override("outline_size", 0)
+		rank_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		rank_lbl.custom_minimum_size = Vector2(18.0, 18.0)
+		var seal: PanelContainer = PanelContainer.new()
+		var seal_sb: StyleBox = UITheme.make_panel_style(Color(0.62, 0.48, 0.22, 1.0) if sq.is_commander_squad else Color(0.55, 0.52, 0.46, 1.0), Color(0, 0, 0, 0), 0, 2, 0.0, 0.0)
+		seal.add_theme_stylebox_override("panel", seal_sb)
+		seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		seal.tooltip_text = "主帅" if (sq.is_hero_squad and sq.is_commander_squad) else ("英雄" if sq.is_hero_squad else "统帅")
+		seal.add_child(rank_lbl)
+		ribbon.add_child(seal)
 
 	# Sprite thumbnail
 	var thumb_wrap: CenterContainer = CenterContainer.new()
-	thumb_wrap.custom_minimum_size = Vector2(0.0, 50.0)
+	thumb_wrap.custom_minimum_size = Vector2(0.0, 58.0)
 	thumb_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(thumb_wrap)
 
 	var thumb: TextureRect = TextureRect.new()
-	thumb.custom_minimum_size = Vector2(54.0, 50.0)
+	thumb.custom_minimum_size = Vector2(66.0, 58.0)
 	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	thumb.texture = tex
@@ -956,7 +1117,7 @@ func _create_squad_card(
 	thumb_wrap.add_child(thumb)
 
 	# Compact order / fatigue status label
-	var order_lbl: Label = _make_label("驻守", 11, COLOR_TEXT_DIM)
+	var order_lbl: Label = _make_label("驻守", 12, COLOR_TEXT_DIM)
 	order_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	order_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(order_lbl)
@@ -964,9 +1125,9 @@ func _create_squad_card(
 	# Unified labeled stat bars: 血/兵(Red strength) + 士(Gold morale) + 体(Stamina) + 箭(Ammo, ranged only)
 	var str_label: String = "血" if sq.is_hero_squad else "兵"
 	var init_str_txt: String = ("%.0f/%.0f" % [sq.get_hero_hp(), sq.get_hero_max_hp()]) if sq.is_hero_squad else ("%d/%d" % [sq.initial_count, sq.initial_count])
-	var hp_row: Dictionary = _add_card_stat_bar(vb, str_label, Color(0.84, 0.26, 0.23), 7.0, 100.0, init_str_txt)
-	var m_row: Dictionary = _add_card_stat_bar(vb, "士", Color(0.84, 0.68, 0.28), 6.0, 85.0)
-	var s_row: Dictionary = _add_card_stat_bar(vb, "体", Color(0.32, 0.78, 0.62), 6.0, 100.0)
+	var hp_row: Dictionary = _add_card_stat_bar(vb, str_label, BAR_STRENGTH, 7.0, 100.0, init_str_txt)
+	var m_row: Dictionary = _add_card_stat_bar(vb, "士", BAR_MORALE, 6.0, 85.0)
+	var s_row: Dictionary = _add_card_stat_bar(vb, "体", BAR_STAMINA, 6.0, 100.0)
 
 	var a_bar: ProgressBar = null
 	var a_lbl: Label = null
@@ -979,14 +1140,14 @@ func _create_squad_card(
 			has_dual_thrown = true
 			var tag_d: String = "斧" if sq.get_thrown_weapon_kind() == "throwing_axe" else "标"
 			init_txt = "%s·%s%d" % [init_txt, tag_d, sq.get_max_thrown_ammo()]
-		var a_row: Dictionary = _add_card_stat_bar(vb, "箭", Color(0.45, 0.72, 0.92), 6.0, 100.0, init_txt)
+		var a_row: Dictionary = _add_card_stat_bar(vb, "箭", BAR_AMMO, 6.0, 100.0, init_txt)
 		a_bar = a_row["bar"] as ProgressBar
 		a_lbl = a_row["val"] as Label
 	elif sq.has_thrown_weapon():
 		ammo_is_thrown = true
 		var max_t: int = sq.get_max_thrown_ammo()
 		var tag_t: String = "斧" if sq.get_thrown_weapon_kind() == "throwing_axe" else "标"
-		var a_row: Dictionary = _add_card_stat_bar(vb, tag_t, Color(0.90, 0.68, 0.34), 6.0, 100.0, "%d/%d" % [max_t, max_t])
+		var a_row: Dictionary = _add_card_stat_bar(vb, tag_t, BAR_THROWN, 6.0, 100.0, "%d/%d" % [max_t, max_t])
 		a_bar = a_row["bar"] as ProgressBar
 		a_lbl = a_row["val"] as Label
 
@@ -1019,7 +1180,7 @@ func _add_card_stat_bar(
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(row)
 
-	var tag: Label = _make_label(tag_text, 10, fill_color.lightened(0.25))
+	var tag: Label = _make_label(tag_text, 11, fill_color.lightened(0.35))
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(tag)
 
@@ -1033,7 +1194,7 @@ func _add_card_stat_bar(
 
 	var val_lbl: Label = null
 	if not right_text.is_empty():
-		val_lbl = _make_label(right_text, 10, fill_color.lightened(0.35))
+		val_lbl = _make_label(right_text, 11, fill_color.lightened(0.45))
 		val_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(val_lbl)
 
@@ -1087,20 +1248,24 @@ func _build_result_modal() -> void:
 	btn_row.add_theme_constant_override("separation", 14)
 	vb.add_child(btn_row)
 
-	_btn_result_again = _make_button("⚔ 再来一局 (R)", Vector2(185.0, 42.0), 15)
+	_btn_result_again = _make_button("再来一局 (R)", Vector2(185.0, 42.0), 15)
 	_btn_result_again.add_theme_color_override("font_color", COLOR_BORDER_GOLD)
 	_btn_result_again.pressed.connect(func() -> void: restart_requested.emit())
 	btn_row.add_child(_btn_result_again)
 
-	_btn_result_reconfig = _make_button("🛡 重新选阵营/配兵 (B)", Vector2(215.0, 42.0), 15)
+	_btn_result_reconfig = _make_button("重新选阵营/配兵 (B)", Vector2(215.0, 42.0), 15)
 	_btn_result_reconfig.pressed.connect(func() -> void: setup_requested.emit())
 	btn_row.add_child(_btn_result_reconfig)
 
-	_btn_result_campaign = _make_button("🗺 返回大地图 · 结算战果与战利品", Vector2(300.0, 46.0), 16)
+	_btn_result_campaign = _make_button("返回大地图 · 结算战果与战利品", Vector2(300.0, 46.0), 16)
 	_btn_result_campaign.visible = false
 	_btn_result_campaign.add_theme_color_override("font_color", COLOR_BORDER_GOLD)
 	_btn_result_campaign.pressed.connect(func() -> void: return_to_campaign_requested.emit())
 	btn_row.add_child(_btn_result_campaign)
+
+	_btn_result_menu = _make_button("返回主菜单", Vector2(150.0, 42.0), 15)
+	_btn_result_menu.pressed.connect(func() -> void: main_menu_requested.emit())
+	btn_row.add_child(_btn_result_menu)
 
 
 func set_campaign_battle_mode(enabled: bool) -> void:
@@ -1119,6 +1284,8 @@ func set_campaign_battle_mode(enabled: bool) -> void:
 		_btn_result_reconfig.visible = not enabled
 	if _btn_result_campaign != null:
 		_btn_result_campaign.visible = enabled
+	if _btn_result_menu != null:
+		_btn_result_menu.visible = not enabled
 
 
 func _add_result_row(c1: String, c2: String, c3: String, c4: String, c5: String, c6: String, is_header: bool) -> void:
@@ -1154,20 +1321,14 @@ func _make_morale_bar(fill_color: Color) -> ProgressBar:
 	pb.show_percentage = false
 	pb.custom_minimum_size = Vector2(0.0, 9.0)
 
-	var bg: StyleBoxFlat = StyleBoxFlat.new()
-	bg.bg_color = Color(0.08, 0.07, 0.06, 0.95)
-	bg.set_corner_radius_all(2)
-	pb.add_theme_stylebox_override("background", bg)
+	pb.add_theme_stylebox_override("background", UITheme.make_bar_bg())
 	pb.add_theme_stylebox_override("fill", _make_bar_fill_style(fill_color))
 	return pb
 
 
-func _make_bar_fill_style(fill_color: Color) -> StyleBoxFlat:
-	var fg: StyleBoxFlat = StyleBoxFlat.new()
-	fg.bg_color = fill_color
-	fg.set_corner_radius_all(2)
-	return fg
+func _make_bar_fill_style(fill_color: Color) -> StyleBox:
+	return UITheme.make_bar_fill(fill_color)
 
 
-func _make_panel_style(bg_color: Color, border_color: Color, border_w: int) -> StyleBoxFlat:
+func _make_panel_style(bg_color: Color, border_color: Color, border_w: int) -> StyleBox:
 	return UITheme.make_panel_style(bg_color, border_color, border_w)

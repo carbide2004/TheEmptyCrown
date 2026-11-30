@@ -723,6 +723,54 @@ static func _pick_best_unit(units_list: Array[Dictionary], roles: Array[String],
 	return best
 
 
+const TUTORIAL_BATTLE_PATH: String = "res://data/tutorial_battle.json"
+
+
+## Staged battle tutorial config (see data/tutorial_battle.json). Empty dictionary on failure.
+static func load_tutorial_battle_config() -> Dictionary:
+	var f: FileAccess = FileAccess.open(TUTORIAL_BATTLE_PATH, FileAccess.READ)
+	if f == null:
+		push_error("BattleSetup: cannot open %s" % TUTORIAL_BATTLE_PATH)
+		return {}
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		push_error("BattleSetup: invalid JSON in %s" % TUTORIAL_BATTLE_PATH)
+		return {}
+	return parsed as Dictionary
+
+
+static func create_tutorial_battle(registry: DataRegistry = null) -> BattleSetup:
+	## Staged beginner battle: only the player's combined-arms band is placed at the start.
+	## Enemy squads arrive step by step (TutorialDirector spawns them from data/tutorial_battle.json).
+	var cfg: Dictionary = load_tutorial_battle_config()
+	var params: BattleSceneParams = BattleSceneParams.create_field_default(int(cfg.get("terrain_seed", 202601)))
+	params.biome = String(cfg.get("biome", "temperate"))
+	params.ruggedness = float(cfg.get("ruggedness", 0.55))
+	params.forest_density = float(cfg.get("forest_density", 0.2))
+	params.has_river = false
+	params.team0_ai_tier = 0
+	params.team1_ai_tier = int(cfg.get("enemy_ai_tier", 1))
+
+	var setup: BattleSetup = BattleSetup.new()
+	setup.terrain_seed = params.seed
+	setup.scene_params = params
+	setup.team_factions = {
+		0: String(cfg.get("player_faction", "aurelia")),
+		1: String(cfg.get("enemy_faction", "ashland")),
+	}
+
+	var probe_terrain: TerrainHeightField = TerrainHeightField.new(params.seed, params)
+	for sp_var in cfg.get("player_squads", []) as Array:
+		var sp: Dictionary = sp_var as Dictionary
+		var uid: String = String(sp.get("unit_id", ""))
+		if registry != null and not registry.has_unit(uid):
+			continue
+		var pa: Array = sp.get("pos", [0.0, 32.0]) as Array
+		var pos: Vector2 = _find_valid_field_spawn(probe_terrain, Vector2(float(pa[0]), float(pa[1])), 0)
+		setup.add_squad(0, uid, int(sp.get("count", 16)), pos, Vector2(0.0, -1.0), bool(sp.get("commander", false)), String(sp.get("formation", "line")))
+	return setup
+
+
 static func _make_roster_entry(unit_def: Dictionary, count_override: int, is_commander: bool) -> Dictionary:
 	var cnt: int = count_override if count_override > 0 else int(unit_def.get("default_squad_size", 18))
 	return {

@@ -24,10 +24,14 @@ var _bandit_tokens: Dictionary = {} # bandit_id -> Dictionary
 var _waypoint_ring: MeshInstance3D
 var _path_line_mi: MeshInstance3D
 var _path_line_mesh: ImmediateMesh
+var _path_mat: StandardMaterial3D
 
 var _hud_timer: float = 0.0
 var _anim_clock: float = 0.0
 var _space_camp_held: bool = false
+var _tut_cam_init_focus: Vector2 = Vector2.ZERO
+var _tut_cam_init_yaw: float = 0.0
+var _tut_cam_init_dist: float = 54.0
 
 
 func _ready() -> void:
@@ -62,9 +66,13 @@ func _ready() -> void:
 	_spawn_player_token()
 	_sync_bandit_tokens(0.0)
 	_sync_player_token(0.0)
+	_reset_tutorial_camera_baseline()
 
 	if is_return_from_battle:
 		GameSession.mode = "campaign"
+		var battle_retreated: bool = GameSession.last_battle_retreated
+		var battle_won: bool = (not battle_retreated) and (GameSession.last_battle_result != null) and (GameSession.last_battle_result.winner_team == 0)
+		GameSession.tutorial.on_return_to_campaign_from_battle(battle_won, battle_retreated)
 		var pos_before: Vector2 = campaign.player.pos
 		var debrief: Dictionary = campaign.apply_battle_result(GameSession.last_battle_result, GameSession.last_battle_retreated)
 		GameSession.last_battle_result = null
@@ -74,13 +82,20 @@ func _ready() -> void:
 		_sync_bandit_tokens(0.0)
 		_sync_player_token(0.0)
 		map_mesh.refresh_settlement_badges(campaign)
-		campaign.save_to_file()
+		if not campaign.is_tutorial_campaign:
+			campaign.save_to_file()
+		hud.tutorial_panel.bind_state(GameSession.tutorial)
 		hud.refresh_hud(campaign, cam_rig.focus_xz)
 		if not debrief.is_empty():
 			hud.show_post_battle_debrief(debrief)
+		hud.sync_tutorial_overlay()
 	else:
+		hud.tutorial_panel.bind_state(GameSession.tutorial)
 		hud.refresh_hud(campaign, cam_rig.focus_xz)
-		hud.show_callout("🗺 欢迎来到卡拉迪亚六国沙盘！右键行军/访城/追击，左键拖拽或 Q/E 旋转地图。", UITheme.GOLD, 4.2)
+		if GameSession.tutorial.active and GameSession.tutorial.track == "campaign":
+			hud.show_callout("新手引导已开启！跟随右上角目标一步步熟悉大世界战役操作。", Color(0.66, 0.96, 0.68), 4.0)
+		else:
+			hud.show_callout("欢迎来到卡拉迪亚六国沙盘！右键行军/访城/追击，左键拖拽或 Q/E 旋转地图。", UITheme.GOLD, 4.2)
 
 
 func _setup_environment() -> void:
@@ -136,18 +151,9 @@ func _setup_scene_nodes() -> void:
 	# Glowing waypoint target ring on ground
 	_waypoint_ring = MeshInstance3D.new()
 	_waypoint_ring.name = "WaypointRing"
-	var tm: TorusMesh = TorusMesh.new()
-	tm.inner_radius = 0.95
-	tm.outer_radius = 1.35
-	_waypoint_ring.mesh = tm
-	var wmat: StandardMaterial3D = StandardMaterial3D.new()
-	wmat.albedo_color = Color(0.98, 0.84, 0.34, 0.85)
-	wmat.emission_enabled = true
-	wmat.emission = Color(0.95, 0.78, 0.25)
-	wmat.emission_energy_multiplier = 1.2
-	wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	wmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_waypoint_ring.material_override = wmat
+	_waypoint_ring.mesh = GroundMarkerKit.flat_ring_mesh()
+	_waypoint_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_waypoint_ring.material_override = GroundMarkerKit.make_material(GroundMarkerKit.TEX_STROKE, Color(0.42, 0.26, 0.12, 0.9), 1)
 	_waypoint_ring.visible = false
 	add_child(_waypoint_ring)
 
@@ -156,11 +162,9 @@ func _setup_scene_nodes() -> void:
 	_path_line_mi = MeshInstance3D.new()
 	_path_line_mi.name = "PathLine"
 	_path_line_mi.mesh = _path_line_mesh
-	var pmat: StandardMaterial3D = StandardMaterial3D.new()
-	pmat.albedo_color = Color(0.98, 0.86, 0.38, 0.82)
-	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_path_line_mi.material_override = pmat
+	_path_line_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Pale snowy/steppe map: route in dark map ink instead of chalk.
+	_path_mat = GroundMarkerKit.make_material(GroundMarkerKit.TEX_CHEVRON, Color(0.24, 0.16, 0.10, 0.85), 1)
 	add_child(_path_line_mi)
 
 	hud = CampaignHUD.new()
@@ -180,6 +184,9 @@ func _setup_scene_nodes() -> void:
 	hud.encounter_retreat_requested.connect(_on_encounter_retreat)
 	hud.settlement_rest_started.connect(_on_settlement_rest_started)
 	hud.modal_state_changed.connect(_on_modal_state_changed)
+	hud.tutorial_toggle_requested.connect(_on_tutorial_toggle)
+	hud.tutorial_helper_requested.connect(_on_tutorial_helper)
+	hud.tutorial_finished.connect(_on_tutorial_finished)
 
 
 func _preload_unit_textures() -> void:
@@ -201,6 +208,7 @@ func _process(delta: float) -> void:
 	if not modal_open:
 		campaign.step(delta)
 		_check_pending_campaign_triggers()
+		_poll_tutorial_camera_action()
 
 	_anim_clock += delta * (campaign.time_speed if campaign.is_time_flowing() else 0.35)
 	_update_day_night_lighting()
@@ -282,13 +290,15 @@ func _handle_order_click(screen_pos: Vector2) -> void:
 	var picked_bandit: CampaignParty = _pick_bandit_near_screen(screen_pos, 42.0)
 	if picked_bandit != null:
 		campaign.order_intercept_bandit(picked_bandit.id)
-		hud.show_callout("⚔ 追击拦截：%s（%d 人）" % [picked_bandit.name_zh, picked_bandit.get_total_troops()], Color(0.98, 0.72, 0.36), 2.0)
+		_report_tutorial_action("camp_march")
+		hud.show_callout("追击拦截：%s（%d 人）" % [picked_bandit.name_zh, picked_bandit.get_total_troops()], Color(0.98, 0.72, 0.36), 2.0)
 		return
 
 	# 2. Pick settlement miniature (Village / Town / Castle)
 	var picked_settlement: CampaignSettlement = _pick_settlement_near_screen(screen_pos, 46.0)
 	if picked_settlement != null:
 		campaign.order_interact_settlement(picked_settlement.id)
+		_report_tutorial_action("camp_march")
 		_check_pending_campaign_triggers()
 		return
 
@@ -298,9 +308,10 @@ func _handle_order_click(screen_pos: Vector2) -> void:
 		var hit_pos: Vector3 = hit["pos"] as Vector3
 		var target_xz: Vector2 = Vector2(hit_pos.x, hit_pos.z)
 		if campaign.terrain.is_in_sea(target_xz.x, target_xz.y):
-			hud.show_callout("🌊 海域无法徒步通行，请选择陆地目标。", Color(0.65, 0.82, 0.96), 1.6)
+			hud.show_callout("海域无法徒步通行，请选择陆地目标。", Color(0.65, 0.82, 0.96), 1.6)
 			return
 		campaign.order_move_to(target_xz)
+		_report_tutorial_action("camp_march")
 
 
 func _check_pending_campaign_triggers() -> void:
@@ -310,6 +321,8 @@ func _check_pending_campaign_triggers() -> void:
 		var b: CampaignParty = campaign.get_bandit(campaign.pending_encounter_bandit_id)
 		if b != null:
 			hud.battle_group_modal.open_encounter(campaign, b, _unit_textures)
+			_report_tutorial_action("camp_intercept")
+			hud.sync_tutorial_overlay()
 			return
 		campaign.pending_encounter_bandit_id = ""
 	if not campaign.pending_settlement_id.is_empty():
@@ -317,6 +330,8 @@ func _check_pending_campaign_triggers() -> void:
 		campaign.pending_settlement_id = ""
 		if s != null:
 			hud.settlement_modal.open_for_settlement(campaign, s, _unit_textures)
+			_report_tutorial_action("camp_settlement")
+			hud.sync_tutorial_overlay()
 
 
 func _pick_bandit_near_screen(screen_pos: Vector2, max_px: float) -> CampaignParty:
@@ -376,9 +391,13 @@ func _create_party_token_node(party: CampaignParty, is_player: bool) -> Dictiona
 	base.mesh = cyl
 	base.position = Vector3(0.0, 0.14, 0.0)
 	var bmat: StandardMaterial3D = StandardMaterial3D.new()
-	bmat.albedo_color = Color(0.86, 0.68, 0.26) if is_player else Color.from_string(party.color_hex, Color(0.50, 0.38, 0.34))
-	bmat.metallic = 0.45 if is_player else 0.18
-	bmat.roughness = 0.42
+	# Painted wooden base (matte, desaturated faction tint) rather than glossy coloured plastic.
+	var base_col: Color = Color(0.62, 0.48, 0.24) if is_player else Color.from_string(party.color_hex, Color(0.50, 0.38, 0.34))
+	var bh: float = base_col.h
+	bmat.albedo_color = Color.from_hsv(bh, minf(base_col.s, 0.45), clampf(base_col.v * 0.8, 0.2, 0.62))
+	bmat.albedo_texture = ViewAssetUtils.load_texture(PaintedPanelStyle.GRAIN_PATH)
+	bmat.metallic = 0.0
+	bmat.roughness = 1.0
 	base.material_override = bmat
 	root.add_child(base)
 
@@ -513,17 +532,12 @@ func _sync_path_visuals() -> void:
 	_waypoint_ring.visible = true
 	_waypoint_ring.position = Vector3(tgt.x, ty + 0.28, tgt.y)
 	var pulse: float = 1.0 + sin(_anim_clock * 5.0) * 0.14
-	_waypoint_ring.scale = Vector3(pulse, 0.35, pulse)
+	_waypoint_ring.scale = Vector3(1.2 * pulse, 1.0, 1.2 * pulse)
 
 	_path_line_mesh.clear_surfaces()
-	var steps: int = 12
-	_path_line_mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
-	for i in range(steps + 1):
-		var t: float = float(i) / float(steps)
-		var pt: Vector2 = p.pos.lerp(tgt, t)
-		var y: float = campaign.terrain.get_height(pt.x, pt.y) + 0.38
-		_path_line_mesh.surface_add_vertex(Vector3(pt.x, y, pt.y))
-	_path_line_mesh.surface_end()
+	# Painted chevron route from the party to its destination (scrolls slowly toward the target).
+	var route: Array[Vector2] = [p.pos, tgt]
+	GroundMarkerKit.add_ribbon(_path_line_mesh, _path_mat, route, 1.3, 1.5, campaign.terrain.get_height, 0.3, 1.0, -_anim_clock * 0.8)
 
 
 func _update_day_night_lighting() -> void:
@@ -569,6 +583,8 @@ func _on_stop_rest_requested() -> void:
 func _open_party_modal() -> void:
 	campaign.stop_player()
 	hud.party_modal.open_modal(campaign, _unit_textures)
+	_report_tutorial_action("camp_party")
+	hud.sync_tutorial_overlay()
 
 
 func _focus_on_player() -> void:
@@ -578,14 +594,16 @@ func _focus_on_player() -> void:
 
 func _on_save_requested() -> void:
 	if campaign.save_to_file():
-		hud.show_callout("💾 战役进度已保存！", Color(0.60, 0.95, 0.62), 2.2)
+		campaign.is_tutorial_campaign = false
+		hud.show_callout("战役进度已保存！", Color(0.60, 0.95, 0.62), 2.2)
 	else:
 		hud.show_callout("⚠ 存档写入失败（请检查目录写入权限）", Color(0.98, 0.50, 0.40), 2.8)
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
 
 
 func _on_main_menu_requested() -> void:
-	campaign.save_to_file()
+	if not campaign.is_tutorial_campaign:
+		campaign.save_to_file()
 	get_tree().change_scene_to_file(MAIN_MENU_SCENE_PATH)
 
 
@@ -596,7 +614,7 @@ func _on_modal_state_changed() -> void:
 
 func _on_settlement_rest_started(_settlement_id: String) -> void:
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
-	hud.show_callout("🛏 战团正在城镇旅店休养伤员（点击顶部「结束休养」可随时启程）", UITheme.GOLD, 3.0)
+	hud.show_callout("战团正在城镇旅店休养伤员（点击顶部「结束休养」可随时启程）", UITheme.GOLD, 3.0)
 
 
 func _on_encounter_fight(
@@ -613,6 +631,7 @@ func _on_encounter_fight(
 		hud.show_callout("⚠ 无法发起战斗（请确保至少编入 1 名英雄或 1 支健康部队）", Color(0.98, 0.48, 0.38), 2.6)
 		return
 	var title: String = "%s vs %s" % [campaign.player.name_zh, enemy_name]
+	GameSession.tutorial.on_enter_battle_from_campaign()
 	GameSession.enter_campaign_battle(
 		campaign,
 		setup,
@@ -647,9 +666,12 @@ func _on_encounter_auto_resolve(
 	_sync_player_token(0.0)
 	_sync_path_visuals()
 	map_mesh.refresh_settlement_badges(campaign)
-	campaign.save_to_file()
+	if not campaign.is_tutorial_campaign:
+		campaign.save_to_file()
+	_report_tutorial_action("camp_auto_resolved")
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
 	hud.show_post_battle_debrief(debrief)
+	hud.sync_tutorial_overlay()
 
 
 func _on_encounter_retreat(bandit_id: String) -> void:
@@ -657,3 +679,80 @@ func _on_encounter_retreat(bandit_id: String) -> void:
 	_sync_player_token(0.0)
 	_sync_bandit_tokens(0.0)
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
+
+
+# =========================================================================
+# Beginner Tutorial Integration
+# =========================================================================
+
+func _reset_tutorial_camera_baseline() -> void:
+	if cam_rig == null:
+		return
+	_tut_cam_init_focus = cam_rig.target_focus_xz
+	_tut_cam_init_yaw = cam_rig.target_yaw_rad
+	_tut_cam_init_dist = cam_rig.target_distance
+
+
+func _poll_tutorial_camera_action() -> void:
+	if not GameSession.tutorial.active or GameSession.tutorial.track != "campaign":
+		return
+	if GameSession.tutorial.get_current_step_id() != "camp_camera":
+		return
+	if cam_rig == null:
+		return
+	var moved: bool = cam_rig.target_focus_xz.distance_to(_tut_cam_init_focus) >= 4.5
+	var rotated: bool = absf(cam_rig.target_yaw_rad - _tut_cam_init_yaw) >= 0.14
+	var zoomed: bool = absf(cam_rig.target_distance - _tut_cam_init_dist) >= 5.0
+	if moved or rotated or zoomed:
+		_report_tutorial_action("camp_camera")
+
+
+func _report_tutorial_action(action_id: String) -> void:
+	if not GameSession.tutorial.active or GameSession.tutorial.track != "campaign":
+		return
+	var res: Dictionary = GameSession.tutorial.report_action(action_id)
+	if bool(res.get("matched", false)):
+		hud.tutorial_panel.notify_action_result(res)
+
+
+func _on_tutorial_toggle() -> void:
+	if GameSession.tutorial.active and GameSession.tutorial.track == "campaign":
+		GameSession.tutorial.stop_tutorial(false)
+		hud.sync_tutorial_overlay()
+		hud.show_callout("已关闭战役新手引导（随时可再点左下角「教程」开启）", UITheme.TEXT_MAIN, 2.2)
+	else:
+		GameSession.tutorial.start_campaign_tutorial()
+		_reset_tutorial_camera_baseline()
+		hud.tutorial_panel.bind_state(GameSession.tutorial)
+		hud.sync_tutorial_overlay()
+		hud.show_callout("战役新手引导已开启！跟随右上角指引逐步熟悉操作。", Color(0.66, 0.96, 0.68), 2.8)
+
+
+func _on_tutorial_helper(action_id: String) -> void:
+	if campaign == null or campaign.player == null:
+		return
+	match action_id:
+		"focus_nearest_settlement":
+			var s: CampaignSettlement = campaign.find_nearest_settlement(campaign.player.pos, true)
+			if s != null:
+				cam_rig.focus_on(s.pos)
+				hud.show_callout("已定位附近城镇「%s」—— 鼠标右键点击它即可入城！" % s.name_zh, UITheme.GOLD, 3.0)
+		"open_party_modal":
+			if not hud.is_any_modal_open():
+				_open_party_modal()
+		"focus_nearest_bandit":
+			var b: CampaignParty = campaign.find_nearest_weak_bandit(campaign.player.pos)
+			if b != null:
+				cam_rig.focus_on(b.pos)
+				hud.show_callout("已定位「%s」（%d人）—— 鼠标右键点击它即可追击拦截！" % [b.name_zh, b.get_total_troops()], Color(0.98, 0.78, 0.40), 3.0)
+			else:
+				hud.show_callout("⚠ 附近暂无盗匪，可先按住 Space 扎营推进时间等待刷新。", UITheme.TEXT_MAIN, 2.4)
+		"launch_battle_tutorial":
+			if not campaign.is_tutorial_campaign:
+				campaign.save_to_file()
+			GameSession.start_tutorial_skirmish_mode()
+			get_tree().change_scene_to_file(BATTLE_SCENE_PATH)
+
+
+func _on_tutorial_finished(_track: String) -> void:
+	hud.show_callout("恭喜完成新手引导！现在可以自由驰骋卡拉迪亚六国沙盘！", Color(0.66, 0.98, 0.68), 3.8)

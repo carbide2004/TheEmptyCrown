@@ -59,7 +59,7 @@ func _build_ui() -> void:
 	# Header
 	var header: HBoxContainer = HBoxContainer.new()
 	main_vb.add_child(header)
-	var title: Label = UITheme.make_label("🛡 佣兵战团管理 · 兵种分支进阶与行囊", 22, UITheme.GOLD)
+	var title: Label = UITheme.make_label("佣兵战团管理 · 兵种分支进阶与行囊", 22, UITheme.GOLD)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 
@@ -98,7 +98,7 @@ func _build_ui() -> void:
 	hero_scroll.add_child(_heroes_vbox)
 
 	left_vb.add_child(HSeparator.new())
-	left_vb.add_child(UITheme.make_label("⚔ 常规部曲与分支进阶（点击 +1 · Shift+点击 +5 · Ctrl+点击 全部）", 15, UITheme.GOLD))
+	left_vb.add_child(UITheme.make_label("常规部曲与分支进阶（点击 +1 · Shift+点击 +5 · Ctrl+点击 全部）", 15, UITheme.GOLD))
 	var troop_scroll: ScrollContainer = ScrollContainer.new()
 	troop_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left_vb.add_child(troop_scroll)
@@ -117,7 +117,7 @@ func _build_ui() -> void:
 	right_vb.add_theme_constant_override("separation", 8)
 	cols.add_child(right_vb)
 
-	right_vb.add_child(UITheme.make_label("⛓ 押解俘虏（可在城镇酒馆赎卖换金）", 14, UITheme.GOLD))
+	right_vb.add_child(UITheme.make_label("押解俘虏（可在城镇酒馆赎卖换金）", 14, UITheme.GOLD))
 	var pris_scroll: ScrollContainer = ScrollContainer.new()
 	pris_scroll.custom_minimum_size = Vector2(0.0, 155.0)
 	right_vb.add_child(pris_scroll)
@@ -127,7 +127,7 @@ func _build_ui() -> void:
 	pris_scroll.add_child(_prisoners_vbox)
 
 	right_vb.add_child(HSeparator.new())
-	right_vb.add_child(UITheme.make_label("🎒 粮草 · 战利品与佣兵悬赏", 14, UITheme.GOLD))
+	right_vb.add_child(UITheme.make_label("粮草 · 战利品与佣兵悬赏", 14, UITheme.GOLD))
 	var sup_scroll: ScrollContainer = ScrollContainer.new()
 	sup_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_vb.add_child(sup_scroll)
@@ -205,7 +205,7 @@ func _refresh() -> void:
 	var days_left: float = p.get_food_days_remaining(rules)
 	var variety_bonus: float = p.get_food_morale_bonus(_campaign.food_catalog)
 	_supplies_vbox.add_child(UITheme.make_label(
-		"🍞 剩余口粮：约 %.1f 天（种类 %d · 士气加成 +%.1f）" % [days_left, p.get_food_variety_count(), variety_bonus],
+		"剩余口粮：约 %.1f 天（种类 %d · 士气加成 +%.1f）" % [days_left, p.get_food_variety_count(), variety_bonus],
 		13, Color(0.66, 0.90, 0.62) if days_left >= 4.0 else Color(0.98, 0.48, 0.36)
 	))
 	for f_var in _campaign.food_catalog:
@@ -221,7 +221,7 @@ func _refresh() -> void:
 	_supplies_vbox.add_child(HSeparator.new())
 	var loot_val: int = p.get_total_loot_value()
 	_supplies_vbox.add_child(UITheme.make_label(
-		"💰 战利品包裹（总估价 %d 第纳尔，至任意城镇出售）：" % loot_val,
+		"战利品包裹（总估价 %d 第纳尔，至任意城镇出售）：" % loot_val,
 		13, UITheme.GOLD
 	))
 	if p.loot_items.is_empty():
@@ -234,7 +234,7 @@ func _refresh() -> void:
 			))
 
 	_supplies_vbox.add_child(HSeparator.new())
-	_supplies_vbox.add_child(UITheme.make_label("📜 当前佣兵悬赏令：", 13, UITheme.GOLD))
+	_supplies_vbox.add_child(UITheme.make_label("当前佣兵悬赏令：", 13, UITheme.GOLD))
 	if _campaign.active_bounty.is_empty():
 		_supplies_vbox.add_child(UITheme.make_label("  尚未接取悬赏（可前往六国任意城镇酒馆接取）", 12, UITheme.TEXT_DIM))
 	else:
@@ -291,7 +291,7 @@ func _add_hero_row(h: CampaignHero) -> void:
 	title_hb.add_theme_constant_override("separation", 8)
 	info_vb.add_child(title_hb)
 	title_hb.add_child(UITheme.make_label(
-		"%s%s（%s） Lv.%d · %s · %s" % ["★ " if h.is_player else "⚔ ", h.name_zh, h.title_zh, h.level, mnt_s, role_zh],
+		"%s%s（%s） Lv.%d · %s · %s" % ["★ " if h.is_player else "", h.name_zh, h.title_zh, h.level, mnt_s, role_zh],
 		13, UITheme.GOLD if h.is_player else UITheme.TEXT_MAIN
 	))
 	title_hb.add_child(UITheme.make_label("[%s]" % h.get_status_label_zh(), 11, status_col))
@@ -323,7 +323,7 @@ func _add_hero_row(h: CampaignHero) -> void:
 		var sp_hb: HBoxContainer = HBoxContainer.new()
 		sp_hb.add_theme_constant_override("separation", 6)
 		outer_vb.add_child(sp_hb)
-		sp_hb.add_child(UITheme.make_label("⭐ 可分配属性点：%d →" % h.stat_points, 12, Color(0.58, 0.96, 0.56)))
+		sp_hb.add_child(UITheme.make_label("可分配属性点：%d →" % h.stat_points, 12, Color(0.58, 0.96, 0.56)))
 		var stat_specs: Array[Array] = [
 			["vigor", "+1 体魄(血/甲)"],
 			["martial", "+1 武艺(攻/劈)"],
@@ -338,7 +338,7 @@ func _add_hero_row(h: CampaignHero) -> void:
 			btn_st.pressed.connect(func() -> void:
 				var res: Dictionary = _campaign.spend_hero_stat_point(hid_cap, s_key)
 				if bool(res.get("ok", false)):
-					_lbl_feedback.text = "⭐ %s 完成了属性提升！" % String(res.get("hero_name_zh", ""))
+					_lbl_feedback.text = "%s 完成了属性提升！" % String(res.get("hero_name_zh", ""))
 					party_changed.emit()
 					_refresh()
 			)
@@ -460,7 +460,7 @@ func _add_troop_row(st: Dictionary) -> void:
 				var res: Dictionary = p.upgrade_troop(uid, target_id, req_count, reg, rules)
 				if bool(res.get("ok", false)):
 					var up_n: int = int(res["upgraded"])
-					var prefix: String = "✨ 批量晋升" if up_n > 1 else "✨ 晋升成功！"
+					var prefix: String = "批量晋升" if up_n > 1 else "晋升成功！"
 					_lbl_feedback.text = "%s %d 名士兵进阶为 %s（-%d 第纳尔）。" % [prefix, up_n, String(res["to_name_zh"]), int(res["gold_spent"])]
 					party_changed.emit()
 					_refresh()

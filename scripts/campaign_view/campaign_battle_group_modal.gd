@@ -82,7 +82,7 @@ func _build_ui() -> void:
 	main_vb.add_theme_constant_override("separation", 9)
 	modal.add_child(main_vb)
 
-	_lbl_title = UITheme.make_label("⚔ 遭遇敌军 · 战前自由编组", 22, UITheme.GOLD)
+	_lbl_title = UITheme.make_label("遭遇敌军 · 战前自由编组", 22, UITheme.GOLD)
 	_lbl_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	main_vb.add_child(_lbl_title)
 
@@ -127,7 +127,7 @@ func _build_ui() -> void:
 	_lbl_deploy_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tool_hb.add_child(_lbl_deploy_summary)
 
-	var btn_smart: Button = UITheme.make_button("⚡ 智能自动编组", Vector2(138.0, 32.0), 12)
+	var btn_smart: Button = UITheme.make_button("智能自动编组", Vector2(138.0, 32.0), 12)
 	btn_smart.pressed.connect(func() -> void:
 		if _campaign != null and _campaign.player != null:
 			_groups = _campaign.player.build_default_battle_groups(_campaign.registry, _max_squads)
@@ -156,7 +156,7 @@ func _build_ui() -> void:
 	left_vb.size_flags_stretch_ratio = 1.0
 	left_vb.add_theme_constant_override("separation", 6)
 	cols.add_child(left_vb)
-	left_vb.add_child(UITheme.make_label("🛡 我方可用兵力池（未编入的士兵留守预备，不参战）", 14, UITheme.TEXT_MAIN))
+	left_vb.add_child(UITheme.make_label("我方可用兵力池（未编入的士兵留守预备，不参战）", 14, UITheme.TEXT_MAIN))
 
 	var pool_scroll: ScrollContainer = ScrollContainer.new()
 	pool_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -174,7 +174,7 @@ func _build_ui() -> void:
 	right_vb.size_flags_stretch_ratio = 1.45
 	right_vb.add_theme_constant_override("separation", 6)
 	cols.add_child(right_vb)
-	_lbl_groups_header = UITheme.make_label("⚔ 出战战术编组（可自由拆分/调整人数/阵型 · 组上限 %d 队）" % _max_squads, 14, UITheme.GOLD)
+	_lbl_groups_header = UITheme.make_label("出战战术编组（可自由拆分/调整人数/阵型 · 组上限 %d 队）" % _max_squads, 14, UITheme.GOLD)
 	right_vb.add_child(_lbl_groups_header)
 
 	var grp_scroll: ScrollContainer = ScrollContainer.new()
@@ -193,7 +193,7 @@ func _build_ui() -> void:
 	footer.add_theme_constant_override("separation", 18)
 	main_vb.add_child(footer)
 
-	var btn_retreat: Button = UITheme.make_button("🏃 尝试撤退脱离", Vector2(165.0, 44.0), 14)
+	var btn_retreat: Button = UITheme.make_button("尝试撤退脱离", Vector2(165.0, 44.0), 14)
 	btn_retreat.pressed.connect(func() -> void:
 		if _bandit != null:
 			visible = false
@@ -201,7 +201,7 @@ func _build_ui() -> void:
 	)
 	footer.add_child(btn_retreat)
 
-	_btn_auto = UITheme.make_button("🎲 坐镇指挥 · 自动结算", Vector2(205.0, 44.0), 14)
+	_btn_auto = UITheme.make_button("坐镇指挥 · 自动结算", Vector2(205.0, 44.0), 14)
 	_btn_auto.pressed.connect(func() -> void:
 		if _bandit != null and (not _groups.is_empty() or not _deployed_hero_ids.is_empty()):
 			visible = false
@@ -209,7 +209,7 @@ func _build_ui() -> void:
 	)
 	footer.add_child(_btn_auto)
 
-	_btn_fight = UITheme.make_button("⚔ 亲自指挥 · 进入 3D 战场！", Vector2(265.0, 46.0), 16)
+	_btn_fight = UITheme.make_button("亲自指挥 · 进入 3D 战场！", Vector2(265.0, 46.0), 16)
 	_btn_fight.add_theme_color_override("font_color", UITheme.GOLD)
 	_btn_fight.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color(0.32, 0.24, 0.12, 0.96), UITheme.GOLD, 2, 5, 10.0, 6.0))
 	_btn_fight.pressed.connect(func() -> void:
@@ -233,11 +233,11 @@ func _refresh() -> void:
 
 	var boss_list: Array[CampaignHero] = _bandit.get_living_heroes()
 	var enemy_total_n: int = _bandit.get_total_troops() + boss_list.size()
-	_lbl_title.text = "⚔ 遭遇 %s（%d 人）— 战前英雄与编组" % [_bandit.name_zh, enemy_total_n]
+	_lbl_title.text = "遭遇 %s（%d 人）— 战前英雄与编组" % [_bandit.name_zh, enemy_total_n]
 	if _lbl_groups_header != null:
 		var hk_start: int = _deployed_hero_ids.size() + 1
 		var hk_end: int = _deployed_hero_ids.size() + _max_squads
-		_lbl_groups_header.text = "⚔ 常规部曲编组（快捷键 [%d]~[%d] · 组上限 %d 队 · 主帅由英雄担任）" % [hk_start, hk_end, _max_squads]
+		_lbl_groups_header.text = "常规部曲编组（快捷键 [%d]~[%d] · 组上限 %d 队 · 主帅由英雄担任）" % [hk_start, hk_end, _max_squads]
 
 	# Populate Hero Deployment Strip
 	if _lbl_heroes_header != null:
@@ -265,18 +265,18 @@ func _refresh() -> void:
 	var e_str: float = _bandit.get_combat_strength(reg, _campaign.hero_rules)
 	var odds_str: String = "我方占优" if deployed_str >= e_str * 1.2 else ("势均力敌" if deployed_str >= e_str * 0.85 else "敌军凶悍！")
 	var pris_n: int = _bandit.get_total_prisoners()
-	var pris_tag: String = ("   |   ⛓ 押解俘虏 %d 人（战胜可解救！）" % pris_n) if pris_n > 0 else ""
+	var pris_tag: String = ("   |   押解俘虏 %d 人（战胜可解救！）" % pris_n) if pris_n > 0 else ""
 	_lbl_enemy_intel.text = "敌军构成：%s   |   出战战力：我方 %.0f vs 敌方 %.0f（%s）%s" % [
 		"、".join(e_parts), deployed_str, e_str, odds_str, pris_tag
 	]
 
 	var feat: Dictionary = _campaign.get_encounter_terrain_preview()
 	var biome_zh: String = _biome_label_zh(String(feat.get("biome", "temperate")))
-	_lbl_terrain_intel.text = "📍 当地战场环境：%s   ·   起伏 %.0f%%   ·   林木 %.0f%%   ·   %s" % [
+	_lbl_terrain_intel.text = "当地战场环境：%s   ·   起伏 %.0f%%   ·   林木 %.0f%%   ·   %s" % [
 		biome_zh,
 		float(feat.get("ruggedness", 0.5)) * 100.0,
 		float(feat.get("forest_density", 0.4)) * 100.0,
-		"🌊 临近河谷渡口" if bool(feat.get("has_river", false)) else "开阔地形",
+		"临近河谷渡口" if bool(feat.get("has_river", false)) else "开阔地形",
 	]
 
 	# Compute assigned counts per unit_id
@@ -322,7 +322,7 @@ func _refresh() -> void:
 
 	# Populate Right Configured Squads
 	if _groups.is_empty():
-		_groups_vbox.add_child(UITheme.make_label("尚未配置出战编组：请从左侧点击「+新建组」或点击上方「⚡ 智能自动编组」。", 13, UITheme.TEXT_DIM))
+		_groups_vbox.add_child(UITheme.make_label("尚未配置出战编组：请从左侧点击「+新建组」或点击上方「智能自动编组」。", 13, UITheme.TEXT_DIM))
 	else:
 		for i in range(_groups.size()):
 			var g: Dictionary = _groups[i]
@@ -491,7 +491,7 @@ func _add_group_row(idx: int, g: Dictionary, free_for_unit: int) -> void:
 	)
 	hb.add_child(btn_dn)
 
-	var btn_del: Button = UITheme.make_button("✕", Vector2(26.0, 28.0), 12)
+	var btn_del: Button = UITheme.make_button("×", Vector2(26.0, 28.0), 12)
 	btn_del.pressed.connect(func() -> void:
 		_groups.remove_at(idx)
 		_refresh()

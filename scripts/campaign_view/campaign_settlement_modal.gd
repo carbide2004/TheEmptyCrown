@@ -90,7 +90,7 @@ func _refresh() -> void:
 	var fdef: Dictionary = _campaign.registry.get_faction(s.faction_id)
 	var fname: String = String(fdef.get("name_zh", s.faction_id))
 	var kind_zh: String = "大城镇" if s.kind == "town" else ("要塞城堡" if s.kind == "castle" else "村庄")
-	var icon: String = "🏰 " if s.kind == "town" else ("🛡 " if s.kind == "castle" else "🏡 ")
+	var icon: String = "" if s.kind == "town" else ("" if s.kind == "castle" else "")
 
 	_lbl_title.text = "%s%s（%s · %s）" % [icon, s.name_zh, kind_zh, fname]
 	_lbl_subtitle.text = "%s   |   我方第纳尔：%d   ·   兵力：%d/%d（伤 %d）   ·   英雄：%d 人   ·   剩余口粮：%.1f 天" % [
@@ -170,7 +170,7 @@ func _build_village_body() -> void:
 	btn_r1.disabled = (s.recruits_available <= 0 or p.gold < s.recruit_cost or p.get_total_troops() >= p.get_party_limit(_campaign.rules))
 	btn_r1.pressed.connect(func() -> void:
 		var res: Dictionary = _campaign.recruit_from_village(s.id, 1)
-		_lbl_feedback.text = ("✅ 招募了 %d 名 %s！" % [int(res["recruited"]), String(res["unit_name_zh"])]) if bool(res.get("ok", false)) else String(res.get("reason", ""))
+		_lbl_feedback.text = ("招募了 %d 名 %s！" % [int(res["recruited"]), String(res["unit_name_zh"])]) if bool(res.get("ok", false)) else String(res.get("reason", ""))
 		state_changed.emit()
 		_refresh()
 	)
@@ -182,7 +182,7 @@ func _build_village_body() -> void:
 	btn_all.add_theme_color_override("font_color", UITheme.GOLD)
 	btn_all.pressed.connect(func() -> void:
 		var res: Dictionary = _campaign.recruit_from_village(s.id, s.recruits_available)
-		_lbl_feedback.text = ("✅ 招募了 %d 名 %s！" % [int(res["recruited"]), String(res["unit_name_zh"])]) if bool(res.get("ok", false)) else String(res.get("reason", ""))
+		_lbl_feedback.text = ("招募了 %d 名 %s！" % [int(res["recruited"]), String(res["unit_name_zh"])]) if bool(res.get("ok", false)) else String(res.get("reason", ""))
 		state_changed.emit()
 		_refresh()
 	)
@@ -207,11 +207,11 @@ func _build_town_body() -> void:
 	var c1_vb: VBoxContainer = VBoxContainer.new()
 	c1_vb.add_theme_constant_override("separation", 7)
 	c1.add_child(c1_vb)
-	c1_vb.add_child(UITheme.make_label("🍞 城镇市场 · 补给与战利品", 15, UITheme.GOLD))
+	c1_vb.add_child(UITheme.make_label("城镇市场 · 补给与战利品", 15, UITheme.GOLD))
 
 	var loot_val: int = p.get_total_loot_value()
 	var btn_sell_loot: Button = UITheme.make_button(
-		"💰 出售全部战利品（+%d 第纳尔）" % loot_val if loot_val > 0 else "💰 暂无可出售战利品",
+		"出售全部战利品（+%d 第纳尔）" % loot_val if loot_val > 0 else "暂无可出售战利品",
 		Vector2(0.0, 38.0), 13
 	)
 	btn_sell_loot.disabled = (loot_val <= 0)
@@ -219,7 +219,7 @@ func _build_town_body() -> void:
 		btn_sell_loot.add_theme_color_override("font_color", UITheme.GOLD)
 	btn_sell_loot.pressed.connect(func() -> void:
 		var res: Dictionary = _campaign.sell_all_loot_at_town(s.id)
-		_lbl_feedback.text = ("💰 售出 %d 件战利品，入账 +%d 第纳尔！" % [int(res["items_sold"]), int(res["gold_earned"])]) if bool(res.get("ok", false)) else String(res.get("reason", ""))
+		_lbl_feedback.text = ("售出 %d 件战利品，入账 +%d 第纳尔！" % [int(res["items_sold"]), int(res["gold_earned"])]) if bool(res.get("ok", false)) else String(res.get("reason", ""))
 		state_changed.emit()
 		_refresh()
 	)
@@ -247,7 +247,7 @@ func _build_town_body() -> void:
 		btn_buy.disabled = (stock <= 0 or p.gold < price)
 		btn_buy.pressed.connect(func() -> void:
 			var res: Dictionary = _campaign.buy_food_from_town(s.id, fid, 1)
-			_lbl_feedback.text = ("🍞 购入 1 份 %s（-%d 第纳尔）。" % [String(spec.get("name_zh", fid)), int(res["gold_spent"])]) if bool(res.get("ok", false)) else String(res.get("reason", ""))
+			_lbl_feedback.text = ("购入 1 份 %s（-%d 第纳尔）。" % [String(spec.get("name_zh", fid)), int(res["gold_spent"])]) if bool(res.get("ok", false)) else String(res.get("reason", ""))
 			state_changed.emit()
 			_refresh()
 		)
@@ -262,12 +262,12 @@ func _build_town_body() -> void:
 	var c2_vb: VBoxContainer = VBoxContainer.new()
 	c2_vb.add_theme_constant_override("separation", 8)
 	c2.add_child(c2_vb)
-	c2_vb.add_child(UITheme.make_label("🍺 城镇酒馆 · 赎俘、佣兵与休养", 15, UITheme.GOLD))
+	c2_vb.add_child(UITheme.make_label("城镇酒馆 · 赎俘、佣兵与休养", 15, UITheme.GOLD))
 
 	var pris_n: int = p.get_total_prisoners()
 	var pris_val: int = p.get_total_prisoner_ransom(_campaign.registry, _campaign.rules)
 	var btn_ransom: Button = UITheme.make_button(
-		"⛓ 赎卖全部俘虏（%d 人 · +%d 第纳尔）" % [pris_n, pris_val] if pris_n > 0 else "⛓ 当前无押解俘虏",
+		"赎卖全部俘虏（%d 人 · +%d 第纳尔）" % [pris_n, pris_val] if pris_n > 0 else "当前无押解俘虏",
 		Vector2(0.0, 36.0), 13
 	)
 	btn_ransom.disabled = (pris_n <= 0)
@@ -275,7 +275,7 @@ func _build_town_body() -> void:
 		btn_ransom.add_theme_color_override("font_color", UITheme.GOLD)
 	btn_ransom.pressed.connect(func() -> void:
 		var res: Dictionary = _campaign.ransom_all_prisoners_at_town(s.id)
-		_lbl_feedback.text = ("⛓ 赎卖 %d 名俘虏，获得 +%d 第纳尔！" % [int(res["prisoners_sold"]), int(res["gold_earned"])]) if bool(res.get("ok", false)) else String(res.get("reason", ""))
+		_lbl_feedback.text = ("赎卖 %d 名俘虏，获得 +%d 第纳尔！" % [int(res["prisoners_sold"]), int(res["gold_earned"])]) if bool(res.get("ok", false)) else String(res.get("reason", ""))
 		state_changed.emit()
 		_refresh()
 	)
@@ -284,7 +284,7 @@ func _build_town_body() -> void:
 	var rest_cost: int = int(_campaign.rules.get("town_rest_cost_per_day", 25))
 	var needs_rest: bool = (p.get_wounded_troops() > 0 or p.has_any_wounded_hero() or p.morale < 88.0)
 	var btn_rest: Button = UITheme.make_button(
-		("🛏 旅店休养伤员与英雄（%d 第纳尔/天 · 加速恢复韧性）" % rest_cost) if needs_rest else "🛏 全员士兵与英雄健康（无需休养）",
+		("旅店休养伤员与英雄（%d 第纳尔/天 · 加速恢复韧性）" % rest_cost) if needs_rest else "全员士兵与英雄健康（无需休养）",
 		Vector2(0.0, 36.0), 12
 	)
 	btn_rest.disabled = (not needs_rest or p.gold < rest_cost)
@@ -299,7 +299,7 @@ func _build_town_body() -> void:
 	c2_vb.add_child(btn_rest)
 
 	c2_vb.add_child(HSeparator.new())
-	c2_vb.add_child(UITheme.make_label("🌟 酒馆知名同伴（英雄单位 · 可练级加点）：", 13, UITheme.GOLD))
+	c2_vb.add_child(UITheme.make_label("酒馆知名同伴（英雄单位 · 可练级加点）：", 13, UITheme.GOLD))
 	if s.tavern_companions.is_empty():
 		c2_vb.add_child(UITheme.make_label("本城酒馆目前暂无可招募的英雄同伴，可走访其他王国都城。", 11, UITheme.TEXT_DIM))
 	else:
@@ -331,14 +331,14 @@ func _build_town_body() -> void:
 				btn_hire_h.add_theme_color_override("font_color", Color(0.62, 0.96, 0.62))
 			btn_hire_h.pressed.connect(func() -> void:
 				var res: Dictionary = _campaign.hire_tavern_companion(s.id, hid_c)
-				_lbl_feedback.text = ("🌟 英雄同伴 %s 已加入战团！" % String(res["hero_name_zh"])) if bool(res.get("ok", false)) else String(res.get("reason", ""))
+				_lbl_feedback.text = ("英雄同伴 %s 已加入战团！" % String(res["hero_name_zh"])) if bool(res.get("ok", false)) else String(res.get("reason", ""))
 				state_changed.emit()
 				_refresh()
 			)
 			h_hb.add_child(btn_hire_h)
 
 	c2_vb.add_child(HSeparator.new())
-	c2_vb.add_child(UITheme.make_label("⚔ 酒馆待雇佣兵：", 13, UITheme.GOLD))
+	c2_vb.add_child(UITheme.make_label("酒馆待雇佣兵：", 13, UITheme.GOLD))
 	if s.tavern_mercenaries.is_empty():
 		c2_vb.add_child(UITheme.make_label("今日酒馆暂无待雇佣兵，明日再来查看。", 12, UITheme.TEXT_DIM))
 	else:
@@ -361,7 +361,7 @@ func _build_town_body() -> void:
 			btn_h1.disabled = (p.gold < cost_u or p.get_total_troops() >= p.get_party_limit(_campaign.rules, _campaign.hero_rules))
 			btn_h1.pressed.connect(func() -> void:
 				var res: Dictionary = _campaign.hire_tavern_mercenary(s.id, idx_cap, 1)
-				_lbl_feedback.text = ("⚔ 雇佣了 %d 名 %s！" % [int(res["hired"]), String(res["unit_name_zh"])]) if bool(res.get("ok", false)) else String(res.get("reason", ""))
+				_lbl_feedback.text = ("雇佣了 %d 名 %s！" % [int(res["hired"]), String(res["unit_name_zh"])]) if bool(res.get("ok", false)) else String(res.get("reason", ""))
 				state_changed.emit()
 				_refresh()
 			)
@@ -376,7 +376,7 @@ func _build_town_body() -> void:
 	var c3_vb: VBoxContainer = VBoxContainer.new()
 	c3_vb.add_theme_constant_override("separation", 8)
 	c3.add_child(c3_vb)
-	c3_vb.add_child(UITheme.make_label("📜 佣兵行会 · 清剿悬赏令", 15, UITheme.GOLD))
+	c3_vb.add_child(UITheme.make_label("佣兵行会 · 清剿悬赏令", 15, UITheme.GOLD))
 
 	var ab: Dictionary = _campaign.active_bounty
 	if not ab.is_empty():
@@ -397,11 +397,11 @@ func _build_town_body() -> void:
 		c3_vb.add_child(binfo)
 
 		if is_issuer and done:
-			var btn_claim: Button = UITheme.make_button("🏆 交付悬赏 · 领取赏金！", Vector2(0.0, 42.0), 14)
+			var btn_claim: Button = UITheme.make_button("交付悬赏 · 领取赏金！", Vector2(0.0, 42.0), 14)
 			btn_claim.add_theme_color_override("font_color", UITheme.GOLD)
 			btn_claim.pressed.connect(func() -> void:
 				var res: Dictionary = _campaign.turn_in_bounty(s.id)
-				_lbl_feedback.text = ("🏆 悬赏交付！获得 +%d 第纳尔，+%d 声望！" % [int(res["gold_earned"]), int(res["renown_earned"])]) if bool(res.get("ok", false)) else String(res.get("reason", ""))
+				_lbl_feedback.text = ("悬赏交付！获得 +%d 第纳尔，+%d 声望！" % [int(res["gold_earned"]), int(res["renown_earned"])]) if bool(res.get("ok", false)) else String(res.get("reason", ""))
 				state_changed.emit()
 				_refresh()
 			)
@@ -425,11 +425,11 @@ func _build_town_body() -> void:
 		oinfo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		c3_vb.add_child(oinfo)
 
-		var btn_accept: Button = UITheme.make_button("📜 接取悬赏令", Vector2(0.0, 42.0), 14)
+		var btn_accept: Button = UITheme.make_button("接取悬赏令", Vector2(0.0, 42.0), 14)
 		btn_accept.add_theme_color_override("font_color", UITheme.GOLD)
 		btn_accept.pressed.connect(func() -> void:
 			var res: Dictionary = _campaign.accept_town_bounty(s.id)
-			_lbl_feedback.text = "📜 已接取 %s 的清剿悬赏令！" % s.name_zh if bool(res.get("ok", false)) else String(res.get("reason", ""))
+			_lbl_feedback.text = "已接取 %s 的清剿悬赏令！" % s.name_zh if bool(res.get("ok", false)) else String(res.get("reason", ""))
 			state_changed.emit()
 			_refresh()
 		)
@@ -448,7 +448,7 @@ func _build_castle_body() -> void:
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
 	card.add_child(vb)
-	vb.add_child(UITheme.make_label("🛡 军事要塞 — %s" % s.name_zh, 18, UITheme.GOLD))
+	vb.add_child(UITheme.make_label("军事要塞 — %s" % s.name_zh, 18, UITheme.GOLD))
 	var desc: Label = UITheme.make_label(
 		"所属势力：%s\n\n%s\n\n目前你的佣兵团尚未宣誓效忠王国或攻打城堡。请先通过清剿盗匪、完成城镇悬赏、扩充高阶精锐战团来积累声望与军费；后续版本将开放封臣效忠与云梯攻城夺堡。" % [
 			String(fdef.get("name_zh", s.faction_id)),

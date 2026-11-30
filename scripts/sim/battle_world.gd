@@ -53,6 +53,10 @@ var _next_projectile_id: int = 1
 var _slot_recalc_timer: float = 0.0
 var _step_parity: bool = false
 var _team_has_commander_setup: Dictionary = {0: false, 1: false}
+var _next_squad_id: int = 1
+var _next_soldier_id: int = 1
+## When true the battle never ends on its own (scripted scenarios that bring enemies in stages).
+var hold_battle_end: bool = false
 
 
 func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai_team_1: bool = true) -> bool:
@@ -103,61 +107,12 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 	}
 	_team_has_commander_setup = {0: false, 1: false}
 
-	var next_squad_id: int = 1
-	var next_soldier_id: int = 1
+	_next_squad_id = 1
+	_next_soldier_id = 1
+	hold_battle_end = false
 
 	for spec in setup.squads:
-		var team: int = int(spec.get("team", 0))
-		var unit_id: String = String(spec.get("unit_id", ""))
-		var udef_override: Dictionary = spec.get("unit_def_override", {}) as Dictionary
-		var unit_def: Dictionary = udef_override if not udef_override.is_empty() else registry.get_unit(unit_id)
-		if unit_def.is_empty():
-			push_error("BattleWorld: Unknown unit_id '%s' in BattleSetup." % unit_id)
-			continue
-
-		var count: int = int(spec.get("count", int(unit_def.get("default_squad_size", 16))))
-		var start_pos: Vector2 = terrain.clamp_position(spec.get("start_pos", Vector2.ZERO) as Vector2, 5.0)
-		var facing: Vector2 = spec.get("facing", Vector2(0.0, -1.0 if team == 0 else 1.0)) as Vector2
-		var is_cmd: bool = bool(spec.get("is_commander", false))
-		if is_cmd:
-			_team_has_commander_setup[team] = true
-
-		var form_id: String = String(spec.get("formation_id", ""))
-		if form_id.is_empty():
-			form_id = _default_formation_for_unit(unit_def)
-		var form_def: Dictionary = registry.get_formation(form_id)
-
-		var sq: SquadSim = SquadSim.new()
-		sq.start_hp_ratio = float(spec.get("start_hp_ratio", 1.0))
-		next_soldier_id = sq.setup(
-			next_squad_id,
-			team,
-			unit_id,
-			unit_def,
-			form_id,
-			form_def,
-			count,
-			start_pos,
-			facing,
-			is_cmd,
-			next_soldier_id,
-			rng
-		)
-		if not String(spec.get("hero_id", "")).is_empty():
-			sq.hero_id = String(spec.get("hero_id", ""))
-			sq.is_hero_squad = true
-		next_squad_id += 1
-
-		squads.append(sq)
-		squad_by_id[sq.id] = sq
-		for s in sq.soldiers:
-			if siege_layout != null:
-				s.pos = siege_layout.resolve_movement(start_pos, terrain.clamp_position(s.pos, 2.5), s.mounted)
-				s.target_slot = s.pos
-			all_soldiers.append(s)
-			soldier_by_id[s.id] = s
-		if siege_layout != null:
-			sq.refresh_cache()
+		spawn_squad(spec)
 
 	if siege_layout != null:
 		siege_engines = siege_layout.create_default_engines()
@@ -171,6 +126,65 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 
 	spatial_grid.rebuild(all_soldiers)
 	return true
+
+
+## Creates a squad from a BattleSetup-style spec ({team, unit_id, count, start_pos, facing,
+## is_commander, formation_id, ...}) and adds it to the world. Used for the initial roster and
+## for mid-battle arrivals (reinforcements, scripted tutorial stages). Returns null on bad unit id.
+func spawn_squad(spec: Dictionary) -> SquadSim:
+	var team: int = int(spec.get("team", 0))
+	var unit_id: String = String(spec.get("unit_id", ""))
+	var udef_override: Dictionary = spec.get("unit_def_override", {}) as Dictionary
+	var unit_def: Dictionary = udef_override if not udef_override.is_empty() else registry.get_unit(unit_id)
+	if unit_def.is_empty():
+		push_error("BattleWorld: Unknown unit_id '%s' in squad spec." % unit_id)
+		return null
+
+	var count: int = int(spec.get("count", int(unit_def.get("default_squad_size", 16))))
+	var start_pos: Vector2 = terrain.clamp_position(spec.get("start_pos", Vector2.ZERO) as Vector2, 5.0)
+	var facing: Vector2 = spec.get("facing", Vector2(0.0, -1.0 if team == 0 else 1.0)) as Vector2
+	var is_cmd: bool = bool(spec.get("is_commander", false))
+	if is_cmd:
+		_team_has_commander_setup[team] = true
+
+	var form_id: String = String(spec.get("formation_id", ""))
+	if form_id.is_empty():
+		form_id = _default_formation_for_unit(unit_def)
+	var form_def: Dictionary = registry.get_formation(form_id)
+
+	var sq: SquadSim = SquadSim.new()
+	sq.start_hp_ratio = float(spec.get("start_hp_ratio", 1.0))
+	_next_soldier_id = sq.setup(
+		_next_squad_id,
+		team,
+		unit_id,
+		unit_def,
+		form_id,
+		form_def,
+		count,
+		start_pos,
+		facing,
+		is_cmd,
+		_next_soldier_id,
+		rng
+	)
+	if not String(spec.get("hero_id", "")).is_empty():
+		sq.hero_id = String(spec.get("hero_id", ""))
+		sq.is_hero_squad = true
+	_next_squad_id += 1
+
+	squads.append(sq)
+	squad_by_id[sq.id] = sq
+	for s in sq.soldiers:
+		if siege_layout != null:
+			s.pos = siege_layout.resolve_movement(start_pos, terrain.clamp_position(s.pos, 2.5), s.mounted)
+			s.target_slot = s.pos
+		all_soldiers.append(s)
+		soldier_by_id[s.id] = s
+	if siege_layout != null:
+		sq.refresh_cache()
+	spatial_grid.rebuild(all_soldiers)
+	return sq
 
 
 func allocate_projectile_id() -> int:
@@ -1244,6 +1258,8 @@ func _step_siege_capture(dt: float) -> void:
 
 
 func _check_battle_end() -> void:
+	if hold_battle_end:
+		return
 	if siege_layout != null and siege_layout.capture_progress >= 1.0:
 		battle_over = true
 		winner_team = 0

@@ -1,0 +1,64 @@
+{
+	"_doc": "Staged battle tutorial. Player roster is spawned at start; each step can bring in enemy squads, steer the camera, paint ground guides and highlight HUD elements. Interpreted by TutorialDirector (scripts/view/tutorial_director.gd). Positions are battlefield XZ metres (team 0 starts south, +Z).",
+	"terrain_seed": 202601,
+	"biome": "temperate",
+	"ruggedness": 0.55,
+	"forest_density": 0.2,
+	"player_faction": "aurelia",
+	"enemy_faction": "ashland",
+	"enemy_name_zh": "阿什兰劫掠队",
+	"enemy_ai_tier": 1,
+	"player_squads": [
+		{"unit_id": "aurelia_sergeant", "count": 20, "pos": [2.0, 22.0], "commander": false, "formation": "line"},
+		{"unit_id": "aurelia_crossbowman", "count": 16, "pos": [-26.0, 46.0], "commander": false, "formation": "line"},
+		{"unit_id": "aurelia_knight", "count": 10, "pos": [26.0, 40.0], "commander": true, "formation": "wedge"}
+	],
+	"steps": {
+		"battle_camera_pause": {
+			"highlight": ["btn_pause"],
+			"callout": "先熟悉镜头：WASD 平移、滚轮缩放、Q/E 旋转。战术暂停中，按 Space 继续。"
+		},
+		"battle_select": {
+			"highlight": ["cards"],
+			"callout": "点击底部兵牌或战场上的部队来选中它们。"
+		},
+		"battle_drag_formation": {
+			"camera": {"focus": "ghost", "distance": 48.0},
+			"highlight": ["card_role:crossbowman"],
+			"ghost": {"kind": "high_ground_line", "role": "crossbowman", "pos": [2.0, 31.0], "width": 18.0, "label": "把弩手拖到山脊上"},
+			"callout": "弩手还在后方洼地。选中弩手，按住右键沿山脊上的虚线拖出战线——高地射得更远更准。"
+		},
+		"battle_formation": {
+			"spawn": [
+				{"id": "raid_cavalry", "unit_id": "ashland_horseman", "count": 8, "pos": [6.0, -16.0], "formation": "line", "order": "hold"}
+			],
+			"on_leave_or_done": [
+				{"squad": "raid_cavalry", "order": "charge_role", "role": "shield_infantry"}
+			],
+			"camera": {"focus": "between:raid_cavalry", "anchor_role": "shield_infantry"},
+			"highlight": ["formation:shield_wall", "card_role:shield_infantry"],
+			"callout": "北面出现敌方轻骑兵！选中军士，按 F2 切成盾墙阵迎接冲锋。"
+		},
+		"battle_attack": {
+			"spawn": [
+				{"id": "raid_foot", "unit_id": "ashland_tribesman", "count": 18, "pos": [-12.0, -14.0], "formation": "line", "order": "attack_role", "role": "shield_infantry"}
+			],
+			"camera": {"focus": "between:raid_foot", "anchor_role": "shield_infantry"},
+			"highlight": ["card_role:heavy_cavalry"],
+			"ghost": {"kind": "flank_route", "role": "heavy_cavalry", "target": "raid_foot", "side_offset": 16.0, "label": "绕到侧翼再冲锋"},
+			"callout": "敌步兵压上来了。让军士顶住正面，选中骑士，沿红线绕到侧翼后右键点击敌军冲锋。"
+		},
+		"battle_minimap_ai": {
+			"spawn": [
+				{"id": "raid_skirmishers", "unit_id": "ashland_skirmisher", "count": 8, "pos": [42.0, 2.0], "formation": "loose", "order": "attack_role", "role": "crossbowman"}
+			],
+			"highlight": ["minimap", "btn_ai"],
+			"callout": "东侧有游骑偷袭弩手！在左上角小地图上右键下令，或按 G 交给 AI 指挥。"
+		},
+		"battle_victory": {
+			"release_enemy_ai": true,
+			"camera": {"focus": "own_army", "distance": 62.0},
+			"callout": "击溃剩下的敌军，赢得这场演练！"
+		}
+	}
+}

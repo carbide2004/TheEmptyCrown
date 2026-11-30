@@ -49,9 +49,9 @@ var _btn_cancel: Button
 var _team_ui: Dictionary = {} # team -> Dictionary
 
 # Reusable styles
-var _style_btn_normal: StyleBoxFlat
-var _style_btn_active: StyleBoxFlat
-var _style_row: StyleBoxFlat
+var _style_btn_normal: StyleBox
+var _style_btn_active: StyleBox
+var _style_row: StyleBox
 
 
 func _ready() -> void:
@@ -134,7 +134,7 @@ func _build_ui() -> void:
 	modal.add_child(main_vb)
 
 	# 1. Title & compact scene/mode strip
-	var title: Label = _make_label("⚔ Calardia — 战前整军与阵营配置", 22, COLOR_GOLD)
+	var title: Label = _make_label("Calardia — 战前整军与阵营配置", 22, COLOR_GOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	main_vb.add_child(title)
 
@@ -147,9 +147,9 @@ func _build_ui() -> void:
 	cols.add_theme_constant_override("separation", 14)
 	main_vb.add_child(cols)
 
-	cols.add_child(_build_team_column(0, "🛡 我方阵营（玩家指挥）", Color(0.95, 0.80, 0.36)))
+	cols.add_child(_build_team_column(0, "我方阵营（玩家指挥）", Color(0.95, 0.80, 0.36)))
 	cols.add_child(VSeparator.new())
-	cols.add_child(_build_team_column(1, "⚔ 敌方阵营（AI 统帅）", Color(0.68, 0.86, 0.72)))
+	cols.add_child(_build_team_column(1, "敌方阵营（AI 统帅）", Color(0.68, 0.86, 0.72)))
 
 	main_vb.add_child(HSeparator.new())
 
@@ -166,7 +166,7 @@ func _build_ui() -> void:
 	)
 	footer.add_child(_btn_cancel)
 
-	var btn_start: Button = _make_button("⚔ 吹响号角 · 开始战斗！", Vector2(260.0, 44.0), 16)
+	var btn_start: Button = _make_button("吹响号角 · 开始战斗！", Vector2(260.0, 44.0), 16)
 	btn_start.add_theme_color_override("font_color", COLOR_GOLD)
 	btn_start.add_theme_stylebox_override("normal", _style_btn_active)
 	btn_start.pressed.connect(_on_start_pressed)
@@ -183,11 +183,11 @@ func _build_scene_strip() -> VBoxContainer:
 	hb.add_theme_constant_override("separation", 10)
 	strip_vb.add_child(hb)
 
-	_btn_mode_field = _make_button("⚔ 野外遭遇战", Vector2(118.0, 30.0), 12)
+	_btn_mode_field = _make_button("野外遭遇战", Vector2(118.0, 30.0), 12)
 	_btn_mode_field.pressed.connect(func() -> void: _on_mode_changed("field"))
 	hb.add_child(_btn_mode_field)
 
-	_btn_mode_siege = _make_button("🏰 云梯攻城战", Vector2(118.0, 30.0), 12)
+	_btn_mode_siege = _make_button("云梯攻城战", Vector2(118.0, 30.0), 12)
 	_btn_mode_siege.pressed.connect(func() -> void: _on_mode_changed("siege"))
 	hb.add_child(_btn_mode_siege)
 
@@ -222,7 +222,7 @@ func _build_scene_strip() -> VBoxContainer:
 	_input_seed.add_theme_font_size_override("font_size", 12)
 	hb.add_child(_input_seed)
 
-	var btn_rand: Button = _make_button("🎲 随机", Vector2(68.0, 28.0), 12)
+	var btn_rand: Button = _make_button("随机", Vector2(68.0, 28.0), 12)
 	btn_rand.pressed.connect(func() -> void:
 		_params.seed = randi_range(10000, 999999)
 		_input_seed.text = str(_params.seed)
@@ -674,5 +674,5 @@ func _make_button(text: String, min_size: Vector2, font_size: int) -> Button:
 	return btn
 
 
-func _make_box(bg: Color, border: Color, border_w: int) -> StyleBoxFlat:
+func _make_box(bg: Color, border: Color, border_w: int) -> StyleBox:
 	return UITheme.make_panel_style(bg, border, border_w, 4, 8.0, 5.0)

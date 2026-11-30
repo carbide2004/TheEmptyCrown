@@ -21,6 +21,8 @@ var _input_company_name: LineEdit
 var _lbl_faction_desc: Label
 var _menu_card: PanelContainer
 var _new_campaign_card: PanelContainer
+var _tutorial_card: PanelContainer
+var _chk_new_campaign_tutorial: CheckBox
 var _btn_continue: Button
 var _lbl_feedback: Label
 
@@ -28,9 +30,22 @@ var _lbl_feedback: Label
 func _ready() -> void:
 	_registry = DataRegistry.new()
 	_registry.load_all()
+	GameSession.tutorial.ensure_prefs_loaded()
 
 	_setup_live_diorama_backdrop()
 	_build_menu_ui()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var kev: InputEventKey = event as InputEventKey
+		if kev.pressed and not kev.echo and kev.keycode == KEY_ESCAPE:
+			if _tutorial_card != null and _tutorial_card.visible:
+				_tutorial_card.visible = false
+				_menu_card.visible = true
+			elif _new_campaign_card != null and _new_campaign_card.visible:
+				_new_campaign_card.visible = false
+				_menu_card.visible = true
 
 
 func _process(delta: float) -> void:
@@ -107,16 +122,16 @@ func _build_menu_ui() -> void:
 
 	# 1. Main Title Card
 	_menu_card = PanelContainer.new()
-	_menu_card.custom_minimum_size = Vector2(540.0, 480.0)
+	_menu_card.custom_minimum_size = Vector2(540.0, 540.0)
 	_menu_card.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.10, 0.09, 0.08, 0.90), UITheme.GOLD, 3, 8, 28.0, 24.0))
 	center.add_child(_menu_card)
 
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override("separation", 14)
+	vb.add_theme_constant_override("separation", 13)
 	_menu_card.add_child(vb)
 
-	var title: Label = UITheme.make_label("⚔  C A L A R D I A  ⚔", 34, UITheme.GOLD)
+	var title: Label = UITheme.make_label(" C A L A R D I A  ", 34, UITheme.GOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(title)
 
@@ -126,19 +141,25 @@ func _build_menu_ui() -> void:
 
 	vb.add_child(HSeparator.new())
 
-	var btn_new: Button = UITheme.make_button("🗺 开始新大世界战役（六国佣兵模式）", Vector2(420.0, 52.0), 17)
+	var btn_tutorial: Button = UITheme.make_button("新手教程（战役沙盘 + 3D 战场实操引导）", Vector2(420.0, 48.0), 16)
+	btn_tutorial.add_theme_color_override("font_color", Color(0.86, 0.88, 0.72))
+	btn_tutorial.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color(0.15, 0.19, 0.13, 0.96), Color(0.48, 0.56, 0.36, 0.95), 2, 5, 12.0, 8.0))
+	btn_tutorial.pressed.connect(_open_tutorial_panel)
+	vb.add_child(btn_tutorial)
+
+	var btn_new: Button = UITheme.make_button("开始新大世界战役（六国佣兵模式）", Vector2(420.0, 52.0), 17)
 	btn_new.add_theme_color_override("font_color", UITheme.GOLD)
 	btn_new.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color(0.28, 0.21, 0.11, 0.96), UITheme.GOLD, 2, 5, 12.0, 8.0))
 	btn_new.pressed.connect(_open_new_campaign_panel)
 	vb.add_child(btn_new)
 
-	_btn_continue = UITheme.make_button("📜 继续上次战役", Vector2(420.0, 48.0), 16)
+	_btn_continue = UITheme.make_button("继续上次战役", Vector2(420.0, 46.0), 16)
 	var can_cont: bool = CampaignWorld.has_save_file() or (GameSession.active_campaign is CampaignWorld)
 	_btn_continue.disabled = not can_cont
 	_btn_continue.pressed.connect(_on_continue_campaign)
 	vb.add_child(_btn_continue)
 
-	var btn_skirmish: Button = UITheme.make_button("⚔ 自定义会战 / 云梯攻城战", Vector2(420.0, 48.0), 16)
+	var btn_skirmish: Button = UITheme.make_button("自定义会战 / 云梯攻城战", Vector2(420.0, 46.0), 16)
 	btn_skirmish.pressed.connect(_on_custom_skirmish)
 	vb.add_child(btn_skirmish)
 
@@ -157,6 +178,9 @@ func _build_menu_ui() -> void:
 	# 2. New Campaign Setup Card (hidden initially)
 	_build_new_campaign_card(center)
 
+	# 3. Beginner Tutorial Selection Card (hidden initially)
+	_build_tutorial_card(center)
+
 
 func _build_new_campaign_card(parent: Control) -> void:
 	_new_campaign_card = PanelContainer.new()
@@ -169,7 +193,7 @@ func _build_new_campaign_card(parent: Control) -> void:
 	vb.add_theme_constant_override("separation", 12)
 	_new_campaign_card.add_child(vb)
 
-	var t: Label = UITheme.make_label("🗺 创建六国佣兵战役", 24, UITheme.GOLD)
+	var t: Label = UITheme.make_label("创建六国佣兵战役", 24, UITheme.GOLD)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(t)
 
@@ -210,6 +234,16 @@ func _build_new_campaign_card(parent: Control) -> void:
 	_lbl_faction_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_panel.add_child(_lbl_faction_desc)
 
+	var opt_row: HBoxContainer = HBoxContainer.new()
+	opt_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(opt_row)
+	_chk_new_campaign_tutorial = CheckBox.new()
+	_chk_new_campaign_tutorial.text = "同时开启新手操作引导（战役沙盘 + 首次 3D 战场，可随时关闭）"
+	_chk_new_campaign_tutorial.focus_mode = Control.FOCUS_NONE
+	_chk_new_campaign_tutorial.add_theme_font_size_override("font_size", 13)
+	_chk_new_campaign_tutorial.add_theme_color_override("font_color", Color(0.78, 0.84, 0.66))
+	opt_row.add_child(_chk_new_campaign_tutorial)
+
 	var footer: HBoxContainer = HBoxContainer.new()
 	footer.alignment = BoxContainer.ALIGNMENT_CENTER
 	footer.add_theme_constant_override("separation", 16)
@@ -222,7 +256,7 @@ func _build_new_campaign_card(parent: Control) -> void:
 	)
 	footer.add_child(btn_back)
 
-	var btn_launch: Button = UITheme.make_button("⚔ 扬旗启程 · 进入六国沙盘！", Vector2(290.0, 46.0), 16)
+	var btn_launch: Button = UITheme.make_button("扬旗启程 · 进入六国沙盘！", Vector2(290.0, 46.0), 16)
 	btn_launch.add_theme_color_override("font_color", UITheme.GOLD)
 	btn_launch.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color(0.32, 0.24, 0.12, 0.96), UITheme.GOLD, 2, 5, 12.0, 8.0))
 	btn_launch.pressed.connect(_on_launch_new_campaign)
@@ -231,9 +265,114 @@ func _build_new_campaign_card(parent: Control) -> void:
 	_select_faction("aurelia")
 
 
+func _build_tutorial_card(parent: Control) -> void:
+	_tutorial_card = PanelContainer.new()
+	_tutorial_card.custom_minimum_size = Vector2(720.0, 490.0)
+	_tutorial_card.visible = false
+	_tutorial_card.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.10, 0.09, 0.08, 0.95), UITheme.GOLD, 3, 8, 26.0, 22.0))
+	parent.add_child(_tutorial_card)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	_tutorial_card.add_child(vb)
+
+	var t: Label = UITheme.make_label("新手教程 · 快速上手卡拉迪亚", 25, UITheme.GOLD)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(t)
+
+	var intro: Label = UITheme.make_label(
+		"通过手把手实操指引，3 分钟轻松掌握大世界佣兵经营与全战式 3D 战场指挥！",
+		14, UITheme.TEXT_MAIN
+	)
+	intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(intro)
+
+	vb.add_child(HSeparator.new())
+
+	# Option 1: Full Campaign -> Battle Guided Tutorial
+	var full_panel: PanelContainer = PanelContainer.new()
+	full_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.15, 0.19, 0.14, 0.94), UITheme.GOLD, 2, 6, 16.0, 12.0))
+	vb.add_child(full_panel)
+
+	var f_vb: VBoxContainer = VBoxContainer.new()
+	f_vb.add_theme_constant_override("separation", 6)
+	full_panel.add_child(f_vb)
+
+	var full_done_tag: String = "  ✓已完成" if (GameSession.tutorial.campaign_tutorial_done and GameSession.tutorial.battle_tutorial_done) else ""
+	var btn_full: Button = UITheme.make_button("完整新手引导（推荐：大世界战役 → 3D 战场实战）%s" % full_done_tag, Vector2(0.0, 46.0), 16)
+	btn_full.add_theme_color_override("font_color", UITheme.GOLD)
+	btn_full.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color(0.28, 0.22, 0.11, 0.96), UITheme.GOLD, 2, 5, 12.0, 8.0))
+	btn_full.pressed.connect(_on_launch_full_tutorial)
+	f_vb.add_child(btn_full)
+
+	var f_desc: Label = UITheme.make_label(
+		"· 大世界沙盘（7步）：360°旋转与缩放、右键行军与骑砍时间流、进城买粮/招兵/接悬赏、战团进阶树、拦截新手盗匪与战前自由编组\n"
+		+ "· 随后无缝衔接到 3D 战场指挥教学（7步），战后返回大地图完成战利品结算闭环（默认不自动覆盖你现有存档，如需保留可按 F5 保存）",
+		12, UITheme.TEXT_DIM
+	)
+	f_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	f_vb.add_child(f_desc)
+
+	# Option 2: Direct Battle Practice Tutorial
+	var bat_panel: PanelContainer = PanelContainer.new()
+	bat_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 1, 6, 16.0, 12.0))
+	vb.add_child(bat_panel)
+
+	var b_vb: VBoxContainer = VBoxContainer.new()
+	b_vb.add_theme_constant_override("separation", 6)
+	bat_panel.add_child(b_vb)
+
+	var bat_done_tag: String = "  ✓已完成" if GameSession.tutorial.battle_tutorial_done else ""
+	var btn_bat: Button = UITheme.make_button("单独练习 3D 战场指挥（3 兵种混编演练）%s" % bat_done_tag, Vector2(0.0, 44.0), 15)
+	btn_bat.pressed.connect(_on_launch_battle_tutorial)
+	b_vb.add_child(btn_bat)
+
+	var b_desc: Label = UITheme.make_label(
+		"· 直接率领盾步兵 + 连射弩手 + 重装骑士进入平缓草原演练场（对手为新手级 AI）\n"
+		+ "· 实操学习：镜头与 Space 战术暂停、框选与 1-9 编组、右键拖拽拉战线、F1-F4 变阵、骑兵侧袭冲锋、小地图与 G 键 AI 托管",
+		12, UITheme.TEXT_DIM
+	)
+	b_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b_vb.add_child(b_desc)
+
+	var foot: HBoxContainer = HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(foot)
+
+	var btn_back_tut: Button = UITheme.make_button("返回主菜单", Vector2(160.0, 40.0), 14)
+	btn_back_tut.pressed.connect(func() -> void:
+		_tutorial_card.visible = false
+		_menu_card.visible = true
+	)
+	foot.add_child(btn_back_tut)
+
+
 func _open_new_campaign_panel() -> void:
 	_menu_card.visible = false
+	_tutorial_card.visible = false
 	_new_campaign_card.visible = true
+
+
+func _open_tutorial_panel() -> void:
+	_menu_card.visible = false
+	_new_campaign_card.visible = false
+	_tutorial_card.visible = true
+
+
+func _on_launch_full_tutorial() -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	if not cw.start_tutorial_campaign(_registry):
+		_lbl_feedback.text = "新手战役初始化失败！"
+		return
+	GameSession.tutorial.start_full_tutorial()
+	GameSession.start_campaign_mode(cw)
+	get_tree().change_scene_to_file(CAMPAIGN_SCENE_PATH)
+
+
+func _on_launch_battle_tutorial() -> void:
+	GameSession.start_tutorial_skirmish_mode()
+	get_tree().change_scene_to_file(BATTLE_SCENE_PATH)
 
 
 func _select_faction(fid: String) -> void:
@@ -267,11 +406,16 @@ func _on_launch_new_campaign() -> void:
 		_lbl_feedback.text = "战役初始化失败！"
 		return
 	cw.save_to_file()
+	if _chk_new_campaign_tutorial != null and _chk_new_campaign_tutorial.button_pressed:
+		GameSession.tutorial.start_full_tutorial()
+	else:
+		GameSession.tutorial.stop_tutorial(false)
 	GameSession.start_campaign_mode(cw)
 	get_tree().change_scene_to_file(CAMPAIGN_SCENE_PATH)
 
 
 func _on_continue_campaign() -> void:
+	GameSession.tutorial.stop_tutorial(false)
 	if CampaignWorld.has_save_file():
 		var cw: CampaignWorld = CampaignWorld.new()
 		if cw.load_from_file(GameSession.DEFAULT_SAVE_PATH, _registry):
@@ -286,5 +430,6 @@ func _on_continue_campaign() -> void:
 
 
 func _on_custom_skirmish() -> void:
+	GameSession.tutorial.stop_tutorial(false)
 	GameSession.start_skirmish_mode()
 	get_tree().change_scene_to_file(BATTLE_SCENE_PATH)

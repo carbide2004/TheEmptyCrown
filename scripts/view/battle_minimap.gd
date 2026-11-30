@@ -69,7 +69,7 @@ func _ready() -> void:
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(header)
 
-	_lbl_title = UITheme.make_label("🗺 战场小地图 (N)", 12, UITheme.GOLD)
+	_lbl_title = UITheme.make_label("战场小地图 (N)", 12, UITheme.GOLD)
 	_lbl_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_lbl_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(_lbl_title)
@@ -139,8 +139,8 @@ func setup_for_battle(world: BattleWorld) -> void:
 	var f1_id: String = String(world.setup.team_factions.get(1, ""))
 	if f0_id == f1_id:
 		var c0: Dictionary = _team_colors[0] as Dictionary
-		_team_colors[0] = {"pri": Color(0.32, 0.76, 0.94), "sec": UITheme.GOLD}
-		_team_colors[1] = {"pri": Color(0.92, 0.30, 0.26), "sec": (c0["sec"] as Color)}
+		_team_colors[0] = {"pri": Color(0.46, 0.58, 0.70), "sec": UITheme.GOLD}
+		_team_colors[1] = {"pri": Color(0.72, 0.28, 0.22), "sec": (c0["sec"] as Color)}
 
 	_bake_terrain_texture(world)
 	if _canvas != null:
@@ -379,13 +379,13 @@ func _draw_selected_orders(c: Control, sz: Vector2) -> void:
 		if sq.order == SquadSim.Order.MOVE:
 			var dst_p: Vector2 = world_to_map(sq.target_pos, sz)
 			if cur_p.distance_to(dst_p) > 3.0:
-				c.draw_line(cur_p, dst_p, Color(0.96, 0.84, 0.38, 0.75), 1.4, true)
-				c.draw_circle(dst_p, 2.2, Color(0.96, 0.84, 0.38, 0.85))
+				c.draw_line(cur_p, dst_p, GroundMarkerKit.COLOR_MOVE, 1.4, true)
+				c.draw_arc(dst_p, 2.6, 0.0, TAU, 12, GroundMarkerKit.COLOR_MOVE, 1.2, true)
 		elif sq.order == SquadSim.Order.ATTACK_SQUAD or sq.order == SquadSim.Order.CHARGE:
 			var esq: SquadSim = _world.get_squad(sq.target_squad_id)
 			if esq != null and esq.get_alive_count() > 0:
 				var ep: Vector2 = world_to_map(esq.get_centroid(), sz)
-				c.draw_line(cur_p, ep, Color(0.96, 0.34, 0.26, 0.80), 1.4, true)
+				c.draw_line(cur_p, ep, GroundMarkerKit.COLOR_ATTACK, 1.4, true)
 		# Shift waypoint chain preview
 		if not sq.order_queue.is_empty():
 			var prev_p: Vector2 = world_to_map(sq.target_pos, sz) if sq.order == SquadSim.Order.MOVE else cur_p
@@ -399,8 +399,11 @@ func _draw_selected_orders(c: Control, sz: Vector2) -> void:
 						continue
 					next_w = tsq.get_centroid()
 				var next_p: Vector2 = world_to_map(next_w, sz)
-				c.draw_line(prev_p, next_p, Color(0.42, 0.88, 0.82, 0.72), 1.2, true)
-				c.draw_circle(next_p, 2.0, Color(0.42, 0.88, 0.82, 0.85))
+				# Queued legs: dashed, same ink colours as the ground route markers.
+				var leg_col: Color = GroundMarkerKit.COLOR_ATTACK if kind == "attack" else GroundMarkerKit.COLOR_MOVE
+				c.draw_dashed_line(prev_p, next_p, leg_col, 1.2, 3.0, true, true)
+				if kind != "attack":
+					c.draw_arc(next_p, 2.4, 0.0, TAU, 12, leg_col, 1.1, true)
 				prev_p = next_p
 
 

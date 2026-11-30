@@ -18,19 +18,35 @@ static var saved_camera_distance: float = 52.0
 static var saved_camera_yaw: float = 0.0
 static var saved_camera_pitch: float = 0.0
 static var has_saved_camera: bool = false
+static var is_tutorial_skirmish: bool = false
+static var tutorial: TutorialState = TutorialState.new()
 
 
 static func start_skirmish_mode() -> void:
 	mode = "skirmish"
+	is_tutorial_skirmish = false
 	pending_battle_setup = null
 	pending_battle_title = ""
 	pending_enemy_name = ""
 	last_battle_result = null
 	last_battle_retreated = false
+	tutorial.stop_tutorial(false)
+
+
+static func start_tutorial_skirmish_mode() -> void:
+	mode = "skirmish"
+	is_tutorial_skirmish = true
+	pending_battle_setup = null
+	pending_battle_title = "新手战场指挥演练"
+	pending_enemy_name = "阿什兰劫掠队"
+	last_battle_result = null
+	last_battle_retreated = false
+	tutorial.start_battle_tutorial()
 
 
 static func start_campaign_mode(campaign_world: RefCounted) -> void:
 	mode = "campaign"
+	is_tutorial_skirmish = false
 	active_campaign = campaign_world
 	pending_battle_setup = null
 	pending_battle_title = ""
@@ -52,6 +68,7 @@ static func enter_campaign_battle(
 	cam_pitch: float = 0.0
 ) -> void:
 	mode = "campaign_battle"
+	is_tutorial_skirmish = false
 	active_campaign = campaign_world
 	pending_battle_setup = setup
 	pending_enemy_name = enemy_name
@@ -78,6 +95,7 @@ static func is_campaign_battle() -> bool:
 
 static func clear_all() -> void:
 	mode = "skirmish"
+	is_tutorial_skirmish = false
 	active_campaign = null
 	pending_battle_setup = null
 	pending_battle_title = ""
@@ -86,3 +104,4 @@ static func clear_all() -> void:
 	last_battle_retreated = false
 	saved_camera_pitch = 0.0
 	has_saved_camera = false
+	tutorial.stop_tutorial(false)

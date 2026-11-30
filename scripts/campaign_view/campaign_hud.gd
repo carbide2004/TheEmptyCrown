@@ -18,10 +18,14 @@ signal encounter_auto_requested(bandit_id: String, groups: Array[Dictionary], he
 signal encounter_retreat_requested(bandit_id: String)
 signal settlement_rest_started(settlement_id: String)
 signal modal_state_changed()
+signal tutorial_toggle_requested()
+signal tutorial_helper_requested(action_id: String)
+signal tutorial_finished(track: String)
 
 var party_modal: CampaignPartyModal
 var settlement_modal: CampaignSettlementModal
 var battle_group_modal: CampaignBattleGroupModal
+var tutorial_panel: TutorialGuidePanel
 
 var _root: Control
 var _lbl_time: Label
@@ -36,6 +40,7 @@ var _btn_speed: Button
 var _btn_camp: Button
 var _btn_party: Button
 var _btn_stop_rest: Button
+var _btn_tutorial: Button
 var _bounty_panel: PanelContainer
 var _lbl_bounty: Label
 var _event_vbox: VBoxContainer
@@ -102,33 +107,33 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 	_lbl_status.text = campaign.get_time_status_zh()
 	_lbl_status.add_theme_color_override("font_color", Color(0.62, 0.94, 0.62) if campaign.is_time_flowing() else UITheme.TEXT_DIM)
 
-	_lbl_gold.text = "💰 %d 金" % p.gold
+	_lbl_gold.text = "%d 金" % p.gold
 	var food_days: float = p.get_food_days_remaining(campaign.rules)
-	_lbl_food.text = "🍞 %.1f天" % food_days
+	_lbl_food.text = "%.1f天" % food_days
 	_lbl_food.add_theme_color_override("font_color", Color(0.98, 0.45, 0.35) if food_days < 2.5 else UITheme.TEXT_MAIN)
 
-	_lbl_morale.text = "🔥 士气 %.0f" % p.morale
-	_lbl_party.text = "⚔ %d/%d（伤%d）· 英%d · 俘%d" % [
+	_lbl_morale.text = "士气 %.0f" % p.morale
+	_lbl_party.text = "%d/%d（伤%d）· 英%d · 俘%d" % [
 		p.get_total_troops(), p.get_party_limit(campaign.rules, campaign.hero_rules),
 		p.get_wounded_troops(), p.get_living_heroes().size(), p.get_total_prisoners()
 	]
 	_lbl_payroll.text = "发薪:%d天(%d金)" % [campaign.get_days_until_payroll(), p.get_weekly_wage(campaign.registry, campaign.hero_rules)]
 
-	_btn_pause.text = "▶ 继续" if campaign.time_paused else "⏸ 暂停"
-	_btn_speed.text = "⏩ 2.5x" if campaign.time_speed > 1.5 else "1.0x"
-	_btn_camp.text = "⛺ 停止扎营" if campaign.waiting_in_camp else "⛺ 扎营休整"
+	_btn_pause.text = "▶ 继续" if campaign.time_paused else "暂停"
+	_btn_speed.text = "2.5x" if campaign.time_speed > 1.5 else "1.0x"
+	_btn_camp.text = "停止扎营" if campaign.waiting_in_camp else "扎营休整"
 	_btn_stop_rest.visible = not campaign.resting_settlement_id.is_empty()
 
 	var can_up: bool = p.has_any_upgradable_troops(campaign.registry, campaign.rules)
 	var has_h_pts: bool = p.has_any_hero_stat_points()
 	if has_h_pts and can_up:
-		_btn_party.text = "⭐ 英雄加点 & 升兵! (P)"
+		_btn_party.text = "英雄加点 & 升兵! (P)"
 	elif has_h_pts:
-		_btn_party.text = "⭐ 英雄属性加点! (P)"
+		_btn_party.text = "英雄属性加点! (P)"
 	elif can_up:
 		_btn_party.text = "⬆ 部队与升级! (P)"
 	else:
-		_btn_party.text = "🛡 部队与英雄 (P)"
+		_btn_party.text = "部队与英雄 (P)"
 	_btn_party.add_theme_color_override("font_color", Color(0.58, 0.96, 0.56) if (can_up or has_h_pts) else UITheme.TEXT_MAIN)
 
 	# Bounty tracker badge
@@ -140,7 +145,7 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 		var prog: int = int(ab.get("progress", 0))
 		var req: int = int(ab.get("required", 2))
 		var done: bool = prog >= req
-		_lbl_bounty.text = "📜 %s悬赏：%s (%d/%d)%s" % [
+		_lbl_bounty.text = "%s悬赏：%s (%d/%d)%s" % [
 			String(ab.get("issuer_name_zh", "")),
 			String(ab.get("target_label_zh", "盗匪")),
 			prog, req,
@@ -173,6 +178,18 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 	if _minimap != null:
 		_minimap.update_snapshot(campaign, cam_focus)
 
+	sync_tutorial_overlay()
+
+
+func sync_tutorial_overlay() -> void:
+	if tutorial_panel != null:
+		tutorial_panel.set_top_offset(148.0 if (_bounty_panel != null and _bounty_panel.visible) else 76.0)
+		tutorial_panel.set_compact_mode(is_any_modal_open())
+		tutorial_panel.refresh()
+	if _btn_tutorial != null:
+		var tut_on: bool = GameSession.tutorial.active and GameSession.tutorial.track == "campaign"
+		_btn_tutorial.add_theme_color_override("font_color", Color(0.62, 0.96, 0.64) if tut_on else UITheme.TEXT_MAIN)
+
 
 func show_post_battle_debrief(debrief: Dictionary) -> void:
 	if debrief.is_empty():
@@ -182,13 +199,13 @@ func show_post_battle_debrief(debrief: Dictionary) -> void:
 	var enemy_name: String = String(debrief.get("enemy_name_zh", "盗匪"))
 
 	if won:
-		_debrief_title.text = "⚔ 凯旋而归 — 击溃 %s！" % enemy_name
+		_debrief_title.text = "凯旋而归 — 击溃 %s！" % enemy_name
 		_debrief_title.add_theme_color_override("font_color", UITheme.GOLD)
 	elif ret:
-		_debrief_title.text = "🏃 撤出战场 — 脱离 %s" % enemy_name
+		_debrief_title.text = "撤出战场 — 脱离 %s" % enemy_name
 		_debrief_title.add_theme_color_override("font_color", Color(0.86, 0.82, 0.68))
 	else:
-		_debrief_title.text = "💀 战败退却 — 败于 %s" % enemy_name
+		_debrief_title.text = "战败退却 — 败于 %s" % enemy_name
 		_debrief_title.add_theme_color_override("font_color", Color(0.95, 0.42, 0.38))
 
 	var cap_by_e: int = int(debrief.get("player_captured", 0))
@@ -203,8 +220,8 @@ func show_post_battle_debrief(debrief: Dictionary) -> void:
 	]
 	if won:
 		var rescued_n: int = int(debrief.get("rescued_troops", 0))
-		var rescue_s: String = ("  ·  🛡 解救被俘士兵 +%d 人！" % rescued_n) if rescued_n > 0 else ""
-		summary_lines += "\n💰 缴获金币 +%d 第纳尔  ·  战利品估价 +%d  ·  俘获 %d 人  ·  声望 +%d%s" % [
+		var rescue_s: String = ("  ·  解救被俘士兵 +%d 人！" % rescued_n) if rescued_n > 0 else ""
+		summary_lines += "\n缴获金币 +%d 第纳尔  ·  战利品估价 +%d  ·  俘获 %d 人  ·  声望 +%d%s" % [
 			int(debrief.get("gold_loot", 0)),
 			int(debrief.get("loot_value", 0)),
 			int(debrief.get("prisoners_captured", 0)),
@@ -217,9 +234,9 @@ func show_post_battle_debrief(debrief: Dictionary) -> void:
 	if bool(debrief.get("regrouped", false)):
 		var rtown: String = String(debrief.get("regroup_town_zh", ""))
 		if not rtown.is_empty():
-			summary_lines += "\n🏳 战团溃败：主帅率英雄突围脱险，已在「%s」附近收拢 4 名残部重整旗鼓。" % rtown
+			summary_lines += "\n战团溃败：主帅率英雄突围脱险，已在「%s」附近收拢 4 名残部重整旗鼓。" % rtown
 		else:
-			summary_lines += "\n🏳 战团溃败：主帅率英雄突围脱险，已在附近城镇收拢 4 名残部重整旗鼓。"
+			summary_lines += "\n战团溃败：主帅率英雄突围脱险，已在附近城镇收拢 4 名残部重整旗鼓。"
 	_debrief_summary.text = summary_lines
 
 	for ch in _debrief_rows.get_children():
@@ -231,10 +248,10 @@ func show_post_battle_debrief(debrief: Dictionary) -> void:
 		var hr: Dictionary = h_var as Dictionary
 		var out_str: String = String(hr.get("outcome", "survived"))
 		var status_s: String = "健康突围" if out_str == "survived" else (
-			"💀 战死沙场！" if out_str == "killed" else ("🩸 重伤撤离（休%d天）" % maxi(1, int(ceil(float(hr.get("wounded_days", 5.0))))))
+			"战死沙场！" if out_str == "killed" else ("重伤撤离（休%d天）" % maxi(1, int(ceil(float(hr.get("wounded_days", 5.0))))))
 		)
 		var lv_g: int = int(hr.get("levels_gained", 0))
-		var lv_tag: String = ("  ⭐升至Lv.%d!" % int(hr.get("level", 1))) if lv_g > 0 else ""
+		var lv_tag: String = ("  升至Lv.%d!" % int(hr.get("level", 1))) if lv_g > 0 else ""
 		var h_col: Color = Color(0.98, 0.40, 0.36) if out_str == "killed" else (Color(0.98, 0.72, 0.36) if out_str != "survived" else UITheme.GOLD)
 		var h_lbl: Label = UITheme.make_label(
 			"★ 英雄 %s (Lv.%d)：击杀 %d · 经验 +%d XP · %s%s" % [
@@ -312,6 +329,23 @@ func _build_ui() -> void:
 	battle_group_modal.retreat_requested.connect(func(bid: String) -> void: encounter_retreat_requested.emit(bid))
 	_root.add_child(battle_group_modal)
 
+	# Tutorial overlay on a higher CanvasLayer so compact guidance stays visible above modals
+	var tut_layer: CanvasLayer = CanvasLayer.new()
+	tut_layer.name = "CampaignTutorialLayer"
+	tut_layer.layer = 15
+	add_child(tut_layer)
+
+	tutorial_panel = TutorialGuidePanel.new()
+	tutorial_panel.name = "TutorialGuidePanel"
+	tutorial_panel.set_top_offset(76.0)
+	tutorial_panel.helper_action_requested.connect(func(aid: String) -> void: tutorial_helper_requested.emit(aid))
+	tutorial_panel.tutorial_closed.connect(func() -> void: sync_tutorial_overlay())
+	tutorial_panel.tutorial_finished.connect(func(tr: String) -> void:
+		sync_tutorial_overlay()
+		tutorial_finished.emit(tr)
+	)
+	tut_layer.add_child(tutorial_panel)
+
 
 func _build_top_bar() -> void:
 	var top_center: CenterContainer = CenterContainer.new()
@@ -338,7 +372,7 @@ func _build_top_bar() -> void:
 	_lbl_status.custom_minimum_size = Vector2(124.0, 0.0)
 	hb.add_child(_lbl_status)
 
-	_btn_pause = UITheme.make_button("⏸ 暂停", Vector2(72.0, 30.0), 12)
+	_btn_pause = UITheme.make_button("暂停", Vector2(72.0, 30.0), 12)
 	_btn_pause.pressed.connect(func() -> void: pause_toggled.emit())
 	hb.add_child(_btn_pause)
 
@@ -346,7 +380,7 @@ func _build_top_bar() -> void:
 	_btn_speed.pressed.connect(func() -> void: speed_toggled.emit())
 	hb.add_child(_btn_speed)
 
-	_btn_camp = UITheme.make_button("⛺ 扎营休整", Vector2(96.0, 30.0), 12)
+	_btn_camp = UITheme.make_button("扎营休整", Vector2(96.0, 30.0), 12)
 	_btn_camp.pressed.connect(func() -> void: camp_toggled.emit())
 	hb.add_child(_btn_camp)
 
@@ -358,16 +392,16 @@ func _build_top_bar() -> void:
 
 	hb.add_child(VSeparator.new())
 
-	_lbl_gold = UITheme.make_label("💰 650 金", 14, UITheme.GOLD)
+	_lbl_gold = UITheme.make_label("650 金", 14, UITheme.GOLD)
 	hb.add_child(_lbl_gold)
 
-	_lbl_food = UITheme.make_label("🍞 12.0天", 14, UITheme.TEXT_MAIN)
+	_lbl_food = UITheme.make_label("12.0天", 14, UITheme.TEXT_MAIN)
 	hb.add_child(_lbl_food)
 
-	_lbl_morale = UITheme.make_label("🔥 士气 74", 14, UITheme.TEXT_MAIN)
+	_lbl_morale = UITheme.make_label("士气 74", 14, UITheme.TEXT_MAIN)
 	hb.add_child(_lbl_morale)
 
-	_lbl_party = UITheme.make_label("⚔ 20/30 · 俘0", 14, UITheme.TEXT_MAIN)
+	_lbl_party = UITheme.make_label("20/30 · 俘0", 14, UITheme.TEXT_MAIN)
 	hb.add_child(_lbl_party)
 
 	_lbl_payroll = UITheme.make_label("发薪:7天", 12, UITheme.TEXT_DIM)
@@ -433,7 +467,7 @@ func _build_bottom_dock() -> void:
 	dock_vb.anchor_top = 1.0
 	dock_vb.anchor_bottom = 1.0
 	dock_vb.offset_left = 14.0
-	dock_vb.offset_right = 640.0
+	dock_vb.offset_right = 700.0
 	dock_vb.offset_top = -174.0
 	dock_vb.offset_bottom = -14.0
 	dock_vb.alignment = BoxContainer.ALIGNMENT_END
@@ -458,19 +492,24 @@ func _build_bottom_dock() -> void:
 	btn_hb.add_theme_constant_override("separation", 8)
 	dock_vb.add_child(btn_hb)
 
-	_btn_party = UITheme.make_button("🛡 部队与行囊 (P)", Vector2(148.0, 38.0), 13)
+	_btn_party = UITheme.make_button("部队与行囊 (P)", Vector2(148.0, 38.0), 13)
 	_btn_party.pressed.connect(func() -> void: party_modal_requested.emit())
 	btn_hb.add_child(_btn_party)
 
-	var btn_focus: Button = UITheme.make_button("🎯 回中视角 (F)", Vector2(118.0, 38.0), 12)
+	var btn_focus: Button = UITheme.make_button("回中视角 (F)", Vector2(118.0, 38.0), 12)
 	btn_focus.pressed.connect(func() -> void: focus_player_requested.emit())
 	btn_hb.add_child(btn_focus)
 
-	var btn_save: Button = UITheme.make_button("💾 保存 (F5)", Vector2(102.0, 38.0), 12)
+	var btn_save: Button = UITheme.make_button("保存 (F5)", Vector2(102.0, 38.0), 12)
 	btn_save.pressed.connect(func() -> void: save_requested.emit())
 	btn_hb.add_child(btn_save)
 
-	var btn_menu: Button = UITheme.make_button("📜 返回主菜单", Vector2(112.0, 38.0), 12)
+	_btn_tutorial = UITheme.make_button("教程", Vector2(82.0, 38.0), 12)
+	_btn_tutorial.tooltip_text = "开启或关闭大世界战役新手实操指引"
+	_btn_tutorial.pressed.connect(func() -> void: tutorial_toggle_requested.emit())
+	btn_hb.add_child(_btn_tutorial)
+
+	var btn_menu: Button = UITheme.make_button("返回主菜单", Vector2(112.0, 38.0), 12)
 	btn_menu.pressed.connect(func() -> void: main_menu_requested.emit())
 	btn_hb.add_child(btn_menu)
 
@@ -492,7 +531,7 @@ func _build_minimap_panel() -> void:
 	vb.add_theme_constant_override("separation", 4)
 	panel.add_child(vb)
 
-	var mlbl: Label = UITheme.make_label("🗺 六国战略沙盘（点击跳转视角）", 11, UITheme.GOLD)
+	var mlbl: Label = UITheme.make_label("六国战略沙盘（点击跳转视角）", 11, UITheme.GOLD)
 	mlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(mlbl)
 
