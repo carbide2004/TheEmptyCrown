@@ -2,18 +2,20 @@ class_name TutorialDirector
 extends Node3D
 ## View-layer director for the staged battle tutorial (data/tutorial_battle.json).
 ## Watches GameSession.tutorial and, per battle step:
-##   * brings enemy squads onto the field and gives them scripted orders (staged mode only),
+##   * advances the pure TutorialBattleScenario (staged mode only),
 ##   * steers the camera once when the step starts,
 ##   * paints ground guides (ghost formation on high ground, flank route) with GroundMarkerKit,
 ##   * highlights the HUD controls the step is about,
 ##   * shows the step's short callout.
-## The sim stays untouched apart from BattleWorld.spawn_squad / hold_battle_end / AI toggles.
+## Camera, ground guides, and HUD stay here; all staged combat rules live in the sim class.
 
-const ORDER_REFRESH_SEC: float = 1.0
+signal squad_spawned(squad: SquadSim)
+signal camera_repositioned()
+
 const GHOST_REFRESH_SEC: float = 0.4
 const HIGH_GROUND_ZONE_RADIUS: float = 7.0
 
-var _view: Node = null # BattleView (untyped to avoid a class cycle)
+var _scenario: TutorialBattleScenario = TutorialBattleScenario.new()
 var _world: BattleWorld = null
 var _hud: BattleHUD = null
 var _cam: RTSCamera = null
@@ -21,12 +23,6 @@ var _cfg: Dictionary = {}
 var _staged: bool = false
 
 var _entered_step: int = -1
-var _done_fired: Dictionary = {} # step_id -> true (on_leave_or_done orders issued)
-var _spawned_steps: Dictionary = {} # step_id -> true
-var _named_squads: Dictionary = {} # spawn id -> squad id
-var _scripted_orders: Dictionary = {} # squad id -> {"order": String, "role": String}
-var _released: bool = false
-
 var _ghost_mi: MeshInstance3D
 var _ghost_label: Label3D
 var _ghost_cfg: Dictionary = {}
@@ -35,12 +31,12 @@ var _ghost_reached: bool = false
 var _mat_ghost_slot: StandardMaterial3D
 var _mat_ghost_ring: StandardMaterial3D
 var _mat_ghost_route: StandardMaterial3D
-var _order_timer: float = 0.0
 var _ghost_timer: float = 0.0
 var _highlight_keys: Array[String] = []
 
 
 func _ready() -> void:
+	_scenario.squad_spawned.connect(squad_spawned.emit)
 	_mat_ghost_slot = GroundMarkerKit.make_material(GroundMarkerKit.TEX_BLOB, Color(0.95, 0.88, 0.66, 0.55), 1)
 	_mat_ghost_ring = GroundMarkerKit.make_material(GroundMarkerKit.TEX_STROKE, Color(0.95, 0.86, 0.60, 0.8), 1)
 	_mat_ghost_route = GroundMarkerKit.make_material(GroundMarkerKit.TEX_CHEVRON, GroundMarkerKit.COLOR_ATTACK, 1)
@@ -61,23 +57,16 @@ func _ready() -> void:
 
 ## Call after every battle (re)start. staged = this is the standalone tutorial skirmish whose
 ## enemies arrive step by step; otherwise only guides/highlights/callouts are shown.
-func begin(view: Node, world: BattleWorld, hud: BattleHUD, cam: RTSCamera, staged: bool) -> void:
-	_view = view
+func begin(_view: Node, world: BattleWorld, hud: BattleHUD, cam: RTSCamera, staged: bool) -> void:
+	# Keep the existing begin signature for scene/test callers; reactions use typed signals.
 	_world = world
 	_hud = hud
 	_cam = cam
 	_staged = staged
 	_cfg = BattleSetup.load_tutorial_battle_config()
 	_entered_step = -1
-	_done_fired.clear()
-	_spawned_steps.clear()
-	_named_squads.clear()
-	_scripted_orders.clear()
-	_released = false
 	_clear_ghost()
-	if _staged and _world != null:
-		_world.hold_battle_end = true
-		_world.enable_ai_for_team(1, false)
+	_scenario.begin(world, _cfg, staged)
 
 
 func _process(delta: float) -> void:
@@ -90,24 +79,21 @@ func _process(delta: float) -> void:
 			_entered_step = -1
 			_set_highlights([])
 			_clear_ghost()
-		if _staged and not _released:
-			# Tutorial closed early: bring in everything that is left and let the AI fight it out.
-			_catch_up_to(get_steps().size())
-			_release_enemy()
-		_tick_orders(delta)
+		_scenario.close()
+		_scenario.step(delta)
 		return
 
 	var idx: int = ts.step_index
 	if idx != _entered_step:
-		_catch_up_to(idx)
+		_scenario.advance_to_step(idx)
 		_enter_step(idx)
 		_entered_step = idx
 
 	var sid: String = ts.get_current_step_id()
-	if ts.is_current_step_completed() and not _done_fired.has(sid):
-		_fire_done(sid)
+	if ts.is_current_step_completed():
+		_scenario.complete_step(sid)
 
-	_tick_orders(delta)
+	_scenario.step(delta)
 	_tick_ghost(delta)
 
 
@@ -121,27 +107,12 @@ func _step_cfg(step_id: String) -> Dictionary:
 
 # ---------------------------------------------------------------- stage flow
 
-## Applies the world-changing parts (spawns, leave orders) of every step before `idx`,
-## so skipping ahead or restarting mid-tutorial still yields a coherent battlefield.
-func _catch_up_to(idx: int) -> void:
-	var steps: Array[Dictionary] = get_steps()
-	for i in range(mini(idx, steps.size())):
-		var sid: String = String(steps[i].get("id", ""))
-		_do_spawns(sid)
-		_fire_done(sid)
-		if bool(_step_cfg(sid).get("release_enemy_ai", false)):
-			_release_enemy()
-
-
 func _enter_step(idx: int) -> void:
 	var steps: Array[Dictionary] = get_steps()
 	if idx < 0 or idx >= steps.size():
 		return
 	var sid: String = String(steps[idx].get("id", ""))
 	var sc: Dictionary = _step_cfg(sid)
-	_do_spawns(sid)
-	if bool(sc.get("release_enemy_ai", false)):
-		_release_enemy()
 	if _staged:
 		_setup_ghost(sc.get("ghost", {}) as Dictionary)
 		_apply_camera(sc.get("camera", {}) as Dictionary)
@@ -155,109 +126,6 @@ func _enter_step(idx: int) -> void:
 	var callout: String = String(sc.get("callout", ""))
 	if _staged and not callout.is_empty():
 		_hud.show_callout(callout, UITheme.GOLD, 7.0)
-
-
-func _fire_done(sid: String) -> void:
-	if _done_fired.has(sid):
-		return
-	_done_fired[sid] = true
-	if not _staged:
-		return
-	for o_var in _step_cfg(sid).get("on_leave_or_done", []) as Array:
-		var o: Dictionary = o_var as Dictionary
-		var sq_id: int = int(_named_squads.get(String(o.get("squad", "")), -1))
-		if sq_id < 0:
-			continue
-		_scripted_orders[sq_id] = {"order": String(o.get("order", "hold")), "role": String(o.get("role", ""))}
-		_apply_scripted_order(sq_id)
-
-
-func _do_spawns(sid: String) -> void:
-	if not _staged or _spawned_steps.has(sid):
-		return
-	_spawned_steps[sid] = true
-	for sp_var in _step_cfg(sid).get("spawn", []) as Array:
-		var sp: Dictionary = sp_var as Dictionary
-		var pa: Array = sp.get("pos", [0.0, -40.0]) as Array
-		var pos: Vector2 = Vector2(float(pa[0]), float(pa[1]))
-		var sq: SquadSim = _world.spawn_squad({
-			"team": 1,
-			"unit_id": String(sp.get("unit_id", "")),
-			"count": int(sp.get("count", 10)),
-			"start_pos": pos,
-			"facing": (Vector2(0.0, 30.0) - pos).normalized(),
-			"formation_id": String(sp.get("formation", "")),
-		})
-		if sq == null:
-			continue
-		if _view != null and _view.has_method("spawn_squad_visuals"):
-			_view.call("spawn_squad_visuals", sq)
-		_named_squads[String(sp.get("id", str(sq.id)))] = sq.id
-		_scripted_orders[sq.id] = {"order": String(sp.get("order", "hold")), "role": String(sp.get("role", ""))}
-		_apply_scripted_order(sq.id)
-
-
-func _release_enemy() -> void:
-	if _released or _world == null:
-		return
-	_released = true
-	_scripted_orders.clear()
-	_world.hold_battle_end = false
-	if _staged:
-		_world.enable_ai_for_team(1, true, int(_cfg.get("enemy_ai_tier", 1)))
-
-
-# ---------------------------------------------------------------- scripted enemy orders
-
-func _tick_orders(delta: float) -> void:
-	if _scripted_orders.is_empty():
-		return
-	_order_timer -= delta
-	if _order_timer > 0.0:
-		return
-	_order_timer = ORDER_REFRESH_SEC
-	for sq_id in _scripted_orders.keys():
-		var sq: SquadSim = _world.get_squad(int(sq_id))
-		if sq == null or sq.get_fighting_count() <= 0 or sq.order == SquadSim.Order.ROUTING:
-			continue
-		var tgt: SquadSim = _world.get_squad(sq.target_squad_id) if sq.target_squad_id > 0 else null
-		var target_gone: bool = tgt == null or tgt.get_fighting_count() <= 0 or tgt.order == SquadSim.Order.ROUTING
-		var attacking: bool = sq.order == SquadSim.Order.ATTACK_SQUAD or sq.order == SquadSim.Order.CHARGE
-		var mode: String = String((_scripted_orders[sq_id] as Dictionary).get("order", "hold"))
-		if mode != "hold" and (not attacking or target_gone):
-			_apply_scripted_order(int(sq_id))
-
-
-func _apply_scripted_order(sq_id: int) -> void:
-	var sq: SquadSim = _world.get_squad(sq_id)
-	if sq == null or sq.get_fighting_count() <= 0:
-		return
-	var o: Dictionary = _scripted_orders.get(sq_id, {}) as Dictionary
-	var mode: String = String(o.get("order", "hold"))
-	if mode == "hold":
-		sq.issue_move(sq.get_centroid(), sq.target_facing)
-		return
-	var tgt: SquadSim = _find_player_squad(String(o.get("role", "")), sq.get_centroid())
-	if tgt != null:
-		sq.issue_attack(tgt.id, mode == "charge_role")
-
-
-func _find_player_squad(role: String, near: Vector2) -> SquadSim:
-	var best: SquadSim = null
-	var best_d: float = INF
-	for pass_i in range(2):
-		for sq in _world.squads:
-			if sq.team != 0 or sq.get_fighting_count() <= 0 or sq.order == SquadSim.Order.ROUTING:
-				continue
-			if pass_i == 0 and String(sq.unit_def.get("role", "")) != role:
-				continue
-			var d: float = sq.get_centroid().distance_to(near)
-			if d < best_d:
-				best_d = d
-				best = sq
-		if best != null:
-			return best
-	return null
 
 
 func _player_squad_by_role(role: String) -> SquadSim:
@@ -292,7 +160,7 @@ func _apply_camera(cam_cfg: Dictionary) -> void:
 	if focus == "ghost" and _ghost_center != Vector2.INF:
 		p = own.lerp(_ghost_center, 0.5)
 	elif focus.begins_with("between:"):
-		var other: SquadSim = _world.get_squad(int(_named_squads.get(focus.substr(8), -1)))
+		var other: SquadSim = _scenario.get_named_squad(focus.substr(8))
 		if other != null:
 			# The view sees further ahead of the focus than behind it, so bias toward our army.
 			p = own.lerp(other.get_centroid(), 0.36)
@@ -302,8 +170,7 @@ func _apply_camera(cam_cfg: Dictionary) -> void:
 	if dist > 0.0:
 		_cam.target_distance = clampf(dist, RTSCamera.MIN_DISTANCE, RTSCamera.MAX_DISTANCE)
 	# Scripted camera moves must not count as the player's own camera practice (step 1).
-	if _view != null and _view.has_method("_reset_tutorial_camera_baseline"):
-		_view.call("_reset_tutorial_camera_baseline")
+	camera_repositioned.emit()
 
 
 func _set_highlights(keys: Array[String]) -> void:
@@ -388,7 +255,7 @@ func _tick_ghost(delta: float) -> void:
 		label_pos = _ghost_center
 	elif kind == "flank_route":
 		var cav: SquadSim = _player_squad_by_role(String(_ghost_cfg.get("role", "")))
-		var tgt: SquadSim = _world.get_squad(int(_named_squads.get(String(_ghost_cfg.get("target", "")), -1)))
+		var tgt: SquadSim = _scenario.get_named_squad(String(_ghost_cfg.get("target", "")))
 		if cav == null or tgt == null or tgt.get_fighting_count() <= 0:
 			_ghost_label.visible = false
 			return

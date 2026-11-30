@@ -14,6 +14,7 @@ func _process(_delta: float) -> bool:
 	print("=== Calardia Beginner Tutorial Test Suite ===")
 	_test_tutorial_state_machine()
 	_test_tutorial_campaign_and_battle_presets()
+	_test_pure_tutorial_scenario()
 	_test_scene_integration()
 	GameSession.clear_all()
 	print("\nSUMMARY: %d / %d PASSED (%d FAILED)" % [_passed, _passed + _failed, _failed])
@@ -217,6 +218,52 @@ func _test_tutorial_campaign_and_battle_presets() -> void:
 	)
 
 
+func _test_pure_tutorial_scenario() -> void:
+	var registry: DataRegistry = DataRegistry.new()
+	registry.load_all()
+	var world: BattleWorld = BattleWorld.new()
+	world.initialize(BattleSetup.create_tutorial_battle(registry), registry)
+	var scenario: TutorialBattleScenario = TutorialBattleScenario.new()
+	var spawned_ids: Array[int] = []
+	scenario.squad_spawned.connect(func(squad: SquadSim) -> void: spawned_ids.append(squad.id))
+	var config: Dictionary = BattleSetup.load_tutorial_battle_config()
+	scenario.begin(world, config, true)
+	_check("Pure tutorial scenario holds battle and disables enemy AI", world.hold_battle_end and world.get_ai_difficulty(1) == 0)
+	scenario.advance_to_step(3)
+	var cavalry: SquadSim = scenario.get_named_squad("raid_cavalry")
+	_check("Pure scenario catches up stages and emits arrivals without a view", cavalry != null and spawned_ids.size() == 1)
+	scenario.complete_step("battle_formation")
+	_check("Completing formation step gives scripted cavalry charge", cavalry != null and cavalry.order == SquadSim.Order.CHARGE)
+	if cavalry != null:
+		cavalry.issue_move(cavalry.get_centroid(), cavalry.target_facing)
+	scenario.step(1.0)
+	_check("Pure scenario maintains scripted orders", cavalry != null and cavalry.order == SquadSim.Order.CHARGE)
+	scenario.close()
+	_check("Closing tutorial early spawns remaining waves and releases AI", spawned_ids.size() == 3 and not world.hold_battle_end and world.get_ai_difficulty(1) > 0)
+	scenario.close()
+	scenario.advance_to_step(6)
+	_check("Closing or revisiting stages never duplicates enemies", spawned_ids.size() == 3)
+
+	var campaign_world: BattleWorld = BattleWorld.new()
+	campaign_world.initialize(BattleSetup.create_tutorial_battle(registry), registry)
+	campaign_world.hold_battle_end = true
+	var initial_squads: int = campaign_world.squads.size()
+	scenario.begin(campaign_world, config, false)
+	scenario.advance_to_step(6)
+	scenario.complete_step("battle_formation")
+	scenario.close()
+	scenario.step(1.0)
+	_check("Non-staged scenario leaves campaign combat rules untouched", campaign_world.squads.size() == initial_squads and campaign_world.hold_battle_end and campaign_world.get_ai_difficulty(1) > 0)
+
+	var below_sea: Callable = func(_x: float, _z: float) -> float: return -8.0
+	var origin: Vector3 = Vector3(0.0, 20.0, 0.0)
+	var field_hit: Dictionary = RTSCamera.intersect_terrain_ray(origin, Vector3.DOWN, below_sea, 2.0, 260.0)
+	var campaign_hit: Dictionary = RTSCamera.intersect_terrain_ray(origin, Vector3.DOWN, below_sea, 2.6, 420.0, 0.0)
+	_check("Shared ray helper preserves field depth and campaign sea-level clamp", bool(field_hit["hit"]) and bool(campaign_hit["hit"]) and is_equal_approx((field_hit["pos"] as Vector3).y, -8.0) and is_equal_approx((campaign_hit["pos"] as Vector3).y, 0.0))
+	var miss: Dictionary = RTSCamera.intersect_terrain_ray(origin, Vector3.DOWN, below_sea, 2.0, 5.0)
+	_check("Shared ray helper respects max distance", not bool(miss["hit"]))
+
+
 func _test_scene_integration() -> void:
 	# 1. MainMenuView tutorial card & new-campaign tutorial toggle
 	var mm_packed: PackedScene = load("res://scenes/main_menu.tscn") as PackedScene
@@ -418,5 +465,25 @@ func _test_scene_integration() -> void:
 	# Restarting battle in tutorial skirmish preserves tutorial setup cleanly
 	bv_tut._start_new_battle()
 	_check("BattleView restart preserves the staged tutorial skirmish setup", bv_tut._is_tutorial_skirmish and bv_tut.world.squads.size() == 3 and bv_tut.world.hold_battle_end)
+
+	GameSession.tutorial.step_index = 2
+	GameSession.tutorial.completed_steps.erase("battle_drag_formation")
+	GameSession.tutorial.current_sub_hint = ""
+	bv_tut._on_minimap_tactical_order(Vector2(48.0, 55.0), false)
+	_check("Minimap movement does not report main-view move practice", GameSession.tutorial.current_sub_hint.is_empty() and not GameSession.tutorial.is_current_step_completed())
+	GameSession.tutorial.step_index = 5
+	GameSession.tutorial.completed_steps.erase("battle_minimap_ai")
+	bv_tut._on_minimap_tactical_order(Vector2(48.0, 55.0), true)
+	_check("Minimap movement reports minimap practice", GameSession.tutorial.is_current_step_completed())
+	GameSession.tutorial.completed_steps.erase("battle_minimap_ai")
+	bv_tut.tutorial_director._process(0.0)
+	var staged_enemy: SquadSim = null
+	for squad in bv_tut.world.squads:
+		if squad.team == 1:
+			staged_enemy = squad
+			break
+	if staged_enemy != null:
+		bv_tut._on_minimap_tactical_order(staged_enemy.get_centroid(), true)
+	_check("Minimap attack also reports minimap practice", staged_enemy != null and GameSession.tutorial.is_current_step_completed())
 
 	bv_tut.queue_free()

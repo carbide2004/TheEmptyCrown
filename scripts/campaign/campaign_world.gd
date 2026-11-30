@@ -7,6 +7,7 @@ extends RefCounted
 
 const CAMPAIGN_DATA_PATH: String = "res://data/campaign_world.json"
 const HERO_DATA_PATH: String = "res://data/heroes.json"
+const DEFAULT_SAVE_PATH: String = "user://calardia_campaign_save.json"
 const HOURS_PER_REAL_SECOND: float = 1.65
 const MAX_EVENT_LOG: int = 40
 
@@ -1045,436 +1046,460 @@ func prepare_encounter_battle(
 
 
 func apply_battle_result(result: BattleResult, player_retreated: bool = false) -> Dictionary:
-	## Writes tactical BattleResult casualties/wounded/captured/deserted/rescued + Romance hero
-	## resilience/wounded/leveling back to campaign state.
+	## Preserve settlement order: heroes, regular troops, then enemy/rewards/regrouping.
 	var ctx: Dictionary = active_battle_context.duplicate(true)
 	active_battle_context.clear()
 	pending_encounter_bandit_id = ""
 	stop_player()
+	if result == null:
+		return {}
 
-	var bandit_id: String = String(ctx.get("bandit_id", ""))
-	var bandit_name: String = String(ctx.get("bandit_name_zh", "盗匪"))
-	var bandit_party: CampaignParty = get_bandit(bandit_id)
-	var player_won: bool = (result != null and result.winner_team == 0 and not player_retreated)
+	var bandit_party: CampaignParty = get_bandit(String(ctx.get("bandit_id", "")))
+	var player_won: bool = result.winner_team == 0 and not player_retreated
+	var squads: Dictionary = _aggregate_battle_squads(result)
+	var heroes: Dictionary = _apply_hero_battle_results(squads["player_heroes"] as Array[Dictionary], player_won, player_retreated)
+	var losses: Dictionary = _apply_troop_battle_results(squads["player_units"] as Dictionary, bandit_party, player_won, player_retreated)
+	var aftermath: Dictionary = _apply_enemy_battle_results(ctx, squads, losses, bandit_party, player_won, player_retreated)
+	last_debrief = {
+		"victory": player_won,
+		"retreated": player_retreated,
+		"regrouped": aftermath["regrouped"],
+		"regroup_town_zh": aftermath["regroup_town_zh"],
+		"enemy_name_zh": String(ctx.get("bandit_name_zh", "盗匪")),
+		"player_killed": losses["killed"],
+		"player_wounded": losses["wounded"],
+		"player_captured": losses["captured"],
+		"player_deserted": losses["deserted"],
+		"rescued_troops": aftermath["rescued_troops"],
+		"enemy_casualties": squads["enemy_casualties"],
+		"xp_total": int(heroes["xp"]) + int(losses["xp"]),
+		"gold_loot": aftermath["gold_loot"],
+		"loot_value": aftermath["loot_value"],
+		"prisoners_captured": aftermath["prisoners_captured"],
+		"renown_gain": aftermath["renown_gain"],
+		"bounty_msg": aftermath["bounty_msg"],
+		"has_upgrades": player.has_any_upgradable_troops(registry, rules) or player.has_any_hero_stat_points(),
+		"has_hero_points": player.has_any_hero_stat_points(),
+		"hero_reports": heroes["reports"],
+		"per_unit": losses["per_unit"],
+	}
+	return last_debrief
 
+
+static func _aggregate_battle_squads(result: BattleResult) -> Dictionary:
+	var enemy_casualties_total: int = 0
+	# Aggregate regular squads and hero squads separately
+	var p_by_unit: Dictionary = {} # uid -> {deployed, casualties, routed, kills, xp}
+	var e_by_unit: Dictionary = {} # uid -> {initial, casualties}
+	var p_hero_res: Array[Dictionary] = []
+	var e_hero_res: Array[Dictionary] = []
+
+	for sq_res in result.squad_results:
+		var team: int = int(sq_res.get("team", 0))
+		var is_h: bool = bool(sq_res.get("is_hero", false)) or not String(sq_res.get("hero_id", "")).is_empty()
+		if is_h:
+			if team == 0:
+				p_hero_res.append(sq_res)
+			elif team == 1:
+				e_hero_res.append(sq_res)
+				enemy_casualties_total += int(sq_res.get("casualties", 0))
+			continue
+
+		var uid: String = String(sq_res.get("unit_id", ""))
+		var init_c: int = int(sq_res.get("initial", 0))
+		var cas_c: int = clampi(int(sq_res.get("casualties", 0)), 0, init_c)
+		var routed_c: int = clampi(int(sq_res.get("routed", 0)), 0, maxi(0, init_c - cas_c))
+		var kills_c: int = int(sq_res.get("kills", 0))
+		var xp_c: int = int(sq_res.get("xp", 0))
+
+		if team == 0:
+			var rec: Dictionary = p_by_unit.get(uid, {"deployed": 0, "casualties": 0, "routed": 0, "kills": 0, "xp": 0}) as Dictionary
+			rec["deployed"] = int(rec["deployed"]) + init_c
+			rec["casualties"] = int(rec["casualties"]) + cas_c
+			rec["routed"] = int(rec["routed"]) + routed_c
+			rec["kills"] = int(rec["kills"]) + kills_c
+			rec["xp"] = int(rec["xp"]) + xp_c
+			p_by_unit[uid] = rec
+		elif team == 1:
+			var erec: Dictionary = e_by_unit.get(uid, {"initial": 0, "casualties": 0}) as Dictionary
+			erec["initial"] = int(erec["initial"]) + init_c
+			erec["casualties"] = int(erec["casualties"]) + cas_c
+			e_by_unit[uid] = erec
+			enemy_casualties_total += cas_c
+	return {
+		"player_units": p_by_unit, "enemy_units": e_by_unit,
+		"player_heroes": p_hero_res, "enemy_heroes": e_hero_res,
+		"enemy_casualties": enemy_casualties_total,
+	}
+
+
+func _apply_hero_battle_results(p_hero_res: Array[Dictionary], player_won: bool, player_retreated: bool) -> Dictionary:
+	var total_xp: int = 0
+	var hero_reports: Array[Dictionary] = []
+	# 1. Resolve Romance Hero outcomes (XP, Level-up, Resilience Wounded vs Lethal Peril; Heroes NEVER get captured by bandits)
+	for hres in p_hero_res:
+		var hid: String = String(hres.get("hero_id", ""))
+		var h: CampaignHero = player.get_hero(hid)
+		if h == null:
+			continue
+		var h_kills: int = int(hres.get("kills", 0))
+		var h_ko: bool = int(hres.get("casualties", 0)) > 0
+		var hp_rem: float = float(hres.get("hp_remaining", h.get_computed_max_hp(hero_rules)))
+		var hp_max: float = maxf(1.0, float(hres.get("max_hp", h.get_computed_max_hp(hero_rules))))
+
+		h.battles_fought += 1
+		h.total_kills += h_kills
+
+		# Prevent instant-retreat free XP exploit for heroes too
+		var h_xp: int = 0
+		if player_retreated:
+			h_xp = h_kills * 28
+		elif player_won:
+			h_xp = h_kills * 32 + 55
+		elif h_kills > 0 or h_ko:
+			h_xp = h_kills * 24 + 20
+
+		var outcome: String = "survived"
+		var died_flag: bool = false
+		var w_days: float = 0.0
+		if h_ko:
+			var ko_res: Dictionary = h.apply_knockout(hero_rules, rng)
+			outcome = String(ko_res.get("outcome", "wounded"))
+			died_flag = bool(ko_res.get("died", false))
+			w_days = float(ko_res.get("wounded_days", 0.0))
+			if died_flag:
+				player.battle_heroes_pref.erase(h.id)
+				if player.battle_commander_hero_id == h.id:
+					var ph_f: CampaignHero = player.get_player_hero()
+					player.battle_commander_hero_id = ph_f.id if ph_f != null else ""
+				_log_event("噩耗！同伴 %s 在重伤无韧性状态下强行出战，力竭战死沙场！" % h.name_zh, "danger")
+			else:
+				_log_event("%s 在战场上重伤撤离（需休养约 %d 天恢复韧性）。" % [h.name_zh, maxi(1, int(ceil(w_days)))], "warn")
+		else:
+			h.hp_ratio = clampf(hp_rem / hp_max, 0.20, 1.0)
+
+		var lv_up: int = 0
+		if h.alive and h_xp > 0:
+			lv_up = h.add_xp(h_xp, hero_rules)
+			total_xp += h_xp
+			if lv_up > 0:
+				_log_event("%s 升至 Lv.%d！获得 %d 点可分配属性点！" % [h.name_zh, h.level, lv_up], "gold")
+
+		hero_reports.append({
+			"hero_id": h.id,
+			"name_zh": h.name_zh,
+			"is_player": h.is_player,
+			"level": h.level,
+			"kills": h_kills,
+			"xp": h_xp,
+			"levels_gained": lv_up,
+			"outcome": outcome, # "survived" | "wounded" | "gravely_wounded" | "killed"
+			"died": died_flag,
+			"wounded_days": w_days,
+			"hp_ratio": h.hp_ratio,
+			"resilient": h.resilient,
+		})
+
+	# Remove permanently dead NPC companions from active hero list
+	for hi in range(player.heroes.size() - 1, -1, -1):
+		if not player.heroes[hi].alive and not player.heroes[hi].is_player:
+			player.heroes.remove_at(hi)
+	return {"reports": hero_reports, "xp": total_xp}
+
+
+func _apply_troop_battle_results(
+	p_by_unit: Dictionary, bandit_party: CampaignParty, player_won: bool, player_retreated: bool
+) -> Dictionary:
 	var total_killed: int = 0
 	var total_wounded: int = 0
 	var total_captured_by_enemy: int = 0
 	var total_deserted: int = 0
 	var total_xp: int = 0
-	var enemy_casualties_total: int = 0
 	var per_unit_report: Array[Dictionary] = []
-	var hero_reports: Array[Dictionary] = []
+	# 2. Apply player regular soldier casualties, XP, AND post-defeat/retreat capture & desertion!
+	var g_stat: Dictionary = hero_rules.get("stat_growth", {}) as Dictionary
+	var med_save_bonus: float = minf(0.24, float(player.get_best_medicine()) * float(g_stat.get("medicine_wound_save", 0.03)))
+	var defeated_flag: bool = (not player_won and not player_retreated)
+	var deployed_by_unit: Dictionary = {}
 
-	if result != null:
-		# Aggregate regular squads and hero squads separately
-		var p_by_unit: Dictionary = {} # uid -> {deployed, casualties, routed, kills, xp}
-		var e_by_unit: Dictionary = {} # uid -> {initial, casualties}
-		var p_hero_res: Array[Dictionary] = []
-		var e_hero_res: Array[Dictionary] = []
+	for uid_var in p_by_unit.keys():
+		var uid: String = String(uid_var)
+		var rec: Dictionary = p_by_unit[uid] as Dictionary
+		var udef: Dictionary = registry.get_unit(uid)
+		var dep_n: int = int(rec["deployed"])
+		var cas: int = int(rec["casualties"])
+		var routed_n: int = int(rec["routed"])
+		var kills_u: int = int(rec["kills"])
+		var tier_u: int = int(udef.get("tier", 1))
+		deployed_by_unit[uid] = dep_n
 
-		for sq_res in result.squad_results:
-			var team: int = int(sq_res.get("team", 0))
-			var is_h: bool = bool(sq_res.get("is_hero", false)) or not String(sq_res.get("hero_id", "")).is_empty()
-			if is_h:
-				if team == 0:
-					p_hero_res.append(sq_res)
-				elif team == 1:
-					e_hero_res.append(sq_res)
-					enemy_casualties_total += int(sq_res.get("casualties", 0))
-				continue
+		# Prevent instant-retreat free XP exploit
+		var xp_gain: int = int(rec["xp"])
+		if player_retreated:
+			xp_gain = kills_u * (20 + tier_u * 4)
+		elif not player_won and kills_u <= 0 and cas <= 0:
+			xp_gain = 0
 
-			var uid: String = String(sq_res.get("unit_id", ""))
-			var init_c: int = int(sq_res.get("initial", 0))
-			var cas_c: int = clampi(int(sq_res.get("casualties", 0)), 0, init_c)
-			var routed_c: int = clampi(int(sq_res.get("routed", 0)), 0, maxi(0, init_c - cas_c))
-			var kills_c: int = int(sq_res.get("kills", 0))
-			var xp_c: int = int(sq_res.get("xp", 0))
+		var armor: float = float(udef.get("armor", 10.0))
+		var base_wound_c: float = (0.36 if defeated_flag else 0.48) + armor * 0.0045 + med_save_bonus
+		var wound_chance: float = clampf(base_wound_c, 0.34, 0.80)
 
-			if team == 0:
-				var rec: Dictionary = p_by_unit.get(uid, {"deployed": 0, "casualties": 0, "routed": 0, "kills": 0, "xp": 0}) as Dictionary
-				rec["deployed"] = int(rec["deployed"]) + init_c
-				rec["casualties"] = int(rec["casualties"]) + cas_c
-				rec["routed"] = int(rec["routed"]) + routed_c
-				rec["kills"] = int(rec["kills"]) + kills_c
-				rec["xp"] = int(rec["xp"]) + xp_c
-				p_by_unit[uid] = rec
-			elif team == 1:
-				var erec: Dictionary = e_by_unit.get(uid, {"initial": 0, "casualties": 0}) as Dictionary
-				erec["initial"] = int(erec["initial"]) + init_c
-				erec["casualties"] = int(erec["casualties"]) + cas_c
-				e_by_unit[uid] = erec
-				enemy_casualties_total += cas_c
-
-		# 1. Resolve Romance Hero outcomes (XP, Level-up, Resilience Wounded vs Lethal Peril; Heroes NEVER get captured by bandits)
-		for hres in p_hero_res:
-			var hid: String = String(hres.get("hero_id", ""))
-			var h: CampaignHero = player.get_hero(hid)
-			if h == null:
-				continue
-			var h_kills: int = int(hres.get("kills", 0))
-			var h_ko: bool = int(hres.get("casualties", 0)) > 0
-			var hp_rem: float = float(hres.get("hp_remaining", h.get_computed_max_hp(hero_rules)))
-			var hp_max: float = maxf(1.0, float(hres.get("max_hp", h.get_computed_max_hp(hero_rules))))
-
-			h.battles_fought += 1
-			h.total_kills += h_kills
-
-			# Prevent instant-retreat free XP exploit for heroes too
-			var h_xp: int = 0
-			if player_retreated:
-				h_xp = h_kills * 28
-			elif player_won:
-				h_xp = h_kills * 32 + 55
-			elif h_kills > 0 or h_ko:
-				h_xp = h_kills * 24 + 20
-
-			var outcome: String = "survived"
-			var died_flag: bool = false
-			var w_days: float = 0.0
-			if h_ko:
-				var ko_res: Dictionary = h.apply_knockout(hero_rules, rng)
-				outcome = String(ko_res.get("outcome", "wounded"))
-				died_flag = bool(ko_res.get("died", false))
-				w_days = float(ko_res.get("wounded_days", 0.0))
-				if died_flag:
-					player.battle_heroes_pref.erase(h.id)
-					if player.battle_commander_hero_id == h.id:
-						var ph_f: CampaignHero = player.get_player_hero()
-						player.battle_commander_hero_id = ph_f.id if ph_f != null else ""
-					_log_event("噩耗！同伴 %s 在重伤无韧性状态下强行出战，力竭战死沙场！" % h.name_zh, "danger")
-				else:
-					_log_event("%s 在战场上重伤撤离（需休养约 %d 天恢复韧性）。" % [h.name_zh, maxi(1, int(ceil(w_days)))], "warn")
+		var wounded_n: int = 0
+		var killed_n: int = 0
+		for _k in range(cas):
+			if rng.randf() < wound_chance:
+				wounded_n += 1
 			else:
-				h.hp_ratio = clampf(hp_rem / hp_max, 0.20, 1.0)
+				killed_n += 1
 
-			var lv_up: int = 0
-			if h.alive and h_xp > 0:
-				lv_up = h.add_xp(h_xp, hero_rules)
-				total_xp += h_xp
-				if lv_up > 0:
-					_log_event("%s 升至 Lv.%d！获得 %d 点可分配属性点！" % [h.name_zh, h.level, lv_up], "gold")
+		# Ensure we never kill/wound more than actual ready count in stack
+		var ready_now: int = player.get_ready_count_for(uid)
+		var clamped_total_loss: int = mini(cas, ready_now)
+		if clamped_total_loss < cas:
+			wounded_n = mini(wounded_n, clamped_total_loss)
+			killed_n = clamped_total_loss - wounded_n
 
-			hero_reports.append({
-				"hero_id": h.id,
-				"name_zh": h.name_zh,
-				"is_player": h.is_player,
-				"level": h.level,
-				"kills": h_kills,
-				"xp": h_xp,
-				"levels_gained": lv_up,
-				"outcome": outcome, # "survived" | "wounded" | "gravely_wounded" | "killed"
-				"died": died_flag,
-				"wounded_days": w_days,
-				"hp_ratio": h.hp_ratio,
-				"resilient": h.resilient,
-			})
+		if killed_n > 0:
+			player.remove_troops(uid, killed_n, true)
+		if wounded_n > 0:
+			player.wound_troops(uid, wounded_n)
 
-		# Remove permanently dead NPC companions from active hero list
-		for hi in range(player.heroes.size() - 1, -1, -1):
-			if not player.heroes[hi].alive and not player.heroes[hi].is_player:
-				player.heroes.remove_at(hi)
+		# Post-Defeat / Post-Retreat Capture & Desertion for non-casualty survivors!
+		var captured_u: int = 0
+		var deserted_u: int = 0
+		var surv_deployed: int = maxi(0, dep_n - cas)
+		var avail_for_loss: int = mini(surv_deployed, player.get_ready_count_for(uid))
+		if defeated_flag and avail_for_loss > 0:
+			# On defeat, surviving soldiers don't walk home free: ~45% captured, ~25% scattered, ~30% break out wounded
+			var breakout_wounded: int = 0
+			for _s_i in range(avail_for_loss):
+				var r_f: float = rng.randf()
+				if r_f < 0.45:
+					captured_u += 1
+				elif r_f < 0.70:
+					deserted_u += 1
+				elif r_f < 0.86:
+					breakout_wounded += 1
+			if captured_u + deserted_u > 0:
+				player.remove_troops(uid, captured_u + deserted_u, true)
+			if captured_u > 0 and bandit_party != null:
+				bandit_party.add_prisoners(uid, captured_u, 40)
+			if breakout_wounded > 0:
+				wounded_n += player.wound_troops(uid, breakout_wounded)
+		elif player_retreated and avail_for_loss > 0:
+			# Disciplined unrouted survivors mostly escape; routed stragglers risk pursuit capture
+			var routed_pool: int = mini(routed_n, avail_for_loss)
+			for _r_i in range(routed_pool):
+				var rr: float = rng.randf()
+				if rr < 0.25:
+					captured_u += 1
+				elif rr < 0.40:
+					deserted_u += 1
+			if captured_u + deserted_u > 0:
+				player.remove_troops(uid, captured_u + deserted_u, true)
+			if captured_u > 0 and bandit_party != null:
+				bandit_party.add_prisoners(uid, captured_u, 40)
 
-		# 2. Apply player regular soldier casualties, XP, AND post-defeat/retreat capture & desertion!
-		var g_stat: Dictionary = hero_rules.get("stat_growth", {}) as Dictionary
-		var med_save_bonus: float = minf(0.24, float(player.get_best_medicine()) * float(g_stat.get("medicine_wound_save", 0.03)))
-		var defeated_flag: bool = (not player_won and not player_retreated)
-		var deployed_by_unit: Dictionary = {}
+		if xp_gain > 0:
+			player.add_xp(uid, xp_gain)
 
-		for uid_var in p_by_unit.keys():
-			var uid: String = String(uid_var)
-			var rec: Dictionary = p_by_unit[uid] as Dictionary
-			var udef: Dictionary = registry.get_unit(uid)
-			var dep_n: int = int(rec["deployed"])
-			var cas: int = int(rec["casualties"])
-			var routed_n: int = int(rec["routed"])
-			var kills_u: int = int(rec["kills"])
-			var tier_u: int = int(udef.get("tier", 1))
-			deployed_by_unit[uid] = dep_n
+		total_killed += killed_n
+		total_wounded += wounded_n
+		total_captured_by_enemy += captured_u
+		total_deserted += deserted_u
+		total_xp += xp_gain
+		per_unit_report.append({
+			"unit_id": uid,
+			"name_zh": String(udef.get("name_zh", uid)),
+			"deployed": dep_n,
+			"killed": killed_n,
+			"wounded": wounded_n,
+			"captured": captured_u,
+			"deserted": deserted_u,
+			"kills": kills_u,
+			"xp": xp_gain,
+		})
 
-			# Prevent instant-retreat free XP exploit
-			var xp_gain: int = int(rec["xp"])
-			if player_retreated:
-				xp_gain = kills_u * (20 + tier_u * 4)
-			elif not player_won and kills_u <= 0 and cas <= 0:
-				xp_gain = 0
+	# On full defeat, even wounded/reserve regular soldiers in camp risk capture when baggage train is overrun
+	if defeated_flag:
+		var snapshot_troops: Array[Dictionary] = player.troops.duplicate(true)
+		for st in snapshot_troops:
+			var r_uid: String = String(st.get("unit_id", ""))
+			var cur_cnt: int = int(st.get("count", 0))
+			var dep_cnt: int = int(deployed_by_unit.get(r_uid, 0))
+			var camp_cnt: int = maxi(0, cur_cnt - maxi(0, dep_cnt - int(p_by_unit.get(r_uid, {}).get("casualties", 0))))
+			if camp_cnt <= 0:
+				continue
+			var camp_cap: int = 0
+			var camp_des: int = 0
+			for _ci in range(camp_cnt):
+				var rc: float = rng.randf()
+				if rc < 0.30:
+					camp_cap += 1
+				elif rc < 0.48:
+					camp_des += 1
+			if camp_cap + camp_des > 0:
+				player.remove_troops(r_uid, camp_cap + camp_des, false)
+				total_captured_by_enemy += camp_cap
+				total_deserted += camp_des
+				if camp_cap > 0 and bandit_party != null:
+					bandit_party.add_prisoners(r_uid, camp_cap, 40)
+	return {
+		"killed": total_killed, "wounded": total_wounded,
+		"captured": total_captured_by_enemy, "deserted": total_deserted,
+		"xp": total_xp, "per_unit": per_unit_report,
+	}
 
-			var armor: float = float(udef.get("armor", 10.0))
-			var base_wound_c: float = (0.36 if defeated_flag else 0.48) + armor * 0.0045 + med_save_bonus
-			var wound_chance: float = clampf(base_wound_c, 0.34, 0.80)
 
-			var wounded_n: int = 0
-			var killed_n: int = 0
-			for _k in range(cas):
-				if rng.randf() < wound_chance:
-					wounded_n += 1
-				else:
-					killed_n += 1
+func _apply_enemy_battle_results(
+	ctx: Dictionary, squads: Dictionary, losses: Dictionary, bandit_party: CampaignParty,
+	player_won: bool, player_retreated: bool
+) -> Dictionary:
+	var bandit_id: String = String(ctx.get("bandit_id", ""))
+	var bandit_name: String = String(ctx.get("bandit_name_zh", "盗匪"))
+	var e_by_unit: Dictionary = squads["enemy_units"] as Dictionary
+	var e_hero_res: Array[Dictionary] = squads["enemy_heroes"] as Array[Dictionary]
+	var total_killed: int = int(losses["killed"])
+	var total_wounded: int = int(losses["wounded"])
+	var total_captured_by_enemy: int = int(losses["captured"])
+	var total_deserted: int = int(losses["deserted"])
+	# 3. Apply enemy side results
+	var gold_loot: int = 0
+	var loot_value_added: int = 0
+	var captured_prisoners: int = 0
+	var rescued_troops: int = 0
+	var renown_gain: int = 0
+	var bounty_msg: String = ""
+	var regrouped: bool = false
+	var regroup_town_zh: String = ""
 
-			# Ensure we never kill/wound more than actual ready count in stack
-			var ready_now: int = player.get_ready_count_for(uid)
-			var clamped_total_loss: int = mini(cas, ready_now)
-			if clamped_total_loss < cas:
-				wounded_n = mini(wounded_n, clamped_total_loss)
-				killed_n = clamped_total_loss - wounded_n
+	if player_won:
+		var l_mult: float = float(ctx.get("bandit_loot_mult", 1.0))
+		var enemy_tier_sum: int = 0
+		var enemy_count_sum: int = 0
+		var max_pris: int = player.get_prisoner_limit(rules)
 
-			if killed_n > 0:
-				player.remove_troops(uid, killed_n, true)
-			if wounded_n > 0:
-				for i in range(player.troops.size()):
-					if String(player.troops[i].get("unit_id", "")) == uid:
-						var cur_c: int = int(player.troops[i]["count"])
-						var cur_w: int = int(player.troops[i]["wounded"])
-						player.troops[i]["wounded"] = clampi(cur_w + wounded_n, 0, cur_c)
-						break
+		for e_uid_var in e_by_unit.keys():
+			var e_uid: String = String(e_uid_var)
+			var erec: Dictionary = e_by_unit[e_uid] as Dictionary
+			var e_init: int = int(erec["initial"])
+			var e_udef: Dictionary = registry.get_unit(e_uid)
+			var e_tier: int = int(e_udef.get("tier", 1))
+			enemy_tier_sum += e_tier * e_init
+			enemy_count_sum += e_init
 
-			# Post-Defeat / Post-Retreat Capture & Desertion for non-casualty survivors!
-			var captured_u: int = 0
-			var deserted_u: int = 0
-			var surv_deployed: int = maxi(0, dep_n - cas)
-			var avail_for_loss: int = mini(surv_deployed, player.get_ready_count_for(uid))
-			if defeated_flag and avail_for_loss > 0:
-				# On defeat, surviving soldiers don't walk home free: ~45% captured, ~25% scattered, ~30% break out wounded
-				var breakout_wounded: int = 0
-				for _s_i in range(avail_for_loss):
-					var r_f: float = rng.randf()
-					if r_f < 0.45:
-						captured_u += 1
-					elif r_f < 0.70:
-						deserted_u += 1
-					elif r_f < 0.86:
-						breakout_wounded += 1
-				if captured_u + deserted_u > 0:
-					player.remove_troops(uid, captured_u + deserted_u, true)
-				if captured_u > 0 and bandit_party != null:
-					bandit_party.add_prisoners(uid, captured_u, 40)
-				if breakout_wounded > 0:
-					for i in range(player.troops.size()):
-						if String(player.troops[i].get("unit_id", "")) == uid:
-							var cur_c2: int = int(player.troops[i]["count"])
-							var cur_w2: int = int(player.troops[i]["wounded"])
-							var add_bw: int = mini(breakout_wounded, maxi(0, cur_c2 - cur_w2))
-							player.troops[i]["wounded"] = clampi(cur_w2 + add_bw, 0, cur_c2)
-							wounded_n += add_bw
-							break
-			elif player_retreated and avail_for_loss > 0:
-				# Disciplined unrouted survivors mostly escape; routed stragglers risk pursuit capture
-				var routed_pool: int = mini(routed_n, avail_for_loss)
-				for _r_i in range(routed_pool):
-					var rr: float = rng.randf()
-					if rr < 0.25:
-						captured_u += 1
-					elif rr < 0.40:
-						deserted_u += 1
-				if captured_u + deserted_u > 0:
-					player.remove_troops(uid, captured_u + deserted_u, true)
-				if captured_u > 0 and bandit_party != null:
-					bandit_party.add_prisoners(uid, captured_u, 40)
+			var cap_n: int = 0
+			for _m in range(e_init):
+				if rng.randf() < 0.28:
+					cap_n += 1
+			if cap_n > 0:
+				captured_prisoners += player.add_prisoners(e_uid, cap_n, max_pris)
 
-			if xp_gain > 0:
-				player.add_xp(uid, xp_gain)
+		# Bonus loot/renown if we defeated a rare Bandit Boss Hero!
+		var boss_bonus_gold: int = 0
+		var boss_bonus_renown: int = 0
+		if not e_hero_res.is_empty():
+			boss_bonus_gold = 140
+			boss_bonus_renown = 8
 
-			total_killed += killed_n
-			total_wounded += wounded_n
-			total_captured_by_enemy += captured_u
-			total_deserted += deserted_u
-			total_xp += xp_gain
-			per_unit_report.append({
-				"unit_id": uid,
-				"name_zh": String(udef.get("name_zh", uid)),
-				"deployed": dep_n,
-				"killed": killed_n,
-				"wounded": wounded_n,
-				"captured": captured_u,
-				"deserted": deserted_u,
-				"kills": kills_u,
-				"xp": xp_gain,
-			})
+		# Rescue any captive soldiers held by the defeated bandit party (including our own previously captured troops!)
+		if bandit_party != null and not bandit_party.prisoners.is_empty():
+			var p_cap: int = player.get_party_limit(rules, hero_rules)
+			for pr in bandit_party.prisoners:
+				var pr_uid: String = String(pr.get("unit_id", ""))
+				var pr_cnt: int = int(pr.get("count", 0))
+				var free_slots: int = maxi(0, p_cap - player.get_total_troops())
+				var rescue_n: int = mini(pr_cnt, free_slots)
+				if rescue_n > 0:
+					player.add_troops(pr_uid, rescue_n, 0, 0)
+					rescued_troops += rescue_n
+			bandit_party.prisoners.clear()
 
-		# On full defeat, even wounded/reserve regular soldiers in camp risk capture when baggage train is overrun
-		if defeated_flag:
-			var snapshot_troops: Array[Dictionary] = player.troops.duplicate(true)
-			for st in snapshot_troops:
-				var r_uid: String = String(st.get("unit_id", ""))
-				var cur_cnt: int = int(st.get("count", 0))
-				var dep_cnt: int = int(deployed_by_unit.get(r_uid, 0))
-				var camp_cnt: int = maxi(0, cur_cnt - maxi(0, dep_cnt - int(p_by_unit.get(r_uid, {}).get("casualties", 0))))
-				if camp_cnt <= 0:
-					continue
-				var camp_cap: int = 0
-				var camp_des: int = 0
-				for _ci in range(camp_cnt):
-					var rc: float = rng.randf()
-					if rc < 0.30:
-						camp_cap += 1
-					elif rc < 0.48:
-						camp_des += 1
-				if camp_cap + camp_des > 0:
-					player.remove_troops(r_uid, camp_cap + camp_des, false)
-					total_captured_by_enemy += camp_cap
-					total_deserted += camp_des
-					if camp_cap > 0 and bandit_party != null:
-						bandit_party.add_prisoners(r_uid, camp_cap, 40)
+		gold_loot = int(round((28.0 + float(enemy_tier_sum) * 5.5) * l_mult)) + boss_bonus_gold
+		player.gold += gold_loot
 
-		# 3. Apply enemy side results
-		var gold_loot: int = 0
-		var loot_value_added: int = 0
-		var captured_prisoners: int = 0
-		var rescued_troops: int = 0
-		var renown_gain: int = 0
-		var bounty_msg: String = ""
-		var regrouped: bool = false
-		var regroup_town_zh: String = ""
+		var spoils_total: int = int(round((45.0 + float(enemy_tier_sum) * 9.0) * l_mult)) + boss_bonus_gold
+		var spoil_packs: int = clampi(1 + enemy_count_sum / 8, 1, 4)
+		var val_per_pack: int = maxi(18, spoils_total / spoil_packs)
+		var spoil_names: Array[String] = ["缴获铁剑与圆盾", "盗匪皮甲与箭囊", "战马鞍具与干粮", "劫掠银器包裹"]
+		for sp_i in range(spoil_packs):
+			var s_name: String = spoil_names[sp_i % spoil_names.size()]
+			player.add_loot(s_name, val_per_pack, 1)
+			loot_value_added += val_per_pack
 
-		if player_won:
-			var l_mult: float = float(ctx.get("bandit_loot_mult", 1.0))
-			var enemy_tier_sum: int = 0
-			var enemy_count_sum: int = 0
-			var max_pris: int = player.get_prisoner_limit(rules)
+		var ratio: float = float(ctx.get("bandit_strength", 100.0)) / maxf(40.0, float(ctx.get("player_strength", 100.0)))
+		renown_gain = clampi(int(round(3.0 + ratio * 5.0)) + boss_bonus_renown, 2, 22)
+		player.renown += renown_gain
+		player.morale = clampf(player.morale + 6.5, 0.0, 100.0)
 
+		_remove_bandit_by_id(bandit_id)
+
+		bounty_msg = _check_bounty_progress(
+			String(ctx.get("bandit_region_faction", "")),
+			String(ctx.get("bandit_template_id", ""))
+		)
+
+		var rescue_tag: String = ("，解救被俘士兵 %d 人" % rescued_troops) if rescued_troops > 0 else ""
+		_log_event("战胜 %s！缴获 %d 金 + 战利品 %d，俘虏 %d 人%s，声望 +%d。" % [
+			bandit_name, gold_loot, loot_value_added, captured_prisoners, rescue_tag, renown_gain
+		], "gold")
+	else:
+		# Update surviving bandit party
+		if bandit_party != null:
 			for e_uid_var in e_by_unit.keys():
 				var e_uid: String = String(e_uid_var)
 				var erec: Dictionary = e_by_unit[e_uid] as Dictionary
-				var e_init: int = int(erec["initial"])
-				var e_udef: Dictionary = registry.get_unit(e_uid)
-				var e_tier: int = int(e_udef.get("tier", 1))
-				enemy_tier_sum += e_tier * e_init
-				enemy_count_sum += e_init
-
-				var cap_n: int = 0
-				for _m in range(e_init):
-					if rng.randf() < 0.28:
-						cap_n += 1
-				if cap_n > 0:
-					captured_prisoners += player.add_prisoners(e_uid, cap_n, max_pris)
-
-			# Bonus loot/renown if we defeated a rare Bandit Boss Hero!
-			var boss_bonus_gold: int = 0
-			var boss_bonus_renown: int = 0
-			if not e_hero_res.is_empty():
-				boss_bonus_gold = 140
-				boss_bonus_renown = 8
-
-			# Rescue any captive soldiers held by the defeated bandit party (including our own previously captured troops!)
-			if bandit_party != null and not bandit_party.prisoners.is_empty():
-				var p_cap: int = player.get_party_limit(rules, hero_rules)
-				for pr in bandit_party.prisoners:
-					var pr_uid: String = String(pr.get("unit_id", ""))
-					var pr_cnt: int = int(pr.get("count", 0))
-					var free_slots: int = maxi(0, p_cap - player.get_total_troops())
-					var rescue_n: int = mini(pr_cnt, free_slots)
-					if rescue_n > 0:
-						player.add_troops(pr_uid, rescue_n, 0, 0)
-						rescued_troops += rescue_n
-				bandit_party.prisoners.clear()
-
-			gold_loot = int(round((28.0 + float(enemy_tier_sum) * 5.5) * l_mult)) + boss_bonus_gold
-			player.gold += gold_loot
-
-			var spoils_total: int = int(round((45.0 + float(enemy_tier_sum) * 9.0) * l_mult)) + boss_bonus_gold
-			var spoil_packs: int = clampi(1 + enemy_count_sum / 8, 1, 4)
-			var val_per_pack: int = maxi(18, spoils_total / spoil_packs)
-			var spoil_names: Array[String] = ["缴获铁剑与圆盾", "盗匪皮甲与箭囊", "战马鞍具与干粮", "劫掠银器包裹"]
-			for sp_i in range(spoil_packs):
-				var s_name: String = spoil_names[sp_i % spoil_names.size()]
-				player.add_loot(s_name, val_per_pack, 1)
-				loot_value_added += val_per_pack
-
-			var ratio: float = float(ctx.get("bandit_strength", 100.0)) / maxf(40.0, float(ctx.get("player_strength", 100.0)))
-			renown_gain = clampi(int(round(3.0 + ratio * 5.0)) + boss_bonus_renown, 2, 22)
-			player.renown += renown_gain
-			player.morale = clampf(player.morale + 6.5, 0.0, 100.0)
-
-			_remove_bandit_by_id(bandit_id)
-
-			bounty_msg = _check_bounty_progress(
-				String(ctx.get("bandit_region_faction", "")),
-				String(ctx.get("bandit_template_id", ""))
-			)
-
-			var rescue_tag: String = ("，解救被俘士兵 %d 人" % rescued_troops) if rescued_troops > 0 else ""
-			_log_event("战胜 %s！缴获 %d 金 + 战利品 %d，俘虏 %d 人%s，声望 +%d。" % [
-				bandit_name, gold_loot, loot_value_added, captured_prisoners, rescue_tag, renown_gain
-			], "gold")
-		else:
-			# Update surviving bandit party
-			if bandit_party != null:
-				for e_uid_var in e_by_unit.keys():
-					var e_uid: String = String(e_uid_var)
-					var erec: Dictionary = e_by_unit[e_uid] as Dictionary
-					var e_cas: int = int(erec["casualties"])
-					if e_cas > 0:
-						bandit_party.remove_troops(e_uid, e_cas, true)
-				for eh_res in e_hero_res:
-					if int(eh_res.get("casualties", 0)) > 0:
-						var eh_id: String = String(eh_res.get("hero_id", ""))
-						for bi in range(bandit_party.heroes.size() - 1, -1, -1):
-							if bandit_party.heroes[bi].id == eh_id:
-								bandit_party.heroes.remove_at(bi)
-				if bandit_party.get_total_troops() <= 0 and bandit_party.get_living_heroes().is_empty():
-					_remove_bandit_by_id(bandit_id)
-					bandit_party = null
-				else:
-					bandit_party.encounter_cooldown = 5.0
-
-			player.encounter_cooldown = 4.8
-			player.morale = maxf(8.0, player.morale - (4.5 if player_retreated else 11.0))
-
-			# Romance Mode Protagonist Escape & Regroup (Never captured & dragged around like Warband!)
-			if player.get_total_troops() <= 0:
-				regrouped = true
-				var safe_town: CampaignSettlement = _find_nearest_town(player.pos)
-				if safe_town != null:
-					regroup_town_zh = safe_town.name_zh
-					player.pos = terrain.clamp_to_passable(safe_town.pos + Vector2(0.0, 5.0))
-					player.target_pos = player.pos
-				var t1_uid: String = CampaignSettlement._find_faction_t1_unit(registry, player.faction_id)
-				player.add_troops(t1_uid, 4, 2, 0)
-				player.gold = maxi(player.gold, 120)
-				_log_event("战团溃败，主帅率英雄突围脱险，在 %s 附近收拢 4 名残部重整旗鼓（%d 人被敌俘虏）。" % [
-					regroup_town_zh if not regroup_town_zh.is_empty() else "附近城镇",
-					total_captured_by_enemy,
-				], "danger")
+				var e_cas: int = int(erec["casualties"])
+				if e_cas > 0:
+					bandit_party.remove_troops(e_uid, e_cas, true)
+			for eh_res in e_hero_res:
+				if int(eh_res.get("casualties", 0)) > 0:
+					var eh_id: String = String(eh_res.get("hero_id", ""))
+					for bi in range(bandit_party.heroes.size() - 1, -1, -1):
+						if bandit_party.heroes[bi].id == eh_id:
+							bandit_party.heroes.remove_at(bi)
+			if bandit_party.get_total_troops() <= 0 and bandit_party.get_living_heroes().is_empty():
+				_remove_bandit_by_id(bandit_id)
+				bandit_party = null
 			else:
-				if bandit_party != null:
-					var sep: Vector2 = (player.pos - bandit_party.pos).normalized() if player.pos.distance_to(bandit_party.pos) > 0.05 else Vector2(0.0, 1.0)
-					player.pos = terrain.clamp_to_passable(player.pos + sep * 3.2)
-					player.target_pos = player.pos
-					bandit_party.pos = terrain.clamp_to_passable(bandit_party.pos - sep * 2.4)
-				var loss_extra: String = ""
-				if total_captured_by_enemy > 0 or total_deserted > 0:
-					loss_extra = "，被俘 %d、逃散 %d" % [total_captured_by_enemy, total_deserted]
-				_log_event("%s：与 %s 交战阵亡 %d、负伤 %d%s。" % [
-					"撤出战场" if player_retreated else "战败突围",
-					bandit_name, total_killed, total_wounded, loss_extra
-				], "warn")
+				bandit_party.encounter_cooldown = 5.0
 
-		last_debrief = {
-			"victory": player_won,
-			"retreated": player_retreated,
-			"regrouped": regrouped,
-			"regroup_town_zh": regroup_town_zh,
-			"enemy_name_zh": bandit_name,
-			"player_killed": total_killed,
-			"player_wounded": total_wounded,
-			"player_captured": total_captured_by_enemy,
-			"player_deserted": total_deserted,
-			"rescued_troops": rescued_troops,
-			"enemy_casualties": enemy_casualties_total,
-			"xp_total": total_xp,
-			"gold_loot": gold_loot,
-			"loot_value": loot_value_added,
-			"prisoners_captured": captured_prisoners,
-			"renown_gain": renown_gain,
-			"bounty_msg": bounty_msg,
-			"has_upgrades": player.has_any_upgradable_troops(registry, rules) or player.has_any_hero_stat_points(),
-			"has_hero_points": player.has_any_hero_stat_points(),
-			"hero_reports": hero_reports,
-			"per_unit": per_unit_report,
-		}
-		return last_debrief
+		player.encounter_cooldown = 4.8
+		player.morale = maxf(8.0, player.morale - (4.5 if player_retreated else 11.0))
 
-	return {}
+		# Romance Mode Protagonist Escape & Regroup (Never captured & dragged around like Warband!)
+		if player.get_total_troops() <= 0:
+			regrouped = true
+			var safe_town: CampaignSettlement = _find_nearest_town(player.pos)
+			if safe_town != null:
+				regroup_town_zh = safe_town.name_zh
+				player.pos = terrain.clamp_to_passable(safe_town.pos + Vector2(0.0, 5.0))
+				player.target_pos = player.pos
+			var t1_uid: String = CampaignSettlement._find_faction_t1_unit(registry, player.faction_id)
+			player.add_troops(t1_uid, 4, 2, 0)
+			player.gold = maxi(player.gold, 120)
+			_log_event("战团溃败，主帅率英雄突围脱险，在 %s 附近收拢 4 名残部重整旗鼓（%d 人被敌俘虏）。" % [
+				regroup_town_zh if not regroup_town_zh.is_empty() else "附近城镇",
+				total_captured_by_enemy,
+			], "danger")
+		else:
+			if bandit_party != null:
+				var sep: Vector2 = (player.pos - bandit_party.pos).normalized() if player.pos.distance_to(bandit_party.pos) > 0.05 else Vector2(0.0, 1.0)
+				player.pos = terrain.clamp_to_passable(player.pos + sep * 3.2)
+				player.target_pos = player.pos
+				bandit_party.pos = terrain.clamp_to_passable(bandit_party.pos - sep * 2.4)
+			var loss_extra: String = ""
+			if total_captured_by_enemy > 0 or total_deserted > 0:
+				loss_extra = "，被俘 %d、逃散 %d" % [total_captured_by_enemy, total_deserted]
+			_log_event("%s：与 %s 交战阵亡 %d、负伤 %d%s。" % [
+				"撤出战场" if player_retreated else "战败突围",
+				bandit_name, total_killed, total_wounded, loss_extra
+			], "warn")
+	return {
+		"gold_loot": gold_loot, "loot_value": loot_value_added, "prisoners_captured": captured_prisoners,
+		"rescued_troops": rescued_troops, "renown_gain": renown_gain, "bounty_msg": bounty_msg,
+		"regrouped": regrouped, "regroup_town_zh": regroup_town_zh,
+	}
 
 
 func resolve_auto_battle(
@@ -1506,13 +1531,12 @@ func resolve_auto_battle(
 		var cnt: int = int(spec["count"])
 		var pw: float = 0.0
 		if is_h:
-			var hp_s: float = float(udef.get("hp", 100.0)) * float(spec.get("start_hp_ratio", 1.0))
-			var atk_s: float = float(udef.get("attack_damage", 16.0))
-			var arm_s: float = float(udef.get("armor", 12.0))
-			pw = (hp_s * 0.14 + atk_s * 1.15 + arm_s * 0.65) * (1.2 if bool(udef.get("mounted", false)) else 1.0)
+			pw = CampaignHero.estimate_combat_strength(
+				float(udef.get("hp", 100.0)), float(udef.get("attack_damage", 16.0)), float(udef.get("armor", 12.0)),
+				int(udef.get("cleave_targets", 0)), bool(udef.get("mounted", false)), float(spec.get("start_hp_ratio", 1.0))
+			)
 		else:
-			var tier: float = float(udef.get("tier", 1))
-			pw = float(cnt) * (8.0 + tier * tier * 4.5) * (1.25 if bool(udef.get("mounted", false)) else 1.0)
+			pw = DataRegistry.estimate_troop_strength(udef, cnt)
 		if team == 0:
 			p_power += pw
 		else:
@@ -1681,7 +1705,7 @@ func load_from_dict(d: Dictionary, p_registry: DataRegistry = null) -> bool:
 	return true
 
 
-func save_to_file(path: String = GameSession.DEFAULT_SAVE_PATH) -> bool:
+func save_to_file(path: String = DEFAULT_SAVE_PATH) -> bool:
 	var f: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		push_error("CampaignWorld: Failed to open save file for writing: %s" % path)
@@ -1692,7 +1716,7 @@ func save_to_file(path: String = GameSession.DEFAULT_SAVE_PATH) -> bool:
 	return true
 
 
-func load_from_file(path: String = GameSession.DEFAULT_SAVE_PATH, p_registry: DataRegistry = null) -> bool:
+func load_from_file(path: String = DEFAULT_SAVE_PATH, p_registry: DataRegistry = null) -> bool:
 	if not FileAccess.file_exists(path):
 		return false
 	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
@@ -1705,7 +1729,7 @@ func load_from_file(path: String = GameSession.DEFAULT_SAVE_PATH, p_registry: Da
 	return load_from_dict(parsed as Dictionary, p_registry)
 
 
-static func has_save_file(path: String = GameSession.DEFAULT_SAVE_PATH) -> bool:
+static func has_save_file(path: String = DEFAULT_SAVE_PATH) -> bool:
 	return FileAccess.file_exists(path)
 
 

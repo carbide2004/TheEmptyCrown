@@ -21,11 +21,71 @@ func _init() -> void:
 	_test_10_grouping_order_retreat_xp_and_edge_cases()
 	_test_11_romance_heroes_leveling_resilience_and_tavern()
 	_test_12_defeat_capture_rescue_and_hero_save_roundtrip()
+	_test_13_shared_rules_and_battle_return()
 
 	print("\n=========================================================================")
 	print("  SUMMARY: %d / %d PASSED (%d FAILED)" % [_passed, _passed + _failed, _failed])
 	print("=========================================================================")
 	quit(0 if _failed == 0 else 1)
+
+
+func _test_13_shared_rules_and_battle_return() -> void:
+	var ok: bool = true
+	var party: CampaignParty = CampaignParty.new()
+	party.add_troops("aurelia_knight", 5, 1)
+	ok = _assert_true(party.wound_troops("aurelia_knight", 2) == 2, "Wounding must return the actual increase") and ok
+	ok = _assert_true(party.wound_troops("aurelia_knight", 9) == 2 and party.get_total_troops() == 5, "Wounding must clamp without changing headcount") and ok
+	ok = _assert_true(party.wound_troops("missing", 2) == 0 and party.wound_troops("aurelia_knight", -1) == 0, "Invalid wounds must be harmless") and ok
+	ok = _assert_true(DataRegistry.default_formation_for({"mounted": true, "ammo": 5}) == "loose", "Mounted ranged formation changed") and ok
+	ok = _assert_true(DataRegistry.default_formation_for({"mounted": true}) == "wedge", "Mounted melee formation changed") and ok
+	ok = _assert_true(DataRegistry.default_formation_for({"shield_block_front": 0.45}) == "shield_wall", "Shield formation threshold changed") and ok
+	ok = _assert_true(is_equal_approx(DataRegistry.estimate_troop_strength({"tier": 3, "mounted": true}, 4), 248.32), "Regular cavalry strength must use 1.28") and ok
+	ok = _assert_true(is_equal_approx(CampaignHero.estimate_combat_strength(100.0, 20.0, 10.0, 2, true, 0.5), 39.15), "Hero strength must include cleave and discount the whole score by HP") and ok
+	ok = _assert_true(is_equal_approx(CampaignHero.estimate_combat_strength(100.0, 20.0, 10.0, 2, true, 0.1), 19.575), "Hero HP estimate must retain its 25% floor") and ok
+
+	var modal: CampaignBattleGroupModal = CampaignBattleGroupModal.new()
+	for case_idx in range(12):
+		var cw: CampaignWorld = CampaignWorld.new()
+		cw.start_new_campaign("aurelia", "Shared strength contract", 90001 + case_idx)
+		var regular_groups: Array[Dictionary] = [{"unit_id": "aurelia_knight", "count": 4}]
+		cw.player.heroes.clear()
+		cw.player.troops = [{"unit_id": "aurelia_knight", "count": 6, "wounded": 2, "xp": 0}]
+		ok = _assert_true(is_equal_approx(cw.player.get_combat_strength(cw.registry), modal._compute_groups_strength(regular_groups, cw.registry)), "Party and UI regular strength diverged") and ok
+		var hero: CampaignHero = CampaignHero.create_player_hero("Estimate contract", "aurelia", cw.hero_data)
+		hero.martial = [1, 4, 8][case_idx % 3]
+		hero.hp_ratio = [0.4, 0.7, 1.0][case_idx % 3]
+		cw.player.heroes = [hero]
+		cw.player.troops.clear()
+		var bandit: CampaignParty = cw.bandits[0]
+		bandit.heroes.clear()
+		var enemy_count: int = maxi(1, int(round(hero.get_combat_strength(cw.hero_rules) / 12.5)))
+		bandit.troops = [{"unit_id": "aurelia_levy", "count": enemy_count, "wounded": 0, "xp": 0}]
+		var expected_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+		expected_rng.seed = cw.rng.seed
+		expected_rng.state = cw.rng.state
+		var expected_player: float = hero.get_combat_strength(cw.hero_rules) * expected_rng.randf_range(0.88, 1.12) * clampf(0.85 + cw.player.morale * 0.003, 0.75, 1.15)
+		var expected_enemy: float = bandit.get_combat_strength(cw.registry, cw.hero_rules) * expected_rng.randf_range(0.88, 1.12)
+		var hero_ids: Array[String] = [hero.id]
+		var debrief: Dictionary = cw.resolve_auto_battle(bandit.id, [], hero_ids, hero.id, true)
+		ok = _assert_true(not debrief.is_empty() and bool(debrief["victory"]) == (expected_player >= expected_enemy), "Auto battle must use the same deployed hero estimate (case %d)" % case_idx) and ok
+	modal.free()
+	var registry: DataRegistry = DataRegistry.new()
+	registry.load_all()
+	for tier in range(1, 6):
+		var standalone_ai: BattleAI = BattleAI.new(1, tier)
+		ok = _assert_true(standalone_ai.profile == registry.get_ai_profile_by_tier(tier), "Standalone AI must load tier %d from the shared JSON source" % tier) and ok
+
+	GameSession.clear_all()
+	ok = _assert_true(GameSession.consume_battle_return().is_empty(), "No return should be consumed outside campaign_return") and ok
+	var result: BattleResult = BattleResult.new()
+	GameSession.complete_campaign_battle(result, true)
+	var payload: Dictionary = GameSession.consume_battle_return()
+	ok = _assert_true(payload.get("result") == result and bool(payload.get("retreated", false)), "Return payload lost result or retreat flag") and ok
+	ok = _assert_true(GameSession.mode == "campaign" and GameSession.last_battle_result == null and not GameSession.last_battle_retreated, "Consumed return must clear pending results") and ok
+	ok = _assert_true(GameSession.consume_battle_return().is_empty(), "Battle result must only be consumed once") and ok
+	ok = _assert_true(GameSession.DEFAULT_SAVE_PATH == CampaignWorld.DEFAULT_SAVE_PATH, "Legacy save-path alias changed") and ok
+	GameSession.clear_all()
+	_record("Test 13 (Shared Rules & Battle Return)", ok, "wound limits, formation defaults, UI/auto strength, one-shot return, save alias")
 
 
 func _assert_true(cond: bool, msg: String) -> bool:

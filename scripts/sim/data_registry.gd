@@ -3,6 +3,8 @@ extends RefCounted
 ## Pure simulation data loader & cache for factions, formations, and units.
 ## Reads exclusively from JSON tables in data/ (never hardcodes stats or colors).
 
+const AI_PROFILES_PATH: String = "res://data/ai_profiles.json"
+
 var factions: Dictionary = {}
 var formations: Dictionary = {}
 var units: Dictionary = {}
@@ -63,6 +65,22 @@ func has_unit(unit_id: String) -> bool:
 	return units.has(unit_id)
 
 
+static func default_formation_for(unit_def: Dictionary) -> String:
+	if bool(unit_def.get("mounted", false)):
+		return "loose" if int(unit_def.get("ammo", 0)) > 0 else "wedge"
+	if int(unit_def.get("ammo", 0)) > 0:
+		return "loose"
+	if float(unit_def.get("shield_block_front", 0.0)) >= 0.45:
+		return "shield_wall"
+	return "line"
+
+
+static func estimate_troop_strength(unit_def: Dictionary, count: int) -> float:
+	var tier: float = float(unit_def.get("tier", 1))
+	var mounted_bonus: float = 1.28 if bool(unit_def.get("mounted", false)) else 1.0
+	return float(count) * (8.0 + tier * tier * 4.5) * mounted_bonus
+
+
 func get_all_faction_ids() -> Array[String]:
 	const PREFERRED_ORDER: Array[String] = ["aurelia", "greystone", "valgard", "frostmarch", "ashland", "solari"]
 	var out: Array[String] = []
@@ -114,9 +132,21 @@ func get_ai_profile(profile_id: String) -> Dictionary:
 
 
 func get_ai_profile_by_tier(tier: int) -> Dictionary:
+	return _find_ai_profile_by_tier(ai_profiles, tier)
+
+
+static func load_ai_profile_by_tier(tier: int) -> Dictionary:
+	## Also supports standalone BattleAI callers without loading unrelated registry tables.
+	if not FileAccess.file_exists(AI_PROFILES_PATH):
+		return {}
+	var root: Dictionary = _load_json_dict(AI_PROFILES_PATH)
+	return _find_ai_profile_by_tier(root.get("ai_profiles", {}) as Dictionary, tier)
+
+
+static func _find_ai_profile_by_tier(profiles: Dictionary, tier: int) -> Dictionary:
 	var clamped: int = clampi(tier, 1, 5)
-	for key in ai_profiles.keys():
-		var p: Dictionary = ai_profiles[key] as Dictionary
+	for key in profiles.keys():
+		var p: Dictionary = profiles[key] as Dictionary
 		if int(p.get("tier", 0)) == clamped:
 			return p
 	return {}
@@ -132,7 +162,7 @@ func get_all_ai_profiles_sorted() -> Array[Dictionary]:
 	return out
 
 
-func _load_json_dict(file_path: String) -> Dictionary:
+static func _load_json_dict(file_path: String) -> Dictionary:
 	if not FileAccess.file_exists(file_path):
 		push_error("DataRegistry: Missing JSON file at %s" % file_path)
 		return {}

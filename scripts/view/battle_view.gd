@@ -258,6 +258,8 @@ func _setup_scene_roots() -> void:
 	tutorial_director = TutorialDirector.new()
 	tutorial_director.name = "TutorialDirector"
 	add_child(tutorial_director)
+	tutorial_director.squad_spawned.connect(spawn_squad_visuals)
+	tutorial_director.camera_repositioned.connect(_reset_tutorial_camera_baseline)
 
 	audio_view = BattleAudioView.new()
 	audio_view.name = "BattleAudioView"
@@ -946,22 +948,30 @@ func _on_minimap_tactical_order(world_xz: Vector2, shift_held: bool) -> void:
 
 	var enemy_sq: SquadSim = _pick_squad_near_world(world_xz, 1, 9.0)
 	if enemy_sq != null:
-		var pursue_routed: bool = (enemy_sq.order == SquadSim.Order.ROUTING)
-		for sq in active_selected:
-			var do_charge: bool = sq.is_mounted() and not (sq.is_horse_archer() and sq.has_ammo())
-			if shift_held:
-				sq.queue_attack(enemy_sq.id, do_charge, pursue_routed)
-			else:
-				sq.issue_attack(enemy_sq.id, do_charge, pursue_routed)
-		var ec: Vector2 = enemy_sq.get_centroid()
-		if audio_view != null:
-			audio_view.play_command("attack")
-		vfx_view.spawn_ground_ring(Vector3(ec.x, world.terrain.get_height(ec.x, ec.y) + 0.12, ec.y), Color(0.95, 0.28, 0.22), 4.5, 0.55)
-		_report_tutorial_action("battle_attack")
-		_report_tutorial_action("battle_minimap_ai")
-		return
+		_execute_attack_order(active_selected, enemy_sq, shift_held)
+	else:
+		_execute_group_move(active_selected, world_xz, shift_held)
+	_report_tutorial_action("battle_minimap_ai")
 
-	var dest_2d: Vector2 = world.terrain.clamp_position(world_xz, 5.0)
+
+func _execute_attack_order(squads: Array[SquadSim], enemy_sq: SquadSim, queued: bool) -> void:
+	var pursue_routed: bool = (enemy_sq.order == SquadSim.Order.ROUTING)
+	for sq in squads:
+		# Horse archers with ammo skirmish instead of lance charging.
+		var do_charge: bool = sq.is_mounted() and not (sq.is_horse_archer() and sq.has_ammo())
+		if queued:
+			sq.queue_attack(enemy_sq.id, do_charge, pursue_routed)
+		else:
+			sq.issue_attack(enemy_sq.id, do_charge, pursue_routed)
+	var ec: Vector2 = enemy_sq.get_centroid()
+	if audio_view != null:
+		audio_view.play_command("attack")
+	vfx_view.spawn_ground_ring(Vector3(ec.x, world.terrain.get_height(ec.x, ec.y) + 0.12, ec.y), Color(0.95, 0.28, 0.22), 4.5, 0.55)
+	_report_tutorial_action("battle_attack")
+
+
+func _execute_group_move(active_selected: Array[SquadSim], destination: Vector2, shift_held: bool) -> void:
+	var dest_2d: Vector2 = world.terrain.clamp_position(destination, 5.0)
 	var move_plan: Dictionary = gizmo_view.compute_preserved_group_move(world, active_selected, dest_2d, shift_held)
 	var dests: Array[Vector2] = move_plan["dests"] as Array[Vector2]
 	var face: Vector2 = move_plan["facing"] as Vector2
@@ -977,7 +987,6 @@ func _on_minimap_tactical_order(world_xz: Vector2, shift_held: bool) -> void:
 		vfx_view.spawn_ground_ring(Vector3(sq_dest.x, world.terrain.get_height(sq_dest.x, sq_dest.y) + 0.12, sq_dest.y), ring_col, ring_r, 0.45)
 	if audio_view != null:
 		audio_view.play_command("move")
-	_report_tutorial_action("battle_minimap_ai")
 
 
 func _apply_formation_to_selected(form_id: String) -> void:
@@ -1125,41 +1134,13 @@ func _handle_right_click(screen_pos: Vector2, shift_held: bool = false) -> void:
 		enemy_sq = _pick_squad_near_world(ground_xz, 1, 7.0)
 
 	if enemy_sq != null:
-		var pursue_routed: bool = (enemy_sq.order == SquadSim.Order.ROUTING)
-		for sq in active_selected:
-			# Horse archers with ammo skirmish-orbit on attack click instead of suicidal lance charging
-			var do_charge: bool = sq.is_mounted() and not (sq.is_horse_archer() and sq.has_ammo())
-			if shift_held:
-				sq.queue_attack(enemy_sq.id, do_charge, pursue_routed)
-			else:
-				sq.issue_attack(enemy_sq.id, do_charge, pursue_routed)
-		var ec: Vector2 = enemy_sq.get_centroid()
-		if audio_view != null:
-			audio_view.play_command("attack")
-		vfx_view.spawn_ground_ring(Vector3(ec.x, world.terrain.get_height(ec.x, ec.y) + 0.12, ec.y), Color(0.95, 0.28, 0.22), 4.5, 0.55)
-		_report_tutorial_action("battle_attack")
+		_execute_attack_order(active_selected, enemy_sq, shift_held)
 		return
 
 	# 2. Otherwise Right-Click Ground -> Move (or Shift+RMB Waypoint Queue) preserving relative formation
 	if not has_ground:
 		return
-	var dest_2d: Vector2 = world.terrain.clamp_position(ground_xz, 5.0)
-	var move_plan: Dictionary = gizmo_view.compute_preserved_group_move(world, active_selected, dest_2d, shift_held)
-	var dests: Array[Vector2] = move_plan["dests"] as Array[Vector2]
-	var face: Vector2 = move_plan["facing"] as Vector2
-	var ring_col: Color = Color(0.42, 0.88, 0.82) if shift_held else Color(0.95, 0.82, 0.36)
-
-	for i in range(active_selected.size()):
-		var sq: SquadSim = active_selected[i]
-		var sq_dest: Vector2 = dests[i]
-		if shift_held:
-			sq.queue_move(sq_dest, face)
-		else:
-			sq.issue_move(sq_dest, face)
-		var ring_r: float = 3.2 if active_selected.size() == 1 else 2.2
-		vfx_view.spawn_ground_ring(Vector3(sq_dest.x, world.terrain.get_height(sq_dest.x, sq_dest.y) + 0.12, sq_dest.y), ring_col, ring_r, 0.45)
-	if audio_view != null:
-		audio_view.play_command("move")
+	_execute_group_move(active_selected, ground_xz, shift_held)
 	_report_tutorial_action("battle_move_click")
 
 

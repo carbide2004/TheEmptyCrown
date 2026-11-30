@@ -127,15 +127,18 @@ func _apply_camera_transform(weight: float) -> void:
 
 
 func screen_to_ground(screen_pos: Vector2) -> Dictionary:
-	## Ray-marches against the curved TerrainHeightField for exact Total War mouse picking.
-	## Returns {"hit": bool, "pos": Vector3}.
 	if camera == null:
 		return {"hit": false, "pos": Vector3.ZERO}
+	var height_fn: Callable = terrain_ref.get_height if terrain_ref != null else Callable()
+	return intersect_terrain_ray(camera.project_ray_origin(screen_pos), camera.project_ray_normal(screen_pos), height_fn, 2.0, 260.0)
 
-	var ray_orig: Vector3 = camera.project_ray_origin(screen_pos)
-	var ray_dir: Vector3 = camera.project_ray_normal(screen_pos)
 
-	if terrain_ref == null:
+static func intersect_terrain_ray(
+	ray_orig: Vector3, ray_dir: Vector3, height_fn: Callable,
+	step_t: float, max_t: float, min_height: float = -INF
+) -> Dictionary:
+	## Ray march plus seven binary refinements; min_height lets map cameras pick sea level.
+	if not height_fn.is_valid():
 		if absf(ray_dir.y) < 0.0001:
 			return {"hit": false, "pos": Vector3.ZERO}
 		var t_flat: float = -ray_orig.y / ray_dir.y
@@ -144,14 +147,12 @@ func screen_to_ground(screen_pos: Vector2) -> Dictionary:
 		return {"hit": true, "pos": ray_orig + ray_dir * t_flat}
 
 	var prev_t: float = 1.0
-	var step_t: float = 2.0
-	var max_t: float = 260.0
 	var prev_above: bool = true
 
 	var t: float = prev_t
 	while t <= max_t:
 		var p: Vector3 = ray_orig + ray_dir * t
-		var gh: float = terrain_ref.get_height(p.x, p.z)
+		var gh: float = maxf(min_height, float(height_fn.call(p.x, p.z)))
 		var is_above: bool = p.y >= gh
 		if not is_above and prev_above:
 			# Binary search refinement between prev_t and t
@@ -160,12 +161,12 @@ func screen_to_ground(screen_pos: Vector2) -> Dictionary:
 			for _iter in range(7):
 				var mid: float = 0.5 * (lo + hi)
 				var mp: Vector3 = ray_orig + ray_dir * mid
-				if mp.y >= terrain_ref.get_height(mp.x, mp.z):
+				if mp.y >= maxf(min_height, float(height_fn.call(mp.x, mp.z))):
 					lo = mid
 				else:
 					hi = mid
 			var hit_p: Vector3 = ray_orig + ray_dir * hi
-			hit_p.y = terrain_ref.get_height(hit_p.x, hit_p.z)
+			hit_p.y = maxf(min_height, float(height_fn.call(hit_p.x, hit_p.z)))
 			return {"hit": true, "pos": hit_p}
 		prev_above = is_above
 		prev_t = t

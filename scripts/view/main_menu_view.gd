@@ -418,7 +418,7 @@ func _on_continue_campaign() -> void:
 	GameSession.tutorial.stop_tutorial(false)
 	if CampaignWorld.has_save_file():
 		var cw: CampaignWorld = CampaignWorld.new()
-		if cw.load_from_file(GameSession.DEFAULT_SAVE_PATH, _registry):
+		if cw.load_from_file(CampaignWorld.DEFAULT_SAVE_PATH, _registry):
 			GameSession.start_campaign_mode(cw)
 			get_tree().change_scene_to_file(CAMPAIGN_SCENE_PATH)
 			return

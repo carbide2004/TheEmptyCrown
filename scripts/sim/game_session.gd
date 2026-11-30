@@ -3,7 +3,7 @@ extends RefCounted
 ## Lightweight cross-scene session state bridging Main Menu, Overworld Campaign, and Tactical Battle.
 ## Pure data/reference holder; works cleanly both in interactive Godot scenes and headless tests.
 
-const DEFAULT_SAVE_PATH: String = "user://calardia_campaign_save.json"
+const DEFAULT_SAVE_PATH: String = CampaignWorld.DEFAULT_SAVE_PATH
 
 ## "skirmish" | "campaign" | "campaign_battle" | "campaign_return"
 static var mode: String = "skirmish"
@@ -91,6 +91,16 @@ static func complete_campaign_battle(result: BattleResult, retreated: bool = fal
 
 static func is_campaign_battle() -> bool:
 	return mode == "campaign_battle" and pending_battle_setup != null
+
+
+static func consume_battle_return() -> Dictionary:
+	if mode != "campaign_return":
+		return {}
+	var payload: Dictionary = {"result": last_battle_result, "retreated": last_battle_retreated}
+	mode = "campaign"
+	last_battle_result = null
+	last_battle_retreated = false
+	return payload
 
 
 static func clear_all() -> void:

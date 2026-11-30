@@ -69,14 +69,13 @@ func _ready() -> void:
 	_reset_tutorial_camera_baseline()
 
 	if is_return_from_battle:
-		GameSession.mode = "campaign"
-		var battle_retreated: bool = GameSession.last_battle_retreated
-		var battle_won: bool = (not battle_retreated) and (GameSession.last_battle_result != null) and (GameSession.last_battle_result.winner_team == 0)
+		var battle_return: Dictionary = GameSession.consume_battle_return()
+		var battle_result: BattleResult = battle_return.get("result") as BattleResult
+		var battle_retreated: bool = bool(battle_return.get("retreated", false))
+		var battle_won: bool = (not battle_retreated) and battle_result != null and battle_result.winner_team == 0
 		GameSession.tutorial.on_return_to_campaign_from_battle(battle_won, battle_retreated)
 		var pos_before: Vector2 = campaign.player.pos
-		var debrief: Dictionary = campaign.apply_battle_result(GameSession.last_battle_result, GameSession.last_battle_retreated)
-		GameSession.last_battle_result = null
-		GameSession.last_battle_retreated = false
+		var debrief: Dictionary = campaign.apply_battle_result(battle_result, battle_retreated)
 		if bool(debrief.get("regrouped", false)) or campaign.player.pos.distance_to(pos_before) > 8.0:
 			cam_rig.snap_focus_to(campaign.player.pos)
 		_sync_bandit_tokens(0.0)

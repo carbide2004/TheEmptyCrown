@@ -229,13 +229,19 @@ func get_commander_aura_bonus(hero_rules: Dictionary) -> float:
 func get_combat_strength(hero_rules: Dictionary) -> float:
 	if not alive:
 		return 0.0
-	var hp_s: float = get_computed_max_hp(hero_rules)
-	var atk_s: float = get_computed_attack(hero_rules)
-	var arm_s: float = get_computed_armor(hero_rules)
-	var cleave_mult: float = 1.0 + float(get_cleave_targets(hero_rules)) * 0.25
+	return estimate_combat_strength(
+		get_computed_max_hp(hero_rules), get_computed_attack(hero_rules), get_computed_armor(hero_rules),
+		get_cleave_targets(hero_rules), mounted, hp_ratio
+	)
+
+
+static func estimate_combat_strength(
+	max_hp: float, attack: float, armor: float, cleave_targets: int, mounted: bool, hp_ratio: float
+) -> float:
+	var cleave_mult: float = 1.0 + float(cleave_targets) * 0.25
 	var mnt_mult: float = 1.20 if mounted else 1.0
 	var eff_hp_ratio: float = clampf(hp_ratio, 0.25, 1.0)
-	return ((hp_s * 0.14 + atk_s * 1.15 + arm_s * 0.65) * cleave_mult * mnt_mult) * eff_hp_ratio
+	return ((max_hp * 0.14 + attack * 1.15 + armor * 0.65) * cleave_mult * mnt_mult) * eff_hp_ratio
 
 
 func to_battle_unit_def(registry: DataRegistry, hero_rules: Dictionary) -> Dictionary:

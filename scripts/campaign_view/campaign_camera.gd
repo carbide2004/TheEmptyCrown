@@ -189,45 +189,10 @@ func _apply_transform(weight: float) -> void:
 func screen_to_ground(screen_pos: Vector2) -> Dictionary:
 	if camera == null:
 		return {"hit": false, "pos": Vector3.ZERO}
-
-	var ray_orig: Vector3 = camera.project_ray_origin(screen_pos)
-	var ray_dir: Vector3 = camera.project_ray_normal(screen_pos)
-
-	if terrain_ref == null:
-		if absf(ray_dir.y) < 0.0001:
-			return {"hit": false, "pos": Vector3.ZERO}
-		var t_flat: float = -ray_orig.y / ray_dir.y
-		if t_flat < 0.0:
-			return {"hit": false, "pos": Vector3.ZERO}
-		return {"hit": true, "pos": ray_orig + ray_dir * t_flat}
-
-	var prev_t: float = 1.0
-	var step_t: float = 2.6
-	var max_t: float = 420.0
-	var prev_above: bool = true
-	var t: float = prev_t
-	while t <= max_t:
-		var p: Vector3 = ray_orig + ray_dir * t
-		var gh: float = maxf(0.0, terrain_ref.get_height(p.x, p.z))
-		var is_above: bool = p.y >= gh
-		if not is_above and prev_above:
-			var lo: float = prev_t
-			var hi: float = t
-			for _i in range(7):
-				var mid: float = 0.5 * (lo + hi)
-				var mp: Vector3 = ray_orig + ray_dir * mid
-				if mp.y >= maxf(0.0, terrain_ref.get_height(mp.x, mp.z)):
-					lo = mid
-				else:
-					hi = mid
-			var hit_p: Vector3 = ray_orig + ray_dir * hi
-			hit_p.y = maxf(0.0, terrain_ref.get_height(hit_p.x, hit_p.z))
-			return {"hit": true, "pos": hit_p}
-		prev_above = is_above
-		prev_t = t
-		t += step_t
-
-	return {"hit": false, "pos": Vector3.ZERO}
+	var height_fn: Callable = terrain_ref.get_height if terrain_ref != null else Callable()
+	return RTSCamera.intersect_terrain_ray(
+		camera.project_ray_origin(screen_pos), camera.project_ray_normal(screen_pos), height_fn, 2.6, 420.0, 0.0
+	)
 
 
 func _clamp_xz(v: Vector2) -> Vector2:

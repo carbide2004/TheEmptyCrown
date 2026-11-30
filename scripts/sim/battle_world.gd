@@ -149,7 +149,7 @@ func spawn_squad(spec: Dictionary) -> SquadSim:
 
 	var form_id: String = String(spec.get("formation_id", ""))
 	if form_id.is_empty():
-		form_id = _default_formation_for_unit(unit_def)
+		form_id = DataRegistry.default_formation_for(unit_def)
 	var form_def: Dictionary = registry.get_formation(form_id)
 
 	var sq: SquadSim = SquadSim.new()
@@ -1297,13 +1297,3 @@ func _find_nearest_enemy_squad(sq: SquadSim) -> SquadSim:
 			best_d2 = d2
 			best = other
 	return best
-
-
-func _default_formation_for_unit(unit_def: Dictionary) -> String:
-	if bool(unit_def.get("mounted", false)):
-		return "loose" if int(unit_def.get("ammo", 0)) > 0 else "wedge"
-	if int(unit_def.get("ammo", 0)) > 0:
-		return "loose"
-	if float(unit_def.get("shield_block_front", 0.0)) >= 0.45:
-		return "shield_wall"
-	return "line"

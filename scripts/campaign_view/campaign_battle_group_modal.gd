@@ -506,7 +506,7 @@ func _add_new_squad(uid: String, count: int) -> void:
 	_groups.append({
 		"unit_id": uid,
 		"count": count,
-		"formation_id": CampaignParty._default_formation_for(udef),
+		"formation_id": DataRegistry.default_formation_for(udef),
 		"is_commander": _groups.is_empty(),
 	})
 	_refresh()
@@ -635,9 +635,7 @@ func _compute_groups_strength(groups: Array[Dictionary], reg: DataRegistry) -> f
 		if cnt <= 0:
 			continue
 		var udef: Dictionary = reg.get_unit(String(g.get("unit_id", "")))
-		var tier: float = float(udef.get("tier", 1))
-		var mounted_bonus: float = 1.28 if bool(udef.get("mounted", false)) else 1.0
-		total += float(cnt) * (8.0 + tier * tier * 4.5) * mounted_bonus
+		total += DataRegistry.estimate_troop_strength(udef, cnt)
 	return total
 
 

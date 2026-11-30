@@ -210,6 +210,19 @@ func remove_troops(unit_id: String, count: int, prefer_healthy: bool = false) ->
 	return 0
 
 
+func wound_troops(unit_id: String, count: int) -> int:
+	## Marks healthy troops wounded without changing headcount; returns the actual increase.
+	if count <= 0:
+		return 0
+	for st in troops:
+		if String(st.get("unit_id", "")) == unit_id:
+			var current: int = int(st.get("wounded", 0))
+			var next: int = clampi(current + count, 0, int(st.get("count", 0)))
+			st["wounded"] = next
+			return next - current
+	return 0
+
+
 func add_xp(unit_id: String, amount: int) -> void:
 	if amount <= 0:
 		return
@@ -349,9 +362,7 @@ func get_combat_strength(registry: DataRegistry, hero_rules: Dictionary = {}) ->
 		if ready <= 0:
 			continue
 		var udef: Dictionary = registry.get_unit(String(st.get("unit_id", "")))
-		var tier: float = float(udef.get("tier", 1))
-		var mounted_bonus: float = 1.28 if bool(udef.get("mounted", false)) else 1.0
-		total += float(ready) * (8.0 + tier * tier * 4.5) * mounted_bonus
+		total += DataRegistry.estimate_troop_strength(udef, ready)
 	for h in heroes:
 		if h.alive:
 			total += h.get_combat_strength(hero_rules)
@@ -518,7 +529,7 @@ func _sync_battle_groups_after_upgrade(
 		return
 	var max_sq: int = clampi(int(rules.get("max_battle_squads", 6)), 1, 8)
 	var target_def: Dictionary = registry.get_unit(to_unit_id)
-	var target_form: String = _default_formation_for(target_def)
+	var target_form: String = DataRegistry.default_formation_for(target_def)
 	var from_ready_left: int = get_ready_count_for(from_unit_id)
 
 	var from_indices: Array[int] = []
@@ -616,7 +627,7 @@ func build_default_battle_groups(registry: DataRegistry, max_squads: int = 6) ->
 		groups.append({
 			"unit_id": String(c["unit_id"]),
 			"count": int(c["count"]),
-			"formation_id": _default_formation_for(c["udef"] as Dictionary),
+			"formation_id": DataRegistry.default_formation_for(c["udef"] as Dictionary),
 			"is_commander": (i == 0),
 		})
 
@@ -679,7 +690,7 @@ func validate_battle_groups(
 		remaining[uid] = avail - take
 		var fid: String = String(g.get("formation_id", ""))
 		if fid.is_empty() or not registry.formations.has(fid):
-			fid = _default_formation_for(udef)
+			fid = DataRegistry.default_formation_for(udef)
 		var is_cmd: bool = bool(g.get("is_commander", false)) and (not has_cmd)
 		if is_cmd:
 			has_cmd = true
@@ -743,16 +754,6 @@ func validate_deployed_heroes(
 		"hero_ids": valid_ids,
 		"commander_id": cmd_id,
 	}
-
-
-static func _default_formation_for(unit_def: Dictionary) -> String:
-	if bool(unit_def.get("mounted", false)):
-		return "loose" if int(unit_def.get("ammo", 0)) > 0 else "wedge"
-	if int(unit_def.get("ammo", 0)) > 0:
-		return "loose"
-	if float(unit_def.get("shield_block_front", 0.0)) >= 0.45:
-		return "shield_wall"
-	return "line"
 
 
 func to_dict() -> Dictionary:
