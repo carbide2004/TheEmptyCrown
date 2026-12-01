@@ -80,7 +80,7 @@ func _test_1_data_schema_and_categories() -> void:
 	var mount_items: Array[Dictionary] = cat.get_mount_items()
 	ok = _assert_true(food_items.size() >= 8, "Expected >=8 richer non-alcoholic foods, got %d" % food_items.size()) and ok
 	ok = _assert_true(trade_items.size() >= 10, "Expected >=10 regional trade goods, got %d" % trade_items.size()) and ok
-	ok = _assert_true(mount_items.size() >= 5, "Expected >=5 mounts/pack animals, got %d" % mount_items.size()) and ok
+	ok = _assert_true(mount_items.size() == 2, "Expected 2 simplified mounts (mule + horse), got %d" % mount_items.size()) and ok
 
 	# Verify ZERO alcohol in Food and alcohol IS in Trade Goods, and ZERO spoils category
 	var food_alcohol: int = 0
@@ -356,11 +356,11 @@ func _test_7_carry_weight_overweight_food_variety_and_herd() -> void:
 	var spd_heavy: float = p.get_map_speed(cw.registry, 1.0, cw.item_catalog, mods)
 	ok = _assert_true(spd_heavy < spd_normal - 0.5, "Overweight must slow map speed (%.2f -> %.2f)" % [spd_normal, spd_heavy]) and ok
 
-	# Buy pack camels -> increases carry capacity and clears overweight
-	p.add_item("desert_camel", 5) # +675 carry
-	ok = _assert_true(not p.is_overweight(cw.item_catalog, mods), "Pack camels should restore carry capacity") and ok
+	# Buy pack mules -> increases carry capacity and clears overweight
+	p.add_item("pack_mule", 6) # +630 carry
+	ok = _assert_true(not p.is_overweight(cw.item_catalog, mods), "Pack mules should restore carry capacity") and ok
 	var spd_pack: float = p.get_map_speed(cw.registry, 1.0, cw.item_catalog, mods)
-	ok = _assert_true(spd_pack > spd_heavy + 0.4, "Clearing overweight via camels should restore speed") and ok
+	ok = _assert_true(spd_pack > spd_heavy + 0.4, "Clearing overweight via mules should restore speed") and ok
 
 	# Footmen on Horses (Valgard has 100% foot troops!) -> riding horses boost speed
 	p.inventory.clear()
@@ -490,14 +490,14 @@ func _test_9_legacy_v09_save_migration_and_v2_roundtrip() -> void:
 	# v2 Round-trip with Perks, Party Roles, Partial Food, Market Stocks
 	mh.skills["tactics"] = 55
 	cw_mig.select_hero_perk(mh.id, "tactics", 50, "tac_50_a")
-	cw_mig.player.add_item("aurelia_warhorse", 2)
+	cw_mig.player.add_item("aurelia_warhorse", 2) # Legacy mount ID -> migrates cleanly to riding_horse
 	cw_mig.player.consume_food(5.0, cw_mig.item_catalog)
 	var v2_snap: Dictionary = cw_mig.to_dict()
 	var cw_v2: CampaignWorld = CampaignWorld.new()
 	ok = _assert_true(cw_v2.load_from_dict(v2_snap), "v2 round-trip load failed") and ok
 	var mh2: CampaignHero = cw_v2.player.get_player_hero()
 	ok = _assert_true(mh2.has_perk("tac_50_a") and cw_v2.get_max_battle_squads() == 7, "v2 perk / squad cap lost on reload") and ok
-	ok = _assert_true(cw_v2.player.get_item_count("aurelia_warhorse") == 2, "v2 mount inventory lost on reload") and ok
+	ok = _assert_true(cw_v2.player.get_item_count("riding_horse") == 2, "Legacy mount ID should migrate to riding_horse on reload") and ok
 	ok = _assert_true(is_equal_approx(cw_v2.player.get_total_food_rations(cw_v2.item_catalog), cw_mig.player.get_total_food_rations(cw_mig.item_catalog)), "v2 partial food rations lost on reload") and ok
 
 	_record("Test 9 (Legacy v0.9 Save Migration & v2 Lossless Round-Trip)", ok, "gold=500+240, wine->trade, hero=6x12, v2=ok")

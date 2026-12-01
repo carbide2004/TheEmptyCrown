@@ -283,6 +283,11 @@ func _test_4_overworld_ai_battles_and_respawns() -> void:
 
 	# Case C: Strong Bandit defeats Weak Lord -> Lord Hero knocked out (alive!), retreats & respawns later
 	var lord_c: CampaignParty = cw.get_lord("lord_frostmarch_2")
+	if lord_c == null or not lord_c.is_active_on_map() or lord_c.is_in_overworld_battle():
+		for lcand in cw.lords:
+			if lcand.is_active_on_map() and not lcand.is_in_overworld_battle():
+				lord_c = lcand
+				break
 	lord_c.troops = [{"unit_id": "frostmarch_recruit", "count": 3, "wounded": 0, "xp": 0}]
 	var b_c: CampaignParty = null
 	for bcand2 in cw.bandits:

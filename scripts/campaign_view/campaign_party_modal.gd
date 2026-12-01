@@ -261,8 +261,8 @@ func _populate_inventory_panel(
 	))
 	var herd_warn: String = ("  ⚠ 畜群过多(-%.2f速)" % float(mnt["herd_penalty"])) if float(mnt["herd_penalty"]) > 0.01 else ""
 	ivb.add_child(UITheme.make_label(
-		"坐骑驮畜：驮%d · 乘%d · 战马%d（步兵代步 %d/%d +%.2f速 · 负重+%.0f）%s" % [
-			int(mnt["pack_count"]), int(mnt["riding_count"]), int(mnt["warhorse_count"]),
+		"牲口坐骑：骡子 %d · 马 %d（步兵代步 %d/%d +%.2f速 · 负重+%.0f）%s" % [
+			int(mnt["pack_count"]), int(mnt["total_riding"]),
 			int(mnt["mounted_foot_soldiers"]), int(mnt["foot_soldiers"]),
 			float(mnt["foot_speed_bonus"]), float(mnt["carry_bonus"]), herd_warn,
 		],

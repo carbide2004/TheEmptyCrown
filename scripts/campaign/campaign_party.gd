@@ -1296,22 +1296,29 @@ static func from_dict(d: Dictionary) -> CampaignParty:
 	p.morale = clampf(float(d.get("morale", 72.0)), 0.0, 120.0)
 	p.renown = maxi(0, int(d.get("renown", 10)))
 
+	var legacy_mount_map: Dictionary = {
+		"desert_camel": "pack_mule",
+		"steppe_pony": "riding_horse",
+		"aurelia_warhorse": "riding_horse",
+		"solari_charger": "riding_horse",
+	}
 	p.inventory.clear()
 	if d.has("inventory") and d["inventory"] is Dictionary:
 		var inv_d: Dictionary = d["inventory"] as Dictionary
 		for k in inv_d.keys():
 			var v: int = int(inv_d[k])
 			if v > 0:
-				p.inventory[String(k)] = v
+				var mapped_k: String = String(legacy_mount_map.get(String(k), String(k)))
+				p.inventory[mapped_k] = int(p.inventory.get(mapped_k, 0)) + v
 
 	p.inventory_avg_cost.clear()
 	if d.has("inventory_avg_cost") and d["inventory_avg_cost"] is Dictionary:
 		var iac_d: Dictionary = d["inventory_avg_cost"] as Dictionary
 		for k in iac_d.keys():
-			var ks: String = String(k)
-			var fv: float = float(iac_d[k])
-			if fv > 0.0 and p.inventory.has(ks):
-				p.inventory_avg_cost[ks] = fv
+			var mapped_ck: String = String(legacy_mount_map.get(String(k), String(k)))
+			var cv: float = float(iac_d[k])
+			if cv > 0.0 and p.inventory.has(mapped_ck) and not p.inventory_avg_cost.has(mapped_ck):
+				p.inventory_avg_cost[mapped_ck] = cv
 
 	p.food_partial_rations.clear()
 	if d.has("food_partial_rations") and d["food_partial_rations"] is Dictionary:

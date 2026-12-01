@@ -4105,9 +4105,8 @@ func _seed_npc_party_supplies(party: CampaignParty, is_boss: bool = false) -> vo
 				has_mounted_troops = true
 				break
 		if has_mounted_troops and (is_boss or rng.randf() < 0.45):
-			var m_id: String = "steppe_pony" if (fid == "ashland" and item_catalog.has_item("steppe_pony")) else "riding_horse"
-			if item_catalog.has_item(m_id):
-				party.add_item(m_id, 1)
+			if item_catalog.has_item("riding_horse"):
+				party.add_item("riding_horse", 1)
 		elif (is_boss or troops_n >= 12) and rng.randf() < 0.35 and item_catalog.has_item("pack_mule"):
 			party.add_item("pack_mule", 1)
 
