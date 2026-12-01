@@ -5,6 +5,13 @@ extends RefCounted
 ## Zero dependencies on Godot visual/UI/Audio nodes.
 
 const ITEMS_DATA_PATH: String = "res://data/items.json"
+const LEGACY_ITEM_IDS: Dictionary = {
+	"desert_camel": "pack_mule",
+	"steppe_pony": "riding_horse",
+	"aurelia_warhorse": "riding_horse",
+	"solari_charger": "riding_horse",
+	"spiced_wine": "spiced_ale",
+}
 
 var rules: Dictionary = {}
 var categories: Array[Dictionary] = []
@@ -16,6 +23,10 @@ var by_category: Dictionary = {
 	"mount": [],
 }
 var _loaded: bool = false
+
+
+static func resolve_legacy_item_id(item_id: String) -> String:
+	return String(LEGACY_ITEM_IDS.get(item_id, item_id))
 
 
 func load_from_file(path: String = ITEMS_DATA_PATH) -> bool:

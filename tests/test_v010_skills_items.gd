@@ -20,11 +20,37 @@ func _init() -> void:
 	_test_9_legacy_v09_save_migration_and_v2_roundtrip()
 	_test_10_adversarial_edge_cases_and_deep_hooks()
 	_test_11_anti_arbitrage_morale_cap_perks_vision_and_captain_xp()
+	_test_12_legacy_item_cost_and_market_migration()
 
 	print("\n=========================================================================")
 	print("  SUMMARY: %d / %d PASSED (%d FAILED)" % [_passed, _passed + _failed, _failed])
 	print("=========================================================================")
 	quit(0 if _failed == 0 else 1)
+
+
+func _test_12_legacy_item_cost_and_market_migration() -> void:
+	var ok: bool = true
+	for inventory in [{"steppe_pony": 2, "solari_charger": 6}, {"solari_charger": 6, "steppe_pony": 2}]:
+		var party: CampaignParty = CampaignParty.from_dict({
+			"inventory": inventory,
+			"inventory_avg_cost": {"steppe_pony": 50.0, "solari_charger": 150.0},
+		})
+		ok = _assert_true(party.get_item_count("riding_horse") == 8, "Legacy horses must merge to 8 horses") and ok
+		ok = _assert_true(is_equal_approx(party.get_item_avg_cost("riding_horse"), 125.0), "Legacy horse cost must be (2*50+6*150)/8=125, independent of key order") and ok
+		var restored: CampaignParty = CampaignParty.from_dict(party.to_dict())
+		ok = _assert_true(restored.inventory == party.inventory and restored.inventory_avg_cost == party.inventory_avg_cost, "Migrated inventory/cost must survive another round-trip") and ok
+	var town: CampaignSettlement = CampaignSettlement.from_dict({
+		"market_stock": {"steppe_pony": 2, "solari_charger": 6, "riding_horse": 1, "desert_camel": 2, "pack_mule": 1, "spiced_wine": 3, "spiced_ale": 4},
+		"market_target_stock": {"steppe_pony": 4, "solari_charger": 6, "riding_horse": 2, "desert_camel": 3, "pack_mule": 2, "spiced_wine": 2, "spiced_ale": 4},
+	})
+	ok = _assert_true(town.get_market_stock("riding_horse") == 9 and town.get_market_stock("pack_mule") == 3 and town.get_market_stock("spiced_ale") == 7, "Town stock must sum legacy and current item IDs") and ok
+	ok = _assert_true(int(town.market_target_stock["riding_horse"]) == 12 and int(town.market_target_stock["pack_mule"]) == 5 and int(town.market_target_stock["spiced_ale"]) == 6, "Town target stock must sum legacy IDs") and ok
+	for legacy_id in ItemCatalog.LEGACY_ITEM_IDS.keys():
+		ok = _assert_true(not town.market_stock.has(legacy_id) and not town.market_target_stock.has(legacy_id), "Legacy item ID remained in town market") and ok
+	var restored_town: CampaignSettlement = CampaignSettlement.from_dict(town.to_dict())
+	ok = _assert_true(restored_town.market_stock == town.market_stock and restored_town.market_target_stock == town.market_target_stock, "Migrated town stock must be stable on reload") and ok
+	ok = _assert_true(ItemCatalog.resolve_legacy_item_id("grain") == "grain", "Current item IDs must remain unchanged") and ok
+	_record("Test 12 (Legacy Item Costs & Town Markets)", ok, "8 horses @125, key-order independence, merged market stock/targets, stable round-trips")
 
 
 func _assert_true(cond: bool, msg: String) -> bool:
@@ -683,6 +709,19 @@ func _test_11_anti_arbitrage_morale_cap_perks_vision_and_captain_xp() -> void:
 	cw.select_hero_perk(ph.id, "scouting", 50, "sct_50_a")
 	var spotted_hi: bool = cw.is_bandit_spotted(dummy_b)
 	ok = _assert_true((not spotted_low) and spotted_hi, "Scouting vision should reveal 48m bandit only after upgrading Scouting") and ok
+	var vision_r: float = cw.get_player_vision_radius()
+	ok = _assert_true(cw.is_bandit_spotted(dummy_b, vision_r) == spotted_hi and cw.is_party_spotted(dummy_b, vision_r) == spotted_hi, "Cached vision must match the default party/bandit checks") and ok
+	ok = _assert_true(not cw.is_bandit_spotted(dummy_b, 0.0) and cw.is_bandit_spotted(dummy_b, -1.0) == spotted_hi, "Zero vision must be honored; negative overrides must use default vision") and ok
+	var battle_probe: OverworldBattle = OverworldBattle.new()
+	battle_probe.id = "vision_battle_probe"
+	var spot_mult: float = float(cw.rules.get("ai_battle_spot_mult", 1.35))
+	battle_probe.pos = cw.player.pos + Vector2(vision_r * spot_mult - 0.1, 0.0)
+	ok = _assert_true(cw.is_battle_spotted(battle_probe, vision_r) and not cw.is_battle_spotted(battle_probe, 0.0), "Cached battle visibility must preserve the battle spot multiplier") and ok
+	battle_probe.pos.x += 0.2
+	ok = _assert_true(not cw.is_battle_spotted(battle_probe, vision_r), "Battle beyond the scaled radius must remain hidden") and ok
+	cw.player.target_battle_id = battle_probe.id
+	ok = _assert_true(cw.is_battle_spotted(battle_probe, 0.0), "Explicitly targeted battles must remain visible with an override") and ok
+	cw.player.target_battle_id = ""
 
 	# 7. Companion Combat Captain XP routing + Tactics orderly retreat XP
 	var frs_town: CampaignSettlement = cw.get_settlement("frostmarch_citadel")

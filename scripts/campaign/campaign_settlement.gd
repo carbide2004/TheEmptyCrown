@@ -313,21 +313,21 @@ static func from_dict(d: Dictionary) -> CampaignSettlement:
 	if d.has("market_stock") and d["market_stock"] is Dictionary:
 		var ms: Dictionary = d["market_stock"] as Dictionary
 		for k in ms.keys():
-			s.market_stock[String(k)] = maxi(0, int(ms[k]))
+			var item_id: String = ItemCatalog.resolve_legacy_item_id(String(k))
+			s.market_stock[item_id] = int(s.market_stock.get(item_id, 0)) + maxi(0, int(ms[k]))
 	elif d.has("market_food_stock") and d["market_food_stock"] is Dictionary:
 		# Legacy v0.9 save fallback (will be top-filled with full 3-category market on CampaignWorld load)
 		var mfs: Dictionary = d["market_food_stock"] as Dictionary
 		for k in mfs.keys():
-			var ks: String = String(k)
-			if ks == "spiced_wine":
-				ks = "spiced_ale"
-			s.market_stock[ks] = maxi(0, int(mfs[k]))
+			var item_id: String = ItemCatalog.resolve_legacy_item_id(String(k))
+			s.market_stock[item_id] = int(s.market_stock.get(item_id, 0)) + maxi(0, int(mfs[k]))
 
 	s.market_target_stock.clear()
 	if d.has("market_target_stock") and d["market_target_stock"] is Dictionary:
 		var mts: Dictionary = d["market_target_stock"] as Dictionary
 		for k in mts.keys():
-			s.market_target_stock[String(k)] = maxi(1, int(mts[k]))
+			var item_id: String = ItemCatalog.resolve_legacy_item_id(String(k))
+			s.market_target_stock[item_id] = int(s.market_target_stock.get(item_id, 0)) + maxi(1, int(mts[k]))
 
 	s.tavern_mercenaries.clear()
 	for m_var in (d.get("tavern_mercenaries", []) as Array):

@@ -33,12 +33,61 @@ func _process(_delta: float) -> bool:
 	_test_9_edge_case_hardening_and_reconciliation()
 	_test_10_ai_toggle_and_continental_equilibrium()
 	_test_11_npc_party_inventories_and_real_looting()
+	_test_12_lord_food_replenishment()
 
 	print("\n=========================================================================")
 	print("  SUMMARY: %d / %d PASSED (%d FAILED)" % [_passed, _passed + _failed, _failed])
 	print("=========================================================================")
 	quit(0 if _failed == 0 else 1)
 	return true
+
+
+func _test_12_lord_food_replenishment() -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("aurelia", "领主补给回归", 10119)
+	var lord: CampaignParty = cw.get_lord("lord_aurelia_1")
+	cw.lords = [lord]
+	cw.bandits.clear()
+	cw.bandit_templates = []
+	cw.caravans.clear()
+	lord.troops = [{"unit_id": "aurelia_levy", "count": 20, "wounded": 0, "xp": 0}]
+	lord.target_troop_count = 20
+	lord.inventory.clear()
+	lord.food_partial_rations.clear()
+	for hero in lord.heroes:
+		hero.hp_ratio = 1.0
+		hero.resilient = true
+		hero.wounded_days = 0.0
+	lord.ai_state = "patrol"
+	lord.active_battle_id = ""
+	lord.rest_timer_hours = 0.0
+	lord.respawn_timer_hours = 0.0
+	var town: CampaignSettlement = cw.get_settlement(lord.home_settlement_id)
+	lord.pos = cw.terrain.clamp_to_passable(town.pos + Vector2(18.0, 8.0))
+	var ok: bool = true
+	cw._process_daily_tick(1)
+	ok = _assert_true(lord.ai_state == "replenish", "Full healthy but hungry lord must return for supplies") and ok
+	var target: String = lord.target_settlement_id
+	for _i in range(30):
+		cw._step_lords(0.01)
+		ok = _assert_true(lord.ai_state == "replenish" and lord.target_settlement_id == target, "AI tick overwrote food resupply") and ok
+	# Crossing the entry threshold while travelling must not cancel the town stop.
+	lord.add_food_rations("grain", lord.get_daily_food_need(cw.rules) * 2.1, cw.item_catalog)
+	for _i in range(10):
+		cw._step_lords(0.01)
+		ok = _assert_true(lord.ai_state == "replenish" and lord.target_settlement_id == target, "Supply threshold caused a turn-back") and ok
+	lord.pos = cw.get_settlement(target).pos
+	cw._step_lords(0.1)
+	ok = _assert_true(lord.rest_timer_hours > 0.0, "Hungry lord failed to start the town stop") and ok
+	for _i in range(110):
+		cw._step_lords(0.1)
+	ok = _assert_true(lord.ai_state == "patrol" and lord.target_settlement_id.is_empty() and lord.get_food_days_remaining(cw.rules, cw.item_catalog) > 2.0, "Lord must resume patrol after resupply") and ok
+	# Food checks also work before the next daily tick.
+	lord.inventory.clear()
+	lord.food_partial_rations.clear()
+	cw._step_lords(0.01)
+	ok = _assert_true(lord.ai_state == "replenish", "AI must notice empty supplies without a daily tick") and ok
+	_record("Test 12 (Lord Food Resupply & Hysteresis)", ok, "full roster, daily + repeated AI ticks, threshold crossing, town refill")
 
 
 func _assert_true(cond: bool, msg: String) -> bool:

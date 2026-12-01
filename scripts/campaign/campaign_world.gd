@@ -323,25 +323,27 @@ func get_player_vision_radius() -> float:
 	return base_v + float(mods.get("vision_bonus", 0.0))
 
 
-func is_bandit_spotted(b: CampaignParty) -> bool:
-	return is_party_spotted(b)
+func is_bandit_spotted(b: CampaignParty, vision_radius_override: float = -1.0) -> bool:
+	return is_party_spotted(b, vision_radius_override)
 
 
-func is_party_spotted(p: CampaignParty) -> bool:
+func is_party_spotted(p: CampaignParty, vision_radius_override: float = -1.0) -> bool:
 	if p == null or p.respawn_timer_hours > 0.001:
 		return false
 	if p.id == "tutorial_bandits" or player == null:
 		return true
-	return player.pos.distance_to(p.pos) <= get_player_vision_radius()
+	var vision_r: float = vision_radius_override if vision_radius_override >= 0.0 else get_player_vision_radius()
+	return player.pos.distance_to(p.pos) <= vision_r
 
 
-func is_battle_spotted(ob: OverworldBattle) -> bool:
+func is_battle_spotted(ob: OverworldBattle, vision_radius_override: float = -1.0) -> bool:
 	if ob == null or player == null:
 		return false
 	if player.target_battle_id == ob.id:
 		return true
 	var spot_mult: float = float(rules.get("ai_battle_spot_mult", 1.35))
-	return player.pos.distance_to(ob.pos) <= get_player_vision_radius() * spot_mult
+	var vision_r: float = vision_radius_override if vision_radius_override >= 0.0 else get_player_vision_radius()
+	return player.pos.distance_to(ob.pos) <= vision_r * spot_mult
 
 
 func get_faction_relation(faction_id: String) -> int:
@@ -699,10 +701,23 @@ func _step_town_rest(dh: float) -> void:
 		resting_settlement_id = ""
 
 
+func _lord_needs_replenish(lord: CampaignParty) -> bool:
+	# Once returning, stay committed until _replenish_lord_troops finishes the town stop.
+	if lord.ai_state == "replenish":
+		return true
+	var replenish_ratio: float = float(rules.get("lord_replenish_ratio", 0.68))
+	var lord_hero: CampaignHero = lord.get_primary_lord_hero()
+	var ready: int = lord.get_ready_troops()
+	return (
+		ready < maxi(12, int(round(float(lord.target_troop_count) * replenish_ratio)))
+		or (lord_hero != null and lord_hero.is_wounded() and ready < int(round(float(lord.target_troop_count) * 0.82)))
+		or lord.get_food_days_remaining(rules, item_catalog) < 2.0
+	)
+
+
 func _step_lords(dh: float) -> void:
 	var vision_r: float = float(rules.get("lord_vision_radius", 28.0))
 	var enc_r: float = float(rules.get("encounter_radius", 3.4))
-	var replenish_ratio: float = float(rules.get("lord_replenish_ratio", 0.68))
 
 	for l in lords:
 		if l.respawn_timer_hours > 0.0:
@@ -726,13 +741,7 @@ func _step_lords(dh: float) -> void:
 			continue
 
 		var l_str: float = l.get_combat_strength(registry, hero_rules)
-		var l_hero: CampaignHero = l.get_primary_lord_hero()
-		var need_replenish: bool = (
-			l.get_ready_troops() < maxi(12, int(round(float(l.target_troop_count) * replenish_ratio)))
-			or (l_hero != null and l_hero.is_wounded() and l.get_ready_troops() < int(round(float(l.target_troop_count) * 0.82)))
-		)
-
-		if need_replenish:
+		if _lord_needs_replenish(l):
 			var home_s: CampaignSettlement = _find_nearest_faction_settlement(l.faction_id, l.pos, l.home_settlement_id)
 			if home_s != null:
 				l.ai_state = "replenish"
@@ -1343,9 +1352,8 @@ func _finalize_overworld_battle(ob: OverworldBattle) -> void:
 				_loot_party_inventory(lead_a, pb, 0.55)
 			_remove_bandit_by_id(pb.id)
 		for pa in side_a_parties:
+			_finish_npc_battle_victory(pa)
 			if pa.kind == "lord":
-				pa.encounter_cooldown = 12.0
-				pa.ai_state = "patrol"
 				for st in pa.troops:
 					st["xp"] = int(st.get("xp", 0)) + 45
 				var lh: CampaignHero = pa.get_primary_lord_hero()
@@ -1355,35 +1363,21 @@ func _finalize_overworld_battle(ob: OverworldBattle) -> void:
 						lh.apply_knockout(hero_rules, rng, 0.0)
 					else:
 						lh.add_xp(45, hero_rules)
-			elif pa.kind == "caravan":
-				pa.encounter_cooldown = 5.0
-				_ensure_surviving_caravan_escort(pa)
-				pa.ai_state = "trade"
 		if spotted_now:
 			_log_event("战报：%s 击溃了 %s！" % [label_a, label_b], "good")
 	else:
 		var lead_b: CampaignParty = side_b_parties[0] if not side_b_parties.is_empty() else null
 		for pb in side_b_parties:
-			pb.encounter_cooldown = 4.5
-			pb.ai_state = "patrol"
+			_finish_npc_battle_victory(pb, 4.5)
 		for pa in side_a_parties:
+			var stolen: Array[Dictionary] = _finish_npc_battle_defeat(pa, lead_b)
 			if pa.kind == "caravan":
 				var raided_txt: String = ""
-				if lead_b != null:
-					var cap_n: int = mini(6, maxi(2, pa.get_total_troops()))
-					var g_uid: String = pa.get_leader_unit_id(registry)
-					lead_b.add_prisoners(g_uid, cap_n, 35)
-					lead_b.loot_mult = minf(2.4, lead_b.loot_mult + 0.35)
-					var stolen: Array[Dictionary] = _loot_party_inventory(lead_b, pa, 0.72)
-					var st_s: String = _format_captured_items_zh(stolen, 3)
-					if not st_s.is_empty():
-						raided_txt = "（劫走 %s）" % st_s
-				_defeat_caravan(pa)
+				var st_s: String = _format_captured_items_zh(stolen, 3)
+				if not st_s.is_empty():
+					raided_txt = "（劫走 %s）" % st_s
 				_log_event("⚠ 商道遇袭：%s 遭 %s 劫掠覆灭%s！" % [pa.name_zh, label_b, raided_txt], "danger")
 			elif pa.kind == "lord":
-				if lead_b != null:
-					_loot_party_inventory(lead_b, pa, 0.45)
-				_defeat_lord(pa)
 				_log_event("⚔ %s 败于 %s 负伤退守领地重整军马！" % [pa.name_zh, label_b], "warn")
 
 	_remove_overworld_battle_by_id(ob.id)
@@ -1391,6 +1385,38 @@ func _finalize_overworld_battle(ob: OverworldBattle) -> void:
 		pending_join_battle_id = ""
 	if player != null and player.target_battle_id == ob.id:
 		player.target_battle_id = ""
+
+
+func _finish_npc_battle_victory(party: CampaignParty, bandit_cooldown: float = 5.0) -> void:
+	party.active_battle_id = ""
+	match party.kind:
+		"lord":
+			party.encounter_cooldown = 12.0
+			party.ai_state = "patrol"
+		"caravan":
+			party.encounter_cooldown = 5.0
+			_ensure_surviving_caravan_escort(party)
+			party.ai_state = "trade"
+		"bandit":
+			party.encounter_cooldown = bandit_cooldown
+			party.ai_state = "patrol"
+
+
+func _finish_npc_battle_defeat(party: CampaignParty, victor: CampaignParty, hero_already_ko: bool = false) -> Array[Dictionary]:
+	var stolen: Array[Dictionary] = []
+	if party.kind == "caravan":
+		if victor != null:
+			var cap_n: int = mini(6, maxi(2, party.get_total_troops()))
+			var g_uid: String = party.get_leader_unit_id(registry)
+			victor.add_prisoners(g_uid, cap_n, 35)
+			victor.loot_mult = minf(2.4, victor.loot_mult + 0.35)
+			stolen = _loot_party_inventory(victor, party, 0.72)
+		_defeat_caravan(party)
+	elif party.kind == "lord":
+		if victor != null:
+			_loot_party_inventory(victor, party, 0.45)
+		_defeat_lord(party, hero_already_ko)
+	return stolen
 
 
 func _ensure_surviving_caravan_escort(caravan: CampaignParty) -> void:
@@ -1570,11 +1596,12 @@ func _process_daily_tick(day_idx: int) -> void:
 	for l in lords:
 		if l.respawn_timer_hours <= 0.0 and not l.is_in_overworld_battle():
 			l.consume_food(l.get_daily_food_need(rules), item_catalog)
-			if l.get_food_days_remaining(rules, item_catalog) < 2.0 and l.ai_state == "patrol":
+			if _lord_needs_replenish(l):
 				var resupply_s: CampaignSettlement = _find_nearest_faction_settlement(l.faction_id, l.pos, l.home_settlement_id)
 				if resupply_s != null:
 					l.ai_state = "replenish"
 					l.target_settlement_id = resupply_s.id
+					l.target_party_id = ""
 					l.target_pos = resupply_s.pos
 			if l.get_wounded_troops() > 0:
 				l.heal_wounded(maxi(1, int(ceil(float(l.get_wounded_troops()) * 0.35))))
@@ -2145,19 +2172,13 @@ func attempt_retreat_from_encounter(bandit_id: String) -> Dictionary:
 	return {"ok": true, "cost_gold": toll}
 
 
-func prepare_encounter_battle(
-	bandit_id: String,
+func _prepare_player_battle_entries(
 	player_groups_raw: Array[Dictionary],
-	deployed_hero_ids_raw: Array[String] = [],
-	commander_hero_id_raw: String = "",
-	use_explicit_heroes: bool = false
-) -> BattleSetup:
-	var b: CampaignParty = get_bandit(bandit_id)
-	if b == null or player == null:
-		return null
-
-	var mods: Dictionary = get_player_modifiers()
-	var battle_bonuses: Dictionary = mods.get("battle_bonuses", {}) as Dictionary
+	deployed_hero_ids_raw: Array[String],
+	commander_hero_id_raw: String,
+	use_explicit_heroes: bool,
+	battle_bonuses: Dictionary
+) -> Dictionary:
 	var max_sq: int = get_max_battle_squads()
 	var max_h: int = get_max_deployed_heroes()
 	var valid_p_groups: Array[Dictionary] = player.validate_battle_groups(player_groups_raw, registry, max_sq)
@@ -2165,9 +2186,7 @@ func prepare_encounter_battle(
 		valid_p_groups = player.build_default_battle_groups(registry, max_sq)
 
 	var hero_sel: Dictionary
-	if use_explicit_heroes:
-		hero_sel = player.validate_deployed_heroes(deployed_hero_ids_raw, commander_hero_id_raw, max_h)
-	elif not deployed_hero_ids_raw.is_empty():
+	if use_explicit_heroes or not deployed_hero_ids_raw.is_empty():
 		hero_sel = player.validate_deployed_heroes(deployed_hero_ids_raw, commander_hero_id_raw, max_h)
 	else:
 		hero_sel = get_initial_battle_heroes_for_player()
@@ -2176,7 +2195,7 @@ func prepare_encounter_battle(
 	var cmd_hero_id: String = String(hero_sel["commander_id"])
 
 	if valid_p_groups.is_empty() and valid_hero_ids.is_empty():
-		return null
+		return {}
 
 	player.battle_groups_pref = valid_p_groups.duplicate(true)
 	player.battle_heroes_pref = valid_hero_ids.duplicate()
@@ -2205,6 +2224,37 @@ func prepare_encounter_battle(
 		var reg_entry: Dictionary = valid_p_groups[gi].duplicate(true)
 		reg_entry["is_commander"] = (not has_hero_cmd and gi == 0)
 		team0_entries.append(reg_entry)
+
+	return {
+		"groups": valid_p_groups,
+		"hero_ids": valid_hero_ids,
+		"commander_id": cmd_hero_id,
+		"entries": team0_entries,
+	}
+
+
+func prepare_encounter_battle(
+	bandit_id: String,
+	player_groups_raw: Array[Dictionary],
+	deployed_hero_ids_raw: Array[String] = [],
+	commander_hero_id_raw: String = "",
+	use_explicit_heroes: bool = false
+) -> BattleSetup:
+	var b: CampaignParty = get_bandit(bandit_id)
+	if b == null or player == null:
+		return null
+
+	var mods: Dictionary = get_player_modifiers()
+	var battle_bonuses: Dictionary = mods.get("battle_bonuses", {}) as Dictionary
+	var player_entries: Dictionary = _prepare_player_battle_entries(
+		player_groups_raw, deployed_hero_ids_raw, commander_hero_id_raw, use_explicit_heroes, battle_bonuses
+	)
+	if player_entries.is_empty():
+		return null
+	var valid_p_groups: Array[Dictionary] = player_entries["groups"] as Array[Dictionary]
+	var valid_hero_ids: Array[String] = player_entries["hero_ids"] as Array[String]
+	var cmd_hero_id: String = String(player_entries["commander_id"])
+	var team0_entries: Array[Dictionary] = player_entries["entries"] as Array[Dictionary]
 
 	var enemy_groups: Array[Dictionary] = b.build_default_battle_groups(registry, 6)
 	var team1_entries: Array[Dictionary] = []
@@ -2278,55 +2328,19 @@ func prepare_join_battle(
 
 	var mods: Dictionary = get_player_modifiers()
 	var battle_bonuses: Dictionary = mods.get("battle_bonuses", {}) as Dictionary
-	var max_sq: int = get_max_battle_squads()
-	var max_h: int = get_max_deployed_heroes()
-	var valid_p_groups: Array[Dictionary] = player.validate_battle_groups(player_groups_raw, registry, max_sq)
-	if valid_p_groups.is_empty() and player_groups_raw.is_empty() and not use_explicit_heroes:
-		valid_p_groups = player.build_default_battle_groups(registry, max_sq)
-
-	var hero_sel: Dictionary
-	if use_explicit_heroes or not deployed_hero_ids_raw.is_empty():
-		hero_sel = player.validate_deployed_heroes(deployed_hero_ids_raw, commander_hero_id_raw, max_h)
-	else:
-		hero_sel = get_initial_battle_heroes_for_player()
-
-	var valid_hero_ids: Array[String] = hero_sel["hero_ids"] as Array[String]
-	var cmd_hero_id: String = String(hero_sel["commander_id"])
-	if valid_p_groups.is_empty() and valid_hero_ids.is_empty():
+	var player_entries: Dictionary = _prepare_player_battle_entries(
+		player_groups_raw, deployed_hero_ids_raw, commander_hero_id_raw, use_explicit_heroes, battle_bonuses
+	)
+	if player_entries.is_empty():
 		return null
-
-	player.battle_groups_pref = valid_p_groups.duplicate(true)
-	player.battle_heroes_pref = valid_hero_ids.duplicate()
-	player.battle_commander_hero_id = cmd_hero_id
-
-	# Team 0: Player Heroes + Player Squads first (keeps player hotkeys [1]..[N] intact!)
-	var team0_entries: Array[Dictionary] = []
-	var extra_aura: float = float(battle_bonuses.get("commander_aura_add", 0.0))
-	for hid in valid_hero_ids:
-		var h: CampaignHero = player.get_hero(hid)
-		if h == null or not h.alive:
-			continue
-		var h_udef: Dictionary = h.to_battle_unit_def(registry, hero_rules, extra_aura)
-		var start_hp_r: float = h.get_deploy_start_hp_ratio(hero_rules)
-		team0_entries.append({
-			"unit_id": String(h_udef["id"]),
-			"count": 1,
-			"is_commander": (h.id == cmd_hero_id),
-			"formation_id": "line",
-			"is_hero": true,
-			"hero_id": h.id,
-			"start_hp_ratio": start_hp_r,
-			"unit_def_override": h_udef,
-			"is_allied_ai": false,
-			"owner_party_id": "player",
-		})
-	var has_hero_cmd: bool = not cmd_hero_id.is_empty()
-	for gi in range(valid_p_groups.size()):
-		var reg_entry: Dictionary = valid_p_groups[gi].duplicate(true)
-		reg_entry["is_commander"] = (not has_hero_cmd and gi == 0)
-		reg_entry["is_allied_ai"] = false
-		reg_entry["owner_party_id"] = "player"
-		team0_entries.append(reg_entry)
+	var valid_p_groups: Array[Dictionary] = player_entries["groups"] as Array[Dictionary]
+	var valid_hero_ids: Array[String] = player_entries["hero_ids"] as Array[String]
+	var cmd_hero_id: String = String(player_entries["commander_id"])
+	var team0_entries: Array[Dictionary] = player_entries["entries"] as Array[Dictionary]
+	# Player entries stay first to preserve hotkeys [1]..[N].
+	for entry in team0_entries:
+		entry["is_allied_ai"] = false
+		entry["owner_party_id"] = "player"
 
 	# Team 0 Allies (AI-controlled): Side A Lords / Caravans
 	var ally_ids: Array[String] = []
@@ -2618,14 +2632,7 @@ func _apply_allied_join_battle_aftermath(
 		for aid_var in ally_ids:
 			var ally: CampaignParty = get_ai_party(String(aid_var))
 			if ally != null:
-				ally.active_battle_id = ""
-				if ally.kind == "lord":
-					ally.encounter_cooldown = 12.0
-					ally.ai_state = "patrol"
-				elif ally.kind == "caravan":
-					ally.encounter_cooldown = 5.0
-					_ensure_surviving_caravan_escort(ally)
-					ally.ai_state = "trade"
+				_finish_npc_battle_victory(ally)
 		if ob != null:
 			_remove_overworld_battle_by_id(ob.id)
 
@@ -2688,26 +2695,13 @@ func _apply_allied_join_battle_aftermath(
 			if en != null:
 				if lead_enemy == null:
 					lead_enemy = en
-				en.active_battle_id = ""
-				en.encounter_cooldown = 5.0
-				en.ai_state = "patrol"
+				_finish_npc_battle_victory(en)
 		for aid_var in ally_ids:
 			var aid_s: String = String(aid_var)
 			var ally: CampaignParty = get_ai_party(aid_s)
 			if ally == null:
 				continue
-			if ally.kind == "caravan":
-				if lead_enemy != null:
-					var cap_n: int = mini(6, maxi(2, ally.get_total_troops()))
-					var g_uid: String = ally.get_leader_unit_id(registry)
-					lead_enemy.add_prisoners(g_uid, cap_n, 35)
-					lead_enemy.loot_mult = minf(2.4, lead_enemy.loot_mult + 0.35)
-					_loot_party_inventory(lead_enemy, ally, 0.72)
-				_defeat_caravan(ally)
-			elif ally.kind == "lord":
-				if lead_enemy != null:
-					_loot_party_inventory(lead_enemy, ally, 0.45)
-				_defeat_lord(ally, bool(ally_hero_ko_map.get(aid_s, false)))
+			_finish_npc_battle_defeat(ally, lead_enemy, bool(ally_hero_ko_map.get(aid_s, false)))
 		if ob != null:
 			_remove_overworld_battle_by_id(ob.id)
 		aid_msg_zh = "联军失利，友军被迫溃退重整。"
@@ -3565,7 +3559,7 @@ func load_from_dict(d: Dictionary, p_registry: DataRegistry = null) -> bool:
 			if fid == "spiced_wine":
 				# Wine moved to Trade Goods in v0.10.0
 				var packs: int = maxi(1, int(round(amt / 12.0)))
-				player.add_item("spiced_ale", packs)
+				player.add_item(ItemCatalog.resolve_legacy_item_id(fid), packs)
 			elif item_catalog.has_item(fid):
 				player.add_food_rations(fid, amt, item_catalog)
 		player._legacy_food_inventory.clear()

@@ -1296,29 +1296,30 @@ static func from_dict(d: Dictionary) -> CampaignParty:
 	p.morale = clampf(float(d.get("morale", 72.0)), 0.0, 120.0)
 	p.renown = maxi(0, int(d.get("renown", 10)))
 
-	var legacy_mount_map: Dictionary = {
-		"desert_camel": "pack_mule",
-		"steppe_pony": "riding_horse",
-		"aurelia_warhorse": "riding_horse",
-		"solari_charger": "riding_horse",
-	}
+	var source_inventory: Dictionary = {}
+	if d.get("inventory") is Dictionary:
+		source_inventory = d["inventory"] as Dictionary
 	p.inventory.clear()
-	if d.has("inventory") and d["inventory"] is Dictionary:
-		var inv_d: Dictionary = d["inventory"] as Dictionary
-		for k in inv_d.keys():
-			var v: int = int(inv_d[k])
-			if v > 0:
-				var mapped_k: String = String(legacy_mount_map.get(String(k), String(k)))
-				p.inventory[mapped_k] = int(p.inventory.get(mapped_k, 0)) + v
+	for k in source_inventory.keys():
+		var quantity: int = int(source_inventory[k])
+		if quantity > 0:
+			var mapped_id: String = ItemCatalog.resolve_legacy_item_id(String(k))
+			p.inventory[mapped_id] = int(p.inventory.get(mapped_id, 0)) + quantity
 
 	p.inventory_avg_cost.clear()
+	var total_cost_by_item: Dictionary = {}
+	var costed_quantity_by_item: Dictionary = {}
 	if d.has("inventory_avg_cost") and d["inventory_avg_cost"] is Dictionary:
 		var iac_d: Dictionary = d["inventory_avg_cost"] as Dictionary
 		for k in iac_d.keys():
-			var mapped_ck: String = String(legacy_mount_map.get(String(k), String(k)))
+			var quantity: int = maxi(0, int(source_inventory.get(k, 0)))
+			var mapped_id: String = ItemCatalog.resolve_legacy_item_id(String(k))
 			var cv: float = float(iac_d[k])
-			if cv > 0.0 and p.inventory.has(mapped_ck) and not p.inventory_avg_cost.has(mapped_ck):
-				p.inventory_avg_cost[mapped_ck] = cv
+			if cv > 0.0 and quantity > 0:
+				total_cost_by_item[mapped_id] = float(total_cost_by_item.get(mapped_id, 0.0)) + float(quantity) * cv
+				costed_quantity_by_item[mapped_id] = int(costed_quantity_by_item.get(mapped_id, 0)) + quantity
+	for mapped_id in total_cost_by_item.keys():
+		p.inventory_avg_cost[mapped_id] = float(total_cost_by_item[mapped_id]) / float(costed_quantity_by_item[mapped_id])
 
 	p.food_partial_rations.clear()
 	if d.has("food_partial_rations") and d["food_partial_rations"] is Dictionary:

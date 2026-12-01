@@ -604,8 +604,31 @@ func _sync_player_token(_delta: float) -> void:
 	lbl.text = "★ %s (%d)%s" % [p.name_zh, p.get_total_troops(), status_tag]
 
 
-func _sync_bandit_tokens(_delta: float) -> void:
+func _sync_party_token_transform(party: CampaignParty, rec: Dictionary, bob: float, cam_right_xz: Vector2) -> void:
+	var root: Node3D = rec["root"] as Node3D
+	var sp: Sprite3D = rec["sprite"] as Sprite3D
+	var gy: float = campaign.terrain.get_height(party.pos.x, party.pos.y)
+	root.position = Vector3(party.pos.x, gy, party.pos.y)
+	sp.position.y = 0.26 + bob
+	var screen_dx: float = party.facing.dot(cam_right_xz)
+	if absf(screen_dx) > 0.08:
+		sp.flip_h = screen_dx < 0.0
+
+
+func _remove_stale_party_tokens(tokens: Dictionary, alive_ids: Dictionary) -> void:
+	for id_var in tokens.keys():
+		var party_id: String = String(id_var)
+		if alive_ids.has(party_id):
+			continue
+		var rec: Dictionary = tokens[party_id] as Dictionary
+		if rec.has("root") and is_instance_valid(rec["root"]):
+			(rec["root"] as Node).queue_free()
+		tokens.erase(party_id)
+
+
+func _sync_bandit_tokens(_delta: float, vision_radius_override: float = -1.0) -> void:
 	var alive_ids: Dictionary = {}
+	var cam_right_xz: Vector2 = Vector2(cos(cam_rig.yaw_rad), -sin(cam_rig.yaw_rad))
 	var p_str: float = maxf(10.0, campaign.player.get_combat_strength(campaign.registry, campaign.hero_rules))
 
 	for b in campaign.bandits:
@@ -614,22 +637,15 @@ func _sync_bandit_tokens(_delta: float) -> void:
 			_bandit_tokens[b.id] = _create_party_token_node(b, false)
 		var rec: Dictionary = _bandit_tokens[b.id] as Dictionary
 		var root: Node3D = rec["root"] as Node3D
-		var sp: Sprite3D = rec["sprite"] as Sprite3D
 		var lbl: Label3D = rec["label"] as Label3D
 
-		var spotted: bool = campaign.is_bandit_spotted(b)
+		var spotted: bool = campaign.is_bandit_spotted(b, vision_radius_override)
 		root.visible = spotted
 		if not spotted:
 			continue
 
-		var gy: float = campaign.terrain.get_height(b.pos.x, b.pos.y)
 		var bob: float = absf(sin(_anim_clock * 7.5 + float(b.id.hash() % 17))) * 0.22 if b.is_moving else 0.0
-		root.position = Vector3(b.pos.x, gy, b.pos.y)
-		sp.position.y = 0.26 + bob
-		var cam_right_xz: Vector2 = Vector2(cos(cam_rig.yaw_rad), -sin(cam_rig.yaw_rad))
-		var b_screen_dx: float = b.facing.dot(cam_right_xz)
-		if absf(b_screen_dx) > 0.08:
-			sp.flip_h = b_screen_dx < 0.0
+		_sync_party_token_transform(b, rec, bob, cam_right_xz)
 
 		var b_str: float = b.get_combat_strength(campaign.registry, campaign.hero_rules)
 		var state_tag: String = ""
@@ -652,28 +668,19 @@ func _sync_bandit_tokens(_delta: float) -> void:
 		var p_tag: String = (" [俘%d]" % b.get_total_prisoners()) if b.get_total_prisoners() > 0 else ""
 		lbl.text = "%s (%d)%s%s" % [b.name_zh, b.get_total_troops() + b.get_living_heroes().size(), p_tag, state_tag]
 
-	# Clean up removed/defeated bandit visuals
-	var to_remove: Array[String] = []
-	for bid_var in _bandit_tokens.keys():
-		var bid: String = String(bid_var)
-		if not alive_ids.has(bid):
-			to_remove.append(bid)
-	for bid in to_remove:
-		var rec: Dictionary = _bandit_tokens[bid] as Dictionary
-		if rec.has("root") and is_instance_valid(rec["root"]):
-			(rec["root"] as Node).queue_free()
-		_bandit_tokens.erase(bid)
+	_remove_stale_party_tokens(_bandit_tokens, alive_ids)
 
 
 func _sync_all_overworld_tokens(delta: float) -> void:
+	var vision_r: float = campaign.get_player_vision_radius()
 	_sync_player_token(delta)
-	_sync_bandit_tokens(delta)
-	_sync_lord_tokens(delta)
-	_sync_caravan_tokens(delta)
-	_sync_overworld_battle_markers(delta)
+	_sync_bandit_tokens(delta, vision_r)
+	_sync_lord_tokens(delta, vision_r)
+	_sync_caravan_tokens(delta, vision_r)
+	_sync_overworld_battle_markers(delta, vision_r)
 
 
-func _sync_lord_tokens(_delta: float) -> void:
+func _sync_lord_tokens(_delta: float, vision_radius_override: float = -1.0) -> void:
 	var alive_ids: Dictionary = {}
 	var cam_right_xz: Vector2 = Vector2(cos(cam_rig.yaw_rad), -sin(cam_rig.yaw_rad))
 	for l in campaign.lords:
@@ -682,21 +689,15 @@ func _sync_lord_tokens(_delta: float) -> void:
 			_lord_tokens[l.id] = _create_party_token_node(l, false)
 		var rec: Dictionary = _lord_tokens[l.id] as Dictionary
 		var root: Node3D = rec["root"] as Node3D
-		var sp: Sprite3D = rec["sprite"] as Sprite3D
 		var lbl: Label3D = rec["label"] as Label3D
 
-		var visible_now: bool = l.is_active_on_map() and campaign.is_party_spotted(l)
+		var visible_now: bool = l.is_active_on_map() and campaign.is_party_spotted(l, vision_radius_override)
 		root.visible = visible_now
 		if not visible_now:
 			continue
 
-		var gy: float = campaign.terrain.get_height(l.pos.x, l.pos.y)
 		var bob: float = absf(sin(_anim_clock * 7.8 + float(l.id.hash() % 13))) * 0.24 if l.is_moving else 0.0
-		root.position = Vector3(l.pos.x, gy, l.pos.y)
-		sp.position.y = 0.26 + bob
-		var screen_dx: float = l.facing.dot(cam_right_xz)
-		if absf(screen_dx) > 0.08:
-			sp.flip_h = screen_dx < 0.0
+		_sync_party_token_transform(l, rec, bob, cam_right_xz)
 
 		var fdef: Dictionary = campaign.registry.get_faction(l.faction_id)
 		var fcol: Color = Color.from_string(String(fdef.get("secondary_color", "#D4A338")), UITheme.GOLD).lightened(0.18)
@@ -710,18 +711,10 @@ func _sync_lord_tokens(_delta: float) -> void:
 			tag = " [补员]"
 		lbl.text = "⚑ %s (%d)%s" % [l.name_zh, l.get_total_troops() + l.get_living_heroes().size(), tag]
 
-	var to_remove: Array[String] = []
-	for lid_var in _lord_tokens.keys():
-		if not alive_ids.has(String(lid_var)):
-			to_remove.append(String(lid_var))
-	for lid in to_remove:
-		var rec: Dictionary = _lord_tokens[lid] as Dictionary
-		if rec.has("root") and is_instance_valid(rec["root"]):
-			(rec["root"] as Node).queue_free()
-		_lord_tokens.erase(lid)
+	_remove_stale_party_tokens(_lord_tokens, alive_ids)
 
 
-func _sync_caravan_tokens(_delta: float) -> void:
+func _sync_caravan_tokens(_delta: float, vision_radius_override: float = -1.0) -> void:
 	var alive_ids: Dictionary = {}
 	var cam_right_xz: Vector2 = Vector2(cos(cam_rig.yaw_rad), -sin(cam_rig.yaw_rad))
 	for c in campaign.caravans:
@@ -730,21 +723,15 @@ func _sync_caravan_tokens(_delta: float) -> void:
 			_caravan_tokens[c.id] = _create_party_token_node(c, false)
 		var rec: Dictionary = _caravan_tokens[c.id] as Dictionary
 		var root: Node3D = rec["root"] as Node3D
-		var sp: Sprite3D = rec["sprite"] as Sprite3D
 		var lbl: Label3D = rec["label"] as Label3D
 
-		var visible_now: bool = c.is_active_on_map() and campaign.is_party_spotted(c)
+		var visible_now: bool = c.is_active_on_map() and campaign.is_party_spotted(c, vision_radius_override)
 		root.visible = visible_now
 		if not visible_now:
 			continue
 
-		var gy: float = campaign.terrain.get_height(c.pos.x, c.pos.y)
 		var bob: float = absf(sin(_anim_clock * 6.8 + float(c.id.hash() % 11))) * 0.18 if c.is_moving else 0.0
-		root.position = Vector3(c.pos.x, gy, c.pos.y)
-		sp.position.y = 0.26 + bob
-		var screen_dx: float = c.facing.dot(cam_right_xz)
-		if absf(screen_dx) > 0.08:
-			sp.flip_h = screen_dx < 0.0
+		_sync_party_token_transform(c, rec, bob, cam_right_xz)
 
 		var tag: String = ""
 		if c.is_in_overworld_battle():
@@ -762,18 +749,10 @@ func _sync_caravan_tokens(_delta: float) -> void:
 			lbl.modulate = Color(0.98, 0.90, 0.60)
 		lbl.text = "◆ %s (%d)%s" % [c.name_zh, c.get_total_troops(), tag]
 
-	var to_remove: Array[String] = []
-	for cid_var in _caravan_tokens.keys():
-		if not alive_ids.has(String(cid_var)):
-			to_remove.append(String(cid_var))
-	for cid in to_remove:
-		var rec: Dictionary = _caravan_tokens[cid] as Dictionary
-		if rec.has("root") and is_instance_valid(rec["root"]):
-			(rec["root"] as Node).queue_free()
-		_caravan_tokens.erase(cid)
+	_remove_stale_party_tokens(_caravan_tokens, alive_ids)
 
 
-func _sync_overworld_battle_markers(_delta: float) -> void:
+func _sync_overworld_battle_markers(_delta: float, vision_radius_override: float = -1.0) -> void:
 	var alive_ids: Dictionary = {}
 	for ob in campaign.overworld_battles:
 		alive_ids[ob.id] = true
@@ -784,7 +763,7 @@ func _sync_overworld_battle_markers(_delta: float) -> void:
 		var ring: MeshInstance3D = rec["ring"] as MeshInstance3D
 		var lbl: Label3D = rec["label"] as Label3D
 
-		var spotted: bool = campaign.is_battle_spotted(ob)
+		var spotted: bool = campaign.is_battle_spotted(ob, vision_radius_override)
 		root.visible = spotted
 		if not spotted:
 			continue
@@ -990,17 +969,7 @@ func _on_encounter_auto_resolve(
 		hud.show_callout("⚠ 无法自动结算（请确保敌军有效且至少编入 1 名英雄或 1 支健康部队）", Color(0.98, 0.48, 0.38), 2.6)
 		hud.refresh_hud(campaign, cam_rig.focus_xz)
 		return
-	if bool(debrief.get("regrouped", false)) or campaign.player.pos.distance_to(pos_before) > 8.0:
-		cam_rig.snap_focus_to(campaign.player.pos)
-	_sync_all_overworld_tokens(0.0)
-	_sync_path_visuals()
-	map_mesh.refresh_settlement_badges(campaign)
-	if not campaign.is_tutorial_campaign:
-		campaign.save_to_file()
-	_report_tutorial_action("camp_auto_resolved")
-	hud.refresh_hud(campaign, cam_rig.focus_xz)
-	hud.show_post_battle_debrief(debrief)
-	hud.sync_tutorial_overlay()
+	_finish_auto_resolve(debrief, pos_before, "camp_auto_resolved")
 
 
 func _on_encounter_retreat(bandit_id: String) -> void:
@@ -1037,6 +1006,21 @@ func _on_join_battle_fight(
 	get_tree().change_scene_to_file(BATTLE_SCENE_PATH)
 
 
+func _finish_auto_resolve(debrief: Dictionary, pos_before: Vector2, tutorial_action: String = "") -> void:
+	if bool(debrief.get("regrouped", false)) or campaign.player.pos.distance_to(pos_before) > 8.0:
+		cam_rig.snap_focus_to(campaign.player.pos)
+	_sync_all_overworld_tokens(0.0)
+	_sync_path_visuals()
+	map_mesh.refresh_settlement_badges(campaign)
+	if not campaign.is_tutorial_campaign:
+		campaign.save_to_file()
+	if not tutorial_action.is_empty():
+		_report_tutorial_action(tutorial_action)
+	hud.refresh_hud(campaign, cam_rig.focus_xz)
+	hud.show_post_battle_debrief(debrief)
+	hud.sync_tutorial_overlay()
+
+
 func _on_join_battle_auto_resolve(
 	battle_id: String,
 	groups: Array[Dictionary],
@@ -1053,16 +1037,7 @@ func _on_join_battle_auto_resolve(
 		campaign.pending_join_battle_id = ""
 		hud.refresh_hud(campaign, cam_rig.focus_xz)
 		return
-	if bool(debrief.get("regrouped", false)) or campaign.player.pos.distance_to(pos_before) > 8.0:
-		cam_rig.snap_focus_to(campaign.player.pos)
-	_sync_all_overworld_tokens(0.0)
-	_sync_path_visuals()
-	map_mesh.refresh_settlement_badges(campaign)
-	if not campaign.is_tutorial_campaign:
-		campaign.save_to_file()
-	hud.refresh_hud(campaign, cam_rig.focus_xz)
-	hud.show_post_battle_debrief(debrief)
-	hud.sync_tutorial_overlay()
+	_finish_auto_resolve(debrief, pos_before)
 
 
 func _on_join_battle_decline(battle_id: String) -> void:
