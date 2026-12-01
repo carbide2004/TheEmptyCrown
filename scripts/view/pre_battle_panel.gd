@@ -134,7 +134,7 @@ func _build_ui() -> void:
 	modal.add_child(main_vb)
 
 	# 1. Title & compact scene/mode strip
-	var title: Label = _make_label("Calardia — 战前整军与阵营配置", 22, COLOR_GOLD)
+	var title: Label = _make_label("空冕 · The Empty Crown — 战前整军与阵营配置", 22, COLOR_GOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	main_vb.add_child(title)
 

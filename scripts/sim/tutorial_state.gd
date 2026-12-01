@@ -4,7 +4,7 @@ extends RefCounted
 ## Covers both Overworld Campaign controls/loop and 3D Tactical Battlefield controls,
 ## supporting a seamless Campaign -> Battle -> Campaign return guided flow as well as standalone practice.
 
-const PREFS_PATH: String = "user://calardia_tutorial_prefs.json"
+const PREFS_PATH: String = "user://empty_crown_tutorial_prefs.json"
 
 ## Flow mode: "none" | "full" | "campaign_only" | "battle_only"
 var flow_mode: String = "none"
@@ -82,7 +82,7 @@ static func get_campaign_steps() -> Array[Dictionary]:
 			"id": "camp_debrief",
 			"track": "campaign",
 			"title": "7. 战后结算与佣兵成长闭环",
-			"body": "• 恭喜完成首战！现在你已掌握卡拉迪亚完整战役循环：\n  1) 战斗胜利直接缴获金币，查看战报中的击杀、经验与俘虏\n  2) 按 C 为英雄分配属性/专注点与专精，按 P 为士兵进阶与管理行囊\n  3) 回城镇赎卖俘虏、低买高卖特产坐骑、补充多样军粮接悬赏，按 F5 随时存档！",
+			"body": "• 恭喜完成首战！现在你已掌握《空冕》完整战役循环：\n  1) 战斗胜利直接缴获金币，查看战报中的击杀、经验与俘虏\n  2) 按 C 为英雄分配属性/专注点与专精，按 P 为士兵进阶与管理行囊\n  3) 回城镇赎卖俘虏、低买高卖特产坐骑、补充多样军粮接悬赏，按 F5 随时存档！",
 			"objective": "点击下方「完成教程」即可自由驰骋六国沙盘！",
 			"helper_id": "",
 			"helper_label": "",

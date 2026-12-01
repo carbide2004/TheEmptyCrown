@@ -47,7 +47,7 @@ func _ready() -> void:
 		is_return_from_battle = (GameSession.mode == "campaign_return")
 	else:
 		campaign = CampaignWorld.new()
-		if not campaign.start_new_campaign("aurelia", "卡拉迪亚自由佣兵团"):
+		if not campaign.start_new_campaign("aurelia", "穹下自由佣兵团"):
 			push_error("CampaignView: Failed to start default campaign.")
 			return
 		GameSession.start_campaign_mode(campaign)
@@ -95,7 +95,7 @@ func _ready() -> void:
 		if GameSession.tutorial.active and GameSession.tutorial.track == "campaign":
 			hud.show_callout("新手引导已开启！跟随右上角目标一步步熟悉大世界战役操作。", Color(0.66, 0.96, 0.68), 4.0)
 		else:
-			hud.show_callout("欢迎来到卡拉迪亚六国沙盘！右键行军/访城/追击，左键拖拽或 Q/E 旋转地图。", UITheme.GOLD, 4.2)
+			hud.show_callout("欢迎来到《空冕》六国沙盘！右键行军/访城/追击，左键拖拽或 Q/E 旋转地图。", UITheme.GOLD, 4.2)
 
 
 func _setup_environment() -> void:
@@ -1120,4 +1120,4 @@ func _on_tutorial_helper(action_id: String) -> void:
 
 
 func _on_tutorial_finished(_track: String) -> void:
-	hud.show_callout("恭喜完成新手引导！现在可以自由驰骋卡拉迪亚六国沙盘！", Color(0.66, 0.98, 0.68), 3.8)
+	hud.show_callout("恭喜完成新手引导！现在可以自由驰骋穹下六国沙盘！", Color(0.66, 0.98, 0.68), 3.8)

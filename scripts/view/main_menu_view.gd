@@ -131,11 +131,15 @@ func _build_menu_ui() -> void:
 	vb.add_theme_constant_override("separation", 13)
 	_menu_card.add_child(vb)
 
-	var title: Label = UITheme.make_label(" C A L A R D I A  ", 34, UITheme.GOLD)
+	var title: Label = UITheme.make_label("空  冕", 38, UITheme.GOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(title)
 
-	var sub: Label = UITheme.make_label("卡拉迪亚 · 2.5D 中世纪大世界佣兵战役与即时军团会战", 14, UITheme.TEXT_MAIN)
+	var en_title: Label = UITheme.make_label("T H E   E M P T Y   C R O W N", 15, Color(0.86, 0.75, 0.48))
+	en_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(en_title)
+
+	var sub: Label = UITheme.make_label("2.5D 中世纪大世界佣兵战役与即时军团会战", 13, UITheme.TEXT_MAIN)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(sub)
 
@@ -203,7 +207,7 @@ func _build_new_campaign_card(parent: Control) -> void:
 	vb.add_child(name_row)
 	name_row.add_child(UITheme.make_label("佣兵团名称：", 14, UITheme.TEXT_MAIN))
 	_input_company_name = LineEdit.new()
-	_input_company_name.text = "卡拉迪亚自由佣兵团"
+	_input_company_name.text = "穹下自由佣兵团"
 	_input_company_name.custom_minimum_size = Vector2(280.0, 34.0)
 	_input_company_name.add_theme_font_size_override("font_size", 14)
 	name_row.add_child(_input_company_name)
@@ -276,7 +280,7 @@ func _build_tutorial_card(parent: Control) -> void:
 	vb.add_theme_constant_override("separation", 14)
 	_tutorial_card.add_child(vb)
 
-	var t: Label = UITheme.make_label("新手教程 · 快速上手卡拉迪亚", 25, UITheme.GOLD)
+	var t: Label = UITheme.make_label("新手教程 · 快速上手《空冕》", 25, UITheme.GOLD)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(t)
 
@@ -400,7 +404,7 @@ func _on_launch_new_campaign() -> void:
 	var cw: CampaignWorld = CampaignWorld.new()
 	var cname: String = _input_company_name.text.strip_edges()
 	if cname.is_empty():
-		cname = "卡拉迪亚自由佣兵团"
+		cname = "穹下自由佣兵团"
 	var seed_val: int = int(Time.get_unix_time_from_system()) % 899999 + 100000
 	if not cw.start_new_campaign(_selected_faction, cname, seed_val, _registry):
 		_lbl_feedback.text = "战役初始化失败！"

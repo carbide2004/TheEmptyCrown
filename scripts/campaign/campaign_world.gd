@@ -8,7 +8,7 @@ extends RefCounted
 
 const CAMPAIGN_DATA_PATH: String = "res://data/campaign_world.json"
 const HERO_DATA_PATH: String = "res://data/heroes.json"
-const DEFAULT_SAVE_PATH: String = "user://calardia_campaign_save.json"
+const DEFAULT_SAVE_PATH: String = "user://empty_crown_campaign_save.json"
 const HOURS_PER_REAL_SECOND: float = 1.65
 const MAX_EVENT_LOG: int = 40
 
@@ -126,7 +126,7 @@ func get_player_modifiers() -> Dictionary:
 
 func start_new_campaign(
 	start_faction_id: String = "aurelia",
-	company_name_zh: String = "卡拉迪亚自由佣兵团",
+	company_name_zh: String = "穹下自由佣兵团",
 	p_seed: int = 420619,
 	p_registry: DataRegistry = null
 ) -> bool:
@@ -191,7 +191,7 @@ func start_new_campaign(
 	var fdef: Dictionary = registry.get_faction(valid_fid)
 	player = CampaignParty.new()
 	player.id = "player"
-	player.name_zh = company_name_zh if not company_name_zh.strip_edges().is_empty() else "卡拉迪亚自由佣兵团"
+	player.name_zh = company_name_zh if not company_name_zh.strip_edges().is_empty() else "穹下自由佣兵团"
 	player.kind = "player"
 	player.faction_id = valid_fid
 	player.color_hex = String(fdef.get("secondary_color", "#D4A338"))
@@ -227,7 +227,7 @@ func start_new_campaign(
 	_spawn_kingdom_lords()
 	_spawn_kingdom_caravans()
 
-	var town_label: String = start_town.name_zh if start_town != null else "卡拉迪亚"
+	var town_label: String = start_town.name_zh if start_town != null else "穹下大陆"
 	_log_event("佣兵团「%s」在 %s 扬旗启程！六国领主巡狩四方，跨城商队络绎不绝，随时可追匪护商、介入助战。" % [player.name_zh, town_label], "gold")
 	return true
 
@@ -3657,7 +3657,7 @@ func load_from_dict(d: Dictionary, p_registry: DataRegistry = null) -> bool:
 		if ev_var is Dictionary:
 			event_log.append((ev_var as Dictionary).duplicate(true))
 	if migrated_living:
-		_log_event("旧版存档已平滑升级：六国领主大军与跨城商队已启程驰骋卡拉迪亚！", "gold")
+		_log_event("旧版存档已平滑升级：六国领主大军与跨城商队已启程驰骋穹下大陆！", "gold")
 	return true
 
 
