@@ -13,6 +13,7 @@ const FALLBACK_PROFILE: Dictionary = {
 	"ranged_focus_fire": 0, "cavalry_tactic_tier": 0, "cycle_charge": false,
 	"horse_archer_skill": 0, "terrain_awareness": 0, "flank_exploitation": 0,
 	"reserve_tactics": false, "pursue_shatter": false, "siege_coordination": 0,
+	"reserve_loose": false, "ha_duel_orbit": false,
 }
 
 var team: int = 1

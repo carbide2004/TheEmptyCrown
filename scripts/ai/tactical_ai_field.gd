@@ -54,6 +54,8 @@ static func _read_knobs(profile: Dictionary) -> Dictionary:
 		"terrain": int(profile.get("terrain_awareness", 2)),
 		"high_ground": bool(profile.get("high_ground_search", false)),
 		"shatter": bool(profile.get("pursue_shatter", false)),
+		"reserve_loose": bool(profile.get("reserve_loose", false)),
+		"ha_orbit": bool(profile.get("ha_duel_orbit", false)),
 	}
 
 
@@ -658,7 +660,7 @@ static func _step_cavalry(ai: Variant, world: Variant, intel: AITacticalIntel, k
 		if ai.should_hesitate():
 			continue
 		var cpos: Vector2 = csq.get_centroid()
-		ai.ensure_formation(csq, world, "wedge" if int(k["form"]) >= 1 else "line")
+		ai.ensure_formation(csq, world, _cavalry_formation(ai, csq, k))
 
 		if cav <= 0:
 			csq.issue_attack(intel.find_nearest_squad(cpos, intel.enemy_all).id, true)
@@ -882,6 +884,23 @@ static func _step_cavalry(ai: Variant, world: Variant, intel: AITacticalIntel, k
 			csq.issue_move(wp, (tpos - wp).normalized())
 			st["cav_phase"] = "flank"
 
+	# The state machine above can change phase after the formation was picked this tick.
+	# Settle each squad on the formation of its new phase now, so reserves never sit
+	# in wedge for a decision interval and never flip wedge <-> loose twice per tick.
+	if bool(k["reserve_loose"]):
+		for csq in intel.own_cavalry:
+			ai.ensure_formation(csq, world, _cavalry_formation(ai, csq, k))
+
+
+## Shock cavalry charges in wedge but waits in loose order: loose takes ~half the missile
+## damage of wedge (formations.json ranged_vuln_mult), and reserves mostly stand under fire.
+static func _cavalry_formation(ai: Variant, csq: SquadSim, k: Dictionary) -> String:
+	var charge_form: String = "wedge" if int(k["form"]) >= 1 else "line"
+	if not bool(k["reserve_loose"]) or csq.has_ammo() or csq.engaged_in_melee:
+		return charge_form
+	var phase: String = String(ai.get_squad_state(csq.id).get("cav_phase", ""))
+	return "loose" if phase == "reserve" else charge_form
+
 
 static func _incoming_cavalry(intel: AITacticalIntel, csq: SquadSim) -> SquadSim:
 	var cpos: Vector2 = csq.get_centroid()
@@ -1018,7 +1037,7 @@ static func _pick_cavalry_target(csq: SquadSim, intel: AITacticalIntel, cav: int
 # ---------------------------------------------------------------------------
 
 static func _step_horse_archers(ai: Variant, world: Variant, intel: AITacticalIntel, k: Dictionary) -> void:
-	_step_horse_archer_squads(ai, world, intel, int(k["form"]), int(k["ha"]), int(k["focus"]), int(k["terrain"]))
+	_step_horse_archer_squads(ai, world, intel, int(k["form"]), int(k["ha"]), int(k["focus"]), int(k["terrain"]), bool(k["ha_orbit"]))
 
 
 static func _step_horse_archer_squads(
@@ -1028,7 +1047,8 @@ static func _step_horse_archer_squads(
 	form_skill: int,
 	ha_skill: int,
 	focus_skill: int,
-	_terrain_skill: int
+	_terrain_skill: int,
+	ha_orbit: bool = false
 ) -> void:
 	var terrain: TerrainHeightField = world.terrain as TerrainHeightField
 	var ha_idx: int = 0
@@ -1094,6 +1114,9 @@ static func _step_horse_archer_squads(
 		# halt in loose formation for maximum accuracy & stamina conservation; vs infantry/lancers, keep Cantabrian orbit!
 		if ha_skill >= 2 and aim_tgt.is_ranged() and dist_melee_pursuer >= 25.0 and dist_threat >= 16.0 and dist_aim <= eff_range * 0.90:
 			var aim_dir: Vector2 = (aim_tgt.get_centroid() - ha_pos).normalized()
+			if ha_orbit and focus_tgt != null and _duel_orbit_step(ai, terrain, hasq, ha_pos, focus_tgt):
+				ha_idx += 1
+				continue
 			ai.move_or_hold(hasq, ha_pos, aim_dir, 4.0, false)
 			ha_idx += 1
 			continue
@@ -1138,3 +1161,27 @@ static func _step_horse_archer_squads(
 		var dest: Vector2 = terrain.clamp_position(ha_pos + steer_dir * step_dist, 9.0)
 		hasq.issue_move(dest, steer_dir)
 		ha_idx += 1
+
+
+## Stationary archer duels hand the enemy predictable aimed volleys. Drift tangentially at
+## the same standoff instead; when blown, stand and recover to 55 stamina before moving again.
+## Returns false when the squad should simply hold this tick.
+static func _duel_orbit_step(ai: Variant, terrain: TerrainHeightField, hasq: SquadSim, ha_pos: Vector2, target: SquadSim) -> bool:
+	var st: Dictionary = ai.get_squad_state(hasq.id)
+	var stamina: float = hasq.get_average_stamina()
+	if stamina < 25.0:
+		st["duel_rest"] = true
+	if bool(st.get("duel_rest", false)):
+		if stamina < 55.0:
+			return false
+		st["duel_rest"] = false
+	var away: Vector2 = (ha_pos - target.get_centroid()).normalized()
+	var tangent: Vector2 = Vector2(-away.y, away.x)
+	var sign_value: float = float(ai.ha_orbit_signs.get(hasq.id, 1.0))
+	var dest: Vector2 = terrain.clamp_position(ha_pos + tangent * sign_value * 10.0, 9.0)
+	if dest.distance_to(ha_pos) < 6.0:
+		sign_value = -sign_value
+		dest = terrain.clamp_position(ha_pos + tangent * sign_value * 10.0, 9.0)
+	ai.ha_orbit_signs[hasq.id] = sign_value
+	hasq.issue_move(dest, tangent * sign_value)
+	return true

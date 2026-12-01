@@ -22,6 +22,8 @@
       "terrain_awareness": 0,
       "flank_exploitation": 0,
       "reserve_tactics": false,
+      "reserve_loose": false,
+      "ha_duel_orbit": false,
       "pursue_shatter": false,
       "siege_coordination": 0
     },
@@ -47,6 +49,8 @@
       "terrain_awareness": 1,
       "flank_exploitation": 0,
       "reserve_tactics": false,
+      "reserve_loose": false,
+      "ha_duel_orbit": false,
       "pursue_shatter": false,
       "siege_coordination": 1
     },
@@ -72,6 +76,8 @@
       "terrain_awareness": 2,
       "flank_exploitation": 1,
       "reserve_tactics": false,
+      "reserve_loose": true,
+      "ha_duel_orbit": true,
       "pursue_shatter": false,
       "siege_coordination": 2
     },
@@ -97,6 +103,8 @@
       "terrain_awareness": 3,
       "flank_exploitation": 2,
       "reserve_tactics": true,
+      "reserve_loose": true,
+      "ha_duel_orbit": true,
       "pursue_shatter": true,
       "siege_coordination": 3
     },
@@ -122,6 +130,8 @@
       "terrain_awareness": 4,
       "flank_exploitation": 3,
       "reserve_tactics": true,
+      "reserve_loose": true,
+      "ha_duel_orbit": true,
       "pursue_shatter": true,
       "siege_coordination": 4
     }
