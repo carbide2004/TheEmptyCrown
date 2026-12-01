@@ -253,6 +253,11 @@ func _test_4_overworld_ai_battles_and_respawns() -> void:
 
 	# Case B: Strong Bandit vs Caravan -> Bandit raids caravan, gains loot_mult & prisoners, Caravan respawns after cooldown
 	var car_b: CampaignParty = cw.get_caravan("caravan_ashland")
+	if car_b == null or not car_b.is_active_on_map() or car_b.is_in_overworld_battle():
+		for ccand in cw.caravans:
+			if ccand.is_active_on_map() and not ccand.is_in_overworld_battle():
+				car_b = ccand
+				break
 	car_b.rest_timer_hours = 0.0
 	car_b.troops = [{"unit_id": "ashland_tribesman", "count": 4, "wounded": 0, "xp": 0}]
 	var b_b: CampaignParty = null

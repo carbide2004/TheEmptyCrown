@@ -156,7 +156,7 @@ func start_new_campaign(
 	event_log.clear()
 	overworld_battles.clear()
 	faction_relations.clear()
-	for fid_var in registry.factions.keys():
+	for fid_var in registry.get_all_faction_ids():
 		faction_relations[String(fid_var)] = 0
 	_next_bandit_seq = 1
 	_next_obattle_seq = 1
@@ -182,7 +182,8 @@ func start_new_campaign(
 	_populate_tavern_companions()
 
 	# Create player party near chosen kingdom's capital town
-	var valid_fid: String = start_faction_id if registry.factions.has(start_faction_id) else "aurelia"
+	var major_fids: Array[String] = registry.get_all_faction_ids()
+	var valid_fid: String = start_faction_id if major_fids.has(start_faction_id) else "aurelia"
 	var start_town: CampaignSettlement = _find_faction_town(valid_fid)
 	var start_pos: Vector2 = start_town.pos + Vector2(0.0, 5.5) if start_town != null else Vector2(-30.0, 7.5)
 	start_pos = terrain.clamp_to_passable(start_pos)
@@ -1916,6 +1917,40 @@ func ransom_all_prisoners_at_town(settlement_id: String) -> Dictionary:
 	return {"ok": true, "prisoners_sold": p_total, "gold_earned": gold_sum}
 
 
+func recruit_prisoner_troop(unit_id: String, requested_count: int = 1) -> Dictionary:
+	## Mount & Blade 1 style prisoner recruitment: converts captured enemies (incl. outlaws) into warband troops.
+	if player == null or requested_count <= 0:
+		return {"ok": false, "reason": "无效的招降数量"}
+	var stack_idx: int = -1
+	for i in range(player.prisoners.size()):
+		if String(player.prisoners[i].get("unit_id", "")) == unit_id:
+			stack_idx = i
+			break
+	if stack_idx < 0:
+		return {"ok": false, "reason": "俘虏队列中没有该兵种"}
+	var avail: int = int(player.prisoners[stack_idx].get("count", 0))
+	if avail <= 0:
+		return {"ok": false, "reason": "该兵种俘虏数量不足"}
+	var mods: Dictionary = get_player_modifiers()
+	var cap: int = player.get_party_limit(rules, mods)
+	var free_slots: int = maxi(0, cap - player.get_total_troops())
+	if free_slots <= 0:
+		return {"ok": false, "reason": "部队人数已达上限（%d/%d）" % [player.get_total_troops(), cap]}
+	var actual: int = mini(requested_count, mini(avail, free_slots))
+	var rem: int = avail - actual
+	if rem <= 0:
+		player.prisoners.remove_at(stack_idx)
+	else:
+		player.prisoners[stack_idx]["count"] = rem
+	player.add_troops(unit_id, actual)
+	var morale_hit: float = 2.0 * float(actual)
+	player.morale = clampf(player.morale - morale_hit, 10.0, 100.0)
+	var udef: Dictionary = registry.get_unit(unit_id)
+	var uname: String = String(udef.get("name_zh", unit_id))
+	_log_event("招降了 %d 名俘虏 %s 加入战团（士气 -%.0f）。" % [actual, uname, morale_hit], "info")
+	return {"ok": true, "unit_id": unit_id, "recruited": actual, "morale_penalty": morale_hit}
+
+
 func hire_tavern_mercenary(settlement_id: String, offer_index: int, count: int) -> Dictionary:
 	var s: CampaignSettlement = get_settlement(settlement_id)
 	if s == null or s.kind != "town":
@@ -3613,7 +3648,7 @@ func load_from_dict(d: Dictionary, p_registry: DataRegistry = null) -> bool:
 		player.target_battle_id = ""
 
 	faction_relations.clear()
-	for fid_var in registry.factions.keys():
+	for fid_var in registry.get_all_faction_ids():
 		faction_relations[String(fid_var)] = 0
 	if d.has("faction_relations") and d["faction_relations"] is Dictionary:
 		var fr_d: Dictionary = d["faction_relations"] as Dictionary

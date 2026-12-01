@@ -111,33 +111,48 @@ func restock_town(
 				elif cur > target:
 					market_stock[iid] = maxi(target, cur - step)
 
-	# Refresh tavern mercenaries when empty or on full reset
+	# Refresh tavern mercenaries when empty or on full reset:
+	# 1 local regional troop (T2-T3) + up to 2 Free Mercenaries (mercenaries faction T2-T4)
 	if full_reset or tavern_mercenaries.is_empty():
 		tavern_mercenaries.clear()
 		var hire_costs: Dictionary = rules.get("tavern_hire_costs", {}) as Dictionary
 		var cav_hire_mult: float = float(rules.get("cavalry_tavern_hire_mult", 1.45))
-		var fac_units: Array[Dictionary] = registry.get_units_by_faction(faction_id)
-		var mid_units: Array[Dictionary] = []
-		for u in fac_units:
+
+		var local_pool: Array[Dictionary] = []
+		for u in registry.get_units_by_faction(faction_id):
 			var t: int = int(u.get("tier", 1))
 			if t == 2 or t == 3:
-				mid_units.append(u)
-		if not mid_units.is_empty():
-			var picks: int = mini(2, mid_units.size())
-			for _i in range(picks):
-				var idx: int = rng.randi_range(0, mid_units.size() - 1)
-				var udef: Dictionary = mid_units[idx]
-				mid_units.remove_at(idx)
-				var tier: int = int(udef.get("tier", 2))
-				var default_cost: int = maxi(25, int(udef.get("wage", 8)) * 7)
-				var cost_u: float = float(hire_costs.get(str(tier), default_cost))
-				if bool(udef.get("mounted", false)):
-					cost_u *= cav_hire_mult
-				tavern_mercenaries.append({
-					"unit_id": String(udef.get("id", "")),
-					"count": rng.randi_range(3, 6),
-					"cost_per_unit": maxi(20, int(round(cost_u))),
-				})
+				local_pool.append(u)
+		if not local_pool.is_empty():
+			var lidx: int = rng.randi_range(0, local_pool.size() - 1)
+			_append_tavern_offer(local_pool[lidx], hire_costs, cav_hire_mult, rng)
+
+		var merc_pool: Array[Dictionary] = []
+		for mu in registry.get_units_by_faction("mercenaries"):
+			var mt: int = int(mu.get("tier", 2))
+			if mt >= 2 and mt <= 4:
+				merc_pool.append(mu)
+		var merc_picks: int = mini(2, merc_pool.size())
+		for _mi in range(merc_picks):
+			var midx: int = rng.randi_range(0, merc_pool.size() - 1)
+			var mudef: Dictionary = merc_pool[midx]
+			merc_pool.remove_at(midx)
+			_append_tavern_offer(mudef, hire_costs, cav_hire_mult, rng)
+
+
+func _append_tavern_offer(udef: Dictionary, hire_costs: Dictionary, cav_hire_mult: float, rng: RandomNumberGenerator) -> void:
+	var tier: int = int(udef.get("tier", 2))
+	var default_cost: int = maxi(25, int(udef.get("wage", 8)) * 7)
+	var cost_u: float = float(hire_costs.get(str(tier), default_cost))
+	if bool(udef.get("mounted", false)):
+		cost_u *= cav_hire_mult
+	var min_cnt: int = 2 if tier >= 4 else 3
+	var max_cnt: int = 4 if tier >= 4 else 6
+	tavern_mercenaries.append({
+		"unit_id": String(udef.get("id", "")),
+		"count": rng.randi_range(min_cnt, max_cnt),
+		"cost_per_unit": maxi(20, int(round(cost_u))),
+	})
 
 
 func get_market_stock(item_id: String) -> int:

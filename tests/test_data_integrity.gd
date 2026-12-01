@@ -414,12 +414,18 @@ func _validate_units(units: Dictionary, factions: Dictionary) -> void:
 		# Numeric range validation
 		_validate_unit_numbers(uid, u, role)
 
-		# Sprite path validation
+		# Sprite path validation (format + on-disk existence)
 		var sprite_path: String = str(u["sprite_path"])
 		if not sprite_path.begins_with("res://assets/sprites/units/") or not sprite_path.ends_with(".png"):
 			_add_error("Unit '%s' has invalid sprite_path '%s'." % [uid, sprite_path])
+		elif not FileAccess.file_exists(sprite_path):
+			_add_error("Unit '%s' sprite_path does not exist on disk: '%s'." % [uid, sprite_path])
 
-	# Verify every faction has units from T1 to T5 and no orphaned non-T1 units
+		# Outlaws troop tree design rule: capped at Tier 4 (Mount & Blade 1 grey-track style)
+		if faction_id == "outlaws" and tier > 4:
+			_add_error("Outlaw unit '%s' has tier %d; outlaw troop tree must cap at Tier 4." % [uid, tier])
+
+	# Verify every major faction has units from T1 to T5 and no orphaned non-root units
 	for fid: String in REQUIRED_FACTIONS:
 		if int(faction_unit_counts.get(fid, 0)) < 5:
 			_add_error("Faction '%s' has fewer than 5 units." % fid)
@@ -432,7 +438,9 @@ func _validate_units(units: Dictionary, factions: Dictionary) -> void:
 		var uid: String = str(unit_key)
 		var u: Dictionary = units[unit_key] as Dictionary
 		var tier: int = int(u.get("tier", 0))
-		if tier > 1 and int(incoming_counts.get(uid, 0)) == 0:
+		var fid: String = str(u.get("faction", ""))
+		var is_minor_root: bool = (not REQUIRED_FACTIONS.has(fid)) and bool(u.get("is_tree_root", false))
+		if tier > 1 and int(incoming_counts.get(uid, 0)) == 0 and not is_minor_root:
 			_add_error("Orphan unit '%s' (T%d): no lower-tier unit upgrades into it." % [uid, tier])
 
 
@@ -508,24 +516,32 @@ func _validate_unit_numbers(uid: String, u: Dictionary, role: String) -> void:
 
 func _print_troop_tree_summary(factions: Dictionary, units: Dictionary) -> void:
 	print("\n--- Calardia Faction Troop Trees ---")
+	var print_order: Array[String] = []
 	for fid: String in REQUIRED_FACTIONS:
+		if factions.has(fid):
+			print_order.append(fid)
+	for fk: Variant in factions.keys():
+		var s: String = str(fk)
+		if not print_order.has(s):
+			print_order.append(s)
+	for fid: String in print_order:
 		var fdata: Dictionary = factions[fid] as Dictionary
 		var faction_units: Array[Dictionary] = []
-		var tier1_ids: Array[String] = []
+		var root_ids: Array[String] = []
 		for uid_var: Variant in units.keys():
 			var u: Dictionary = units[uid_var] as Dictionary
 			if str(u["faction"]) == fid:
 				faction_units.append(u)
-				if int(u["tier"]) == 1:
-					tier1_ids.append(str(u["id"]))
-		tier1_ids.sort()
+				if int(u["tier"]) == 1 or bool(u.get("is_tree_root", false)):
+					root_ids.append(str(u["id"]))
+		root_ids.sort()
 		print("\n[%s] %s (%s) - %d units" % [
 			fid,
 			str(fdata["name_zh"]),
 			str(fdata["name_en"]),
 			faction_units.size(),
 		])
-		for root_id: String in tier1_ids:
+		for root_id: String in root_ids:
 			_print_unit_branch(root_id, units, "  ", true)
 
 

@@ -81,15 +81,25 @@ static func estimate_troop_strength(unit_def: Dictionary, count: int) -> float:
 	return float(count) * (8.0 + tier * tier * 4.5) * mounted_bonus
 
 
-func get_all_faction_ids() -> Array[String]:
+func get_all_faction_ids(include_minor: bool = false) -> Array[String]:
 	const PREFERRED_ORDER: Array[String] = ["aurelia", "greystone", "valgard", "frostmarch", "ashland", "solari"]
+	const MINOR_ORDER: Array[String] = ["crownlands", "mercenaries", "outlaws"]
 	var out: Array[String] = []
 	for fid in PREFERRED_ORDER:
 		if factions.has(fid):
-			out.append(fid)
+			var fd: Dictionary = factions[fid] as Dictionary
+			if include_minor or bool(fd.get("is_major_kingdom", true)):
+				out.append(fid)
+	if include_minor:
+		for mfid in MINOR_ORDER:
+			if factions.has(mfid) and not out.has(mfid):
+				out.append(mfid)
 	for key in factions.keys():
 		var s: String = String(key)
-		if not out.has(s):
+		if out.has(s):
+			continue
+		var fd: Dictionary = factions[key] as Dictionary
+		if include_minor or bool(fd.get("is_major_kingdom", true)):
 			out.append(s)
 	return out
 

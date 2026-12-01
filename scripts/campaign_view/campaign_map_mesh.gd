@@ -93,7 +93,7 @@ func _init_shared_materials(registry: DataRegistry) -> void:
 	_wood_mat.albedo_texture = ViewAssetUtils.load_texture(TEX_WOOD_PATH)
 	_wood_mat.roughness = 0.90
 
-	for fid in registry.get_all_faction_ids():
+	for fid in registry.get_all_faction_ids(true):
 		var fdef: Dictionary = registry.get_faction(fid)
 		var pri: Color = Color.from_string(String(fdef.get("primary_color", "#9E2A2B")), Color(0.62, 0.16, 0.17))
 		var sec: Color = Color.from_string(String(fdef.get("secondary_color", "#D4A338")), Color(0.83, 0.64, 0.22))

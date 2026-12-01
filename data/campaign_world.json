@@ -512,8 +512,8 @@
       "target_count": 4,
       "loot_mult": 0.85,
       "troop_pool": [
-        {"unit_id": "aurelia_levy", "min": 5, "max": 10},
-        {"unit_id": "greystone_tribesman", "min": 3, "max": 7}
+        {"unit_id": "outlaw_looter", "min": 6, "max": 12},
+        {"unit_id": "outlaw_brigand", "min": 2, "max": 5}
       ]
     },
     {
@@ -528,8 +528,9 @@
       "target_count": 3,
       "loot_mult": 1.05,
       "troop_pool": [
-        {"unit_id": "aurelia_militia", "min": 4, "max": 9},
-        {"unit_id": "aurelia_skirmisher", "min": 5, "max": 10}
+        {"unit_id": "outlaw_forest_poacher", "min": 5, "max": 9},
+        {"unit_id": "outlaw_forest_bandit", "min": 4, "max": 8},
+        {"unit_id": "outlaw_black_knight", "min": 1, "max": 2}
       ]
     },
     {
@@ -544,8 +545,9 @@
       "target_count": 3,
       "loot_mult": 1.15,
       "troop_pool": [
-        {"unit_id": "greystone_spearman", "min": 6, "max": 12},
-        {"unit_id": "greystone_crossbowman", "min": 4, "max": 9}
+        {"unit_id": "outlaw_mountain_bandit", "min": 5, "max": 10},
+        {"unit_id": "outlaw_mountain_crossbow", "min": 3, "max": 7},
+        {"unit_id": "outlaw_oathbreaker_pikeman", "min": 2, "max": 5}
       ]
     },
     {
@@ -560,9 +562,9 @@
       "target_count": 3,
       "loot_mult": 1.45,
       "troop_pool": [
-        {"unit_id": "valgard_footman", "min": 6, "max": 11},
-        {"unit_id": "valgard_warrior", "min": 4, "max": 8},
-        {"unit_id": "valgard_huntsman", "min": 3, "max": 6}
+        {"unit_id": "outlaw_sea_novice", "min": 5, "max": 9},
+        {"unit_id": "outlaw_sea_raider", "min": 4, "max": 8},
+        {"unit_id": "outlaw_waveguard_raider", "min": 1, "max": 3}
       ]
     },
     {
@@ -577,8 +579,9 @@
       "target_count": 3,
       "loot_mult": 1.25,
       "troop_pool": [
-        {"unit_id": "frostmarch_footman", "min": 6, "max": 11},
-        {"unit_id": "frostmarch_archer", "min": 5, "max": 10}
+        {"unit_id": "outlaw_tundra_bandit", "min": 5, "max": 10},
+        {"unit_id": "outlaw_tundra_poacher", "min": 3, "max": 7},
+        {"unit_id": "outlaw_sable_raider", "min": 1, "max": 3}
       ]
     },
     {
@@ -593,8 +596,9 @@
       "target_count": 3,
       "loot_mult": 1.35,
       "troop_pool": [
-        {"unit_id": "ashland_skirmisher", "min": 6, "max": 11},
-        {"unit_id": "ashland_horseman", "min": 4, "max": 8}
+        {"unit_id": "outlaw_steppe_bandit", "min": 5, "max": 10},
+        {"unit_id": "outlaw_steppe_raider", "min": 3, "max": 7},
+        {"unit_id": "outlaw_ruins_outrider", "min": 1, "max": 2}
       ]
     },
     {
@@ -609,9 +613,9 @@
       "target_count": 3,
       "loot_mult": 1.35,
       "troop_pool": [
-        {"unit_id": "solari_footman", "min": 5, "max": 10},
-        {"unit_id": "solari_skirmisher", "min": 5, "max": 9},
-        {"unit_id": "solari_horseman", "min": 2, "max": 5}
+        {"unit_id": "outlaw_desert_bandit", "min": 5, "max": 9},
+        {"unit_id": "outlaw_desert_raider", "min": 3, "max": 6},
+        {"unit_id": "outlaw_scorpion_marauder", "min": 1, "max": 3}
       ]
     }
   ],

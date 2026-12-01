@@ -332,7 +332,34 @@ func _populate_prisoners_and_bounty(p: CampaignParty, reg: DataRegistry, rules: 
 			var uid: String = String(pr.get("unit_id", ""))
 			var cnt: int = int(pr.get("count", 0))
 			var udef: Dictionary = reg.get_unit(uid)
-			_prisoners_vbox.add_child(UITheme.make_label("  · %s ×%d" % [String(udef.get("name_zh", uid)), cnt], 12, UITheme.TEXT_MAIN))
+			var phb: HBoxContainer = HBoxContainer.new()
+			phb.add_theme_constant_override("separation", 6)
+			_prisoners_vbox.add_child(phb)
+			var plbl: Label = UITheme.make_label("  · %s ×%d" % [String(udef.get("name_zh", uid)), cnt], 12, UITheme.TEXT_MAIN)
+			plbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			phb.add_child(plbl)
+			var btn_rec: Button = UITheme.make_button("招降", Vector2(56.0, 24.0), 11)
+			btn_rec.disabled = p.get_total_troops() >= p.get_party_limit(rules, mods)
+			btn_rec.tooltip_text = "招降俘虏加入战团（每名士气 -2；Shift×5 / Ctrl全部）"
+			var uid_cap: String = uid
+			var cnt_cap: int = cnt
+			btn_rec.pressed.connect(func() -> void:
+				var req: int = 1
+				if Input.is_key_pressed(KEY_CTRL):
+					req = cnt_cap
+				elif Input.is_key_pressed(KEY_SHIFT):
+					req = mini(5, cnt_cap)
+				var res: Dictionary = _campaign.recruit_prisoner_troop(uid_cap, req)
+				if bool(res.get("ok", false)):
+					_lbl_feedback.text = "已招降 %d 名 %s 加入战团（士气 -%.0f）。" % [
+						int(res.get("recruited", 0)), String(udef.get("name_zh", uid_cap)), float(res.get("morale_penalty", 0.0))
+					]
+				else:
+					_lbl_feedback.text = String(res.get("reason", "招降失败"))
+				party_changed.emit()
+				_refresh()
+			)
+			phb.add_child(btn_rec)
 
 	_prisoners_vbox.add_child(HSeparator.new())
 	_prisoners_vbox.add_child(UITheme.make_label("当前佣兵悬赏令：", 13, UITheme.GOLD))

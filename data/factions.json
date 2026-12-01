@@ -7,6 +7,7 @@
       "primary_color": "#9E2A2B",
       "secondary_color": "#D4A338",
       "archetype": "heavy_cavalry_balanced",
+      "is_major_kingdom": true,
       "description_zh": "以重甲骑士冲锋为核心的封建骑士王国，辅以坚固的盾步兵军士与精准的连射弩手，兵种均衡且擅长平原决战。"
     },
     "greystone": {
@@ -16,6 +17,7 @@
       "primary_color": "#2D5A3D",
       "secondary_color": "#4A525A",
       "archetype": "anti_cavalry_crossbow",
+      "is_major_kingdom": true,
       "description_zh": "依山而建的山地共和国，以严密的长枪方阵、厚重塔盾军士与高穿甲重弩闻名，是重骑兵与丘陵攻防战的噩梦。"
     },
     "valgard": {
@@ -25,6 +27,7 @@
       "primary_color": "#3B6E8C",
       "secondary_color": "#C8D1D9",
       "archetype": "elite_shield_infantry",
+      "is_major_kingdom": true,
       "description_zh": "严寒海岸的劫掠部族联盟，不设骑兵，凭借天下无双的重甲盾步兵、破盾投斧齐射与强韧盾墙在近身肉搏与攻城战中碾压敌军。"
     },
     "frostmarch": {
@@ -34,6 +37,7 @@
       "primary_color": "#5B3758",
       "secondary_color": "#E6E8E6",
       "archetype": "longbow_poleaxe",
+      "is_major_kingdom": true,
       "description_zh": "北方林海与雪原的古老公国，以高射速长弓集群和破甲双手战斧禁卫著称，擅长远程齐射压制与正面破甲突击。"
     },
     "ashland": {
@@ -43,6 +47,7 @@
       "primary_color": "#B55233",
       "secondary_color": "#D9B46A",
       "archetype": "nomad_horse_archers",
+      "is_major_kingdom": true,
       "description_zh": "纵横赤土大草原的游牧汗国，全军高度机动，以漫天箭雨的弓骑兵与迅捷草原枪骑牵制并分割敌阵。"
     },
     "solari": {
@@ -52,7 +57,38 @@
       "primary_color": "#C97A2B",
       "secondary_color": "#EDE4D3",
       "archetype": "armored_shock_cavalry",
+      "is_major_kingdom": true,
       "description_zh": "炙热沙海与绿洲城邦的富庶苏丹国，凭借披甲重装马穆鲁克冲击骑兵、投掷破甲标枪的沙漠卫士与精锐射手在开阔沙原中一锤定音。"
+    },
+    "outlaws": {
+      "id": "outlaws",
+      "name_zh": "流寇匪帮",
+      "name_en": "Outlaws & Brigands",
+      "primary_color": "#6B5647",
+      "secondary_color": "#9E8268",
+      "archetype": "regional_bandits",
+      "is_major_kingdom": false,
+      "description_zh": "盘踞各地林莽、山道、海湾与商路的七大地区匪帮，招降成型快、维持费低，封顶四阶走独立灰道线。"
+    },
+    "crownlands": {
+      "id": "crownlands",
+      "name_zh": "塞莱斯王畿",
+      "name_en": "Caelis Crownlands",
+      "primary_color": "#C8A44D",
+      "secondary_color": "#EDE6D4",
+      "archetype": "imperial_halberdiers",
+      "is_major_kingdom": false,
+      "description_zh": "旧帝国塞莱斯城直辖的王廷戟卫体系，重甲长戟、军纪森严，专精正面破甲与反骑护卫。"
+    },
+    "mercenaries": {
+      "id": "mercenaries",
+      "name_zh": "自由佣兵",
+      "name_en": "Free Mercenaries",
+      "primary_color": "#5C6873",
+      "secondary_color": "#C99A45",
+      "archetype": "versatile_sellswords",
+      "is_major_kingdom": false,
+      "description_zh": "活跃于各国酒馆与白鸥港的职业雇佣兵，不隶属任何王国，薪资高昂但上手即战，涵盖剑盾、重弩与重骑全兵种。"
     }
   }
 }
