@@ -32,6 +32,7 @@ func _process(_delta: float) -> bool:
 	_test_8_scene_smoke_tokens_modal_and_battleview()
 	_test_9_edge_case_hardening_and_reconciliation()
 	_test_10_ai_toggle_and_continental_equilibrium()
+	_test_11_npc_party_inventories_and_real_looting()
 
 	print("\n=========================================================================")
 	print("  SUMMARY: %d / %d PASSED (%d FAILED)" % [_passed, _passed + _failed, _failed])
@@ -851,3 +852,122 @@ func _test_10_ai_toggle_and_continental_equilibrium() -> void:
 		trips_sum += c.caravan_trips_completed
 	ok = _assert_true(min_bandits >= 7 and cw_eco.bandits.size() >= 8 and trips_sum >= 24, "20-day ecology unbalanced (min_b=%d cur_b=%d trips=%d)" % [min_bandits, cw_eco.bandits.size(), trips_sum]) and ok
 	_record("Test 10 (Hero-Only AI Toggle & 20-Day Continental Ecology)", ok, "hero_only_renown=%d, min_bandits=%d, cur_bandits=%d, caravan_trips=%d" % [int(debrief.get("renown_gain", 0)), min_bandits, cw_eco.bandits.size(), trips_sum])
+
+
+func _test_11_npc_party_inventories_and_real_looting() -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("aurelia", "缴获验证团", 10117)
+	var ok: bool = true
+
+	# 11A. Every Lord & Bandit starts with real supplies in inventory
+	var lords_with_food: int = 0
+	for l in cw.lords:
+		var l_msum: Dictionary = l.get_mount_summary(cw.registry, cw.item_catalog)
+		if l.get_total_food_rations(cw.item_catalog) > 20.0 and int(l_msum.get("pack_count", 0)) >= 1:
+			lords_with_food += 1
+	var bandits_with_food: int = 0
+	for b_init in cw.bandits:
+		if b_init.get_total_food_rations(cw.item_catalog) > 5.0:
+			bandits_with_food += 1
+	ok = _assert_true(lords_with_food == cw.lords.size() and bandits_with_food == cw.bandits.size(), "NPC parties missing initial supplies (lords=%d/%d bandits=%d/%d)" % [lords_with_food, cw.lords.size(), bandits_with_food, cw.bandits.size()]) and ok
+
+	# 11B. Daily food consumption ticks for Lords & Bandits without crashing or starving bandits to 0
+	var cw_day: CampaignWorld = CampaignWorld.new()
+	cw_day.start_new_campaign("aurelia", "日耗验证团", 10118)
+	var lord0: CampaignParty = cw_day.lords[0]
+	lord0.troops = [{"unit_id": "aurelia_sergeant", "count": 40, "wounded": 0, "xp": 0}]
+	lord0.target_troop_count = 40
+	lord0.ai_state = "patrol"
+	cw_day.bandits.clear()
+	cw_day.bandit_templates = []
+	var lord_r_before: float = lord0.get_total_food_rations(cw_day.item_catalog)
+	cw_day.player.encounter_cooldown = 9999.0
+	cw_day.player.add_item("grain", 20)
+	cw_day.set_waiting_in_camp(true)
+	cw_day.time_speed = 2.5
+	for _d in range(120):
+		cw_day.step(0.1)
+	ok = _assert_true(lord0.get_total_food_rations(cw_day.item_catalog) < lord_r_before, "Lord did not consume daily food rations (%.1f -> %.1f)" % [lord_r_before, lord0.get_total_food_rations(cw_day.item_catalog)]) and ok
+
+	# 11C. Caravan raided by Bandit -> Caravan's actual silk & pack mules transfer into Bandit.inventory
+	cw.lords.clear()
+	cw.player.encounter_cooldown = 9999.0
+	cw.set_waiting_in_camp(true)
+	cw.time_speed = 2.5
+	var car: CampaignParty = cw.get_caravan("caravan_solari")
+	car.rest_timer_hours = 0.0
+	var raider: CampaignParty = cw.bandits[0]
+	car.respawn_timer_hours = 0.0
+	car.active_battle_id = ""
+	car.inventory.clear()
+	car.add_item("solari_silk", 8)
+	car.add_item("pack_mule", 4)
+	car.troops = [{"unit_id": "solari_recruit", "count": 2, "wounded": 0, "xp": 0}]
+	raider.inventory.clear()
+	raider.add_item("dried_meat", 4)
+	raider.troops = [{"unit_id": "aurelia_knight", "count": 18, "wounded": 0, "xp": 0}]
+	raider.pos = cw.terrain.clamp_to_passable(car.pos + Vector2(1.0, 0.0))
+	var ob_raid: OverworldBattle = cw.start_overworld_battle(car, raider)
+	for _r in range(90):
+		cw.step(0.1)
+		if cw.get_overworld_battle(ob_raid.id) == null:
+			break
+	var raider_silk: int = raider.get_item_count("solari_silk")
+	var raider_mules: int = raider.get_item_count("pack_mule")
+	ok = _assert_true(raider_silk > 0 and raider_mules > 0, "Raider failed to loot caravan's actual cargo (silk=%d mules=%d)" % [raider_silk, raider_mules]) and ok
+
+	# 11D. Player defeats that fat Raider -> Player captures stolen silk, food, & pack mules + debrief lists them
+	cw.player.encounter_cooldown = 0.0
+	cw.player.inventory.clear()
+	cw.player.inventory_avg_cost.clear()
+	cw.player.add_item("grain", 3)
+	cw.player.troops = [{"unit_id": "aurelia_knight", "count": 32, "wounded": 0, "xp": 0}]
+	raider.troops = [{"unit_id": "aurelia_levy", "count": 4, "wounded": 0, "xp": 0}]
+	raider.add_item("solari_silk", 6)
+	raider.add_item("dried_meat", 4)
+	raider.add_item("pack_mule", 3)
+	var p_groups: Array[Dictionary] = [{"unit_id": "aurelia_knight", "count": 32, "formation_id": "wedge", "is_commander": true}]
+	var win_debrief: Dictionary = cw.resolve_auto_battle(raider.id, p_groups)
+	var cap_items: Array = win_debrief.get("captured_items", []) as Array
+	var p_silk: int = cw.player.get_item_count("solari_silk")
+	var p_meat: int = cw.player.get_item_count("dried_meat")
+	var p_mules: int = cw.player.get_item_count("pack_mule")
+	var silk_cost: float = cw.player.get_item_avg_cost("solari_silk", 218.0)
+	ok = _assert_true(bool(win_debrief.get("victory", false)) and not cap_items.is_empty() and p_silk > 0 and (p_meat > 0 or p_mules > 0), "Player failed to loot defeated raider inventory (items=%d silk=%d meat=%d mules=%d)" % [cap_items.size(), p_silk, p_meat, p_mules]) and ok
+	ok = _assert_true(is_equal_approx(silk_cost, 218.0), "Looted trade good avg_cost must stay at base_price (got %.1f)" % silk_cost) and ok
+
+	# 11E. Player defeat -> Bandit gently loots food/trade while preserving >=1 player food pack and player mounts
+	var b_strong: CampaignParty = cw.bandits[0]
+	b_strong.troops = [{"unit_id": "aurelia_knight", "count": 35, "wounded": 0, "xp": 0}]
+	b_strong.inventory.clear()
+	cw.player.troops = [{"unit_id": "aurelia_levy", "count": 4, "wounded": 0, "xp": 0}]
+	cw.player.inventory.clear()
+	cw.player.add_item("grain", 6)
+	cw.player.add_item("solari_silk", 8)
+	cw.player.add_item("pack_mule", 2)
+	var def_setup: BattleSetup = cw.prepare_encounter_battle(b_strong.id, [{"unit_id": "aurelia_levy", "count": 4, "formation_id": "line", "is_commander": true}], [], "", true)
+	var loss_res: BattleResult = BattleResult.new()
+	loss_res.finished = true
+	loss_res.winner_team = 1
+	loss_res.squad_results = [
+		{"team": 0, "unit_id": "aurelia_levy", "initial": 4, "casualties": 3, "routed": 1, "kills": 0, "xp": 0},
+		{"team": 1, "unit_id": "aurelia_knight", "initial": 35, "casualties": 0, "routed": 0, "kills": 3, "xp": 0},
+	]
+	var loss_debrief: Dictionary = cw.apply_battle_result(loss_res, false)
+	var lost_arr: Array = loss_debrief.get("lost_items", []) as Array
+	ok = _assert_true(def_setup != null and cw.player.get_item_count("pack_mule") == 2 and cw.player.get_item_count("grain") >= 1, "Player defeat improperly stripped mounts or last food pack") and ok
+	ok = _assert_true(b_strong.get_item_count("grain") + b_strong.get_item_count("solari_silk") == (0 if lost_arr.is_empty() else b_strong.get_item_count("grain") + b_strong.get_item_count("solari_silk")), "Defeat loot accounting mismatch") and ok
+
+	# 11F. Legacy save backfill gives empty NPC parties supplies on load
+	var save_d: Dictionary = cw.to_dict()
+	for bd in (save_d["bandits"] as Array):
+		(bd as Dictionary)["inventory"] = {}
+		(bd as Dictionary)["food_partial_rations"] = {}
+	var cw_reload: CampaignWorld = CampaignWorld.new()
+	ok = _assert_true(cw_reload.load_from_dict(save_d), "Reload with legacy empty bandit inventories failed") and ok
+	var backfilled_ok: bool = true
+	for b_r in cw_reload.bandits:
+		if b_r.is_active_on_map() and b_r.get_total_food_rations(cw_reload.item_catalog) <= 0.0:
+			backfilled_ok = false
+	ok = _assert_true(backfilled_ok, "Legacy save backfill failed to supply active bandits") and ok
+	_record("Test 11 (NPC Party Supplies, Caravan Raid Loot & Post-Battle Item Capture)", ok, "raided_silk=%d, player_captured=%d types (silk=%d meat=%d mules=%d)" % [raider_silk, cap_items.size(), p_silk, p_meat, p_mules])

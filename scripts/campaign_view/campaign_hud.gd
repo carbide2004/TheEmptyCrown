@@ -239,6 +239,20 @@ func show_post_battle_debrief(debrief: Dictionary) -> void:
 			int(debrief.get("renown_gain", 0)),
 			rescue_s,
 		]
+		var cap_items: Array = debrief.get("captured_items", []) as Array
+		if not cap_items.is_empty():
+			var item_parts: PackedStringArray = PackedStringArray()
+			for ci_var in cap_items:
+				var ci: Dictionary = ci_var as Dictionary
+				item_parts.append("%s ×%d" % [String(ci.get("name_zh", ci.get("item_id", ""))), int(ci.get("count", 0))])
+			summary_lines += "\n缴获物资：%s" % " · ".join(item_parts)
+	var lost_items: Array = debrief.get("lost_items", []) as Array
+	if not won and not lost_items.is_empty():
+		var l_parts: PackedStringArray = PackedStringArray()
+		for li_var in lost_items:
+			var li: Dictionary = li_var as Dictionary
+			l_parts.append("%s ×%d" % [String(li.get("name_zh", li.get("item_id", ""))), int(li.get("count", 0))])
+		summary_lines += "\n被敌劫掠物资：%s" % " · ".join(l_parts)
 	var bmsg: String = String(debrief.get("bounty_msg", ""))
 	if not bmsg.is_empty():
 		summary_lines += "\n" + bmsg

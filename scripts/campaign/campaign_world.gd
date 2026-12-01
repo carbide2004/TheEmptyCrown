@@ -1043,6 +1043,7 @@ func caravan_buy_cargo_at_town(caravan: CampaignParty, town: CampaignSettlement)
 		caravan.target_settlement_id = best_town.id
 		caravan.target_pos = best_town.pos
 		caravan.ai_state = "trade"
+	_top_up_caravan_travel_rations(caravan)
 
 	return {
 		"ok": true,
@@ -1335,7 +1336,10 @@ func _finalize_overworld_battle(ob: OverworldBattle) -> void:
 	var label_b: String = "、".join(names_b) if not names_b.is_empty() else "盗匪"
 
 	if a_wins:
+		var lead_a: CampaignParty = side_a_parties[0] if not side_a_parties.is_empty() else null
 		for pb in side_b_parties:
+			if lead_a != null and lead_a.kind == "lord":
+				_loot_party_inventory(lead_a, pb, 0.55)
 			_remove_bandit_by_id(pb.id)
 		for pa in side_a_parties:
 			if pa.kind == "lord":
@@ -1363,14 +1367,21 @@ func _finalize_overworld_battle(ob: OverworldBattle) -> void:
 			pb.ai_state = "patrol"
 		for pa in side_a_parties:
 			if pa.kind == "caravan":
+				var raided_txt: String = ""
 				if lead_b != null:
 					var cap_n: int = mini(6, maxi(2, pa.get_total_troops()))
 					var g_uid: String = pa.get_leader_unit_id(registry)
 					lead_b.add_prisoners(g_uid, cap_n, 35)
 					lead_b.loot_mult = minf(2.4, lead_b.loot_mult + 0.35)
+					var stolen: Array[Dictionary] = _loot_party_inventory(lead_b, pa, 0.72)
+					var st_s: String = _format_captured_items_zh(stolen, 3)
+					if not st_s.is_empty():
+						raided_txt = "（劫走 %s）" % st_s
 				_defeat_caravan(pa)
-				_log_event("⚠ 商道遇袭：%s 遭 %s 劫掠覆灭！" % [pa.name_zh, label_b], "danger")
+				_log_event("⚠ 商道遇袭：%s 遭 %s 劫掠覆灭%s！" % [pa.name_zh, label_b, raided_txt], "danger")
 			elif pa.kind == "lord":
+				if lead_b != null:
+					_loot_party_inventory(lead_b, pa, 0.45)
 				_defeat_lord(pa)
 				_log_event("⚔ %s 败于 %s 负伤退守领地重整军马！" % [pa.name_zh, label_b], "warn")
 
@@ -1553,10 +1564,17 @@ func _process_daily_tick(day_idx: int) -> void:
 			if active_bounty.is_empty() or String(active_bounty.get("issuer_settlement_id", "")) != s.id:
 				s.offered_bounty = _generate_town_bounty(s)
 
-	# 5. Replenish roaming bandits gently & heal active Lords/Caravans
+	# 5. Replenish roaming bandits gently, maintain real NPC supplies & heal active Lords/Caravans
 	_replenish_bandits(false)
 	for l in lords:
 		if l.respawn_timer_hours <= 0.0 and not l.is_in_overworld_battle():
+			l.consume_food(l.get_daily_food_need(rules), item_catalog)
+			if l.get_food_days_remaining(rules, item_catalog) < 2.0 and l.ai_state == "patrol":
+				var resupply_s: CampaignSettlement = _find_nearest_faction_settlement(l.faction_id, l.pos, l.home_settlement_id)
+				if resupply_s != null:
+					l.ai_state = "replenish"
+					l.target_settlement_id = resupply_s.id
+					l.target_pos = resupply_s.pos
 			if l.get_wounded_troops() > 0:
 				l.heal_wounded(maxi(1, int(ceil(float(l.get_wounded_troops()) * 0.35))))
 			for lh in l.heroes:
@@ -1568,8 +1586,17 @@ func _process_daily_tick(day_idx: int) -> void:
 				_auto_upgrade_lord_troops(l, 2)
 	for c in caravans:
 		if c.respawn_timer_hours <= 0.0 and not c.is_in_overworld_battle():
+			c.consume_food(c.get_daily_food_need(rules), item_catalog)
 			if c.get_wounded_troops() > 0:
 				c.heal_wounded(maxi(1, int(ceil(float(c.get_wounded_troops()) * 0.40))))
+	for b in bandits:
+		if b.is_active_on_map() and not b.is_in_overworld_battle():
+			b.consume_food(b.get_daily_food_need(rules), item_catalog)
+			# Bandits forage a local staple ration when completely dry so raiding bands stay active
+			if b.get_total_food_rations(item_catalog) < 0.5:
+				var forage_id: String = _pick_regional_food_id(b.faction_id)
+				if not forage_id.is_empty():
+					b.add_item(forage_id, 1)
 
 	# 6. Weekly payroll check (every 7 days)
 	var interval: int = maxi(1, int(rules.get("payroll_interval_days", 7)))
@@ -2465,6 +2492,8 @@ func apply_battle_result(result: BattleResult, player_retreated: bool = false) -
 		"enemy_casualties": squads["enemy_casualties"],
 		"xp_total": int(heroes_res["xp"]) + int(losses["xp"]),
 		"gold_loot": int(aftermath["gold_loot"]) + int(ally_aftermath.get("aid_bonus_gold", 0)),
+		"captured_items": aftermath.get("captured_items", []),
+		"lost_items": aftermath.get("lost_items", []),
 		"prisoners_captured": aftermath["prisoners_captured"],
 		"renown_gain": int(aftermath["renown_gain"]) + int(ally_aftermath.get("aid_bonus_renown", 0)),
 		"bounty_msg": aftermath["bounty_msg"],
@@ -2638,8 +2667,11 @@ func _apply_allied_join_battle_aftermath(
 					var g_uid: String = ally.get_leader_unit_id(registry)
 					lead_enemy.add_prisoners(g_uid, cap_n, 35)
 					lead_enemy.loot_mult = minf(2.4, lead_enemy.loot_mult + 0.35)
+					_loot_party_inventory(lead_enemy, ally, 0.72)
 				_defeat_caravan(ally)
 			elif ally.kind == "lord":
+				if lead_enemy != null:
+					_loot_party_inventory(lead_enemy, ally, 0.45)
 				_defeat_lord(ally, bool(ally_hero_ko_map.get(aid_s, false)))
 		if ob != null:
 			_remove_overworld_battle_by_id(ob.id)
@@ -3017,6 +3049,8 @@ func _apply_enemy_battle_results(
 	var bounty_msg: String = ""
 	var regrouped: bool = false
 	var regroup_town_zh: String = ""
+	var captured_items: Array[Dictionary] = []
+	var lost_items: Array[Dictionary] = []
 
 	if player_won:
 		var l_mult: float = float(ctx.get("bandit_loot_mult", 1.0))
@@ -3084,6 +3118,15 @@ func _apply_enemy_battle_results(
 		var morale_cap: float = get_player_morale_cap(mods)
 		player.morale = clampf(player.morale + 6.5, 0.0, morale_cap)
 
+		var item_capture_prob: float = clampf(0.75 * loot_share + 0.15, 0.40, 0.85)
+		var captured_map: Dictionary = {} # item_id -> int
+		for ep in enemy_parties_for_rescue:
+			var got_ep: Array[Dictionary] = _loot_party_inventory(player, ep, item_capture_prob)
+			for g_it in got_ep:
+				var gid: String = String(g_it.get("item_id", ""))
+				captured_map[gid] = int(captured_map.get(gid, 0)) + int(g_it.get("count", 0))
+		captured_items = _build_item_summary_array(captured_map)
+
 		if is_join_battle and not enemy_parties_for_rescue.is_empty():
 			for ep in enemy_parties_for_rescue:
 				var ep_fac: String = ep.faction_id
@@ -3100,8 +3143,10 @@ func _apply_enemy_battle_results(
 			)
 
 		var rescue_tag: String = ("，解救被俘士兵 %d 人" % rescued_troops) if rescued_troops > 0 else ""
-		_log_event("战胜 %s！直接缴获 +%d 第纳尔，俘虏 %d 人%s，声望 +%d。" % [
-			bandit_name, gold_loot, captured_prisoners, rescue_tag, renown_gain
+		var items_s: String = _format_captured_items_zh(captured_items, 4)
+		var items_tag: String = ("，缴获物资 %s" % items_s) if not items_s.is_empty() else ""
+		_log_event("战胜 %s！直接缴获 +%d 第纳尔%s，俘虏 %d 人%s，声望 +%d。" % [
+			bandit_name, gold_loot, items_tag, captured_prisoners, rescue_tag, renown_gain
 		], "gold")
 	else:
 		if is_join_battle:
@@ -3152,6 +3197,10 @@ func _apply_enemy_battle_results(
 		player.encounter_cooldown = 4.8
 		player.morale = maxf(8.0, player.morale - (4.5 if player_retreated else 11.0))
 
+		# On full defeat (not orderly retreat), victorious bandit loots a portion of baggage food/trade goods
+		if not player_retreated and bandit_party != null:
+			lost_items = _loot_party_inventory(bandit_party, player, 0.25, 1, true)
+
 		if player.get_total_troops() <= 0:
 			regrouped = true
 			var safe_town: CampaignSettlement = _find_nearest_town(player.pos)
@@ -3181,6 +3230,9 @@ func _apply_enemy_battle_results(
 			var loss_extra: String = ""
 			if total_captured_by_enemy > 0 or total_deserted > 0:
 				loss_extra = "，被俘 %d、逃散 %d" % [total_captured_by_enemy, total_deserted]
+			var lost_s: String = _format_captured_items_zh(lost_items, 3)
+			if not lost_s.is_empty():
+				loss_extra += "，被劫物资 %s" % lost_s
 			_log_event("%s：与 %s 交战阵亡 %d、负伤 %d%s。" % [
 				"撤出战场" if player_retreated else "战败突围",
 				bandit_name, total_killed, total_wounded, loss_extra
@@ -3189,6 +3241,7 @@ func _apply_enemy_battle_results(
 		"gold_loot": gold_loot, "prisoners_captured": captured_prisoners,
 		"rescued_troops": rescued_troops, "renown_gain": renown_gain, "bounty_msg": bounty_msg,
 		"regrouped": regrouped, "regroup_town_zh": regroup_town_zh,
+		"captured_items": captured_items, "lost_items": lost_items,
 	}
 
 
@@ -3540,6 +3593,14 @@ func load_from_dict(d: Dictionary, p_registry: DataRegistry = null) -> bool:
 					overworld_battles.append(ob)
 					valid_ob_map[ob.id] = ob
 
+	# Backfill supplies for pre-inventory NPC parties loaded from older saves
+	for l_chk in lords:
+		if l_chk.is_active_on_map() and l_chk.inventory.is_empty() and l_chk.food_partial_rations.is_empty():
+			_seed_npc_party_supplies(l_chk)
+	for b_chk in bandits:
+		if b_chk.is_active_on_map() and b_chk.inventory.is_empty() and b_chk.food_partial_rations.is_empty():
+			_seed_npc_party_supplies(b_chk, not b_chk.heroes.is_empty())
+
 	# Reconcile any orphaned active_battle_id / target_battle_id references so parties never freeze after load
 	for p_list in [lords, caravans, bandits]:
 		for p in (p_list as Array[CampaignParty]):
@@ -3670,6 +3731,7 @@ func _spawn_kingdom_lords() -> void:
 			if rp_var is Dictionary:
 				l.lord_retinue_pool.append((rp_var as Dictionary).duplicate(true))
 		_add_weighted_troops_from_pool(l, l.lord_retinue_pool, l.target_troop_count)
+		_seed_npc_party_supplies(l)
 		lords.append(l)
 
 
@@ -3716,6 +3778,7 @@ func _spawn_kingdom_caravans() -> void:
 			if gp_var is Dictionary:
 				c.lord_retinue_pool.append((gp_var as Dictionary).duplicate(true))
 		_add_weighted_troops_from_pool(c, c.lord_retinue_pool, c.target_troop_count)
+		_top_up_caravan_travel_rations(c)
 		caravans.append(c)
 
 
@@ -3729,6 +3792,7 @@ func _replenish_lord_troops(lord: CampaignParty) -> void:
 	if need > 0:
 		var recruit_n: int = mini(need, maxi(6, int(ceil(float(need) * 0.70))))
 		_add_weighted_troops_from_pool(lord, lord.lord_retinue_pool, recruit_n)
+	_seed_npc_party_supplies(lord)
 	lord.ai_state = "patrol"
 	lord.target_settlement_id = ""
 	lord.target_pos = _pick_lord_patrol_target(lord)
@@ -3745,6 +3809,8 @@ func _respawn_lord_at_home(lord: CampaignParty) -> void:
 	var base_p: Vector2 = home_s.pos if home_s != null else lord.home_pos
 	lord.pos = _pick_passable_point_near(base_p, 8.0, 10.0)
 	lord.troops.clear()
+	lord.inventory.clear()
+	lord.food_partial_rations.clear()
 	for lh in lord.heroes:
 		lh.alive = true
 		lh.resilient = true
@@ -3752,6 +3818,7 @@ func _respawn_lord_at_home(lord: CampaignParty) -> void:
 		lh.hp_ratio = 1.0
 	var start_n: int = maxi(18, int(round(float(lord.target_troop_count) * 0.78)))
 	_add_weighted_troops_from_pool(lord, lord.lord_retinue_pool, start_n)
+	_seed_npc_party_supplies(lord)
 	lord.ai_state = "patrol"
 	lord.target_pos = _pick_lord_patrol_target(lord)
 	_log_event("领主动态：%s 重整旗鼓，率 %d 人重新出征巡防！" % [lord.name_zh, lord.get_total_troops()], "info")
@@ -3773,9 +3840,11 @@ func _respawn_caravan_at_home(caravan: CampaignParty) -> void:
 	caravan.troops.clear()
 	caravan.inventory.clear()
 	caravan.inventory_avg_cost.clear()
+	caravan.food_partial_rations.clear()
 	if item_catalog.has_item("pack_mule"):
 		caravan.add_item("pack_mule", 4)
 	_add_weighted_troops_from_pool(caravan, caravan.lord_retinue_pool, caravan.target_troop_count)
+	_top_up_caravan_travel_rations(caravan)
 	caravan.rest_timer_hours = 2.0
 	caravan.ai_state = "rest"
 	_log_event("商道重开：%s 在 %s 整备完毕，即将再度启程！" % [
@@ -3931,7 +4000,219 @@ func _spawn_bandit_from_template(tmpl: Dictionary) -> CampaignParty:
 				b.heroes.append(boss_h)
 				b.name_zh = "【匪首】%s" % b.name_zh
 				b.loot_mult *= 1.35
+	_seed_npc_party_supplies(b, not b.heroes.is_empty())
 	return b
+
+
+# =========================================================================
+# NPC Party Supplies & Real Post-Battle Inventory Looting
+# =========================================================================
+
+func _pick_regional_food_id(region_faction: String) -> String:
+	if item_catalog == null or not item_catalog.is_loaded():
+		return ""
+	var matches: Array[String] = []
+	var all_food: Array[String] = []
+	for fspec in item_catalog.get_food_items():
+		var fid: String = String(fspec.get("id", ""))
+		if fid.is_empty():
+			continue
+		all_food.append(fid)
+		var prods: Array = fspec.get("producer_factions", []) as Array
+		if prods.has(region_faction):
+			matches.append(fid)
+	if not matches.is_empty():
+		return matches[rng.randi_range(0, matches.size() - 1)]
+	if not all_food.is_empty():
+		return all_food[rng.randi_range(0, all_food.size() - 1)]
+	return ""
+
+
+func _pick_regional_trade_id(region_faction: String) -> String:
+	if item_catalog == null or not item_catalog.is_loaded():
+		return ""
+	var matches: Array[String] = []
+	var all_trade: Array[String] = []
+	for tspec in item_catalog.get_items_by_category("trade"):
+		var tid: String = String(tspec.get("id", ""))
+		if tid.is_empty():
+			continue
+		all_trade.append(tid)
+		var prods: Array = tspec.get("producer_factions", []) as Array
+		if prods.has(region_faction):
+			matches.append(tid)
+	if not matches.is_empty():
+		return matches[rng.randi_range(0, matches.size() - 1)]
+	if not all_trade.is_empty():
+		return all_trade[rng.randi_range(0, all_trade.size() - 1)]
+	return ""
+
+
+func _top_up_caravan_travel_rations(caravan: CampaignParty) -> void:
+	## Keeps open travel rations on caravans without polluting sellable cargo counts.
+	if caravan == null or item_catalog == null or not item_catalog.has_item("grain"):
+		return
+	var cur_open: float = float(caravan.food_partial_rations.get("grain", 0.0))
+	if cur_open < 12.0:
+		caravan.food_partial_rations["grain"] = 14.0
+
+
+func _seed_npc_party_supplies(party: CampaignParty, is_boss: bool = false) -> void:
+	## Gives every NPC party real food, regional goods, and mounts matching its role & faction.
+	if party == null or item_catalog == null or not item_catalog.is_loaded():
+		return
+	var fid: String = party.faction_id
+	var troops_n: int = party.get_total_troops()
+
+	if party.kind == "lord":
+		# Lords carry ~8 days of varied regional military rations + baggage animals
+		var target_days: float = 8.0
+		var daily_need: float = party.get_daily_food_need(rules)
+		var cur_rations: float = party.get_total_food_rations(item_catalog)
+		var need_rations: float = maxf(0.0, target_days * daily_need - cur_rations)
+		var packs_needed: int = mini(8, int(ceil(need_rations / 15.0)))
+		for _p in range(packs_needed):
+			var food_id: String = _pick_regional_food_id(fid)
+			if not food_id.is_empty():
+				party.add_item(food_id, 1)
+		var msum: Dictionary = party.get_mount_summary(registry, item_catalog)
+		var cur_pack: int = int(msum.get("pack_count", 0))
+		if cur_pack < 2 and item_catalog.has_item("pack_mule"):
+			party.add_item("pack_mule", 2 - cur_pack)
+		if int(msum.get("total_riding", 0)) < 1 and item_catalog.has_item("riding_horse"):
+			party.add_item("riding_horse", 1)
+		return
+
+	if party.kind == "bandit":
+		# Regional food packs scaled to band size (1-3 packs)
+		var food_packs: int = clampi(1 + troops_n / 10, 1, 3) + (1 if is_boss else 0)
+		for _f in range(food_packs):
+			var food_id: String = _pick_regional_food_id(fid)
+			if not food_id.is_empty():
+				party.add_item(food_id, 1)
+		# Stolen trade goods (always on bosses or high-loot bands; ~48% on regular raiders)
+		var trade_chance: float = 1.0 if (is_boss or party.loot_mult >= 1.25) else 0.48
+		if rng.randf() < trade_chance:
+			var trade_id: String = _pick_regional_trade_id(fid)
+			if not trade_id.is_empty():
+				var t_qty: int = rng.randi_range(1, 3 if is_boss else 2)
+				party.add_item(trade_id, t_qty)
+		# Mounts / pack animals (mounted steppe/desert raiders or larger bands/bosses)
+		var has_mounted_troops: bool = false
+		for st in party.troops:
+			var udef: Dictionary = registry.get_unit(String(st.get("unit_id", "")))
+			if bool(udef.get("mounted", false)):
+				has_mounted_troops = true
+				break
+		if has_mounted_troops and (is_boss or rng.randf() < 0.45):
+			var m_id: String = "steppe_pony" if (fid == "ashland" and item_catalog.has_item("steppe_pony")) else "riding_horse"
+			if item_catalog.has_item(m_id):
+				party.add_item(m_id, 1)
+		elif (is_boss or troops_n >= 12) and rng.randf() < 0.35 and item_catalog.has_item("pack_mule"):
+			party.add_item("pack_mule", 1)
+
+
+func _loot_party_inventory(
+	winner: CampaignParty,
+	loser: CampaignParty,
+	capture_prob: float,
+	preserve_min_food: int = 0,
+	exclude_mounts: bool = false
+) -> Array[Dictionary]:
+	## Transfers real surviving items from loser.inventory to winner.inventory.
+	## Preserves base_price cost basis on player so looted items never break Trade XP anti-exploit.
+	if winner == null or loser == null or item_catalog == null or loser.inventory.is_empty():
+		return []
+	var prob: float = clampf(capture_prob, 0.0, 1.0)
+	var food_left: int = 0
+	if preserve_min_food > 0:
+		for fid_var in loser.inventory.keys():
+			var fspec: Dictionary = item_catalog.get_item(String(fid_var))
+			if String(fspec.get("category", "")) == "food":
+				food_left += loser.get_item_count(String(fid_var))
+
+	var taken_map: Dictionary = {} # item_id -> int
+	var keys_snap: Array = loser.inventory.keys()
+	for iid_var in keys_snap:
+		var iid: String = String(iid_var)
+		var spec: Dictionary = item_catalog.get_item(iid)
+		if spec.is_empty():
+			continue
+		var cat: String = String(spec.get("category", ""))
+		if exclude_mounts and cat == "mount":
+			continue
+		var qty: int = loser.get_item_count(iid)
+		if qty <= 0:
+			continue
+		var taken: int = 0
+		for _u in range(qty):
+			if cat == "food" and preserve_min_food > 0 and (food_left - taken) <= preserve_min_food:
+				break
+			if rng.randf() < prob:
+				taken += 1
+		if taken <= 0:
+			continue
+		var removed: int = loser.remove_item(iid, taken)
+		if removed <= 0:
+			continue
+		if cat == "food":
+			food_left = maxi(0, food_left - removed)
+		if winner == player:
+			var base_p: float = float(spec.get("base_price", 30))
+			winner.record_item_purchase(iid, removed, int(round(base_p * float(removed))), base_p)
+		winner.add_item(iid, removed)
+		taken_map[iid] = int(taken_map.get(iid, 0)) + removed
+
+	return _build_item_summary_array(taken_map)
+
+
+func _build_item_summary_array(item_counts: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if item_catalog == null:
+		return out
+	# Keep stable order: trade goods -> mounts -> food
+	var cat_order: Dictionary = {"trade": 0, "mount": 1, "food": 2}
+	for iid_var in item_counts.keys():
+		var iid: String = String(iid_var)
+		var cnt: int = int(item_counts[iid])
+		if cnt <= 0:
+			continue
+		var spec: Dictionary = item_catalog.get_item(iid)
+		if spec.is_empty():
+			continue
+		out.append({
+			"item_id": iid,
+			"name_zh": String(spec.get("name_zh", iid)),
+			"category": String(spec.get("category", "food")),
+			"count": cnt,
+		})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var oa: int = int(cat_order.get(String(a["category"]), 9))
+		var ob: int = int(cat_order.get(String(b["category"]), 9))
+		if oa != ob:
+			return oa < ob
+		return int(a["count"]) > int(b["count"])
+	)
+	return out
+
+
+func _format_captured_items_zh(items: Array[Dictionary], max_show: int = 4) -> String:
+	if items.is_empty():
+		return ""
+	var parts: PackedStringArray = PackedStringArray()
+	var lim: int = mini(max_show, items.size())
+	for i in range(lim):
+		var it: Dictionary = items[i]
+		parts.append("%s ×%d" % [String(it.get("name_zh", it.get("item_id", ""))), int(it.get("count", 0))])
+	if items.size() > lim:
+		parts.append("等%d种" % items.size())
+	return "、".join(parts)
+
+
+func format_party_inventory_preview(party: CampaignParty, max_show: int = 3) -> String:
+	if party == null or party.inventory.is_empty():
+		return ""
+	return _format_captured_items_zh(_build_item_summary_array(party.inventory), max_show)
 
 
 func _count_bandit_bosses_on_map() -> int:

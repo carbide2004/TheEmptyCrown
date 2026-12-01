@@ -327,8 +327,10 @@ func _refresh() -> void:
 		var odds_str: String = "我方占优" if deployed_str >= e_str * 1.2 else ("势均力敌" if deployed_str >= e_str * 0.85 else "敌军凶悍！")
 		var pris_n: int = _bandit.get_total_prisoners()
 		var pris_tag: String = ("   |   押解俘虏 %d 人（战胜可解救！）" % pris_n) if pris_n > 0 else ""
-		_lbl_enemy_intel.text = "敌军构成：%s   |   出战战力：我方 %.0f vs 敌方 %.0f（%s）%s" % [
-			"、".join(e_parts), deployed_str, e_str, odds_str, pris_tag
+		var cargo_preview: String = _campaign.format_party_inventory_preview(_bandit, 3)
+		var cargo_tag: String = ("   |   携带物资：%s" % cargo_preview) if not cargo_preview.is_empty() else ""
+		_lbl_enemy_intel.text = "敌军构成：%s   |   出战战力：我方 %.0f vs 敌方 %.0f（%s）%s%s" % [
+			"、".join(e_parts), deployed_str, e_str, odds_str, pris_tag, cargo_tag
 		]
 
 	if _lbl_groups_header != null:
