@@ -8,7 +8,13 @@
       "secondary_color": "#D4A338",
       "archetype": "heavy_cavalry_balanced",
       "is_major_kingdom": true,
-      "description_zh": "以重甲骑士冲锋为核心的封建骑士王国，辅以坚固的盾步兵军士与精准的连射弩手，兵种均衡且擅长平原决战。"
+      "is_neutral_hub": false,
+      "government_zh": "封建王国 · 十二重臣制衡",
+      "ruler_zh": "国王奥德里克",
+      "motto_zh": "冠冕犹在，金狮不屈。",
+      "faith_zh": "穹顶信仰",
+      "follows_imperial_calendar": true,
+      "description_zh": "开国次子奥瑞克的封地，西方平原粮仓。以重甲骑士冲锋为核心，辅以坚固的盾步兵军士与行会连射弩手，素以帝国正统长子自居。"
     },
     "greystone": {
       "id": "greystone",
@@ -18,7 +24,13 @@
       "secondary_color": "#4A525A",
       "archetype": "anti_cavalry_crossbow",
       "is_major_kingdom": true,
-      "description_zh": "依山而建的山地共和国，以严密的长枪方阵、厚重塔盾军士与高穿甲重弩闻名，是重骑兵与丘陵攻防战的噩梦。"
+      "is_neutral_hub": false,
+      "government_zh": "七谷联盟 · 谷议会轮选执政官",
+      "ruler_zh": "本年执政官乌尔斯·哈尔德",
+      "motto_zh": "群山无主。",
+      "faith_zh": "穹顶信仰",
+      "follows_imperial_calendar": true,
+      "description_zh": "西南七谷自由矿民起事建成的山地共和国，以反骑长枪方阵、厚重塔盾军士与守城匠会铸造的高穿甲重弩闻名于世。"
     },
     "valgard": {
       "id": "valgard",
@@ -28,7 +40,13 @@
       "secondary_color": "#C8D1D9",
       "archetype": "elite_shield_infantry",
       "is_major_kingdom": true,
-      "description_zh": "严寒海岸的劫掠部族联盟，不设骑兵，凭借天下无双的重甲盾步兵、破盾投斧齐射与强韧盾墙在近身肉搏与攻城战中碾压敌军。"
+      "is_neutral_hub": false,
+      "government_zh": "五大氏族 · 石环会推举峡湾王",
+      "ruler_zh": "峡湾王斯蒂纳尔",
+      "motto_zh": "债欠于陆，必偿于海。",
+      "faith_zh": "潮祖信仰",
+      "follows_imperial_calendar": true,
+      "description_zh": "北海峡湾的五大氏族联盟，旧帝国亲卫浪卫的后裔。全军不设骑兵，凭借重甲盾步兵、破盾投斧齐射与坚不可摧的盾墙威震北海。"
     },
     "frostmarch": {
       "id": "frostmarch",
@@ -38,7 +56,13 @@
       "secondary_color": "#E6E8E6",
       "archetype": "longbow_poleaxe",
       "is_major_kingdom": true,
-      "description_zh": "北方林海与雪原的古老公国，以高射速长弓集群和破甲双手战斧禁卫著称，擅长远程齐射压制与正面破甲突击。"
+      "is_neutral_hub": false,
+      "government_zh": "世袭公国 · 军功新法与法吏制",
+      "ruler_zh": "大公雅罗米尔",
+      "motto_zh": "法如严霜，不分贵贱。",
+      "faith_zh": "穹顶信仰",
+      "follows_imperial_calendar": true,
+      "description_zh": "北方林海与雪原的强盛公国，凭军功田令铸就成建制的自由农紫杉长弓军团与破甲双手战斧禁卫，综合国力居六国之首。"
     },
     "ashland": {
       "id": "ashland",
@@ -48,7 +72,13 @@
       "secondary_color": "#D9B46A",
       "archetype": "nomad_horse_archers",
       "is_major_kingdom": true,
-      "description_zh": "纵横赤土大草原的游牧汗国，全军高度机动，以漫天箭雨的弓骑兵与迅捷草原枪骑牵制并分割敌阵。"
+      "is_neutral_hub": false,
+      "government_zh": "游牧汗国 · 大帐会推举大汗",
+      "ruler_zh": "大汗博尔赤",
+      "motto_zh": "东都之火未熄。",
+      "faith_zh": "无垠天",
+      "follows_imperial_calendar": true,
+      "description_zh": "东方辽阔赤土草原的游牧部族汗国，占据东都故地并自称正统。全军高度机动，以漫天箭雨的弓骑兵与迅捷草原枪骑分割敌阵。"
     },
     "solari": {
       "id": "solari",
@@ -58,17 +88,13 @@
       "secondary_color": "#EDE4D3",
       "archetype": "armored_shock_cavalry",
       "is_major_kingdom": true,
-      "description_zh": "炙热沙海与绿洲城邦的富庶苏丹国，凭借披甲重装马穆鲁克冲击骑兵、投掷破甲标枪的沙漠卫士与精锐射手在开阔沙原中一锤定音。"
-    },
-    "outlaws": {
-      "id": "outlaws",
-      "name_zh": "流寇匪帮",
-      "name_en": "Outlaws & Brigands",
-      "primary_color": "#6B5647",
-      "secondary_color": "#9E8268",
-      "archetype": "regional_bandits",
-      "is_major_kingdom": false,
-      "description_zh": "盘踞各地林莽、山道、海湾与商路的七大地区匪帮，招降成型快、维持费低，封顶四阶走独立灰道线。"
+      "is_neutral_hub": false,
+      "government_zh": "敕奴苏丹国 · 埃米尔推举苏丹",
+      "ruler_zh": "苏丹阿兹拉克",
+      "motto_zh": "日轮自有其历。",
+      "faith_zh": "日轮教",
+      "follows_imperial_calendar": false,
+      "description_zh": "南方绿洲与香料行省经金铠兵变独立的富庶苏丹国，唯一拒奉帝历。凭借披甲马穆鲁克重骑、标枪散兵与沙漠射手掌控南方商路。"
     },
     "crownlands": {
       "id": "crownlands",
@@ -78,7 +104,29 @@
       "secondary_color": "#EDE6D4",
       "archetype": "imperial_halberdiers",
       "is_major_kingdom": false,
-      "description_zh": "旧帝国塞莱斯城直辖的王廷戟卫体系，重甲长戟、军纪森严，专精正面破甲与反骑护卫。"
+      "is_neutral_hub": true,
+      "government_zh": "旧帝国直辖王畿 · 宰相摄政",
+      "ruler_zh": "旧帝伊奥兰四世（宰相塞尔温·韦恩执政）",
+      "motto_zh": "穹顶常覆，正朔犹存。",
+      "faith_zh": "穹顶信仰",
+      "follows_imperial_calendar": true,
+      "description_zh": "穹顶帝国仅存的中央直辖领地，仅余塞莱斯城、持戟门与三座近郊农庄。市场对各国开放，可招募王廷戟卫与多国混编兵源。"
+    },
+    "whitegull": {
+      "id": "whitegull",
+      "name_zh": "白鸥港",
+      "name_en": "Free Port of Whitegull",
+      "primary_color": "#4E8A96",
+      "secondary_color": "#E8DFC8",
+      "archetype": "neutral_free_port",
+      "is_major_kingdom": false,
+      "is_neutral_hub": true,
+      "government_zh": "自由商港 · 白鸥同盟港督共治",
+      "ruler_zh": "港督奥塔维娅",
+      "motto_zh": "风帆所至，万货皆通。",
+      "faith_zh": "穹顶信仰",
+      "follows_imperial_calendar": true,
+      "description_zh": "暮海西岸的自治中立良港，护冕时期出重金购得免服兵役特许。承接北海与中土转口贸易，各国密使、商贩与自由佣兵云集于此。"
     },
     "mercenaries": {
       "id": "mercenaries",
@@ -88,7 +136,29 @@
       "secondary_color": "#C99A45",
       "archetype": "versatile_sellswords",
       "is_major_kingdom": false,
-      "description_zh": "活跃于各国酒馆与白鸥港的职业雇佣兵，不隶属任何王国，薪资高昂但上手即战，涵盖剑盾、重弩与重骑全兵种。"
+      "is_neutral_hub": false,
+      "government_zh": "无籍佣兵行会",
+      "ruler_zh": "各团自决",
+      "motto_zh": "铁剑认金，不认冠冕。",
+      "faith_zh": "无定信",
+      "follows_imperial_calendar": true,
+      "description_zh": "活跃于各国城镇酒馆与白鸥港的职业雇佣兵，不隶属任何王国，薪资高昂但上手即战，涵盖剑盾、重弩与重骑全兵种。"
+    },
+    "outlaws": {
+      "id": "outlaws",
+      "name_zh": "流寇匪帮",
+      "name_en": "Outlaws & Brigands",
+      "primary_color": "#6B5647",
+      "secondary_color": "#9E8268",
+      "archetype": "regional_bandits",
+      "is_major_kingdom": false,
+      "is_neutral_hub": false,
+      "government_zh": "各地割据匪帮",
+      "ruler_zh": "各地匪首",
+      "motto_zh": "乱世求生，弱肉强食。",
+      "faith_zh": "无定信",
+      "follows_imperial_calendar": false,
+      "description_zh": "盘踞各地林莽、山道、海湾与商路的十二股地区匪帮，招降成型快、维持费低，封顶四阶走独立灰道线。"
     }
   }
 }

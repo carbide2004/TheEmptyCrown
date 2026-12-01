@@ -8,25 +8,25 @@ extends Node3D
 ## - Screen-to-terrain accurate ray-marching against CampaignTerrain
 
 const MIN_DISTANCE: float = 22.0
-const MAX_DISTANCE: float = 152.0
+const MAX_DISTANCE: float = 270.0
 const MIN_PITCH_OFFSET: float = -12.0
 const MAX_PITCH_OFFSET: float = 14.0
 
 var camera: Camera3D
 var terrain_ref: CampaignTerrain
 
-var focus_xz: Vector2 = Vector2(-30.0, 2.0)
-var target_focus_xz: Vector2 = Vector2(-30.0, 2.0)
+var focus_xz: Vector2 = Vector2(-4.0, -6.0)
+var target_focus_xz: Vector2 = Vector2(-4.0, -6.0)
 var yaw_rad: float = 0.0
 var target_yaw_rad: float = 0.0
 var pitch_offset_deg: float = 0.0
 var target_pitch_offset_deg: float = 0.0
-var distance: float = 54.0
-var target_distance: float = 54.0
+var distance: float = 60.0
+var target_distance: float = 60.0
 var input_enabled: bool = true
 
-var _clamp_x: float = 122.0
-var _clamp_z: float = 88.0
+var _clamp_x: float = 228.0
+var _clamp_z: float = 163.0
 var _is_rotating: bool = false
 var _rotate_drag_dist: float = 0.0
 var _lmb_held: bool = false
@@ -38,7 +38,7 @@ func _ready() -> void:
 	camera.name = "CampaignCamera3D"
 	camera.fov = 44.0
 	camera.near = 0.6
-	camera.far = 650.0
+	camera.far = 1000.0
 	camera.current = true
 	add_child(camera)
 	_apply_transform(1.0)
@@ -154,7 +154,7 @@ func _process(delta: float) -> void:
 		var right_2d: Vector2 = Vector2(cos(yaw_rad), -sin(yaw_rad))
 		var world_pan: Vector2 = right_2d * pan_input.x + forward_2d * (-pan_input.y)
 		var zoom_t: float = clampf((distance - MIN_DISTANCE) / (MAX_DISTANCE - MIN_DISTANCE), 0.0, 1.0)
-		var pan_speed: float = lerpf(34.0, 118.0, zoom_t)
+		var pan_speed: float = lerpf(36.0, 190.0, zoom_t)
 		target_focus_xz = _clamp_xz(target_focus_xz + world_pan * pan_speed * delta)
 
 	_apply_transform(minf(1.0, delta * 9.5))
@@ -191,7 +191,7 @@ func screen_to_ground(screen_pos: Vector2) -> Dictionary:
 		return {"hit": false, "pos": Vector3.ZERO}
 	var height_fn: Callable = terrain_ref.get_height if terrain_ref != null else Callable()
 	return RTSCamera.intersect_terrain_ray(
-		camera.project_ray_origin(screen_pos), camera.project_ray_normal(screen_pos), height_fn, 2.6, 420.0, 0.0
+		camera.project_ray_origin(screen_pos), camera.project_ray_normal(screen_pos), height_fn, 2.8, 720.0, 0.0
 	)
 
 

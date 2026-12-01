@@ -108,7 +108,7 @@ func _record(name: String, ok: bool, detail: String = "") -> void:
 func _test_1_six_kingdom_map_integrity() -> void:
 	var cw: CampaignWorld = CampaignWorld.new()
 	var ok: bool = _assert_true(cw.start_new_campaign("aurelia", "测试佣兵团", 10101), "Campaign failed to initialize")
-	ok = _assert_true(cw.settlements.size() == 36, "Expected 36 settlements, got %d" % cw.settlements.size()) and ok
+	ok = _assert_true(cw.settlements.size() == 102, "Expected 102 settlements, got %d" % cw.settlements.size()) and ok
 
 	var towns: int = 0
 	var castles: int = 0
@@ -125,18 +125,24 @@ func _test_1_six_kingdom_map_integrity() -> void:
 		elif s.kind == "village":
 			villages += 1
 
-	ok = _assert_true(towns == 6 and castles == 12 and villages == 18, "Counts T=%d C=%d V=%d" % [towns, castles, villages]) and ok
+	ok = _assert_true(towns == 20 and castles == 31 and villages == 51, "Counts T=%d C=%d V=%d" % [towns, castles, villages]) and ok
 	for fid in ["aurelia", "greystone", "valgard", "frostmarch", "ashland", "solari"]:
-		ok = _assert_true(int(fac_counts.get(fid, 0)) == 6, "Faction %s settlement count != 6" % fid) and ok
+		ok = _assert_true(int(fac_counts.get(fid, 0)) == 16, "Faction %s settlement count != 16" % fid) and ok
+	ok = _assert_true(int(fac_counts.get("crownlands", 0)) == 5 and int(fac_counts.get("whitegull", 0)) == 1, "Neutral hubs count mismatch") and ok
 
-	# Biome checks at kingdom capitals
-	ok = _assert_true(cw.terrain.get_biome(-30.0, 2.0) == "temperate", "Aurelion should be temperate") and ok
-	ok = _assert_true(cw.terrain.get_biome(-56.0, 46.0) == "highland", "Greystone should be highland") and ok
-	ok = _assert_true(cw.terrain.get_biome(50.0, -46.0) == "snow", "Frostspire should be snow") and ok
-	ok = _assert_true(cw.terrain.get_biome(58.0, 6.0) == "steppe", "Tulga Ordu should be steppe") and ok
-	ok = _assert_true(cw.terrain.get_biome(46.0, 48.0) == "desert", "Solaris should be desert") and ok
+	# Biome checks at kingdom capitals (v0.11.0 480x350 geography)
+	var p_aur: Vector2 = cw.get_settlement("aurelia_capital").pos
+	var p_gry: Vector2 = cw.get_settlement("greystone_city").pos
+	var p_frs: Vector2 = cw.get_settlement("frostmarch_citadel").pos
+	var p_ash: Vector2 = cw.get_settlement("ashland_ordu").pos
+	var p_sol: Vector2 = cw.get_settlement("solari_oasis").pos
+	ok = _assert_true(cw.terrain.get_biome(p_aur.x, p_aur.y) == "temperate", "Aurelion should be temperate") and ok
+	ok = _assert_true(cw.terrain.get_biome(p_gry.x, p_gry.y) == "highland", "Greystone should be highland") and ok
+	ok = _assert_true(cw.terrain.get_biome(p_frs.x, p_frs.y) == "snow", "Frostspire should be snow") and ok
+	ok = _assert_true(cw.terrain.get_biome(p_ash.x, p_ash.y) == "steppe", "Tulga Ordu should be steppe") and ok
+	ok = _assert_true(cw.terrain.get_biome(p_sol.x, p_sol.y) == "desert", "Solaris should be desert") and ok
 	ok = _assert_true(cw.bandits.size() >= 18, "Expected >=18 bandits spawned, got %d" % cw.bandits.size()) and ok
-	_record("Test 1 (6-Kingdom Map & Biomes)", ok, "settlements=%d (6T/12C/18V), bandits=%d" % [cw.settlements.size(), cw.bandits.size()])
+	_record("Test 1 (6-Kingdom Map & Biomes)", ok, "settlements=%d (20T/31C/51V), bandits=%d" % [cw.settlements.size(), cw.bandits.size()])
 
 
 func _test_2_warband_time_flow() -> void:
@@ -450,7 +456,7 @@ func _test_9_json_save_load_roundtrip() -> void:
 		ok = _assert_true(cw2.player.gold == 1234 and cw2.player.renown == 42, "Gold/renown mismatch") and ok
 		ok = _assert_true(cw2.player.get_total_prisoners() == 3, "Prisoners mismatch") and ok
 		ok = _assert_true(cw2.player.get_item_count("solari_silk") == 3 and cw2.player.get_item_count("pack_mule") >= 2, "Strategic inventory mismatch") and ok
-		ok = _assert_true(cw2.settlements.size() == 36 and cw2.bandits.size() == cw1.bandits.size(), "Entity count mismatch") and ok
+		ok = _assert_true(cw2.settlements.size() == 102 and cw2.bandits.size() == cw1.bandits.size(), "Entity count mismatch") and ok
 		ok = _assert_true(not cw2.active_bounty.is_empty(), "Active bounty lost on reload") and ok
 	else:
 		ok = _assert_true(false, "Reloaded player is null")
@@ -589,19 +595,19 @@ func _test_11_romance_heroes_leveling_resilience_and_tavern() -> void:
 				var hres: Dictionary = cw.hire_tavern_companion(s.id, ch_id)
 				if bool(hres.get("ok", false)):
 					hired_ids.append(ch_id)
-	ok = _assert_true(total_tavern_heroes == 8, "Expected 8 unique tavern companions, got %d" % total_tavern_heroes) and ok
+	ok = _assert_true(total_tavern_heroes == 16, "Expected 16 unique tavern companions, got %d" % total_tavern_heroes) and ok
 	ok = _assert_true(hired_ids.size() == 4, "Should have hired 3 companions + player = 4") and ok
 
 	var val_h: Dictionary = cw.player.validate_deployed_heroes(hired_ids, hired_ids[1], cw.get_max_deployed_heroes())
 	var dep_ids: Array[String] = val_h["hero_ids"] as Array[String]
 	ok = _assert_true(dep_ids.size() == 3 and String(val_h["commander_id"]) == hired_ids[1], "Max 3 hero deploy cap or commander selection failed") and ok
 
-	# 4. Rare bandit boss cap <= 2 on map (most bandits have 0 heroes)
+	# 4. Rare bandit boss cap <= 4 on map (most bandits have 0 heroes)
 	var boss_count: int = 0
 	for b in cw.bandits:
 		if not b.get_living_heroes().is_empty():
 			boss_count += 1
-	ok = _assert_true(boss_count <= 2, "Too many bandit bosses on map: %d" % boss_count) and ok
+	ok = _assert_true(boss_count <= 4, "Too many bandit bosses on map: %d" % boss_count) and ok
 
 	# 5. Total War Romance Resilience: healthy knockout -> wounded; repeat knockout -> player immortal, companion risks KIA
 	var comp_h: CampaignHero = cw.player.get_hero(hired_ids[1])

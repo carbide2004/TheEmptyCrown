@@ -101,7 +101,8 @@ func _refresh() -> void:
 	var used_w: float = p.get_inventory_weight(cat)
 	var max_w: float = p.get_carry_capacity(cat, mods)
 
-	_lbl_title.text = "%s（%s · %s）" % [s.name_zh, kind_zh, fname]
+	var region_tag: String = (" · " + s.region_zh) if not s.region_zh.is_empty() else ""
+	_lbl_title.text = "%s（%s · %s%s）" % [s.name_zh, kind_zh, fname, region_tag]
 	_lbl_subtitle.text = "%s  |  第纳尔：%d  ·  兵力：%d/%d（伤%d）  ·  负重：%.0f/%.0f%s  ·  军粮：%.1f天（%d种）" % [
 		s.description_zh,
 		p.gold,
@@ -151,8 +152,8 @@ func _build_village_body(mods: Dictionary) -> void:
 	hb.add_child(info_vb)
 
 	info_vb.add_child(UITheme.make_label(
-		"招募志愿兵：T1 %s（当前可招：%d / %d 人）" % [
-			String(udef.get("name_zh", s.recruits_unit_id)), s.recruits_available, s.recruits_max,
+		"招募志愿兵：T%d %s（当前可招：%d / %d 人）" % [
+			int(udef.get("tier", 1)), String(udef.get("name_zh", s.recruits_unit_id)), s.recruits_available, s.recruits_max,
 		],
 		18, UITheme.GOLD
 	))
@@ -556,12 +557,20 @@ func _build_town_tavern_tab(mods: Dictionary) -> void:
 	c2.add_child(c2_vb)
 	c2_vb.add_child(UITheme.make_label("酒馆知名同伴（英雄 · 可任斥候/军需官/医官/工程师）", 15, UITheme.GOLD))
 	if s.tavern_companions.is_empty():
-		c2_vb.add_child(UITheme.make_label("本城酒馆目前暂无可招募的英雄同伴，可走访其他王国都城寻访英才。", 12, UITheme.TEXT_DIM))
+		c2_vb.add_child(UITheme.make_label("本城酒馆目前暂无可招募的英雄同伴，可走访大陆其他大城镇寻访英才。", 12, UITheme.TEXT_DIM))
 	else:
+		var comp_scroll: ScrollContainer = ScrollContainer.new()
+		comp_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		c2_vb.add_child(comp_scroll)
+		var comp_list: VBoxContainer = VBoxContainer.new()
+		comp_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		comp_list.add_theme_constant_override("separation", 6)
+		comp_scroll.add_child(comp_list)
+
 		for ch_hero in s.tavern_companions:
 			var h_box: PanelContainer = PanelContainer.new()
 			h_box.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_ROW, UITheme.BORDER_MUTED, 1, 4, 8.0, 6.0))
-			c2_vb.add_child(h_box)
+			comp_list.add_child(h_box)
 			var h_hb: HBoxContainer = HBoxContainer.new()
 			h_hb.add_theme_constant_override("separation", 8)
 			h_box.add_child(h_hb)
@@ -575,6 +584,13 @@ func _build_town_tavern_tab(mods: Dictionary) -> void:
 				13, UITheme.GOLD
 			))
 			h_vb.add_child(UITheme.make_label("专长技能：" + ch_hero.get_top_skills_summary(_campaign.skill_data, 4), 11, Color(0.68, 0.92, 0.68)))
+			var rel_parts: Array[String] = []
+			if not ch_hero.ally_id.is_empty():
+				rel_parts.append("契合：%s(+士气)" % _campaign.get_companion_name_by_id(ch_hero.ally_id))
+			if not ch_hero.rival_id.is_empty():
+				rel_parts.append("宿怨：%s(-士气)" % _campaign.get_companion_name_by_id(ch_hero.rival_id))
+			if not rel_parts.is_empty():
+				h_vb.add_child(UITheme.make_label(" · ".join(rel_parts), 11, Color(0.88, 0.80, 0.62)))
 			var bio_l: Label = UITheme.make_label(ch_hero.bio_zh, 11, UITheme.TEXT_DIM)
 			bio_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			h_vb.add_child(bio_l)
@@ -658,6 +674,55 @@ func _build_town_bounty_tab(_mods: Dictionary) -> void:
 	else:
 		c3_vb.add_child(UITheme.make_label("今日行会暂无新的悬赏委托，次日将刷新。", 12, UITheme.TEXT_DIM))
 
+	# Town Notable & Resident Neutral Dignitaries (Worldbuilding Chronicle Panel)
+	var dignitaries: Array[Dictionary] = _campaign.get_settlement_dignitaries(s.id)
+	if not s.notable.is_empty() or not dignitaries.is_empty():
+		var lore_card: PanelContainer = PanelContainer.new()
+		lore_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		lore_card.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 1, 5, 16.0, 12.0))
+		_body_container.add_child(lore_card)
+
+		var l_scroll: ScrollContainer = ScrollContainer.new()
+		l_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		lore_card.add_child(l_scroll)
+
+		var l_vb: VBoxContainer = VBoxContainer.new()
+		l_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l_vb.add_theme_constant_override("separation", 8)
+		l_scroll.add_child(l_vb)
+
+		var fdef_t: Dictionary = _campaign.registry.get_faction(s.faction_id)
+		var gov_s: String = String(fdef_t.get("government_zh", ""))
+		var rul_s: String = String(fdef_t.get("ruler_zh", ""))
+		var mot_s: String = String(fdef_t.get("motto_zh", ""))
+		if not gov_s.is_empty() or not rul_s.is_empty():
+			l_vb.add_child(UITheme.make_label(
+				"城邦纪略 — %s · %s%s" % [gov_s, rul_s, ("  「" + mot_s + "」") if not mot_s.is_empty() else ""],
+				14, UITheme.GOLD
+			))
+		if not s.notable.is_empty():
+			var n_lbl: Label = UITheme.make_label(
+				"【城镇名人】%s（%s）：「%s」" % [
+					String(s.notable.get("name_zh", "")),
+					String(s.notable.get("role_zh", "")),
+					String(s.notable.get("rumor_zh", "")),
+				],
+				13, UITheme.TEXT_MAIN
+			)
+			n_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l_vb.add_child(n_lbl)
+		for dig in dignitaries:
+			var d_lbl: Label = UITheme.make_label(
+				"【常驻要人】%s · %s — %s" % [
+					String(dig.get("name_zh", "")),
+					String(dig.get("title_zh", "")),
+					String(dig.get("bio_zh", "")),
+				],
+				13, Color(0.94, 0.86, 0.64)
+			)
+			d_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l_vb.add_child(d_lbl)
+
 
 func _build_castle_body() -> void:
 	var s: CampaignSettlement = _settlement
@@ -669,10 +734,15 @@ func _build_castle_body() -> void:
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
 	card.add_child(vb)
-	vb.add_child(UITheme.make_label("军事要塞 — %s" % s.name_zh, 18, UITheme.GOLD))
+	vb.add_child(UITheme.make_label("军事要塞 — %s%s" % [s.name_zh, ("（" + s.region_zh + "）") if not s.region_zh.is_empty() else ""], 18, UITheme.GOLD))
+	var gov_c: String = String(fdef.get("government_zh", ""))
+	var rul_c: String = String(fdef.get("ruler_zh", ""))
 	var desc: Label = UITheme.make_label(
-		"所属势力：%s\n\n%s\n\n目前你的佣兵团尚未宣誓效忠王国或攻打城堡。请先通过清剿盗匪、六国跑商贸易、培养英雄技能树与扩充精锐战团来壮大实力；后续版本将开放王国领主互动与大世界攻城夺堡。" % [
-			String(fdef.get("name_zh", s.faction_id)), String(fdef.get("description_zh", "")),
+		"所属势力：%s%s\n\n要塞志：%s\n\n势力概况：%s\n\n目前你的佣兵团尚未宣誓效忠王国或攻打城堡。请先通过清剿盗匪、六国跑商贸易、培养英雄技能树与扩充精锐战团来壮大实力；后续版本将开放王国领主互动与大世界攻城夺堡。" % [
+			String(fdef.get("name_zh", s.faction_id)),
+			("（%s · %s）" % [gov_c, rul_c]) if not gov_c.is_empty() else "",
+			s.description_zh,
+			String(fdef.get("description_zh", "")),
 		],
 		14, UITheme.TEXT_MAIN
 	)

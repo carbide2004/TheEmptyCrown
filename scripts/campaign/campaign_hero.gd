@@ -9,8 +9,12 @@ extends RefCounted
 var id: String = ""
 var name_zh: String = ""
 var title_zh: String = ""
+var clan_zh: String = ""
 var bio_zh: String = ""
 var faction_id: String = "aurelia"
+var home_town_id: String = ""
+var ally_id: String = ""
+var rival_id: String = ""
 var role: String = "heavy_cavalry"
 var mounted: bool = true
 var sprite_unit_id: String = "aurelia_man_at_arms"
@@ -117,8 +121,12 @@ static func create_from_template(spec: Dictionary, is_boss: bool = false, unique
 	h.id = unique_id_override if not unique_id_override.is_empty() else String(spec.get("id", "hero_npc"))
 	h.name_zh = String(spec.get("name_zh", "无名豪杰"))
 	h.title_zh = String(spec.get("title_zh", "酒馆同伴"))
+	h.clan_zh = String(spec.get("clan_zh", ""))
 	h.bio_zh = String(spec.get("bio_zh", ""))
 	h.faction_id = String(spec.get("faction_id", "aurelia"))
+	h.home_town_id = String(spec.get("home_town_id", ""))
+	h.ally_id = String(spec.get("ally_id", ""))
+	h.rival_id = String(spec.get("rival_id", ""))
 	h.role = String(spec.get("role", "shield_infantry"))
 	h.mounted = bool(spec.get("mounted", false))
 	h.sprite_unit_id = String(spec.get("sprite_unit_id", "aurelia_sergeant"))
@@ -702,8 +710,12 @@ func to_dict() -> Dictionary:
 		"id": id,
 		"name_zh": name_zh,
 		"title_zh": title_zh,
+		"clan_zh": clan_zh,
 		"bio_zh": bio_zh,
 		"faction_id": faction_id,
+		"home_town_id": home_town_id,
+		"ally_id": ally_id,
+		"rival_id": rival_id,
 		"role": role,
 		"mounted": mounted,
 		"sprite_unit_id": sprite_unit_id,
@@ -744,8 +756,12 @@ static func from_dict(d: Dictionary) -> CampaignHero:
 	h.id = String(d.get("id", "hero_unknown"))
 	h.name_zh = String(d.get("name_zh", "无名英雄"))
 	h.title_zh = String(d.get("title_zh", ""))
+	h.clan_zh = String(d.get("clan_zh", ""))
 	h.bio_zh = String(d.get("bio_zh", ""))
 	h.faction_id = String(d.get("faction_id", "aurelia"))
+	h.home_town_id = String(d.get("home_town_id", ""))
+	h.ally_id = String(d.get("ally_id", ""))
+	h.rival_id = String(d.get("rival_id", ""))
 	h.role = String(d.get("role", "heavy_cavalry"))
 	h.mounted = bool(d.get("mounted", true))
 	h.sprite_unit_id = String(d.get("sprite_unit_id", "aurelia_man_at_arms"))

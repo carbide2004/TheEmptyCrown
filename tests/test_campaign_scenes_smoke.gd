@@ -54,7 +54,15 @@ func _test_scene_load_and_lifecycle() -> void:
 	if camp_packed != null:
 		var cv: CampaignView = camp_packed.instantiate() as CampaignView
 		root.add_child(cv)
-		_check("CampaignView initialized with 36 settlements", cv.campaign != null and cv.campaign.settlements.size() == 36, "settlements mismatch")
+		_check("CampaignView initialized with 102 settlements", cv.campaign != null and cv.campaign.settlements.size() == 102, "settlements mismatch")
+		var lm_pos_ok: bool = cv.map_mesh != null and cv.map_mesh.landmark_nodes.size() == 7
+		if lm_pos_ok:
+			for lid_v in cv.map_mesh.landmark_nodes.keys():
+				var lrec: Dictionary = cv.map_mesh.landmark_nodes[lid_v] as Dictionary
+				var lroot: Node3D = lrec["root"] as Node3D
+				if Vector2(lroot.position.x, lroot.position.z).length() < 5.0:
+					lm_pos_ok = false
+		_check("CampaignMapMesh spawned all 7 outdoor landmarks at real world coordinates", lm_pos_ok, "landmarks missing or stacked at origin")
 
 		# Open Party modal, Character modal (v0.10.0), Settlement modal (Village & Town tabs), and Pre-Battle Grouping modal
 		cv.hud.party_modal.open_modal(cv.campaign, cv._unit_textures)
@@ -175,7 +183,8 @@ func _test_scene_load_and_lifecycle() -> void:
 
 		# Regression A: far auto-resolve wipeout regroup teleport (> 8.0 units) refocuses camera AND preserves pitch/yaw/distance
 		var b_wipe: CampaignParty = cv_ret.campaign.bandits[0] if not cv_ret.campaign.bandits.is_empty() else null
-		var start_far: Vector2 = cv_ret.campaign.terrain.clamp_to_passable(Vector2(0.0, 0.0))
+		# Pick an open wilderness spot (>18u from any town; (0,0) is now right beside Caelis Capital)
+		var start_far: Vector2 = cv_ret.campaign.terrain.clamp_to_passable(Vector2(-48.0, -32.0))
 		var wiped_far: bool = false
 		if b_wipe != null:
 			for _attempt in range(30):

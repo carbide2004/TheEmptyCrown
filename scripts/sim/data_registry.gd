@@ -83,7 +83,7 @@ static func estimate_troop_strength(unit_def: Dictionary, count: int) -> float:
 
 func get_all_faction_ids(include_minor: bool = false) -> Array[String]:
 	const PREFERRED_ORDER: Array[String] = ["aurelia", "greystone", "valgard", "frostmarch", "ashland", "solari"]
-	const MINOR_ORDER: Array[String] = ["crownlands", "mercenaries", "outlaws"]
+	const MINOR_ORDER: Array[String] = ["crownlands", "whitegull", "mercenaries", "outlaws"]
 	var out: Array[String] = []
 	for fid in PREFERRED_ORDER:
 		if factions.has(fid):

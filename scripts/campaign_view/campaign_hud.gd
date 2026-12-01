@@ -188,7 +188,7 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 
 	# Minimap refresh
 	if _minimap != null:
-		_minimap.update_snapshot(campaign, cam_focus)
+		_minimap.update_snapshot(campaign, cam_focus, campaign.get_player_vision_radius(mods))
 
 	sync_tutorial_overlay()
 
@@ -667,8 +667,8 @@ func _build_debrief_modal() -> void:
 class CampaignMinimapWidget extends Control:
 	signal clicked_world(xz: Vector2)
 
-	var _half_x: float = 135.0
-	var _half_z: float = 100.0
+	var _half_x: float = 240.0
+	var _half_z: float = 175.0
 	var _settlements: Array[Dictionary] = []
 	var _bandits: Array[Vector2] = []
 	var _lords: Array[Dictionary] = []
@@ -676,14 +676,63 @@ class CampaignMinimapWidget extends Control:
 	var _battles: Array[Vector2] = []
 	var _player_pos: Vector2 = Vector2.ZERO
 	var _cam_pos: Vector2 = Vector2.ZERO
-	var _vision_radius: float = 38.0
+	var _vision_radius: float = 46.0
+	var _terrain_tex: ImageTexture = null
+	var _terrain_tex_key: String = ""
 
-	func update_snapshot(campaign: CampaignWorld, cam_focus: Vector2) -> void:
+	func _ensure_terrain_texture(terrain: CampaignTerrain) -> void:
+		var key: String = "%.1f_%.1f_%d" % [terrain.half_x, terrain.half_z, terrain.bridges.size()]
+		if _terrain_tex != null and _terrain_tex_key == key:
+			return
+		var w: int = 192
+		var h: int = 140
+		var img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
+		for py in range(h):
+			var wz: float = lerpf(-terrain.half_z, terrain.half_z, (float(py) + 0.5) / float(h))
+			for px in range(w):
+				var wx: float = lerpf(-terrain.half_x, terrain.half_x, (float(px) + 0.5) / float(w))
+				if terrain.is_in_sea(wx, wz):
+					img.set_pixel(px, py, Color(0.11, 0.20, 0.27, 1.0))
+					continue
+				var lk: String = terrain.get_lake_kind_at(wx, wz)
+				if lk == "alpine":
+					img.set_pixel(px, py, Color(0.16, 0.34, 0.46, 1.0))
+					continue
+				elif lk == "salt":
+					img.set_pixel(px, py, Color(0.62, 0.72, 0.72, 1.0))
+					continue
+				elif lk == "oasis":
+					img.set_pixel(px, py, Color(0.24, 0.50, 0.42, 1.0))
+					continue
+				var bw: Dictionary = terrain.get_biome_weights(wx, wz)
+				var col: Color = (
+					Color(0.39, 0.47, 0.28) * float(bw["temperate"])
+					+ Color(0.33, 0.40, 0.29) * float(bw["highland"])
+					+ Color(0.29, 0.39, 0.36) * float(bw["valgard"])
+					+ Color(0.76, 0.80, 0.84) * float(bw["snow"])
+					+ Color(0.62, 0.48, 0.30) * float(bw["steppe"])
+					+ Color(0.76, 0.64, 0.41) * float(bw["desert"])
+				)
+				var gy: float = terrain.get_height(wx, wz)
+				if terrain.is_blocked_by_mountain(wx, wz) or gy > 6.2:
+					col = col.lerp(Color(0.32, 0.28, 0.25), 0.65)
+				elif terrain.get_major_river_distance(wx, wz) < 3.4:
+					col = Color(0.17, 0.37, 0.50)
+				elif terrain.get_river_distance(wx, wz) < 2.2:
+					col = col.lerp(Color(0.20, 0.40, 0.52), 0.7)
+				elif terrain.get_road_distance(wx, wz) < 2.2:
+					col = col.lerp(Color(0.74, 0.66, 0.48), 0.48)
+				img.set_pixel(px, py, col)
+		_terrain_tex = ImageTexture.create_from_image(img)
+		_terrain_tex_key = key
+
+	func update_snapshot(campaign: CampaignWorld, cam_focus: Vector2, vision_radius_override: float = -1.0) -> void:
 		_half_x = campaign.terrain.half_x
 		_half_z = campaign.terrain.half_z
+		_ensure_terrain_texture(campaign.terrain)
 		_player_pos = campaign.player.pos
 		_cam_pos = cam_focus
-		_vision_radius = campaign.get_player_vision_radius()
+		_vision_radius = vision_radius_override if vision_radius_override >= 0.0 else campaign.get_player_vision_radius()
 		_settlements.clear()
 		for s in campaign.settlements:
 			var fdef: Dictionary = campaign.registry.get_faction(s.faction_id)
@@ -691,21 +740,21 @@ class CampaignMinimapWidget extends Control:
 			_settlements.append({"pos": s.pos, "kind": s.kind, "col": col})
 		_bandits.clear()
 		for b in campaign.bandits:
-			if campaign.is_bandit_spotted(b):
+			if campaign.is_bandit_spotted(b, _vision_radius):
 				_bandits.append(b.pos)
 		_lords.clear()
 		for l in campaign.lords:
-			if l.is_active_on_map() and campaign.is_party_spotted(l):
+			if l.is_active_on_map() and campaign.is_party_spotted(l, _vision_radius):
 				var lfdef: Dictionary = campaign.registry.get_faction(l.faction_id)
 				var lcol: Color = Color.from_string(String(lfdef.get("primary_color", "#D4A338")), UITheme.GOLD)
 				_lords.append({"pos": l.pos, "col": lcol})
 		_caravans.clear()
 		for c in campaign.caravans:
-			if c.is_active_on_map() and campaign.is_party_spotted(c):
+			if c.is_active_on_map() and campaign.is_party_spotted(c, _vision_radius):
 				_caravans.append(c.pos)
 		_battles.clear()
 		for ob in campaign.overworld_battles:
-			if campaign.is_battle_spotted(ob):
+			if campaign.is_battle_spotted(ob, _vision_radius):
 				_battles.append(ob.pos)
 		queue_redraw()
 
@@ -722,25 +771,23 @@ class CampaignMinimapWidget extends Control:
 				clicked_world.emit(Vector2(wx, wz))
 
 	func _draw() -> void:
-		# Sea backdrop + rough landmass oval
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.13, 0.22, 0.29, 1.0))
-		var center: Vector2 = size * 0.5
-		var rx: float = size.x * 0.43
-		var ry: float = size.y * 0.41
-		var pts: PackedVector2Array = PackedVector2Array()
-		for i in range(32):
-			var a: float = TAU * float(i) / 32.0
-			pts.append(center + Vector2(cos(a) * rx, sin(a) * ry))
-		draw_colored_polygon(pts, Color(0.36, 0.40, 0.30, 0.92))
+		# Real baked terrain/coast/biome/mountain/river cartography texture
+		if _terrain_tex != null:
+			draw_texture_rect(_terrain_tex, Rect2(Vector2.ZERO, size), false)
+		else:
+			draw_rect(Rect2(Vector2.ZERO, size), Color(0.13, 0.22, 0.29, 1.0))
 
-		# Settlements
-		for s in _settlements:
-			var sp: Vector2 = _world_to_px(s["pos"] as Vector2)
-			var kind: String = String(s["kind"])
-			var col: Color = s["col"] as Color
-			var r: float = 4.2 if kind == "town" else (3.0 if kind == "castle" else 2.0)
-			draw_circle(sp, r + 1.0, Color(0.08, 0.07, 0.06))
-			draw_circle(sp, r, col.lightened(0.25))
+		# Settlements (villages first, then castles, then towns on top so major hubs stay clear across 102 dots)
+		for pass_kind in ["village", "castle", "town"]:
+			for s in _settlements:
+				var kind: String = String(s["kind"])
+				if kind != pass_kind:
+					continue
+				var sp: Vector2 = _world_to_px(s["pos"] as Vector2)
+				var col: Color = s["col"] as Color
+				var r: float = 3.5 if kind == "town" else (2.3 if kind == "castle" else 1.45)
+				draw_circle(sp, r + 0.85, Color(0.08, 0.07, 0.06))
+				draw_circle(sp, r, col.lightened(0.25))
 
 		# Roaming bandits
 		for bp in _bandits:

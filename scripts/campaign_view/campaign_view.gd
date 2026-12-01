@@ -116,7 +116,7 @@ func _setup_environment() -> void:
 	env.tonemap_exposure = 1.05
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.70, 0.72, 0.68)
-	env.fog_density = 0.0014
+	env.fog_density = 0.00075
 	env.fog_sky_affect = 0.35
 
 	_world_env = WorldEnvironment.new()
@@ -130,7 +130,7 @@ func _setup_environment() -> void:
 	_sun_light.light_energy = 1.50
 	_sun_light.shadow_enabled = true
 	_sun_light.shadow_bias = 0.06
-	_sun_light.directional_shadow_max_distance = 240.0
+	_sun_light.directional_shadow_max_distance = 380.0
 	_sun_light.rotation_degrees = Vector3(-42.0, -35.0, 0.0)
 	add_child(_sun_light)
 
@@ -304,9 +304,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _handle_order_click(screen_pos: Vector2) -> void:
 	# Closest screen-space hit among spotted battles, bandits, allies, and settlements,
 	# with a gentle priority bias toward active battles/bandits when overlapping tightly.
-	var battle_hit: Dictionary = _pick_overworld_battle_near_screen_scored(screen_pos, 48.0)
-	var bandit_hit: Dictionary = _pick_bandit_near_screen_scored(screen_pos, 42.0)
-	var ally_hit: Dictionary = _pick_friendly_party_near_screen_scored(screen_pos, 42.0)
+	var vision_r: float = campaign.get_player_vision_radius()
+	var battle_hit: Dictionary = _pick_overworld_battle_near_screen_scored(screen_pos, 48.0, vision_r)
+	var bandit_hit: Dictionary = _pick_bandit_near_screen_scored(screen_pos, 42.0, vision_r)
+	var ally_hit: Dictionary = _pick_friendly_party_near_screen_scored(screen_pos, 42.0, vision_r)
 	var settle_hit: Dictionary = _pick_settlement_near_screen_scored(screen_pos, 46.0)
 
 	var best_kind: String = ""
@@ -365,7 +366,7 @@ func _handle_order_click(screen_pos: Vector2) -> void:
 		var rel: int = campaign.get_faction_relation(picked_ally.faction_id)
 		if picked_ally.kind == "lord":
 			var st_zh: String = "追剿盗匪中" if picked_ally.ai_state == "hunt" else ("回城补员中" if picked_ally.ai_state == "replenish" else "巡防领地中")
-			hud.show_callout("⚑ %s [%s · 关系 %+d] — 兵力 %d 人（%s）" % [
+			hud.show_callout("▲ %s [%s · 关系 %+d] — 兵力 %d 人（%s）" % [
 				picked_ally.name_zh, fname, rel, picked_ally.get_total_troops() + picked_ally.get_living_heroes().size(), st_zh
 			], Color(0.76, 0.90, 0.98), 3.0)
 		else:
@@ -384,7 +385,19 @@ func _handle_order_click(screen_pos: Vector2) -> void:
 		_check_pending_campaign_triggers()
 		return
 
-	# 5. Otherwise raycast to 3D continental ground and march there
+	# 5. Check click on any of the 7 outdoor historical landmarks
+	var lm_hit: Dictionary = _pick_landmark_near_screen(screen_pos, 32.0)
+	if not lm_hit.is_empty():
+		var lm_name: String = String(lm_hit.get("name_zh", ""))
+		var lm_year: String = String(lm_hit.get("year_zh", ""))
+		var lm_desc: String = String(lm_hit.get("desc_zh", ""))
+		var lm_pos: Vector2 = lm_hit.get("pos", Vector2.ZERO)
+		hud.show_callout("★ %s [%s] — %s" % [lm_name, lm_year, lm_desc], Color(0.96, 0.86, 0.56), 4.2)
+		campaign.order_move_to(lm_pos)
+		_report_tutorial_action("camp_march")
+		return
+
+	# 6. Otherwise raycast to 3D continental ground and march there via A*
 	var hit: Dictionary = cam_rig.screen_to_ground(screen_pos)
 	if bool(hit.get("hit", false)):
 		var hit_pos: Vector3 = hit["pos"] as Vector3
@@ -392,8 +405,34 @@ func _handle_order_click(screen_pos: Vector2) -> void:
 		if campaign.terrain.is_in_sea(target_xz.x, target_xz.y):
 			hud.show_callout("海域无法徒步通行，请选择陆地目标。", Color(0.65, 0.82, 0.96), 1.6)
 			return
+		var blk: int = campaign.terrain.get_block_reason(target_xz.x, target_xz.y)
+		if blk == CampaignTerrain.BLOCK_MOUNTAIN:
+			hud.show_callout("山脉峻岭阻断直行，已自动规划绕行隘口。", Color(0.90, 0.80, 0.62), 2.0)
+		elif blk == CampaignTerrain.BLOCK_RIVER:
+			hud.show_callout("大河深阔阻断涉渡，已自动规划桥梁/渡口路线。", Color(0.66, 0.86, 0.96), 2.0)
+		elif blk == CampaignTerrain.BLOCK_LAKE:
+			hud.show_callout("湖泊阻断直行，已自动规划绕行路线。", Color(0.66, 0.86, 0.96), 2.0)
 		campaign.order_move_to(target_xz)
 		_report_tutorial_action("camp_march")
+
+
+func _pick_landmark_near_screen(screen_pos: Vector2, max_px: float) -> Dictionary:
+	if cam_rig == null or cam_rig.camera == null or campaign == null:
+		return {}
+	var best: Dictionary = {}
+	var best_d: float = max_px
+	for lm_var in campaign.terrain.landmarks:
+		var lm: Dictionary = lm_var as Dictionary
+		var lpos: Vector2 = lm.get("pos", Vector2.ZERO)
+		var wpos: Vector3 = Vector3(lpos.x, campaign.terrain.get_height(lpos.x, lpos.y) + 2.0, lpos.y)
+		if cam_rig.camera.is_position_behind(wpos):
+			continue
+		var spos: Vector2 = cam_rig.camera.unproject_position(wpos)
+		var d: float = spos.distance_to(screen_pos)
+		if d < best_d:
+			best_d = d
+			best = lm
+	return best
 
 
 func _check_pending_campaign_triggers() -> void:
@@ -423,11 +462,11 @@ func _check_pending_campaign_triggers() -> void:
 			hud.sync_tutorial_overlay()
 
 
-func _pick_overworld_battle_near_screen_scored(screen_pos: Vector2, max_px: float) -> Dictionary:
+func _pick_overworld_battle_near_screen_scored(screen_pos: Vector2, max_px: float, vision_radius_override: float = -1.0) -> Dictionary:
 	var best: OverworldBattle = null
 	var best_d: float = max_px
 	for ob in campaign.overworld_battles:
-		if not campaign.is_battle_spotted(ob):
+		if not campaign.is_battle_spotted(ob, vision_radius_override):
 			continue
 		var gy: float = campaign.terrain.get_height(ob.pos.x, ob.pos.y)
 		var p3: Vector3 = Vector3(ob.pos.x, gy + 2.4, ob.pos.y)
@@ -440,11 +479,11 @@ func _pick_overworld_battle_near_screen_scored(screen_pos: Vector2, max_px: floa
 	return {"target": best, "dist": best_d}
 
 
-func _pick_friendly_party_near_screen_scored(screen_pos: Vector2, max_px: float) -> Dictionary:
+func _pick_friendly_party_near_screen_scored(screen_pos: Vector2, max_px: float, vision_radius_override: float = -1.0) -> Dictionary:
 	var best: CampaignParty = null
 	var best_d: float = max_px
 	for l in campaign.lords:
-		if not campaign.is_party_spotted(l) or not l.is_active_on_map():
+		if not l.is_active_on_map() or not campaign.is_party_spotted(l, vision_radius_override):
 			continue
 		var gy: float = campaign.terrain.get_height(l.pos.x, l.pos.y)
 		var p3: Vector3 = Vector3(l.pos.x, gy + 2.2, l.pos.y)
@@ -455,7 +494,7 @@ func _pick_friendly_party_near_screen_scored(screen_pos: Vector2, max_px: float)
 			best_d = d
 			best = l
 	for c in campaign.caravans:
-		if not campaign.is_party_spotted(c) or not c.is_active_on_map():
+		if not c.is_active_on_map() or not campaign.is_party_spotted(c, vision_radius_override):
 			continue
 		var gy_c: float = campaign.terrain.get_height(c.pos.x, c.pos.y)
 		var p3_c: Vector3 = Vector3(c.pos.x, gy_c + 2.0, c.pos.y)
@@ -468,11 +507,11 @@ func _pick_friendly_party_near_screen_scored(screen_pos: Vector2, max_px: float)
 	return {"target": best, "dist": best_d}
 
 
-func _pick_bandit_near_screen_scored(screen_pos: Vector2, max_px: float) -> Dictionary:
+func _pick_bandit_near_screen_scored(screen_pos: Vector2, max_px: float, vision_radius_override: float = -1.0) -> Dictionary:
 	var best: CampaignParty = null
 	var best_d: float = max_px
 	for b in campaign.bandits:
-		if not campaign.is_bandit_spotted(b):
+		if not campaign.is_bandit_spotted(b, vision_radius_override):
 			continue
 		var gy: float = campaign.terrain.get_height(b.pos.x, b.pos.y)
 		var p3: Vector3 = Vector3(b.pos.x, gy + 2.0, b.pos.y)
@@ -709,7 +748,7 @@ func _sync_lord_tokens(_delta: float, vision_radius_override: float = -1.0) -> v
 			tag = " [清匪]"
 		elif l.ai_state == "replenish":
 			tag = " [补员]"
-		lbl.text = "⚑ %s (%d)%s" % [l.name_zh, l.get_total_troops() + l.get_living_heroes().size(), tag]
+		lbl.text = "▲ %s (%d)%s" % [l.name_zh, l.get_total_troops() + l.get_living_heroes().size(), tag]
 
 	_remove_stale_party_tokens(_lord_tokens, alive_ids)
 
@@ -784,7 +823,7 @@ func _sync_overworld_battle_markers(_delta: float, vision_radius_override: float
 			var pb: CampaignParty = campaign.get_ai_party(bid)
 			if pb != null:
 				b_n += pb.get_ready_troops() + pb.get_living_heroes().size()
-		lbl.text = "⚔ 激战中！%s (%d vs %d)\n[右键驰援助战]" % [ob.label_zh, a_n, b_n]
+		lbl.text = "⚠ 激战中！%s (%d vs %d)\n[右键驰援助战]" % [ob.label_zh, a_n, b_n]
 
 	var to_remove: Array[String] = []
 	for oid_var in _battle_markers.keys():
@@ -830,7 +869,13 @@ func _sync_path_visuals() -> void:
 		_path_line_mesh.clear_surfaces()
 		return
 
-	var tgt: Vector2 = p.target_pos
+	var route: Array[Vector2] = [p.pos]
+	if not p.nav_path.is_empty():
+		for wp in p.nav_path:
+			route.append(wp)
+	else:
+		route.append(p.target_pos)
+	var tgt: Vector2 = route[route.size() - 1]
 	var ty: float = campaign.terrain.get_height(tgt.x, tgt.y)
 	_waypoint_ring.visible = true
 	_waypoint_ring.position = Vector3(tgt.x, ty + 0.28, tgt.y)
@@ -838,8 +883,7 @@ func _sync_path_visuals() -> void:
 	_waypoint_ring.scale = Vector3(1.2 * pulse, 1.0, 1.2 * pulse)
 
 	_path_line_mesh.clear_surfaces()
-	# Painted chevron route from the party to its destination (scrolls slowly toward the target).
-	var route: Array[Vector2] = [p.pos, tgt]
+	# Painted chevron route along the actual A* waypoints (curves around mountain ridges & over bridges).
 	GroundMarkerKit.add_ribbon(_path_line_mesh, _path_mat, route, 1.3, 1.5, campaign.terrain.get_height, 0.3, 1.0, -_anim_clock * 0.8)
 
 
@@ -901,13 +945,21 @@ func _focus_on_player() -> void:
 		cam_rig.focus_on(campaign.player.pos)
 
 
-func _on_save_requested() -> void:
-	if campaign.save_to_file():
-		campaign.is_tutorial_campaign = false
+func _save_campaign_manual(save_path: String = CampaignWorld.DEFAULT_SAVE_PATH) -> bool:
+	var was_tutorial: bool = campaign.is_tutorial_campaign
+	campaign.is_tutorial_campaign = false
+	if campaign.save_to_file(save_path):
 		hud.show_callout("战役进度已保存！", Color(0.60, 0.95, 0.62), 2.2)
-	else:
-		hud.show_callout("⚠ 存档写入失败（请检查目录写入权限）", Color(0.98, 0.50, 0.40), 2.8)
+		hud.refresh_hud(campaign, cam_rig.focus_xz)
+		return true
+	campaign.is_tutorial_campaign = was_tutorial
+	hud.show_callout("⚠ 存档写入失败（请检查目录写入权限）", Color(0.98, 0.50, 0.40), 2.8)
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
+	return false
+
+
+func _on_save_requested() -> void:
+	_save_campaign_manual()
 
 
 func _on_main_menu_requested() -> void:

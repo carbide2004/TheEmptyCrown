@@ -109,8 +109,8 @@ func _record(name: String, ok: bool, detail: String = "") -> void:
 func _test_1_six_kingdom_lords_and_heroes() -> void:
 	var cw: CampaignWorld = CampaignWorld.new()
 	var ok: bool = _assert_true(cw.start_new_campaign("aurelia", "六国巡检团", 10101), "Failed to start campaign")
-	ok = _assert_true(cw.lords.size() == 12, "Expected 12 kingdom lords (2 per faction), got %d" % cw.lords.size()) and ok
-	ok = _assert_true(cw.caravans.size() == 6, "Expected 6 kingdom caravans, got %d" % cw.caravans.size()) and ok
+	ok = _assert_true(cw.lords.size() == 49, "Expected 49 field lords (8x6 kingdoms + 1 crownlands), got %d" % cw.lords.size()) and ok
+	ok = _assert_true(cw.caravans.size() == 7, "Expected 7 continental caravans, got %d" % cw.caravans.size()) and ok
 
 	var fac_lords: Dictionary = {}
 	for l in cw.lords:
@@ -126,16 +126,17 @@ func _test_1_six_kingdom_lords_and_heroes() -> void:
 			var uid: String = String(st.get("unit_id", ""))
 			ok = _assert_true(cw.registry.has_unit(uid), "Lord %s has invalid unit_id %s" % [l.id, uid]) and ok
 
-	ok = _assert_true(fac_lords.size() == 6, "Expected lords across all 6 kingdoms, got %d" % fac_lords.size()) and ok
+	ok = _assert_true(fac_lords.size() == 7, "Expected lords across 6 kingdoms + crownlands (7), got %d" % fac_lords.size()) and ok
 	for fid in fac_lords.keys():
-		ok = _assert_true(int(fac_lords[fid]) == 2, "Expected 2 lords for %s, got %d" % [fid, int(fac_lords[fid])]) and ok
+		var exp_cnt: int = 1 if String(fid) == "crownlands" else 8
+		ok = _assert_true(int(fac_lords[fid]) == exp_cnt, "Expected %d lords for %s, got %d" % [exp_cnt, fid, int(fac_lords[fid])]) and ok
 
 	# Verify Romance Lord hero knockout is non-lethal even when already wounded (no permadeath)
 	var sample_h: CampaignHero = cw.lords[0].get_primary_lord_hero()
 	sample_h.resilient = false
 	var ko: Dictionary = sample_h.apply_knockout(cw.hero_rules, cw.rng, 1.0)
 	ok = _assert_true(not bool(ko.get("died", true)) and sample_h.alive, "Kingdom Lord hero should never suffer permadeath") and ok
-	_record("Test 1 (Six-Kingdom Lords & Romance Heroes)", ok, "lords=12 (2x6), caravans=6, non_lethal_ko=ok")
+	_record("Test 1 (Six-Kingdom Lords & Romance Heroes)", ok, "lords=49 (8x6+1), caravans=7, non_lethal_ko=ok")
 
 
 func _test_2_lord_replenish_hunt_and_tutorial_guard() -> void:
@@ -343,6 +344,10 @@ func _test_4_overworld_ai_battles_and_respawns() -> void:
 				lord_c = lcand
 				break
 	lord_c.troops = [{"unit_id": "frostmarch_recruit", "count": 3, "wounded": 0, "xp": 0}]
+	# Isolate Case C 1v1 so nearby friendly lords (49 on v0.11.0 map) do not reinforce & rescue lord_c
+	for other_l in cw.lords:
+		if other_l != lord_c and other_l.faction_id == lord_c.faction_id and other_l.pos.distance_to(lord_c.pos) < 55.0:
+			other_l.rest_timer_hours = 24.0
 	var b_c: CampaignParty = null
 	for bcand2 in cw.bandits:
 		if not bcand2.is_in_overworld_battle() and bcand2 != b_b:
@@ -359,7 +364,11 @@ func _test_4_overworld_ai_battles_and_respawns() -> void:
 			if cw.get_overworld_battle(ob_c.id) == null:
 				break
 	var lh_c: CampaignHero = lord_c.get_primary_lord_hero()
-	ok = _assert_true(lord_c.respawn_timer_hours > 10.0 and lh_c != null and lh_c.alive and not lh_c.resilient, "Defeated Lord should be wounded & in recovery respawn") and ok
+	ok = _assert_true(lord_c.respawn_timer_hours > 10.0 and lh_c != null and lh_c.alive and not lh_c.resilient,
+		"Defeated Lord should be wounded & in recovery respawn (respawn=%.1f alive=%s res=%s troops=%d ob_open=%s)" % [
+			lord_c.respawn_timer_hours, str(lh_c.alive if lh_c else false), str(lh_c.resilient if lh_c else true),
+			lord_c.get_total_troops(), str(cw.get_overworld_battle(ob_c.id) != null if ob_c else false)
+		]) and ok
 	lord_c.respawn_timer_hours = 1.0
 	for _n in range(15):
 		cw.step(0.1)
@@ -535,14 +544,14 @@ func _test_7_save_v3_roundtrip_and_v0100_migration() -> void:
 	var ob: OverworldBattle = cw1.start_overworld_battle(l1, b1)
 	ok = _assert_true(ob != null and cargo_before > 0, "Pre-save setup failed") and ok
 
-	# 1. Lossless v3 JSON round-trip
+	# 1. Lossless v4 JSON round-trip
 	var json_str: String = JSON.stringify(cw1.to_dict())
 	var parsed: Dictionary = JSON.parse_string(json_str) as Dictionary
-	ok = _assert_true(int(parsed.get("schema_version", 0)) == 3, "Expected schema_version=3") and ok
+	ok = _assert_true(int(parsed.get("schema_version", 0)) == CampaignWorld.CURRENT_SAVE_SCHEMA_VERSION, "Expected schema_version=%d" % CampaignWorld.CURRENT_SAVE_SCHEMA_VERSION) and ok
 
 	var cw2: CampaignWorld = CampaignWorld.new()
 	ok = _assert_true(cw2.load_from_dict(parsed, cw1.registry), "Failed to load v3 save") and ok
-	ok = _assert_true(cw2.lords.size() == 12 and cw2.caravans.size() == 6, "Restored lord/caravan counts wrong") and ok
+	ok = _assert_true(cw2.lords.size() == 49 and cw2.caravans.size() == 7, "Restored lord/caravan counts wrong") and ok
 	ok = _assert_true(cw2.overworld_battles.size() == 1 and cw2.overworld_battles[0].id == ob.id, "Active OverworldBattle not restored") and ok
 	ok = _assert_true(cw2.get_faction_relation("frostmarch") == 14 and cw2.get_faction_relation("solari") == 8, "Faction relations not restored") and ok
 	var car2: CampaignParty = cw2.get_caravan("caravan_frostmarch")
@@ -560,8 +569,8 @@ func _test_7_save_v3_roundtrip_and_v0100_migration() -> void:
 	v2_snap.erase("next_obattle_seq")
 	var cw_mig: CampaignWorld = CampaignWorld.new()
 	ok = _assert_true(cw_mig.load_from_dict(v2_snap, cw1.registry), "Failed to migrate v0.10.0 (v2) save") and ok
-	ok = _assert_true(cw_mig.lords.size() == 12 and cw_mig.caravans.size() == 6 and cw_mig.overworld_battles.is_empty(), "v2 migration did not populate 12 lords & 6 caravans cleanly") and ok
-	_record("Test 7 (Save/Load v3 Round-Trip & v0.10.0 Migration)", ok, "v3_battles=1, cargo=%d, v2_mig=12L/6C" % cargo_before)
+	ok = _assert_true(cw_mig.lords.size() == 49 and cw_mig.caravans.size() == 7 and cw_mig.overworld_battles.is_empty(), "v2 migration did not populate 49 lords & 7 caravans cleanly") and ok
+	_record("Test 7 (Save/Load v3 Round-Trip & v0.10.0 Migration)", ok, "v3_battles=1, cargo=%d, v2_mig=49L/7C" % cargo_before)
 
 
 func _test_8_scene_smoke_tokens_modal_and_battleview() -> void:
@@ -583,7 +592,7 @@ func _test_8_scene_smoke_tokens_modal_and_battleview() -> void:
 	if camp_packed != null:
 		var cv: CampaignView = camp_packed.instantiate() as CampaignView
 		root.add_child(cv)
-		ok = _assert_true(cv._lord_tokens.size() == 12 and cv._caravan_tokens.size() == 6, "CampaignView did not spawn 12 lord + 6 caravan tokens") and ok
+		ok = _assert_true(cv._lord_tokens.size() == 49 and cv._caravan_tokens.size() == 7, "CampaignView did not spawn 49 lord + 7 caravan tokens") and ok
 		ok = _assert_true(cv._battle_markers.has(ob.id), "CampaignView did not spawn OverworldBattle 3D clash marker") and ok
 
 		# Open allied join battle modal & verify allied intel strip is visible

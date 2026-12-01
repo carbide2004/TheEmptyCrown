@@ -191,9 +191,18 @@ func _refresh() -> void:
 	var next_xp: int = sel_hero.get_xp_for_next_level(_campaign.hero_rules)
 	var xp_s: String = "满级" if next_xp <= 0 else "%d / %d XP" % [sel_hero.xp, next_xp]
 	var unclaimed: int = sel_hero.get_unclaimed_perk_count(_campaign.skill_data)
+	var rel_suffix: String = ""
+	if not sel_hero.is_player:
+		var rp: Array[String] = []
+		if not sel_hero.ally_id.is_empty():
+			rp.append("契合:%s" % _campaign.get_companion_name_by_id(sel_hero.ally_id))
+		if not sel_hero.rival_id.is_empty():
+			rp.append("宿怨:%s" % _campaign.get_companion_name_by_id(sel_hero.rival_id))
+		if not rp.is_empty():
+			rel_suffix = "   |   " + " · ".join(rp)
 	_lbl_summary.text = (
 		"当前角色：%s（%s） Lv.%d [%s]   |   可用属性点：%d（每3级+1）   |   可用专注点：%d（每级+1）   |   待选专精：%d   |   "
-		+ "个人战力：血%.0f · 甲%.0f · 攻%.0f · 顺劈+%d"
+		+ "个人战力：血%.0f · 甲%.0f · 攻%.0f · 顺劈+%d%s"
 	) % [
 		sel_hero.name_zh, sel_hero.title_zh, sel_hero.level, xp_s,
 		sel_hero.attribute_points, sel_hero.focus_points, unclaimed,
@@ -201,6 +210,7 @@ func _refresh() -> void:
 		sel_hero.get_computed_armor(_campaign.hero_rules),
 		sel_hero.get_computed_attack(_campaign.hero_rules),
 		sel_hero.get_cleave_targets(_campaign.hero_rules),
+		rel_suffix,
 	]
 
 	_build_hero_selector(living, sel_hero)

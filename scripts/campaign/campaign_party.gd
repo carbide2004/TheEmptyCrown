@@ -27,8 +27,11 @@ var home_pos: Vector2 = Vector2.ZERO
 var patrol_radius: float = 22.0
 var ai_rethink_timer: float = 0.0
 var encounter_cooldown: float = 0.0
+## Transient A* waypoint path (recomputed on demand, never blocks save/load)
+var nav_path: Array[Vector2] = []
+var nav_repath_timer: float = 0.0
 
-# Living Continent state (v0.10.1: Lords, Caravans & Overworld AI Battles)
+# Living Continent state (v0.10.1+: Lords, Caravans & Overworld AI Battles)
 var active_battle_id: String = ""
 var home_settlement_id: String = ""
 var target_troop_count: int = 0
@@ -39,6 +42,8 @@ var caravan_dest_id: String = ""
 var caravan_last_profit: int = 0
 var caravan_trips_completed: int = 0
 var lord_retinue_pool: Array[Dictionary] = []
+var restrict_to_home_realm: bool = false
+var preferred_goods: Array[String] = []
 
 # Troop, hero & prisoner rosters
 ## Romance Heroes in party (Player protagonist + hired Tavern NPCs; rare bandit boss for bandits)
@@ -208,6 +213,39 @@ func has_any_hero_progression_pending(skill_data: Dictionary = {}) -> bool:
 		if h.alive and h.has_unspent_points(skill_data):
 			return true
 	return false
+
+
+func get_companion_relationship_summary() -> Dictionary:
+	## Evaluates active ally (+3.0 morale) and rival (-3.5 morale) pairs among living companions.
+	var living_by_id: Dictionary = {}
+	for h in heroes:
+		if h.alive and not h.is_player:
+			living_by_id[h.id] = h
+	var ally_pairs: Array[Array] = []
+	var rival_pairs: Array[Array] = []
+	var seen_ally: Dictionary = {}
+	var seen_rival: Dictionary = {}
+	for hid_var in living_by_id.keys():
+		var hid: String = String(hid_var)
+		var h: CampaignHero = living_by_id[hid] as CampaignHero
+		if not h.ally_id.is_empty() and living_by_id.has(h.ally_id):
+			var k: String = (hid + "|" + h.ally_id) if hid < h.ally_id else (h.ally_id + "|" + hid)
+			if not seen_ally.has(k):
+				seen_ally[k] = true
+				var ah: CampaignHero = living_by_id[h.ally_id] as CampaignHero
+				ally_pairs.append([h.name_zh, ah.name_zh])
+		if not h.rival_id.is_empty() and living_by_id.has(h.rival_id):
+			var rk: String = (hid + "|" + h.rival_id) if hid < h.rival_id else (h.rival_id + "|" + hid)
+			if not seen_rival.has(rk):
+				seen_rival[rk] = true
+				var rh: CampaignHero = living_by_id[h.rival_id] as CampaignHero
+				rival_pairs.append([h.name_zh, rh.name_zh])
+	var delta: float = float(ally_pairs.size()) * 3.0 - float(rival_pairs.size()) * 3.5
+	return {
+		"ally_pairs": ally_pairs,
+		"rival_pairs": rival_pairs,
+		"morale_delta": delta,
+	}
 
 
 # =========================================================================
@@ -1198,6 +1236,8 @@ func to_dict() -> Dictionary:
 		"caravan_last_profit": caravan_last_profit,
 		"caravan_trips_completed": caravan_trips_completed,
 		"lord_retinue_pool": lord_retinue_pool.duplicate(true),
+		"restrict_to_home_realm": restrict_to_home_realm,
+		"preferred_goods": preferred_goods.duplicate(),
 		"heroes": h_arr,
 		"party_roles": party_roles.duplicate(true),
 		"troops": troops.duplicate(true),
@@ -1258,6 +1298,10 @@ static func from_dict(d: Dictionary) -> CampaignParty:
 	for rp_var in (d.get("lord_retinue_pool", []) as Array):
 		if rp_var is Dictionary:
 			p.lord_retinue_pool.append((rp_var as Dictionary).duplicate(true))
+	p.restrict_to_home_realm = bool(d.get("restrict_to_home_realm", false))
+	p.preferred_goods.clear()
+	for pg_var in (d.get("preferred_goods", []) as Array):
+		p.preferred_goods.append(String(pg_var))
 
 	p.heroes.clear()
 	for h_var in (d.get("heroes", []) as Array):

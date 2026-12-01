@@ -1,10 +1,10 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "map_bounds": {
-    "half_x": 135.0,
-    "half_z": 100.0,
-    "continent_rx": 116.0,
-    "continent_rz": 82.0,
+    "half_x": 240.0,
+    "half_z": 175.0,
+    "continent_rx": 202.0,
+    "continent_rz": 144.0,
     "sea_level": 0.0
   },
   "rules": {
@@ -21,7 +21,7 @@
     "encounter_radius": 3.4,
     "settlement_interact_radius": 4.2,
     "bandit_vision_radius": 24.0,
-    "max_bandits_on_map": 22,
+    "max_bandits_on_map": 56,
     "xp_upgrade_thresholds": {
       "1": 75,
       "2": 140,
@@ -51,62 +51,251 @@
     "cavalry_upgrade_cost_mult": 1.65,
     "cavalry_tavern_hire_mult": 1.45,
     "cavalry_wage_mult": 1.25,
-    "daily_bandit_respawn_cap": 3,
-    "lord_vision_radius": 21.0,
+    "daily_bandit_respawn_cap": 8,
+    "lord_vision_radius": 20.0,
     "lord_replenish_ratio": 0.68,
     "lord_respawn_hours": 60.0,
-    "caravan_vision_radius": 20.0,
+    "caravan_vision_radius": 21.0,
     "caravan_respawn_hours": 72.0,
     "caravan_rest_hours": 6.0,
     "caravan_starting_gold": 1200,
     "ai_battle_round_hours": 3.0,
     "ai_battle_max_rounds": 8,
     "ai_battle_join_radius": 4.4,
-    "ai_battle_spot_mult": 1.35
+    "ai_battle_spot_mult": 1.35,
+    "player_vision_radius": 46.0
   },
   "starting_retinues": {
     "aurelia": [
-      {"unit_id": "aurelia_levy", "count": 10},
-      {"unit_id": "aurelia_militia", "count": 6},
-      {"unit_id": "aurelia_skirmisher", "count": 4}
+      {
+        "unit_id": "aurelia_levy",
+        "count": 10
+      },
+      {
+        "unit_id": "aurelia_militia",
+        "count": 6
+      },
+      {
+        "unit_id": "aurelia_skirmisher",
+        "count": 4
+      }
     ],
     "greystone": [
-      {"unit_id": "greystone_tribesman", "count": 10},
-      {"unit_id": "greystone_spearman", "count": 6},
-      {"unit_id": "greystone_crossbowman", "count": 4}
+      {
+        "unit_id": "greystone_tribesman",
+        "count": 10
+      },
+      {
+        "unit_id": "greystone_spearman",
+        "count": 6
+      },
+      {
+        "unit_id": "greystone_crossbowman",
+        "count": 4
+      }
     ],
     "valgard": [
-      {"unit_id": "valgard_recruit", "count": 10},
-      {"unit_id": "valgard_footman", "count": 6},
-      {"unit_id": "valgard_huntsman", "count": 4}
+      {
+        "unit_id": "valgard_recruit",
+        "count": 10
+      },
+      {
+        "unit_id": "valgard_footman",
+        "count": 6
+      },
+      {
+        "unit_id": "valgard_huntsman",
+        "count": 4
+      }
     ],
     "frostmarch": [
-      {"unit_id": "frostmarch_recruit", "count": 10},
-      {"unit_id": "frostmarch_footman", "count": 6},
-      {"unit_id": "frostmarch_archer", "count": 4}
+      {
+        "unit_id": "frostmarch_recruit",
+        "count": 10
+      },
+      {
+        "unit_id": "frostmarch_footman",
+        "count": 6
+      },
+      {
+        "unit_id": "frostmarch_archer",
+        "count": 4
+      }
     ],
     "ashland": [
-      {"unit_id": "ashland_tribesman", "count": 10},
-      {"unit_id": "ashland_skirmisher", "count": 7},
-      {"unit_id": "ashland_horseman", "count": 3}
+      {
+        "unit_id": "ashland_tribesman",
+        "count": 10
+      },
+      {
+        "unit_id": "ashland_skirmisher",
+        "count": 7
+      },
+      {
+        "unit_id": "ashland_horseman",
+        "count": 3
+      }
     ],
     "solari": [
-      {"unit_id": "solari_recruit", "count": 10},
-      {"unit_id": "solari_footman", "count": 6},
-      {"unit_id": "solari_skirmisher", "count": 4}
+      {
+        "unit_id": "solari_recruit",
+        "count": 10
+      },
+      {
+        "unit_id": "solari_footman",
+        "count": 6
+      },
+      {
+        "unit_id": "solari_skirmisher",
+        "count": 4
+      }
     ]
   },
   "settlements": [
+    {
+      "id": "caelis_capital",
+      "name_zh": "塞莱斯",
+      "name_en": "Caelis",
+      "kind": "town",
+      "faction_id": "crownlands",
+      "x": -4.0,
+      "z": -6.0,
+      "prosperity": 1.22,
+      "region_zh": "帝廷直辖",
+      "description_zh": "旧帝国都城，十二柱厅为当年碎盟之宴旧址。市场对各国开放，可招募王廷戟卫与多国混编兵源。",
+      "notable": {
+        "name_zh": "弗洛里安",
+        "role_zh": "文书掮客",
+        "rumor_zh": "兜售帝廷爵位文书，熟悉塞莱斯风向，低声议论着宰相如何在六国间拖延护冕会盟。"
+      }
+    },
+    {
+      "id": "crownlands_keep_1",
+      "name_zh": "持戟门",
+      "name_en": "Halberd Gate",
+      "kind": "castle",
+      "faction_id": "crownlands",
+      "x": -8.0,
+      "z": -28.0,
+      "prosperity": 1.05,
+      "region_zh": "帝廷直辖",
+      "description_zh": "王廷戟卫驻地，扼守塞莱斯河北渡要冲，也是帝廷仅存的要塞。"
+    },
+    {
+      "id": "crownlands_vil_1",
+      "name_zh": "东郊村",
+      "name_en": "Eastfield",
+      "kind": "village",
+      "faction_id": "crownlands",
+      "x": 14.0,
+      "z": -6.0,
+      "prosperity": 1.0,
+      "region_zh": "帝廷直辖",
+      "description_zh": "专为岁首祭典种植祭谷的直辖农庄，世代免征常规税赋。"
+    },
+    {
+      "id": "crownlands_vil_2",
+      "name_zh": "南渡村",
+      "name_en": "Southford",
+      "kind": "village",
+      "faction_id": "crownlands",
+      "x": -2.0,
+      "z": 14.0,
+      "prosperity": 1.0,
+      "region_zh": "帝廷直辖",
+      "description_zh": "当年帝国西迁渡河之处，村口立有风化的古渡碑。"
+    },
+    {
+      "id": "crownlands_vil_3",
+      "name_zh": "钟楼村",
+      "name_en": "Bellwatch",
+      "kind": "village",
+      "faction_id": "crownlands",
+      "x": 8.0,
+      "z": -24.0,
+      "prosperity": 1.0,
+      "region_zh": "帝廷直辖",
+      "description_zh": "每年冬至守夜鸣钟报时的村落，钟止即启岁首祭典。"
+    },
+    {
+      "id": "whitegull_port",
+      "name_zh": "白鸥港",
+      "name_en": "Whitegull",
+      "kind": "town",
+      "faction_id": "whitegull",
+      "x": -186.0,
+      "z": -34.0,
+      "prosperity": 1.24,
+      "region_zh": "自由商港",
+      "description_zh": "白鸥同盟治下的自由商港，承接北海与中土转口贸易，各国密使、游说家与自由佣兵常在此聚会。",
+      "notable": {
+        "name_zh": "埃迪特",
+        "role_zh": "拍卖师",
+        "rumor_zh": "主持北海货品拍卖，掌握各国密使动向，常能嗅到商路涨跌的先机。"
+      }
+    },
     {
       "id": "aurelia_capital",
       "name_zh": "金狮城",
       "name_en": "Aurelion",
       "kind": "town",
       "faction_id": "aurelia",
-      "x": -30.0,
-      "z": 2.0,
-      "prosperity": 1.15,
-      "description_zh": "奥瑞恩王国的富庶王都，商旅云集，酒馆常有寻觅雇主的佣兵与清剿悬赏。"
+      "x": -96.0,
+      "z": -4.0,
+      "prosperity": 1.18,
+      "region_zh": "王领",
+      "description_zh": "奥瑞恩王都，金狮宫与十二重臣府邸所在，重甲骑士团与富庶商旅云集。",
+      "notable": {
+        "name_zh": "菲利贝尔",
+        "role_zh": "金狮宫总管",
+        "rumor_zh": "经手王室委托，知晓十二重臣恩怨与奥德里克王追查碎盟之宴毒酒案的暗流。"
+      }
+    },
+    {
+      "id": "aurelia_town_2",
+      "name_zh": "布伦城",
+      "name_en": "Brune",
+      "kind": "town",
+      "faction_id": "aurelia",
+      "x": -152.0,
+      "z": 16.0,
+      "prosperity": 1.1,
+      "region_zh": "西陲",
+      "description_zh": "弩手行会自治商镇，城防由行会出资修筑与把守，连射弩匠作林立。",
+      "notable": {
+        "name_zh": "巴斯蒂安",
+        "role_zh": "行会税吏",
+        "rumor_zh": "熟悉布伦弩手行会的护商委托，对王室与自治行会之间的账目摩擦如数家珍。"
+      }
+    },
+    {
+      "id": "aurelia_town_3",
+      "name_zh": "拉韦讷",
+      "name_en": "Laverne",
+      "kind": "town",
+      "faction_id": "aurelia",
+      "x": -88.0,
+      "z": 34.0,
+      "prosperity": 1.12,
+      "region_zh": "王领南丘",
+      "description_zh": "葡萄酒产销重镇，当地酒商兼营借贷，连塞莱斯帝廷亦欠其巨债。",
+      "notable": {
+        "name_zh": "奥代特",
+        "role_zh": "酒商",
+        "rumor_zh": "熟悉拉韦讷葡萄酒行情与女伯爵手中那份连帝廷都欠债的借据名单。"
+      }
+    },
+    {
+      "id": "aurelia_keep_3",
+      "name_zh": "十二柱堡",
+      "name_en": "Twelve Pillars",
+      "kind": "castle",
+      "faction_id": "aurelia",
+      "x": -64.0,
+      "z": -8.0,
+      "prosperity": 1.02,
+      "region_zh": "王领",
+      "description_zh": "十二重臣议事要塞，现由王太后梅瑞尔主持。"
     },
     {
       "id": "aurelia_keep_1",
@@ -114,10 +303,23 @@
       "name_en": "Dawnwatch Keep",
       "kind": "castle",
       "faction_id": "aurelia",
-      "x": -58.0,
-      "z": -8.0,
+      "x": -132.0,
+      "z": 38.0,
       "prosperity": 1.0,
-      "description_zh": "拱卫奥瑞恩西疆丘陵的石砌要塞。"
+      "region_zh": "西陲",
+      "description_zh": "防御格雷石的丘陵要塞，城内仍供奉着血峡之战的残旗。"
+    },
+    {
+      "id": "aurelia_keep_4",
+      "name_zh": "白隼堡",
+      "name_en": "Whitefalcon Keep",
+      "kind": "castle",
+      "faction_id": "aurelia",
+      "x": -142.0,
+      "z": -44.0,
+      "prosperity": 1.0,
+      "region_zh": "北境",
+      "description_zh": "防备北海海寇的沿海石堡，王弟于连亲王驻地。"
     },
     {
       "id": "aurelia_keep_2",
@@ -125,10 +327,23 @@
       "name_en": "Fordcrest Keep",
       "kind": "castle",
       "faction_id": "aurelia",
-      "x": -2.0,
-      "z": -10.0,
-      "prosperity": 1.0,
-      "description_zh": "扼守中土河谷商道的骑士堡垒。"
+      "x": -32.0,
+      "z": 2.0,
+      "prosperity": 1.02,
+      "region_zh": "河岸",
+      "description_zh": "扼守塞莱斯河西岸石桥渡口，与王畿往来密切。"
+    },
+    {
+      "id": "aurelia_keep_5",
+      "name_zh": "狮口关",
+      "name_en": "Lionmouth Pass",
+      "kind": "castle",
+      "faction_id": "aurelia",
+      "x": 52.0,
+      "z": -2.0,
+      "prosperity": 1.05,
+      "region_zh": "东关飞地",
+      "description_zh": "东门山唯一大关隘，护冕时期留下的防务重地，孤悬王畿之东抵御草原大军。"
     },
     {
       "id": "aurelia_vil_1",
@@ -136,10 +351,11 @@
       "name_en": "Wheatvale",
       "kind": "village",
       "faction_id": "aurelia",
-      "x": -46.0,
-      "z": 12.0,
+      "x": -114.0,
+      "z": -18.0,
       "prosperity": 1.0,
-      "description_zh": "金色麦田环绕的农庄，可招募奥瑞恩征召兵。"
+      "region_zh": "王领",
+      "description_zh": "盛产大麦的平原农庄，可招募奥瑞恩征召兵。"
     },
     {
       "id": "aurelia_vil_2",
@@ -147,10 +363,11 @@
       "name_en": "Oakhollow",
       "kind": "village",
       "faction_id": "aurelia",
-      "x": -14.0,
-      "z": 16.0,
+      "x": -46.0,
+      "z": -18.0,
       "prosperity": 1.0,
-      "description_zh": "林缘牧村，常有渴望建功的乡勇。"
+      "region_zh": "河岸",
+      "description_zh": "林缘牧村，民风朴实，常有渴望建功的乡勇。"
     },
     {
       "id": "aurelia_vil_3",
@@ -158,22 +375,134 @@
       "name_en": "Millbrook",
       "kind": "village",
       "faction_id": "aurelia",
-      "x": -22.0,
-      "z": -16.0,
-      "prosperity": 0.95,
-      "description_zh": "溪畔磨坊村落，粮仓丰盈。"
+      "x": -78.0,
+      "z": 14.0,
+      "prosperity": 0.98,
+      "region_zh": "王领",
+      "description_zh": "溪畔磨坊村，王领重要粮仓之一。"
     },
-
+    {
+      "id": "aurelia_vil_4",
+      "name_zh": "葡萄坡",
+      "name_en": "Vinehill",
+      "kind": "village",
+      "faction_id": "aurelia",
+      "x": -64.0,
+      "z": 34.0,
+      "prosperity": 1.02,
+      "region_zh": "王领南丘",
+      "description_zh": "遍植葡萄的阳坡村落，专供拉韦讷酒坊。"
+    },
+    {
+      "id": "aurelia_vil_5",
+      "name_zh": "骑士田",
+      "name_en": "Knightstead",
+      "kind": "village",
+      "faction_id": "aurelia",
+      "x": -118.0,
+      "z": 16.0,
+      "prosperity": 0.96,
+      "region_zh": "西陲",
+      "description_zh": "传统骑士领地上的佃农村落。"
+    },
+    {
+      "id": "aurelia_vil_6",
+      "name_zh": "箭羽村",
+      "name_en": "Fletchton",
+      "kind": "village",
+      "faction_id": "aurelia",
+      "x": -166.0,
+      "z": 32.0,
+      "prosperity": 0.96,
+      "region_zh": "西陲",
+      "description_zh": "世代承接布伦行会弩矢订单的工匠村。"
+    },
+    {
+      "id": "aurelia_vil_7",
+      "name_zh": "蜂蜡村",
+      "name_en": "Beeswax",
+      "kind": "village",
+      "faction_id": "aurelia",
+      "x": -92.0,
+      "z": -36.0,
+      "prosperity": 0.95,
+      "region_zh": "北境",
+      "description_zh": "养蜂制蜡的林边村，历年向塞莱斯供奉祭烛。"
+    },
+    {
+      "id": "aurelia_vil_8",
+      "name_zh": "鹅渡村",
+      "name_en": "Gooseford",
+      "kind": "village",
+      "faction_id": "aurelia",
+      "x": -166.0,
+      "z": -18.0,
+      "prosperity": 0.94,
+      "region_zh": "北境",
+      "description_zh": "浅滩渡口村，常首当其冲遭遇瓦尔加海寇登岸。"
+    },
     {
       "id": "greystone_city",
       "name_zh": "格雷石城",
       "name_en": "Greystone",
       "kind": "town",
       "faction_id": "greystone",
-      "x": -56.0,
-      "z": 46.0,
+      "x": -104.0,
+      "z": 82.0,
+      "prosperity": 1.15,
+      "region_zh": "石桌谷",
+      "description_zh": "谷议会所在的山城，盛产铁锭、奶酪与精良重弩。",
+      "notable": {
+        "name_zh": "埃尔莎",
+        "role_zh": "谷议会书记",
+        "rumor_zh": "通晓七谷议会动向，清楚农户派与佣兵豪门围绕外派军约的激烈争执。"
+      }
+    },
+    {
+      "id": "greystone_town_2",
+      "name_zh": "铁炉镇",
+      "name_en": "Ironforge",
+      "kind": "town",
+      "faction_id": "greystone",
+      "x": -148.0,
+      "z": 92.0,
       "prosperity": 1.1,
-      "description_zh": "依山而建的共和国议会主城，盛产精良弩械与山谷奶酪。"
+      "region_zh": "铁谷",
+      "description_zh": "守城匠会总坊所在，专事冶铁与守城器械铸造。",
+      "notable": {
+        "name_zh": "莫里茨",
+        "role_zh": "匠会学徒头",
+        "rumor_zh": "私下画了攻城器械草图，忌惮守城匠会祖训，正暗中试探来往佣兵团的口风。"
+      }
+    },
+    {
+      "id": "greystone_town_3",
+      "name_zh": "铁桥镇",
+      "name_en": "Ironbridge",
+      "kind": "town",
+      "faction_id": "greystone",
+      "x": -158.0,
+      "z": 62.0,
+      "prosperity": 1.08,
+      "region_zh": "鹰谷出口",
+      "description_zh": "雇佣兵签约与公证的谷口市集，常年驻有各国募兵使节。",
+      "notable": {
+        "name_zh": "汉斯-乌利",
+        "role_zh": "契约公证人",
+        "rumor_zh": "经手各国长枪佣兵雇佣合同，对近期六国边境的战事风声最为灵通。"
+      }
+    },
+    {
+      "id": "greystone_keep_3",
+      "name_zh": "誓约塔",
+      "name_en": "Oath Tower",
+      "kind": "castle",
+      "faction_id": "greystone",
+      "x": -82.0,
+      "z": 74.0,
+      "prosperity": 1.0,
+      "region_zh": "石桌谷",
+      "description_zh": "建于立誓巨石旁的石塔，存放石桌誓约原件。"
     },
     {
       "id": "greystone_keep_1",
@@ -181,10 +510,11 @@
       "name_en": "Eyrie Gate",
       "kind": "castle",
       "faction_id": "greystone",
-      "x": -80.0,
-      "z": 30.0,
-      "prosperity": 1.0,
-      "description_zh": "高耸于西山隘口之上的险峻石关。"
+      "x": -130.0,
+      "z": 62.0,
+      "prosperity": 1.02,
+      "region_zh": "鹰谷",
+      "description_zh": "扼守西山隘口的险峻石关。"
     },
     {
       "id": "greystone_keep_2",
@@ -192,10 +522,47 @@
       "name_en": "Hammerhold",
       "kind": "castle",
       "faction_id": "greystone",
-      "x": -26.0,
-      "z": 56.0,
+      "x": -78.0,
+      "z": 108.0,
       "prosperity": 1.0,
-      "description_zh": "俯瞰南麓商路的坚固山地堡垒。"
+      "region_zh": "泉谷",
+      "description_zh": "俯瞰南麓商路的山地堡垒。"
+    },
+    {
+      "id": "greystone_keep_4",
+      "name_zh": "血峡堡",
+      "name_en": "Bloodgorge Fort",
+      "kind": "castle",
+      "faction_id": "greystone",
+      "x": -104.0,
+      "z": 56.0,
+      "prosperity": 1.02,
+      "region_zh": "血峡谷",
+      "description_zh": "筑于血峡古战场之上的前线石堡，控扼北上奥瑞恩要道。"
+    },
+    {
+      "id": "greystone_keep_5",
+      "name_zh": "盐道关",
+      "name_en": "Saltpass Gate",
+      "kind": "castle",
+      "faction_id": "greystone",
+      "x": -38.0,
+      "z": 94.0,
+      "prosperity": 1.04,
+      "region_zh": "盐谷",
+      "description_zh": "扼守赤脊山通往日轮的山地关口，关税收入丰厚。"
+    },
+    {
+      "id": "greystone_vil_4",
+      "name_zh": "誓石村",
+      "name_en": "Oathstone",
+      "kind": "village",
+      "faction_id": "greystone",
+      "x": -90.0,
+      "z": 94.0,
+      "prosperity": 0.98,
+      "region_zh": "石桌谷",
+      "description_zh": "当年矿民立誓之地，每年夏至在此重申盟约。"
     },
     {
       "id": "greystone_vil_1",
@@ -203,21 +570,35 @@
       "name_en": "Quarryton",
       "kind": "village",
       "faction_id": "greystone",
-      "x": -74.0,
-      "z": 54.0,
-      "prosperity": 0.95,
-      "description_zh": "采石工与山地民兵聚居的岩脚村落。"
+      "x": -162.0,
+      "z": 100.0,
+      "prosperity": 0.96,
+      "region_zh": "铁谷",
+      "description_zh": "采石工与矿工聚居的岩脚村。"
     },
     {
-      "id": "greystone_vil_2",
-      "name_zh": "山泉村",
-      "name_en": "Clearwell",
+      "id": "greystone_vil_5",
+      "name_zh": "炭窑村",
+      "name_en": "Charcoalton",
       "kind": "village",
       "faction_id": "greystone",
-      "x": -40.0,
-      "z": 34.0,
-      "prosperity": 1.0,
-      "description_zh": "群山环抱的清泉山谷村庄。"
+      "x": -130.0,
+      "z": 102.0,
+      "prosperity": 0.94,
+      "region_zh": "铁谷",
+      "description_zh": "专为铁炉镇烧制木炭的山林村落。"
+    },
+    {
+      "id": "greystone_vil_6",
+      "name_zh": "羊铃村",
+      "name_en": "Bellflock",
+      "kind": "village",
+      "faction_id": "greystone",
+      "x": -138.0,
+      "z": 78.0,
+      "prosperity": 0.96,
+      "region_zh": "鹰谷",
+      "description_zh": "山腰牧羊村，青壮多出山投身佣兵团。"
     },
     {
       "id": "greystone_vil_3",
@@ -225,22 +606,98 @@
       "name_en": "Pinecliff",
       "kind": "village",
       "faction_id": "greystone",
-      "x": -42.0,
-      "z": 62.0,
-      "prosperity": 0.9,
-      "description_zh": "险峰南侧的猎户与樵夫村落。"
+      "x": -114.0,
+      "z": 110.0,
+      "prosperity": 0.92,
+      "region_zh": "杉谷",
+      "description_zh": "险峰南侧的猎户与伐木村。"
     },
-
+    {
+      "id": "greystone_vil_2",
+      "name_zh": "山泉村",
+      "name_en": "Clearwell",
+      "kind": "village",
+      "faction_id": "greystone",
+      "x": -58.0,
+      "z": 122.0,
+      "prosperity": 0.98,
+      "region_zh": "泉谷",
+      "description_zh": "群山环抱的清泉山村。"
+    },
+    {
+      "id": "greystone_vil_7",
+      "name_zh": "牧泉村",
+      "name_en": "Pasturespring",
+      "kind": "village",
+      "faction_id": "greystone",
+      "x": -62.0,
+      "z": 82.0,
+      "prosperity": 0.98,
+      "region_zh": "泉谷",
+      "description_zh": "高山牧场村落，格雷石奶酪主要产地。"
+    },
+    {
+      "id": "greystone_vil_8",
+      "name_zh": "盐井村",
+      "name_en": "Saltwell",
+      "kind": "village",
+      "faction_id": "greystone",
+      "x": -44.0,
+      "z": 112.0,
+      "prosperity": 0.98,
+      "region_zh": "盐谷",
+      "description_zh": "熬盐山村，与南方日轮商队往来频繁。"
+    },
     {
       "id": "valgard_harbor",
       "name_zh": "沃尔港",
       "name_en": "Valharbor",
       "kind": "town",
       "faction_id": "valgard",
-      "x": -62.0,
-      "z": -46.0,
-      "prosperity": 1.05,
-      "description_zh": "瓦尔加盟邦的北方长舟大港，海寇横行，赏金丰厚。"
+      "x": -124.0,
+      "z": -98.0,
+      "prosperity": 1.1,
+      "region_zh": "鲸氏",
+      "description_zh": "长舟大港，峡湾王长厅所在，海贸与劫掠船队云集。",
+      "notable": {
+        "name_zh": "冈纳",
+        "role_zh": "船匠",
+        "rumor_zh": "承接峡湾长舟订单，清楚峡湾王斯蒂纳尔正在秘密整备南下讨债的舰队规模。"
+      }
+    },
+    {
+      "id": "valgard_town_2",
+      "name_zh": "石环集",
+      "name_en": "Stonering",
+      "kind": "town",
+      "faction_id": "valgard",
+      "x": -84.0,
+      "z": -76.0,
+      "prosperity": 1.06,
+      "region_zh": "共治",
+      "description_zh": "石环会会场与沿海集市，保存历代帝廷欠饷簿原本。",
+      "notable": {
+        "name_zh": "艾尔娃",
+        "role_zh": "吟唱者",
+        "rumor_zh": "熟知旧帝国浪卫旧事、欠饷簿的逐笔来历与五大氏族之间的恩怨谱系。"
+      }
+    },
+    {
+      "id": "valgard_town_3",
+      "name_zh": "鲸骨港",
+      "name_en": "Whalebone Port",
+      "kind": "town",
+      "faction_id": "valgard",
+      "x": -64.0,
+      "z": -132.0,
+      "prosperity": 1.08,
+      "region_zh": "鲸氏旁支",
+      "description_zh": "北岸捕鲸与渔贸大港，港主实力雄厚、渐生自立之心。",
+      "notable": {
+        "name_zh": "斯文",
+        "role_zh": "鱼商",
+        "rumor_zh": "通晓北海航线与鲸骨港港主布兰德暗中积蓄财力、渐生自立之心的传闻。"
+      }
     },
     {
       "id": "valgard_keep_1",
@@ -248,10 +705,23 @@
       "name_en": "Frostwolf Hold",
       "kind": "castle",
       "faction_id": "valgard",
-      "x": -82.0,
-      "z": -30.0,
-      "prosperity": 0.95,
-      "description_zh": "俯瞰西海岸峡湾的原木石基城堡。"
+      "x": -150.0,
+      "z": -72.0,
+      "prosperity": 0.98,
+      "region_zh": "狼氏",
+      "description_zh": "俯瞰西岸峡湾的原木石基城堡。"
+    },
+    {
+      "id": "valgard_keep_3",
+      "name_zh": "鸦岬寨",
+      "name_en": "Ravencape",
+      "kind": "castle",
+      "faction_id": "valgard",
+      "x": -124.0,
+      "z": -122.0,
+      "prosperity": 0.96,
+      "region_zh": "鸦氏",
+      "description_zh": "北岬高崖上的石寨，鸦氏快船由此出航刺探各国军情。"
     },
     {
       "id": "valgard_keep_2",
@@ -259,10 +729,35 @@
       "name_en": "Cragwatch",
       "kind": "castle",
       "faction_id": "valgard",
-      "x": -34.0,
-      "z": -52.0,
-      "prosperity": 0.95,
-      "description_zh": "守望瓦尔加与霜原边境的石砌哨堡。"
+      "x": -46.0,
+      "z": -82.0,
+      "prosperity": 0.98,
+      "region_zh": "石氏",
+      "description_zh": "守望龙脊山口与霜原边境的高地哨堡。"
+    },
+    {
+      "id": "valgard_keep_4",
+      "name_zh": "浪卫湾寨",
+      "name_en": "Waveguard Hold",
+      "kind": "castle",
+      "faction_id": "valgard",
+      "x": -46.0,
+      "z": -114.0,
+      "prosperity": 1.0,
+      "region_zh": "浪氏",
+      "description_zh": "当年浪卫扬帆归乡登岸之处，寨门以旧帝国战船龙骨筑成。"
+    },
+    {
+      "id": "valgard_keep_5",
+      "name_zh": "船冢堡",
+      "name_en": "Shipbarrow Keep",
+      "kind": "castle",
+      "faction_id": "valgard",
+      "x": -70.0,
+      "z": -98.0,
+      "prosperity": 0.98,
+      "region_zh": "浪氏",
+      "description_zh": "峡湾内陆船葬圣地，供奉着最后一套旧帝国浪卫甲胄。"
     },
     {
       "id": "valgard_vil_1",
@@ -270,9 +765,10 @@
       "name_en": "Firthpine",
       "kind": "village",
       "faction_id": "valgard",
-      "x": -78.0,
-      "z": -52.0,
-      "prosperity": 0.9,
+      "x": -166.0,
+      "z": -62.0,
+      "prosperity": 0.92,
+      "region_zh": "狼氏",
       "description_zh": "峡湾渔村，民风剽悍，善使圆盾与战斧。"
     },
     {
@@ -281,10 +777,11 @@
       "name_en": "Ironoar",
       "kind": "village",
       "faction_id": "valgard",
-      "x": -50.0,
-      "z": -34.0,
-      "prosperity": 0.95,
-      "description_zh": "林间造船村，常有新兵渴望出海扬名。"
+      "x": -118.0,
+      "z": -78.0,
+      "prosperity": 0.96,
+      "region_zh": "鲸氏",
+      "description_zh": "林间造船与制桨村落。"
     },
     {
       "id": "valgard_vil_3",
@@ -292,22 +789,122 @@
       "name_en": "Longship Bay",
       "kind": "village",
       "faction_id": "valgard",
-      "x": -48.0,
-      "z": -62.0,
-      "prosperity": 0.9,
-      "description_zh": "寒冷北岸的部族渔港村。"
+      "x": -138.0,
+      "z": -106.0,
+      "prosperity": 0.94,
+      "region_zh": "鸦氏",
+      "description_zh": "寒冷北岸的渔港聚落。"
     },
-
+    {
+      "id": "valgard_vil_4",
+      "name_zh": "刻石湾",
+      "name_en": "Runecove",
+      "kind": "village",
+      "faction_id": "valgard",
+      "x": -102.0,
+      "z": -60.0,
+      "prosperity": 0.94,
+      "region_zh": "共治",
+      "description_zh": "湾口巨岩上刻有历年帝廷欠饷账目。"
+    },
+    {
+      "id": "valgard_vil_5",
+      "name_zh": "鲱鱼湾",
+      "name_en": "Herringvik",
+      "kind": "village",
+      "faction_id": "valgard",
+      "x": -88.0,
+      "z": -124.0,
+      "prosperity": 0.95,
+      "region_zh": "鲸氏旁支",
+      "description_zh": "盛产鱼干的北海渔湾。"
+    },
+    {
+      "id": "valgard_vil_6",
+      "name_zh": "泥炭村",
+      "name_en": "Peatstead",
+      "kind": "village",
+      "faction_id": "valgard",
+      "x": -136.0,
+      "z": -60.0,
+      "prosperity": 0.92,
+      "region_zh": "狼氏",
+      "description_zh": "采掘泥炭供暖的高地村落。"
+    },
+    {
+      "id": "valgard_vil_7",
+      "name_zh": "海豹礁",
+      "name_en": "Sealreef",
+      "kind": "village",
+      "faction_id": "valgard",
+      "x": -142.0,
+      "z": -88.0,
+      "prosperity": 0.92,
+      "region_zh": "鸦氏",
+      "description_zh": "礁石边的猎海豹与毛皮营地。"
+    },
+    {
+      "id": "valgard_vil_8",
+      "name_zh": "桦皮村",
+      "name_en": "Birchbark",
+      "kind": "village",
+      "faction_id": "valgard",
+      "x": -56.0,
+      "z": -60.0,
+      "prosperity": 0.94,
+      "region_zh": "石氏",
+      "description_zh": "龙脊山脚的林村，暗中与霜原商贩交易毛皮。"
+    },
     {
       "id": "frostmarch_citadel",
       "name_zh": "北霜城",
       "name_en": "Frostspire",
       "kind": "town",
       "faction_id": "frostmarch",
-      "x": 50.0,
-      "z": -46.0,
-      "prosperity": 1.05,
-      "description_zh": "霜原公国的雪域重镇，高耸的紫金塔楼在暴风雪中屹立不倒。"
+      "x": 64.0,
+      "z": -92.0,
+      "prosperity": 1.14,
+      "region_zh": "法吏直辖",
+      "description_zh": "霜原都城，暴风雪中的紫金塔楼要塞，公国军功法吏中枢所在。",
+      "notable": {
+        "name_zh": "普罗霍尔",
+        "role_zh": "军功书吏",
+        "rumor_zh": "负责军功核验、悬赏登记与新法告示，见证着无数平民凭战功授田崛起。"
+      }
+    },
+    {
+      "id": "frostmarch_town_2",
+      "name_zh": "石碑城",
+      "name_en": "Stele City",
+      "kind": "town",
+      "faction_id": "frostmarch",
+      "x": 26.0,
+      "z": -76.0,
+      "prosperity": 1.1,
+      "region_zh": "法吏直辖",
+      "description_zh": "城门外立有铭刻军功新法的巨碑，变法者塞维林当年遇害于此。",
+      "notable": {
+        "name_zh": "斯捷潘",
+        "role_zh": "刻碑匠",
+        "rumor_zh": "当年曾参与立起军功新法巨碑，暗中知晓法相塞维林在碑场遇害时的隐情。"
+      }
+    },
+    {
+      "id": "frostmarch_town_3",
+      "name_zh": "紫杉镇",
+      "name_en": "Yewtown",
+      "kind": "town",
+      "faction_id": "frostmarch",
+      "x": 22.0,
+      "z": -114.0,
+      "prosperity": 1.06,
+      "region_zh": "军功新贵",
+      "description_zh": "林海深处的木材与长弓材集市。",
+      "notable": {
+        "name_zh": "莉达",
+        "role_zh": "弓匠",
+        "rumor_zh": "熟悉紫杉长弓材行情，握有东北雪岭旧贵族私伐公国林木的线索。"
+      }
     },
     {
       "id": "frostmarch_keep_1",
@@ -315,10 +912,35 @@
       "name_en": "Coldpine Bastion",
       "kind": "castle",
       "faction_id": "frostmarch",
-      "x": 20.0,
-      "z": -48.0,
-      "prosperity": 0.95,
-      "description_zh": "守卫林海雪原西线的古老堡垒。"
+      "x": 2.0,
+      "z": -62.0,
+      "prosperity": 1.0,
+      "region_zh": "军功新贵",
+      "description_zh": "扼守林海西线的古老要塞。"
+    },
+    {
+      "id": "frostmarch_keep_3",
+      "name_zh": "冰原哨",
+      "name_en": "Icewatch",
+      "kind": "castle",
+      "faction_id": "frostmarch",
+      "x": 48.0,
+      "z": -130.0,
+      "prosperity": 0.98,
+      "region_zh": "军功新贵",
+      "description_zh": "北海沿岸哨堡，防备瓦尔加舰队登岸。"
+    },
+    {
+      "id": "frostmarch_keep_4",
+      "name_zh": "白桦渡堡",
+      "name_en": "Birchford Fort",
+      "kind": "castle",
+      "faction_id": "frostmarch",
+      "x": 28.0,
+      "z": -38.0,
+      "prosperity": 1.02,
+      "region_zh": "军功新贵",
+      "description_zh": "霜溪南岸的渡口要塞，扼守南下王畿通道。"
     },
     {
       "id": "frostmarch_keep_2",
@@ -326,32 +948,35 @@
       "name_en": "Snowcrest Keep",
       "kind": "castle",
       "faction_id": "frostmarch",
-      "x": 78.0,
-      "z": -32.0,
-      "prosperity": 0.95,
-      "description_zh": "坐落于东北雪岭之巅的边防要塞。"
+      "x": 132.0,
+      "z": -90.0,
+      "prosperity": 0.98,
+      "region_zh": "旧贵族",
+      "description_zh": "东北雪岭之巅的石堡，旧贵族首领老巢。"
     },
     {
-      "id": "frostmarch_vil_1",
-      "name_zh": "白桦村",
-      "name_en": "Birchsnow",
-      "kind": "village",
+      "id": "frostmarch_keep_5",
+      "name_zh": "狼林堡",
+      "name_en": "Wolfwood Keep",
+      "kind": "castle",
       "faction_id": "frostmarch",
-      "x": 36.0,
-      "z": -58.0,
-      "prosperity": 0.9,
-      "description_zh": "白桦雪林中的猎人村落，盛产优良弓手苗子。"
+      "x": 108.0,
+      "z": -66.0,
+      "prosperity": 0.98,
+      "region_zh": "旧贵族",
+      "description_zh": "中部密林中的城堡，私兵黑貂骑常由此出没。"
     },
     {
-      "id": "frostmarch_vil_2",
-      "name_zh": "猎熊村",
-      "name_en": "Bearhunt",
+      "id": "frostmarch_vil_4",
+      "name_zh": "新垦村",
+      "name_en": "Newfield",
       "kind": "village",
       "faction_id": "frostmarch",
-      "x": 66.0,
-      "z": -50.0,
-      "prosperity": 0.9,
-      "description_zh": "严寒雪原上的猎手与伐木定居点。"
+      "x": 6.0,
+      "z": -88.0,
+      "prosperity": 0.98,
+      "region_zh": "军功新贵",
+      "description_zh": "军功田令首批授田建起的自由农庄。"
     },
     {
       "id": "frostmarch_vil_3",
@@ -359,22 +984,146 @@
       "name_en": "Icebrook",
       "kind": "village",
       "faction_id": "frostmarch",
-      "x": 32.0,
-      "z": -28.0,
-      "prosperity": 0.95,
-      "description_zh": "融雪溪谷边的农牧村，毗邻中部通道。"
+      "x": 38.0,
+      "z": -60.0,
+      "prosperity": 0.96,
+      "region_zh": "军功新贵",
+      "description_zh": "霜溪谷地的冻土农牧村落。"
     },
-
+    {
+      "id": "frostmarch_vil_5",
+      "name_zh": "紫杉林",
+      "name_en": "Yewgrove",
+      "kind": "village",
+      "faction_id": "frostmarch",
+      "x": 4.0,
+      "z": -112.0,
+      "prosperity": 0.96,
+      "region_zh": "军功新贵",
+      "description_zh": "世代看护公国紫杉林的护林村。"
+    },
+    {
+      "id": "frostmarch_vil_6",
+      "name_zh": "雪橇渡",
+      "name_en": "Sledgeford",
+      "kind": "village",
+      "faction_id": "frostmarch",
+      "x": 52.0,
+      "z": -74.0,
+      "prosperity": 0.96,
+      "region_zh": "法吏直辖",
+      "description_zh": "严冬冰封时通行雪橇商队的河渡村。"
+    },
+    {
+      "id": "frostmarch_vil_7",
+      "name_zh": "蜂林村",
+      "name_en": "Beewood",
+      "kind": "village",
+      "faction_id": "frostmarch",
+      "x": 84.0,
+      "z": -78.0,
+      "prosperity": 0.95,
+      "region_zh": "法吏直辖",
+      "description_zh": "林间养蜂酿制蜂蜜酒的村落。"
+    },
+    {
+      "id": "frostmarch_vil_1",
+      "name_zh": "白桦村",
+      "name_en": "Birchsnow",
+      "kind": "village",
+      "faction_id": "frostmarch",
+      "x": 94.0,
+      "z": -48.0,
+      "prosperity": 0.92,
+      "region_zh": "旧贵族",
+      "description_zh": "白桦林中的传统农奴村，新法尚未彻底推行至此。"
+    },
+    {
+      "id": "frostmarch_vil_2",
+      "name_zh": "猎熊村",
+      "name_en": "Bearhunt",
+      "kind": "village",
+      "faction_id": "frostmarch",
+      "x": 116.0,
+      "z": -90.0,
+      "prosperity": 0.92,
+      "region_zh": "旧贵族",
+      "description_zh": "为北方领主提供向导、鹿肉干与猎犬的猎村。"
+    },
+    {
+      "id": "frostmarch_vil_8",
+      "name_zh": "貂皮村",
+      "name_en": "Sablepelt",
+      "kind": "village",
+      "faction_id": "frostmarch",
+      "x": 84.0,
+      "z": -116.0,
+      "prosperity": 0.94,
+      "region_zh": "旧贵族",
+      "description_zh": "盛产毛皮的寒林村，货源多经山道私销白鸥港。"
+    },
     {
       "id": "ashland_ordu",
       "name_zh": "赤原大帐",
-      "name_en": "Tulga Ordu",
+      "name_en": "Redsteppe Ordu",
       "kind": "town",
       "faction_id": "ashland",
-      "x": 58.0,
+      "x": 162.0,
+      "z": -6.0,
+      "prosperity": 1.12,
+      "region_zh": "金帐",
+      "description_zh": "汗庭所在的大型帐城，草原政治中心与诸部会盟之地。",
+      "notable": {
+        "name_zh": "额尔敦",
+        "role_zh": "金册书吏",
+        "rumor_zh": "掌握大帐会动向与博尔赤大汗新颁金册的受封部族名单。"
+      }
+    },
+    {
+      "id": "ashland_town_2",
+      "name_zh": "东都",
+      "name_en": "East Capital",
+      "kind": "town",
+      "faction_id": "ashland",
+      "x": 118.0,
       "z": 6.0,
-      "prosperity": 1.08,
-      "description_zh": "阿什兰汗国的草原马市与汗庭商镇，骏马与牛羊遍野。"
+      "prosperity": 1.1,
+      "region_zh": "金帐",
+      "description_zh": "帝历 398 年被焚的旧帝国陪都，如今博尔赤大汗正大兴土木重修城墙。",
+      "notable": {
+        "name_zh": "古丽",
+        "role_zh": "石匠头",
+        "rumor_zh": "督建东都残垣重修工程，知晓西来工匠的处境与夜间袭扰工地的蒙面游骑。"
+      }
+    },
+    {
+      "id": "ashland_town_3",
+      "name_zh": "千马集",
+      "name_en": "Thousand Horses",
+      "kind": "town",
+      "faction_id": "ashland",
+      "x": 80.0,
+      "z": -10.0,
+      "prosperity": 1.12,
+      "region_zh": "白毡部",
+      "description_zh": "东门山下的大型马市与羊毛皮革集散地，商旅云集。",
+      "notable": {
+        "name_zh": "巴特",
+        "role_zh": "马贩",
+        "rumor_zh": "熟悉草原骏马市价与各部游牧去向，最盼望狮口关商道保持太平。"
+      }
+    },
+    {
+      "id": "ashland_keep_3",
+      "name_zh": "东门营",
+      "name_en": "Eastgate Camp",
+      "kind": "castle",
+      "faction_id": "ashland",
+      "x": 74.0,
+      "z": 12.0,
+      "prosperity": 1.02,
+      "region_zh": "金帐",
+      "description_zh": "与狮口关隔山相望的前线大营，由汗长子乌兰坐镇。"
     },
     {
       "id": "ashland_keep_1",
@@ -382,10 +1131,11 @@
       "name_en": "Windpass Fort",
       "kind": "castle",
       "faction_id": "ashland",
-      "x": 26.0,
-      "z": -2.0,
-      "prosperity": 0.95,
-      "description_zh": "控扼草原西出山口的游牧哨堡。"
+      "x": 118.0,
+      "z": -34.0,
+      "prosperity": 0.98,
+      "region_zh": "风峡部",
+      "description_zh": "西北风峡山口的土石堡，控扼北方商道。"
     },
     {
       "id": "ashland_keep_2",
@@ -393,10 +1143,35 @@
       "name_en": "Redmesa Fort",
       "kind": "castle",
       "faction_id": "ashland",
-      "x": 84.0,
-      "z": 12.0,
-      "prosperity": 0.95,
-      "description_zh": "建于赤色台地上的东方边塞。"
+      "x": 156.0,
+      "z": 28.0,
+      "prosperity": 0.98,
+      "region_zh": "赤狼部",
+      "description_zh": "东南红岩台地上的部族主营。"
+    },
+    {
+      "id": "ashland_keep_4",
+      "name_zh": "烽火台",
+      "name_en": "Beacon Tower",
+      "kind": "castle",
+      "faction_id": "ashland",
+      "x": 102.0,
+      "z": 28.0,
+      "prosperity": 1.0,
+      "region_zh": "后族",
+      "description_zh": "守望阿尔泰娅陵的古烽燧，也是大汗金册存放处。"
+    },
+    {
+      "id": "ashland_keep_5",
+      "name_zh": "石人坡",
+      "name_en": "Balbal Ridge",
+      "kind": "castle",
+      "faction_id": "ashland",
+      "x": 184.0,
+      "z": -24.0,
+      "prosperity": 0.96,
+      "region_zh": "赤狼部",
+      "description_zh": "林立先祖石人的高坡营垒，诸部常在此祭祖议战。"
     },
     {
       "id": "ashland_vil_1",
@@ -404,10 +1179,23 @@
       "name_en": "Steppeherd",
       "kind": "village",
       "faction_id": "ashland",
-      "x": 42.0,
-      "z": 16.0,
-      "prosperity": 0.95,
-      "description_zh": "水草丰美的游牧营地，青年皆通骑射。"
+      "x": 142.0,
+      "z": -22.0,
+      "prosperity": 0.98,
+      "region_zh": "金帐",
+      "description_zh": "为汗庭放牧马群的草原营地，青年皆通骑射。"
+    },
+    {
+      "id": "ashland_vil_4",
+      "name_zh": "铁匠营",
+      "name_en": "Smithcamp",
+      "kind": "village",
+      "faction_id": "ashland",
+      "x": 100.0,
+      "z": -20.0,
+      "prosperity": 0.96,
+      "region_zh": "金帐",
+      "description_zh": "东都工地旁的匠户营，聚集不少西来工匠。"
     },
     {
       "id": "ashland_vil_2",
@@ -415,10 +1203,47 @@
       "name_en": "Redgrass",
       "kind": "village",
       "faction_id": "ashland",
-      "x": 72.0,
-      "z": -8.0,
-      "prosperity": 0.9,
-      "description_zh": "赤土高原北缘的部族牧村。"
+      "x": 184.0,
+      "z": 8.0,
+      "prosperity": 0.94,
+      "region_zh": "赤狼部",
+      "description_zh": "秋季红草连天的部族牧村。"
+    },
+    {
+      "id": "ashland_vil_5",
+      "name_zh": "鹰猎村",
+      "name_en": "Falconry",
+      "kind": "village",
+      "faction_id": "ashland",
+      "x": 164.0,
+      "z": -34.0,
+      "prosperity": 0.94,
+      "region_zh": "赤狼部",
+      "description_zh": "擅长驯鹰与围猎的牧民村落。"
+    },
+    {
+      "id": "ashland_vil_6",
+      "name_zh": "白毡村",
+      "name_en": "Whitefelt",
+      "kind": "village",
+      "faction_id": "ashland",
+      "x": 84.0,
+      "z": -34.0,
+      "prosperity": 0.96,
+      "region_zh": "白毡部",
+      "description_zh": "羊毛与皮革产区，白毡部得名于此。"
+    },
+    {
+      "id": "ashland_vil_7",
+      "name_zh": "盐湖营地",
+      "name_en": "Saltlake Camp",
+      "kind": "village",
+      "faction_id": "ashland",
+      "x": 128.0,
+      "z": 32.0,
+      "prosperity": 0.96,
+      "region_zh": "白毡部",
+      "description_zh": "草原盐湖边的采盐与贸易营地。"
     },
     {
       "id": "ashland_vil_3",
@@ -426,22 +1251,74 @@
       "name_en": "Lonespring",
       "kind": "village",
       "faction_id": "ashland",
-      "x": 56.0,
-      "z": 24.0,
-      "prosperity": 0.9,
-      "description_zh": "草原与沙海交界处的商旅水井。"
+      "x": 138.0,
+      "z": 8.0,
+      "prosperity": 0.94,
+      "region_zh": "风峡部",
+      "description_zh": "荒原深处罕见的淡水泉眼。"
     },
-
+    {
+      "id": "ashland_vil_8",
+      "name_zh": "牧陵村",
+      "name_en": "Tombwatch",
+      "kind": "village",
+      "faction_id": "ashland",
+      "x": 84.0,
+      "z": 32.0,
+      "prosperity": 0.94,
+      "region_zh": "后族",
+      "description_zh": "阿尔泰娅陵前的守陵牧村。"
+    },
     {
       "id": "solari_oasis",
       "name_zh": "日轮圣城",
       "name_en": "Solaris",
       "kind": "town",
       "faction_id": "solari",
-      "x": 46.0,
-      "z": 48.0,
-      "prosperity": 1.15,
-      "description_zh": "日轮苏丹国的璀璨绿洲大城，香料、丝绸与黄金流转不息。"
+      "x": 96.0,
+      "z": 92.0,
+      "prosperity": 1.2,
+      "region_zh": "阿兹拉克门",
+      "description_zh": "苏丹国都城，香料、丝绸与骏马南来北往的枢纽。",
+      "notable": {
+        "name_zh": "拉希德",
+        "role_zh": "军需总管",
+        "rumor_zh": "熟悉金铠学营动向与圣城暗盘里各大埃米尔角逐下任苏丹的赔率。"
+      }
+    },
+    {
+      "id": "solari_town_2",
+      "name_zh": "琉璃港",
+      "name_en": "Glassport",
+      "kind": "town",
+      "faction_id": "solari",
+      "x": 34.0,
+      "z": 120.0,
+      "prosperity": 1.16,
+      "region_zh": "商人",
+      "description_zh": "铜湾大港，南方香料与丝绸的出海口，商贾云集。",
+      "notable": {
+        "name_zh": "米娜",
+        "role_zh": "丝商",
+        "rumor_zh": "通晓铜湾香料与丝绸海贸行情，也清楚琉璃港商帮渴望在苏丹廷争得话语权。"
+      }
+    },
+    {
+      "id": "solari_town_3",
+      "name_zh": "晷城",
+      "name_en": "Sundial City",
+      "kind": "town",
+      "faction_id": "solari",
+      "x": 152.0,
+      "z": 74.0,
+      "prosperity": 1.12,
+      "region_zh": "日轮教",
+      "description_zh": "建有巨型日晷与观星台的宗教重镇，日轮历由此推算。",
+      "notable": {
+        "name_zh": "哈菲兹",
+        "role_zh": "观星学徒",
+        "rumor_zh": "熟知日轮历推算之法，常向旅人讲述日轮教与塞莱斯帝历三百年正朔之争。"
+      }
     },
     {
       "id": "solari_keep_1",
@@ -449,10 +1326,23 @@
       "name_en": "Dunegate Keep",
       "kind": "castle",
       "faction_id": "solari",
-      "x": 12.0,
-      "z": 42.0,
-      "prosperity": 1.0,
-      "description_zh": "矗立于沙海西缘商道上的金石要塞。"
+      "x": 24.0,
+      "z": 70.0,
+      "prosperity": 1.02,
+      "region_zh": "阿兹拉克门",
+      "description_zh": "守望西北沙关商道的金石要塞。"
+    },
+    {
+      "id": "solari_keep_3",
+      "name_zh": "金铠学营",
+      "name_en": "Gilded Academy",
+      "kind": "castle",
+      "faction_id": "solari",
+      "x": 76.0,
+      "z": 76.0,
+      "prosperity": 1.04,
+      "region_zh": "学营",
+      "description_zh": "圣城近郊的马穆鲁克重骑训练营。"
     },
     {
       "id": "solari_keep_2",
@@ -460,10 +1350,35 @@
       "name_en": "Goldspire Keep",
       "kind": "castle",
       "faction_id": "solari",
-      "x": 76.0,
-      "z": 42.0,
+      "x": 142.0,
+      "z": 104.0,
+      "prosperity": 1.02,
+      "region_zh": "穆尼尔门",
+      "description_zh": "东部金顶要塞，曾拥立三任苏丹的老埃米尔穆尼尔驻地。"
+    },
+    {
+      "id": "solari_keep_4",
+      "name_zh": "蝎尾堡",
+      "name_en": "Scorpion Tail",
+      "kind": "castle",
+      "faction_id": "solari",
+      "x": 104.0,
+      "z": 114.0,
       "prosperity": 1.0,
-      "description_zh": "守护东方沙丘绿洲的苏丹堡垒。"
+      "region_zh": "穆尼尔门",
+      "description_zh": "南部沙漠边防要塞，抵御荒漠游骑。"
+    },
+    {
+      "id": "solari_keep_5",
+      "name_zh": "北驿堡",
+      "name_en": "Northpost Keep",
+      "kind": "castle",
+      "faction_id": "solari",
+      "x": 96.0,
+      "z": 58.0,
+      "prosperity": 1.02,
+      "region_zh": "扎赫拉门",
+      "description_zh": "萨尔河畔的驿站城堡，通往草原商路的渡口门户。"
     },
     {
       "id": "solari_vil_1",
@@ -471,21 +1386,23 @@
       "name_en": "Datepalm",
       "kind": "village",
       "faction_id": "solari",
-      "x": 30.0,
-      "z": 58.0,
-      "prosperity": 0.95,
-      "description_zh": "清泉涌动的棕榈绿洲村落。"
+      "x": 54.0,
+      "z": 86.0,
+      "prosperity": 0.98,
+      "region_zh": "阿兹拉克门",
+      "description_zh": "盛产椰枣的肥沃棕榈绿洲。"
     },
     {
-      "id": "solari_vil_2",
-      "name_zh": "琥珀井村",
-      "name_en": "Amberwell",
+      "id": "solari_vil_4",
+      "name_zh": "骆驼泉",
+      "name_en": "Camel Spring",
       "kind": "village",
       "faction_id": "solari",
-      "x": 62.0,
-      "z": 58.0,
-      "prosperity": 0.95,
-      "description_zh": "沙海深井旁的沙漠村镇。"
+      "x": 118.0,
+      "z": 76.0,
+      "prosperity": 0.96,
+      "region_zh": "阿兹拉克门",
+      "description_zh": "商队往返必经的蓄水泉眼。"
     },
     {
       "id": "solari_vil_3",
@@ -493,10 +1410,71 @@
       "name_en": "Caravanserai",
       "kind": "village",
       "faction_id": "solari",
-      "x": 22.0,
-      "z": 32.0,
+      "x": 66.0,
+      "z": 62.0,
       "prosperity": 1.0,
-      "description_zh": "南来北往驼队必经的驿站村。"
+      "region_zh": "扎赫拉门",
+      "description_zh": "商路旁的补给驿站村。"
+    },
+    {
+      "id": "solari_vil_2",
+      "name_zh": "琥珀井村",
+      "name_en": "Amberwell",
+      "kind": "village",
+      "faction_id": "solari",
+      "x": 124.0,
+      "z": 102.0,
+      "prosperity": 0.98,
+      "region_zh": "穆尼尔门",
+      "description_zh": "井水呈琥珀色的绿洲村落。"
+    },
+    {
+      "id": "solari_vil_5",
+      "name_zh": "乳香村",
+      "name_en": "Frankincense",
+      "kind": "village",
+      "faction_id": "solari",
+      "x": 174.0,
+      "z": 94.0,
+      "prosperity": 0.98,
+      "region_zh": "穆尼尔门",
+      "description_zh": "采集香料树脂的山谷村。"
+    },
+    {
+      "id": "solari_vil_6",
+      "name_zh": "盐滩村",
+      "name_en": "Saltflats",
+      "kind": "village",
+      "faction_id": "solari",
+      "x": 62.0,
+      "z": 120.0,
+      "prosperity": 0.96,
+      "region_zh": "商人",
+      "description_zh": "铜湾沿岸的晒盐渔村。"
+    },
+    {
+      "id": "solari_vil_7",
+      "name_zh": "白砂村",
+      "name_en": "Whitesand",
+      "kind": "village",
+      "faction_id": "solari",
+      "x": 18.0,
+      "z": 104.0,
+      "prosperity": 0.96,
+      "region_zh": "商人",
+      "description_zh": "为琉璃港采掘石英白砂的聚落。"
+    },
+    {
+      "id": "solari_vil_8",
+      "name_zh": "靛蓝村",
+      "name_en": "Indigo Oasis",
+      "kind": "village",
+      "faction_id": "solari",
+      "x": 174.0,
+      "z": 68.0,
+      "prosperity": 0.96,
+      "region_zh": "日轮教",
+      "description_zh": "种植靛青与橄榄的绿洲农庄。"
     }
   ],
   "bandit_templates": [
@@ -506,14 +1484,25 @@
       "region_faction": "aurelia",
       "color_hex": "#7D6B5D",
       "ai_tier": 1,
-      "spawn_center": [-26.0, 4.0],
-      "spawn_radius": 38.0,
-      "patrol_radius": 24.0,
-      "target_count": 4,
+      "spawn_center": [
+        -90.0,
+        4.0
+      ],
+      "spawn_radius": 44.0,
+      "patrol_radius": 28.0,
+      "target_count": 6,
       "loot_mult": 0.85,
       "troop_pool": [
-        {"unit_id": "outlaw_looter", "min": 6, "max": 12},
-        {"unit_id": "outlaw_brigand", "min": 2, "max": 5}
+        {
+          "unit_id": "outlaw_looter",
+          "min": 6,
+          "max": 12
+        },
+        {
+          "unit_id": "outlaw_brigand",
+          "min": 2,
+          "max": 5
+        }
       ]
     },
     {
@@ -522,15 +1511,62 @@
       "region_faction": "aurelia",
       "color_hex": "#4D6A3B",
       "ai_tier": 2,
-      "spawn_center": [-38.0, -4.0],
-      "spawn_radius": 28.0,
-      "patrol_radius": 22.0,
-      "target_count": 3,
-      "loot_mult": 1.05,
+      "spawn_center": [
+        -134.0,
+        22.0
+      ],
+      "spawn_radius": 34.0,
+      "patrol_radius": 26.0,
+      "target_count": 5,
+      "loot_mult": 1.08,
       "troop_pool": [
-        {"unit_id": "outlaw_forest_poacher", "min": 5, "max": 9},
-        {"unit_id": "outlaw_forest_bandit", "min": 4, "max": 8},
-        {"unit_id": "outlaw_black_knight", "min": 1, "max": 2}
+        {
+          "unit_id": "outlaw_forest_poacher",
+          "min": 5,
+          "max": 9
+        },
+        {
+          "unit_id": "outlaw_forest_bandit",
+          "min": 4,
+          "max": 8
+        },
+        {
+          "unit_id": "outlaw_black_knight",
+          "min": 1,
+          "max": 2
+        }
+      ]
+    },
+    {
+      "id": "oathbreaker_mercs",
+      "name_zh": "叛逃佣兵",
+      "region_faction": "greystone",
+      "color_hex": "#4A6156",
+      "ai_tier": 3,
+      "spawn_center": [
+        -116.0,
+        48.0
+      ],
+      "spawn_radius": 28.0,
+      "patrol_radius": 24.0,
+      "target_count": 4,
+      "loot_mult": 1.32,
+      "troop_pool": [
+        {
+          "unit_id": "outlaw_oathbreaker_pikeman",
+          "min": 5,
+          "max": 9
+        },
+        {
+          "unit_id": "outlaw_mountain_crossbow",
+          "min": 3,
+          "max": 6
+        },
+        {
+          "unit_id": "outlaw_oathbreaker_veteran",
+          "min": 2,
+          "max": 4
+        }
       ]
     },
     {
@@ -539,15 +1575,30 @@
       "region_faction": "greystone",
       "color_hex": "#5C636B",
       "ai_tier": 2,
-      "spawn_center": [-54.0, 44.0],
-      "spawn_radius": 28.0,
-      "patrol_radius": 22.0,
-      "target_count": 3,
+      "spawn_center": [
+        -106.0,
+        92.0
+      ],
+      "spawn_radius": 38.0,
+      "patrol_radius": 26.0,
+      "target_count": 5,
       "loot_mult": 1.15,
       "troop_pool": [
-        {"unit_id": "outlaw_mountain_bandit", "min": 5, "max": 10},
-        {"unit_id": "outlaw_mountain_crossbow", "min": 3, "max": 7},
-        {"unit_id": "outlaw_oathbreaker_pikeman", "min": 2, "max": 5}
+        {
+          "unit_id": "outlaw_mountain_bandit",
+          "min": 5,
+          "max": 10
+        },
+        {
+          "unit_id": "outlaw_mountain_crossbow",
+          "min": 3,
+          "max": 7
+        },
+        {
+          "unit_id": "outlaw_oathbreaker_pikeman",
+          "min": 2,
+          "max": 4
+        }
       ]
     },
     {
@@ -556,15 +1607,62 @@
       "region_faction": "valgard",
       "color_hex": "#335B73",
       "ai_tier": 3,
-      "spawn_center": [-60.0, -44.0],
-      "spawn_radius": 26.0,
-      "patrol_radius": 22.0,
-      "target_count": 3,
-      "loot_mult": 1.45,
+      "spawn_center": [
+        -116.0,
+        -96.0
+      ],
+      "spawn_radius": 36.0,
+      "patrol_radius": 26.0,
+      "target_count": 5,
+      "loot_mult": 1.42,
       "troop_pool": [
-        {"unit_id": "outlaw_sea_novice", "min": 5, "max": 9},
-        {"unit_id": "outlaw_sea_raider", "min": 4, "max": 8},
-        {"unit_id": "outlaw_waveguard_raider", "min": 1, "max": 3}
+        {
+          "unit_id": "outlaw_sea_novice",
+          "min": 5,
+          "max": 9
+        },
+        {
+          "unit_id": "outlaw_sea_raider",
+          "min": 4,
+          "max": 8
+        },
+        {
+          "unit_id": "outlaw_waveguard_raider",
+          "min": 1,
+          "max": 3
+        }
+      ]
+    },
+    {
+      "id": "north_sea_privateers",
+      "name_zh": "北海私掠队",
+      "region_faction": "valgard",
+      "color_hex": "#2B4A62",
+      "ai_tier": 3,
+      "spawn_center": [
+        -140.0,
+        -52.0
+      ],
+      "spawn_radius": 32.0,
+      "patrol_radius": 26.0,
+      "target_count": 4,
+      "loot_mult": 1.48,
+      "troop_pool": [
+        {
+          "unit_id": "outlaw_sea_novice",
+          "min": 4,
+          "max": 8
+        },
+        {
+          "unit_id": "outlaw_sea_raider",
+          "min": 5,
+          "max": 9
+        },
+        {
+          "unit_id": "outlaw_waveguard_raider",
+          "min": 2,
+          "max": 4
+        }
       ]
     },
     {
@@ -573,15 +1671,57 @@
       "region_faction": "frostmarch",
       "color_hex": "#6E4A6B",
       "ai_tier": 2,
-      "spawn_center": [50.0, -42.0],
-      "spawn_radius": 28.0,
-      "patrol_radius": 22.0,
-      "target_count": 3,
-      "loot_mult": 1.25,
+      "spawn_center": [
+        36.0,
+        -92.0
+      ],
+      "spawn_radius": 36.0,
+      "patrol_radius": 26.0,
+      "target_count": 5,
+      "loot_mult": 1.22,
       "troop_pool": [
-        {"unit_id": "outlaw_tundra_bandit", "min": 5, "max": 10},
-        {"unit_id": "outlaw_tundra_poacher", "min": 3, "max": 7},
-        {"unit_id": "outlaw_sable_raider", "min": 1, "max": 3}
+        {
+          "unit_id": "outlaw_tundra_bandit",
+          "min": 5,
+          "max": 10
+        },
+        {
+          "unit_id": "outlaw_tundra_poacher",
+          "min": 3,
+          "max": 7
+        },
+        {
+          "unit_id": "outlaw_sable_raider",
+          "min": 1,
+          "max": 2
+        }
+      ]
+    },
+    {
+      "id": "sable_riders",
+      "name_zh": "黑貂骑",
+      "region_faction": "frostmarch",
+      "color_hex": "#4D334C",
+      "ai_tier": 3,
+      "spawn_center": [
+        96.0,
+        -72.0
+      ],
+      "spawn_radius": 32.0,
+      "patrol_radius": 28.0,
+      "target_count": 4,
+      "loot_mult": 1.4,
+      "troop_pool": [
+        {
+          "unit_id": "outlaw_tundra_poacher",
+          "min": 4,
+          "max": 8
+        },
+        {
+          "unit_id": "outlaw_sable_raider",
+          "min": 3,
+          "max": 6
+        }
       ]
     },
     {
@@ -590,15 +1730,57 @@
       "region_faction": "ashland",
       "color_hex": "#A84E32",
       "ai_tier": 3,
-      "spawn_center": [56.0, 8.0],
-      "spawn_radius": 28.0,
-      "patrol_radius": 26.0,
-      "target_count": 3,
-      "loot_mult": 1.35,
+      "spawn_center": [
+        150.0,
+        -14.0
+      ],
+      "spawn_radius": 38.0,
+      "patrol_radius": 30.0,
+      "target_count": 5,
+      "loot_mult": 1.32,
       "troop_pool": [
-        {"unit_id": "outlaw_steppe_bandit", "min": 5, "max": 10},
-        {"unit_id": "outlaw_steppe_raider", "min": 3, "max": 7},
-        {"unit_id": "outlaw_ruins_outrider", "min": 1, "max": 2}
+        {
+          "unit_id": "outlaw_steppe_bandit",
+          "min": 5,
+          "max": 10
+        },
+        {
+          "unit_id": "outlaw_steppe_raider",
+          "min": 3,
+          "max": 7
+        },
+        {
+          "unit_id": "outlaw_ruins_outrider",
+          "min": 1,
+          "max": 2
+        }
+      ]
+    },
+    {
+      "id": "ruins_outriders",
+      "name_zh": "废都游骑",
+      "region_faction": "ashland",
+      "color_hex": "#8F4028",
+      "ai_tier": 3,
+      "spawn_center": [
+        112.0,
+        20.0
+      ],
+      "spawn_radius": 26.0,
+      "patrol_radius": 24.0,
+      "target_count": 4,
+      "loot_mult": 1.42,
+      "troop_pool": [
+        {
+          "unit_id": "outlaw_steppe_raider",
+          "min": 4,
+          "max": 8
+        },
+        {
+          "unit_id": "outlaw_ruins_outrider",
+          "min": 3,
+          "max": 6
+        }
       ]
     },
     {
@@ -607,15 +1789,62 @@
       "region_faction": "solari",
       "color_hex": "#B87329",
       "ai_tier": 3,
-      "spawn_center": [44.0, 48.0],
-      "spawn_radius": 28.0,
-      "patrol_radius": 24.0,
-      "target_count": 3,
-      "loot_mult": 1.35,
+      "spawn_center": [
+        96.0,
+        92.0
+      ],
+      "spawn_radius": 44.0,
+      "patrol_radius": 30.0,
+      "target_count": 5,
+      "loot_mult": 1.36,
       "troop_pool": [
-        {"unit_id": "outlaw_desert_bandit", "min": 5, "max": 9},
-        {"unit_id": "outlaw_desert_raider", "min": 3, "max": 6},
-        {"unit_id": "outlaw_scorpion_marauder", "min": 1, "max": 3}
+        {
+          "unit_id": "outlaw_desert_bandit",
+          "min": 5,
+          "max": 9
+        },
+        {
+          "unit_id": "outlaw_desert_raider",
+          "min": 3,
+          "max": 6
+        },
+        {
+          "unit_id": "outlaw_scorpion_marauder",
+          "min": 1,
+          "max": 3
+        }
+      ]
+    },
+    {
+      "id": "crownlands_deserters",
+      "name_zh": "王畿逃兵",
+      "region_faction": "crownlands",
+      "color_hex": "#8A7348",
+      "ai_tier": 2,
+      "spawn_center": [
+        14.0,
+        18.0
+      ],
+      "spawn_radius": 26.0,
+      "patrol_radius": 22.0,
+      "target_count": 4,
+      "loot_mult": 1.18,
+      "troop_pool": [
+        {
+          "unit_id": "outlaw_looter",
+          "min": 3,
+          "max": 6
+        },
+        {
+          "unit_id": "outlaw_brigand",
+          "min": 4,
+          "max": 7
+        },
+        {
+          "unit_id": "outlaw_forger",
+          "min": 3,
+          "max": 6
+        }
       ]
     }
   ],
@@ -629,10 +1858,24 @@
       "ai_tier": 2,
       "target_guards": 14,
       "pack_animals": 4,
+      "preferred_goods": [
+        "grain",
+        "aurelia_wine",
+        "spiced_ale"
+      ],
       "guard_pool": [
-        {"unit_id": "aurelia_militia", "weight": 4},
-        {"unit_id": "aurelia_footman", "weight": 3},
-        {"unit_id": "aurelia_skirmisher", "weight": 3}
+        {
+          "unit_id": "aurelia_militia",
+          "weight": 4
+        },
+        {
+          "unit_id": "aurelia_footman",
+          "weight": 3
+        },
+        {
+          "unit_id": "aurelia_skirmisher",
+          "weight": 3
+        }
       ]
     },
     {
@@ -644,10 +1887,24 @@
       "ai_tier": 2,
       "target_guards": 14,
       "pack_animals": 4,
+      "preferred_goods": [
+        "greystone_iron",
+        "greystone_silver",
+        "cheese"
+      ],
       "guard_pool": [
-        {"unit_id": "greystone_spearman", "weight": 4},
-        {"unit_id": "greystone_crossbowman", "weight": 4},
-        {"unit_id": "greystone_trained_spearman", "weight": 2}
+        {
+          "unit_id": "greystone_spearman",
+          "weight": 4
+        },
+        {
+          "unit_id": "greystone_crossbowman",
+          "weight": 4
+        },
+        {
+          "unit_id": "greystone_trained_spearman",
+          "weight": 2
+        }
       ]
     },
     {
@@ -659,10 +1916,24 @@
       "ai_tier": 2,
       "target_guards": 14,
       "pack_animals": 4,
+      "preferred_goods": [
+        "smoked_fish",
+        "valgard_furs",
+        "valgard_mead"
+      ],
       "guard_pool": [
-        {"unit_id": "valgard_footman", "weight": 5},
-        {"unit_id": "valgard_warrior", "weight": 3},
-        {"unit_id": "valgard_huntsman", "weight": 2}
+        {
+          "unit_id": "valgard_footman",
+          "weight": 5
+        },
+        {
+          "unit_id": "valgard_warrior",
+          "weight": 3
+        },
+        {
+          "unit_id": "valgard_huntsman",
+          "weight": 2
+        }
       ]
     },
     {
@@ -674,24 +1945,49 @@
       "ai_tier": 2,
       "target_guards": 14,
       "pack_animals": 4,
+      "preferred_goods": [
+        "valgard_furs",
+        "frostmarch_timber",
+        "frostmarch_amber"
+      ],
       "guard_pool": [
-        {"unit_id": "frostmarch_footman", "weight": 4},
-        {"unit_id": "frostmarch_archer", "weight": 4},
-        {"unit_id": "frostmarch_veteran", "weight": 2}
+        {
+          "unit_id": "frostmarch_footman",
+          "weight": 4
+        },
+        {
+          "unit_id": "frostmarch_archer",
+          "weight": 4
+        },
+        {
+          "unit_id": "frostmarch_veteran",
+          "weight": 2
+        }
       ]
     },
     {
       "id": "caravan_ashland",
-      "name_zh": "赤原骏马商队",
+      "name_zh": "千马集商队",
       "faction_id": "ashland",
-      "home_settlement_id": "ashland_ordu",
+      "home_settlement_id": "ashland_town_3",
       "color_hex": "#D9B46A",
       "ai_tier": 2,
       "target_guards": 13,
       "pack_animals": 5,
+      "preferred_goods": [
+        "ashland_wool",
+        "ashland_leather",
+        "riding_horse"
+      ],
       "guard_pool": [
-        {"unit_id": "ashland_skirmisher", "weight": 5},
-        {"unit_id": "ashland_horseman", "weight": 4}
+        {
+          "unit_id": "ashland_skirmisher",
+          "weight": 5
+        },
+        {
+          "unit_id": "ashland_horseman",
+          "weight": 4
+        }
       ]
     },
     {
@@ -703,10 +1999,55 @@
       "ai_tier": 2,
       "target_guards": 15,
       "pack_animals": 5,
+      "preferred_goods": [
+        "solari_spices",
+        "solari_silk",
+        "dates",
+        "olive_oil"
+      ],
       "guard_pool": [
-        {"unit_id": "solari_footman", "weight": 4},
-        {"unit_id": "solari_skirmisher", "weight": 4},
-        {"unit_id": "solari_horseman", "weight": 2}
+        {
+          "unit_id": "solari_footman",
+          "weight": 4
+        },
+        {
+          "unit_id": "solari_skirmisher",
+          "weight": 4
+        },
+        {
+          "unit_id": "solari_horseman",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "id": "caravan_whitegull",
+      "name_zh": "白鸥同盟商队",
+      "faction_id": "whitegull",
+      "home_settlement_id": "whitegull_port",
+      "color_hex": "#7CC4CF",
+      "ai_tier": 2,
+      "target_guards": 15,
+      "pack_animals": 5,
+      "preferred_goods": [
+        "solari_silk",
+        "frostmarch_amber",
+        "greystone_silver",
+        "aurelia_wine"
+      ],
+      "guard_pool": [
+        {
+          "unit_id": "merc_swordsman",
+          "weight": 4
+        },
+        {
+          "unit_id": "merc_crossbowman",
+          "weight": 4
+        },
+        {
+          "unit_id": "merc_cavalry",
+          "weight": 2
+        }
       ]
     }
   ]

@@ -62,7 +62,7 @@ func _test_1_registry_factions_and_counts() -> void:
 
 	var ok: bool = true
 	ok = _assert_true(major.size() == 6, "Expected 6 major kingdoms, got %d" % major.size()) and ok
-	ok = _assert_true(all_f.size() == 9, "Expected 9 total factions, got %d" % all_f.size()) and ok
+	ok = _assert_true(all_f.size() == 10, "Expected 10 total factions, got %d" % all_f.size()) and ok
 	ok = _assert_true(outlaws.size() == 22, "Expected 22 outlaw units, got %d" % outlaws.size()) and ok
 	ok = _assert_true(crown.size() == 3, "Expected 3 crownlands units, got %d" % crown.size()) and ok
 	ok = _assert_true(mercs.size() == 8, "Expected 8 mercenary units, got %d" % mercs.size()) and ok

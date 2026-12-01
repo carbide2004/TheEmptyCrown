@@ -9,6 +9,8 @@ extends RefCounted
 const CAMPAIGN_DATA_PATH: String = "res://data/campaign_world.json"
 const HERO_DATA_PATH: String = "res://data/heroes.json"
 const DEFAULT_SAVE_PATH: String = "user://empty_crown_campaign_save.json"
+const LEGACY_SAVE_PATH: String = "user://calardia_campaign_save.json"
+const CURRENT_SAVE_SCHEMA_VERSION: int = 4
 const HOURS_PER_REAL_SECOND: float = 1.65
 const MAX_EVENT_LOG: int = 40
 
@@ -24,6 +26,7 @@ var skill_rules: Dictionary = {}
 var companion_templates: Array = []
 var bandit_boss_templates: Array = []
 var lord_templates: Array = []
+var neutral_dignitaries: Array = []
 var bandit_templates: Array = []
 var caravan_templates: Array = []
 
@@ -117,7 +120,25 @@ func load_static_data(p_registry: DataRegistry = null) -> bool:
 				companion_templates = hero_data.get("tavern_companions", []) as Array
 				bandit_boss_templates = hero_data.get("bandit_bosses", []) as Array
 				lord_templates = hero_data.get("kingdom_lords", []) as Array
+				neutral_dignitaries = hero_data.get("neutral_dignitaries", []) as Array
 	return true
+
+
+func get_settlement_dignitaries(settlement_id: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for d_var in neutral_dignitaries:
+		if d_var is Dictionary and String((d_var as Dictionary).get("settlement_id", "")) == settlement_id:
+			out.append(d_var as Dictionary)
+	return out
+
+
+func get_companion_name_by_id(comp_id: String) -> String:
+	if comp_id.is_empty():
+		return ""
+	for tmpl_var in companion_templates:
+		if tmpl_var is Dictionary and String((tmpl_var as Dictionary).get("id", "")) == comp_id:
+			return String((tmpl_var as Dictionary).get("name_zh", comp_id))
+	return comp_id
 
 
 func get_player_modifiers() -> Dictionary:
@@ -236,40 +257,93 @@ func start_tutorial_campaign(p_registry: DataRegistry = null) -> bool:
 	if not start_new_campaign("aurelia", "晨曦新兵佣兵团", 202601, p_registry):
 		return false
 	is_tutorial_campaign = true
+	_spawn_tutorial_bandit_near_player()
+	_log_event("新手演练启动！跟随右上角指引熟悉沙盘行军、进城补给与 3D 战场指挥。", "gold")
+	return true
+
+
+func _spawn_tutorial_bandit_near_player(existing_party: CampaignParty = null) -> CampaignParty:
+	if player == null:
+		return null
+	for b_existing in bandits:
+		if b_existing.id == "tutorial_bandits":
+			return b_existing
 
 	var spawn_pos: Vector2 = terrain.clamp_to_passable(player.pos + Vector2(12.0, 6.0))
-	for a_idx in range(12):
-		var ang: float = TAU * float(a_idx) / 12.0
-		var cand: Vector2 = player.pos + Vector2(cos(ang), sin(ang)) * 13.5
-		if not terrain.is_in_sea(cand.x, cand.y):
-			var clamped: Vector2 = terrain.clamp_to_passable(cand)
-			if clamped.distance_to(player.pos) >= 9.0:
-				spawn_pos = clamped
+	var found_spot: bool = false
+	for rad in [13.5, 10.5, 17.0, 8.5]:
+		for a_idx in range(12):
+			var ang: float = TAU * float(a_idx) / 12.0
+			var cand: Vector2 = player.pos + Vector2(cos(ang), sin(ang)) * rad
+			if terrain.is_passable(cand.x, cand.y) and terrain.is_segment_clear(player.pos, cand) and not terrain.find_path(player.pos, cand).is_empty():
+				spawn_pos = cand
+				found_spot = true
 				break
+		if found_spot:
+			break
+	if not found_spot:
+		var best_path_len: float = INF
+		for rad in [13.5, 10.5, 17.0, 8.5, 22.0]:
+			for a_idx in range(12):
+				var ang: float = TAU * float(a_idx) / 12.0
+				var cand: Vector2 = player.pos + Vector2(cos(ang), sin(ang)) * rad
+				if terrain.is_in_sea(cand.x, cand.y):
+					continue
+				var clamped: Vector2 = terrain.clamp_to_passable(cand)
+				if not terrain.is_passable(clamped.x, clamped.y) or clamped.distance_to(player.pos) < 6.0:
+					continue
+				var path: Array[Vector2] = terrain.find_path(player.pos, clamped)
+				if path.is_empty():
+					continue
+				var plen: float = 0.0
+				var prev: Vector2 = player.pos
+				for wp in path:
+					plen += prev.distance_to(wp)
+					prev = wp
+				if plen < best_path_len:
+					best_path_len = plen
+					spawn_pos = clamped
+					found_spot = true
 
-	var tb: CampaignParty = CampaignParty.new()
-	tb.id = "tutorial_bandits"
-	tb.name_zh = "河畔流寇（新手演练）"
-	tb.kind = "bandit"
-	tb.template_id = "looters"
-	tb.faction_id = "aurelia"
-	tb.color_hex = "#8C7456"
-	tb.ai_tier = 1
-	tb.loot_mult = 1.25
+	var tb: CampaignParty
+	if existing_party != null and existing_party.get_ready_troops() > 0:
+		tb = existing_party
+		tb.id = "tutorial_bandits"
+		tb.kind = "bandit"
+	else:
+		tb = CampaignParty.new()
+		tb.id = "tutorial_bandits"
+		tb.name_zh = "河畔流寇（新手演练）"
+		tb.kind = "bandit"
+		tb.template_id = "looters"
+		tb.faction_id = "aurelia"
+		tb.color_hex = "#8C7456"
+		tb.ai_tier = 1
+		tb.loot_mult = 1.25
+		if registry.has_unit("aurelia_levy"):
+			tb.add_troops("aurelia_levy", 7)
+		if registry.has_unit("greystone_tribesman"):
+			tb.add_troops("greystone_tribesman", 3)
+
 	tb.pos = spawn_pos
 	tb.home_pos = spawn_pos
 	tb.patrol_radius = 6.0
 	tb.target_pos = spawn_pos
+	tb.target_party_id = ""
+	tb.target_settlement_id = ""
+	tb.target_battle_id = ""
+	tb.active_battle_id = ""
+	tb.ai_state = "patrol"
+	tb.is_moving = false
+	tb.nav_path.clear()
 	tb.ai_rethink_timer = 5.0
-	if registry.has_unit("aurelia_levy"):
-		tb.add_troops("aurelia_levy", 7)
-	if registry.has_unit("greystone_tribesman"):
-		tb.add_troops("greystone_tribesman", 3)
+	tb.respawn_timer_hours = 0.0
+	tb.rest_timer_hours = 0.0
+	tb.encounter_cooldown = 0.0
 	if tb.get_total_troops() > 0:
 		bandits.insert(0, tb)
-
-	_log_event("新手演练启动！跟随右上角指引熟悉沙盘行军、进城补给与 3D 战场指挥。", "gold")
-	return true
+		return tb
+	return null
 
 
 func find_nearest_settlement(from_pos: Vector2, prefer_town: bool = true) -> CampaignSettlement:
@@ -317,9 +391,9 @@ func get_max_deployed_heroes() -> int:
 	return clampi(int(hero_rules.get("max_deployed_heroes", 3)), 1, 3)
 
 
-func get_player_vision_radius() -> float:
+func get_player_vision_radius(mods_override: Dictionary = {}) -> float:
 	var base_v: float = float(rules.get("player_vision_radius", 38.0))
-	var mods: Dictionary = get_player_modifiers()
+	var mods: Dictionary = mods_override if not mods_override.is_empty() else get_player_modifiers()
 	return base_v + float(mods.get("vision_bonus", 0.0))
 
 
@@ -415,7 +489,9 @@ func order_move_to(world_xz: Vector2) -> void:
 	player.target_party_id = ""
 	player.target_settlement_id = ""
 	player.target_battle_id = ""
-	player.is_moving = player.pos.distance_to(clamped) > 0.6
+	player.nav_path = terrain.find_path(player.pos, clamped)
+	player.nav_repath_timer = 4.0
+	player.is_moving = (not player.nav_path.is_empty()) and player.pos.distance_to(clamped) > 0.6
 
 
 func order_interact_settlement(settlement_id: String) -> void:
@@ -433,6 +509,8 @@ func order_interact_settlement(settlement_id: String) -> void:
 	player.target_settlement_id = s.id
 	player.target_party_id = ""
 	player.target_battle_id = ""
+	player.nav_path = terrain.find_path(player.pos, s.pos)
+	player.nav_repath_timer = 4.0
 	player.is_moving = true
 
 
@@ -452,6 +530,8 @@ func order_intercept_bandit(bandit_id: String) -> void:
 	player.target_settlement_id = ""
 	player.target_battle_id = ""
 	player.target_pos = b.pos
+	player.nav_path = terrain.find_path(player.pos, b.pos)
+	player.nav_repath_timer = 1.0
 	player.is_moving = true
 
 
@@ -473,6 +553,8 @@ func order_join_overworld_battle(battle_id: String) -> void:
 	player.target_party_id = ""
 	player.target_settlement_id = ""
 	player.target_pos = ob.pos
+	player.nav_path = terrain.find_path(player.pos, ob.pos)
+	player.nav_repath_timer = 2.0
 	player.is_moving = true
 
 
@@ -499,6 +581,7 @@ func stop_player() -> void:
 	player.target_party_id = ""
 	player.target_settlement_id = ""
 	player.target_battle_id = ""
+	player.nav_path.clear()
 
 
 func set_waiting_in_camp(enabled: bool) -> void:
@@ -616,21 +699,18 @@ func _step_player_movement(dh: float) -> void:
 			return
 
 	var moved_dist: float = 0.0
-	if dist <= maxf(0.45, move_dist):
+	if dist <= maxf(0.45, move_dist) and terrain.is_segment_clear(player.pos, player.target_pos):
 		if terrain.is_passable(player.target_pos.x, player.target_pos.y):
 			moved_dist = player.pos.distance_to(player.target_pos)
 			player.pos = player.target_pos
 		if player.target_party_id.is_empty() and player.target_battle_id.is_empty():
 			stop_player()
 	else:
-		var dir: Vector2 = to_tgt / dist
-		player.facing = dir
-		var next_pos: Vector2 = _move_with_terrain_slide(player.pos, dir, move_dist)
-		moved_dist = next_pos.distance_to(player.pos)
-		if moved_dist < 0.02:
+		var repath_int: float = 1.0 if not player.target_party_id.is_empty() else 4.0
+		moved_dist = _move_party_along_path(player, player.target_pos, move_dist, repath_int, dh)
+		var stall_eps: float = minf(0.015, move_dist * 0.25)
+		if moved_dist < stall_eps:
 			stop_player()
-		else:
-			player.pos = next_pos
 
 	# Learn-by-doing Scouting (and Mounted travel Riding) XP while marching
 	if moved_dist > 0.01:
@@ -716,8 +796,10 @@ func _lord_needs_replenish(lord: CampaignParty) -> bool:
 
 
 func _step_lords(dh: float) -> void:
-	var vision_r: float = float(rules.get("lord_vision_radius", 28.0))
+	var vision_r: float = float(rules.get("lord_vision_radius", 20.0))
+	var vision_r2: float = vision_r * vision_r
 	var enc_r: float = float(rules.get("encounter_radius", 3.4))
+	var bandit_str_cache: Dictionary = {}
 
 	for l in lords:
 		if l.respawn_timer_hours > 0.0:
@@ -740,7 +822,6 @@ func _step_lords(dh: float) -> void:
 				_replenish_lord_troops(l)
 			continue
 
-		var l_str: float = l.get_combat_strength(registry, hero_rules)
 		if _lord_needs_replenish(l):
 			var home_s: CampaignSettlement = _find_nearest_faction_settlement(l.faction_id, l.pos, l.home_settlement_id)
 			if home_s != null:
@@ -751,9 +832,11 @@ func _step_lords(dh: float) -> void:
 				if l.pos.distance_to(home_s.pos) <= float(rules.get("settlement_interact_radius", 4.2)):
 					l.rest_timer_hours = 10.0
 					l.is_moving = false
+					l.nav_path.clear()
 					continue
 		else:
-			# Hunt nearby bandits (or ride to rescue a caravan under attack!)
+			# Hunt nearby bandits (respecting home-realm guard for Crownlands Halberdiers!)
+			var l_str: float = -1.0
 			var best_b: CampaignParty = null
 			var best_score: float = INF
 			for b in bandits:
@@ -761,12 +844,22 @@ func _step_lords(dh: float) -> void:
 					continue
 				if b.encounter_cooldown > 0.0:
 					continue
-				var d_b: float = l.pos.distance_to(b.pos)
-				if d_b > vision_r:
+				if l.restrict_to_home_realm and b.pos.distance_to(l.home_pos) > l.patrol_radius + 8.0:
 					continue
+				var d2_b: float = l.pos.distance_squared_to(b.pos)
+				if d2_b > vision_r2:
+					continue
+				var d_b: float = sqrt(d2_b)
 				if b.faction_id != l.faction_id and not b.is_in_overworld_battle() and l.target_party_id != b.id and d_b > vision_r * 0.70:
 					continue
-				var b_str: float = b.get_combat_strength(registry, hero_rules)
+				if l_str < 0.0:
+					l_str = l.get_combat_strength(registry, hero_rules)
+				var b_str: float = 0.0
+				if bandit_str_cache.has(b.id):
+					b_str = float(bandit_str_cache[b.id])
+				else:
+					b_str = b.get_combat_strength(registry, hero_rules)
+					bandit_str_cache[b.id] = b_str
 				if l_str < b_str * 0.85:
 					continue
 				# Prefer bandits inside own realm or currently raiding a caravan
@@ -803,6 +896,7 @@ func _step_lords(dh: float) -> void:
 				if l.ai_rethink_timer <= 0.0 or l.pos.distance_to(l.target_pos) < 2.2:
 					l.ai_rethink_timer = rng.randf_range(6.0, 14.0)
 					l.target_pos = _pick_lord_patrol_target(l)
+					l.nav_path.clear()
 
 		var l_feat: Dictionary = terrain.get_terrain_features(l.pos.x, l.pos.y)
 		var l_spd: float = l.get_map_speed(registry, float(l_feat["move_speed_mult"]))
@@ -810,21 +904,21 @@ func _step_lords(dh: float) -> void:
 			l_spd *= 0.78
 		elif l.ai_state == "hunt":
 			l_spd *= 1.15
-		var to_tgt: Vector2 = l.target_pos - l.pos
-		var d_tgt: float = to_tgt.length()
+		var d_tgt: float = l.pos.distance_to(l.target_pos)
 		if d_tgt > 0.45:
-			var l_dir: Vector2 = to_tgt / d_tgt
-			l.facing = l_dir
-			l.is_moving = true
-			l.pos = _move_with_terrain_slide(l.pos, l_dir, minf(d_tgt, l_spd * dh))
+			var repath_i: float = 2.0 if l.ai_state == "hunt" else 7.0
+			var moved: float = _move_party_along_path(l, l.target_pos, minf(d_tgt, l_spd * dh), repath_i, dh)
+			l.is_moving = moved > 0.01
 		else:
 			l.is_moving = false
 
 
 func _step_caravans(dh: float) -> void:
-	var vision_r: float = float(rules.get("caravan_vision_radius", 20.0))
+	var vision_r: float = float(rules.get("caravan_vision_radius", 21.0))
+	var vision_r2: float = vision_r * vision_r
 	var interact_r: float = float(rules.get("settlement_interact_radius", 4.2))
 	var rest_h: float = float(rules.get("caravan_rest_hours", 6.0))
+	var bandit_str_cache: Dictionary = {}
 
 	for c in caravans:
 		if c.respawn_timer_hours > 0.0:
@@ -866,13 +960,14 @@ func _step_caravans(dh: float) -> void:
 			c.caravan_origin_id = dest_town.id
 			c.caravan_dest_id = ""
 			c.target_settlement_id = ""
+			c.nav_path.clear()
 			c.rest_timer_hours = rest_h
 			c.ai_state = "rest"
 			c.is_moving = false
 			continue
 
 		# Flee from stronger bandits spotted nearby
-		var c_str: float = c.get_combat_strength(registry, hero_rules)
+		var c_str: float = -1.0
 		var threat_b: CampaignParty = null
 		var threat_d: float = vision_r
 		for b in bandits:
@@ -880,8 +975,21 @@ func _step_caravans(dh: float) -> void:
 				continue
 			if b.encounter_cooldown > 0.0:
 				continue
-			var d_b: float = c.pos.distance_to(b.pos)
-			if d_b < threat_d and b.get_combat_strength(registry, hero_rules) >= c_str * 0.88:
+			var d2_b: float = c.pos.distance_squared_to(b.pos)
+			if d2_b >= vision_r2:
+				continue
+			var d_b: float = sqrt(d2_b)
+			if d_b >= threat_d:
+				continue
+			if c_str < 0.0:
+				c_str = c.get_combat_strength(registry, hero_rules)
+			var b_str: float = 0.0
+			if bandit_str_cache.has(b.id):
+				b_str = float(bandit_str_cache[b.id])
+			else:
+				b_str = b.get_combat_strength(registry, hero_rules)
+				bandit_str_cache[b.id] = b_str
+			if b_str >= c_str * 0.88:
 				threat_d = d_b
 				threat_b = b
 
@@ -897,13 +1005,11 @@ func _step_caravans(dh: float) -> void:
 		var c_spd: float = c.get_map_speed(registry, float(c_feat["move_speed_mult"]), item_catalog)
 		if c.ai_state == "flee":
 			c_spd *= 1.08
-		var to_tgt: Vector2 = c.target_pos - c.pos
-		var d_tgt: float = to_tgt.length()
+		var d_tgt: float = c.pos.distance_to(c.target_pos)
 		if d_tgt > 0.4:
-			var c_dir: Vector2 = to_tgt / d_tgt
-			c.facing = c_dir
-			c.is_moving = true
-			c.pos = _move_with_terrain_slide(c.pos, c_dir, minf(d_tgt, c_spd * dh))
+			var repath_i: float = 1.5 if c.ai_state == "flee" else 10.0
+			var moved: float = _move_party_along_path(c, c.target_pos, minf(d_tgt, c_spd * dh), repath_i, dh)
+			c.is_moving = moved > 0.01
 		else:
 			c.is_moving = false
 
@@ -987,6 +1093,8 @@ func caravan_buy_cargo_at_town(caravan: CampaignParty, town: CampaignSettlement)
 			score *= 1.45
 		if cat == "trade":
 			score *= 1.25
+		if caravan.preferred_goods.has(iid):
+			score *= 1.22
 		candidates.append({"id": iid, "spec": item, "score": score})
 
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -1040,9 +1148,9 @@ func caravan_buy_cargo_at_town(caravan: CampaignParty, town: CampaignSettlement)
 			if cnt <= 0:
 				continue
 			est_val += s.get_item_local_price_float(spec, item_catalog) * float(cnt)
-		# Small distance & variety modulation so caravans visit all 6 kingdoms organically
+		# Small distance & variety modulation so caravans visit neighboring & cross-kingdom towns organically
 		var dist_f: float = town.pos.distance_to(s.pos)
-		var score_t: float = est_val * rng.randf_range(0.92, 1.08) - dist_f * 0.65
+		var score_t: float = est_val * rng.randf_range(0.92, 1.08) - dist_f * 0.42
 		if score_t > best_val:
 			best_val = score_t
 			best_town = s
@@ -1052,6 +1160,7 @@ func caravan_buy_cargo_at_town(caravan: CampaignParty, town: CampaignSettlement)
 		caravan.caravan_dest_id = best_town.id
 		caravan.target_settlement_id = best_town.id
 		caravan.target_pos = best_town.pos
+		caravan.nav_path.clear()
 		caravan.ai_state = "trade"
 	_top_up_caravan_travel_rations(caravan)
 
@@ -1108,12 +1217,17 @@ func _step_bandits(dh: float) -> void:
 		if not is_tut_bandit and not reacted_to_player and b.encounter_cooldown <= 0.0:
 			var scary_lord: CampaignParty = null
 			var scary_d: float = vision_r * 0.85
+			var scary_d2: float = scary_d * scary_d
 			for l in lords:
 				if not l.is_active_on_map() or l.is_in_overworld_battle() or l.rest_timer_hours > 0.0:
 					continue
-				var dl: float = b.pos.distance_to(l.pos)
+				var dl2: float = b.pos.distance_squared_to(l.pos)
+				if dl2 >= scary_d2:
+					continue
+				var dl: float = sqrt(dl2)
 				if dl < scary_d and l.get_combat_strength(registry, hero_rules) >= b_str * 1.15:
 					scary_d = dl
+					scary_d2 = dl2
 					scary_lord = l
 			if scary_lord != null:
 				b.ai_state = "flee"
@@ -1122,14 +1236,19 @@ func _step_bandits(dh: float) -> void:
 			else:
 				var prey_c: CampaignParty = null
 				var prey_d: float = vision_r * 0.78
+				var prey_d2: float = prey_d * prey_d
 				for c in caravans:
 					if not c.is_active_on_map() or c.is_in_overworld_battle() or c.rest_timer_hours > 0.0:
 						continue
 					if c.encounter_cooldown > 0.0:
 						continue
-					var dc: float = b.pos.distance_to(c.pos)
+					var dc2: float = b.pos.distance_squared_to(c.pos)
+					if dc2 >= prey_d2:
+						continue
+					var dc: float = sqrt(dc2)
 					if dc < prey_d and b_str >= c.get_combat_strength(registry, hero_rules) * 1.04:
 						prey_d = dc
+						prey_d2 = dc2
 						prey_c = c
 				if prey_c != null:
 					b.ai_state = "chase"
@@ -1143,6 +1262,7 @@ func _step_bandits(dh: float) -> void:
 			if b.ai_rethink_timer <= 0.0 or b.pos.distance_to(b.target_pos) < 1.8:
 				b.ai_rethink_timer = rng.randf_range(5.0, 14.0)
 				b.target_pos = _pick_passable_point_near(b.home_pos, b.patrol_radius)
+				b.nav_path.clear()
 
 		var b_feat: Dictionary = terrain.get_terrain_features(b.pos.x, b.pos.y)
 		var b_spd: float = b.get_map_speed(registry, float(b_feat["move_speed_mult"]))
@@ -1150,13 +1270,11 @@ func _step_bandits(dh: float) -> void:
 			b_spd *= 0.45
 		elif b.ai_state == "patrol":
 			b_spd *= 0.62
-		var to_b_tgt: Vector2 = b.target_pos - b.pos
-		var d_tgt: float = to_b_tgt.length()
+		var d_tgt: float = b.pos.distance_to(b.target_pos)
 		if d_tgt > 0.35:
-			var b_dir: Vector2 = to_b_tgt / d_tgt
-			b.facing = b_dir
-			b.is_moving = true
-			b.pos = _move_with_terrain_slide(b.pos, b_dir, minf(d_tgt, b_spd * dh))
+			var repath_i: float = 1.6 if (b.ai_state == "chase" or b.ai_state == "flee") else 7.0
+			var moved: float = _move_party_along_path(b, b.target_pos, minf(d_tgt, b_spd * dh), repath_i, dh)
+			b.is_moving = moved > 0.01
 		else:
 			b.is_moving = false
 
@@ -1194,7 +1312,7 @@ func start_overworld_battle(side_a_party: CampaignParty, side_b_party: CampaignP
 
 	overworld_battles.append(ob)
 	if is_battle_spotted(ob) or side_a_party.kind == "caravan":
-		_log_event("⚔ %s 与 %s 爆发激战！可右键前往助战。" % [side_a_party.name_zh, side_b_party.name_zh], "warn")
+		_log_event("⚠ %s 与 %s 爆发激战！可右键前往助战。" % [side_a_party.name_zh, side_b_party.name_zh], "warn")
 	return ob
 
 
@@ -1211,7 +1329,7 @@ func _join_party_to_overworld_battle(ob: OverworldBattle, party: CampaignParty, 
 	else:
 		ob.side_b_initial_troops += party.get_ready_troops() + party.get_living_heroes().size()
 	if is_battle_spotted(ob):
-		_log_event("⚔ %s 驰援加入 %s 的战斗！" % [party.name_zh, ob.label_zh], "info")
+		_log_event("战报：%s 驰援加入 %s 的战斗！" % [party.name_zh, ob.label_zh], "info")
 
 
 func _step_overworld_battles(dh: float) -> void:
@@ -1378,7 +1496,7 @@ func _finalize_overworld_battle(ob: OverworldBattle) -> void:
 					raided_txt = "（劫走 %s）" % st_s
 				_log_event("⚠ 商道遇袭：%s 遭 %s 劫掠覆灭%s！" % [pa.name_zh, label_b, raided_txt], "danger")
 			elif pa.kind == "lord":
-				_log_event("⚔ %s 败于 %s 负伤退守领地重整军马！" % [pa.name_zh, label_b], "warn")
+				_log_event("战报：%s 败于 %s 负伤退守领地重整军马！" % [pa.name_zh, label_b], "warn")
 
 	_remove_overworld_battle_by_id(ob.id)
 	if pending_join_battle_id == ob.id:
@@ -1511,10 +1629,12 @@ func _process_daily_tick(day_idx: int) -> void:
 	var variety_bonus: float = player.get_food_morale_bonus(item_catalog, mods)
 	var fed: bool = player.consume_food(food_need, item_catalog)
 	var morale_cap: float = get_player_morale_cap(mods)
+	var comp_rel: Dictionary = player.get_companion_relationship_summary()
+	var comp_morale_delta: float = float(comp_rel.get("morale_delta", 0.0))
 	if fed:
 		var camp_morale_extra: float = float(mods.get("rest_morale_bonus", 0.0)) if waiting_in_camp else 0.0
 		var target_morale: float = clampf(
-			52.0 + variety_bonus * 1.9 + minf(12.0, float(player.renown) * 0.15) + float(mods.get("morale_target_bonus", 0.0)) + camp_morale_extra,
+			52.0 + variety_bonus * 1.9 + minf(12.0, float(player.renown) * 0.15) + float(mods.get("morale_target_bonus", 0.0)) + camp_morale_extra + comp_morale_delta,
 			40.0,
 			morale_cap
 		)
@@ -2035,6 +2155,14 @@ func hire_tavern_companion(settlement_id: String, hero_id: String) -> Dictionary
 	_log_event("%s（%s，Lv.%d）在 %s 酒馆加入了战团（-%d 第纳尔）！可按 C 任命为斥候/军需官/医官/工程师。" % [
 		h.name_zh, h.title_zh, h.level, s.name_zh, h.hire_cost
 	], "gold")
+	if not h.ally_id.is_empty():
+		var ally_h: CampaignHero = player.get_hero(h.ally_id)
+		if ally_h != null and ally_h.alive:
+			_log_event("同伴契合：%s 与 %s 志同道合，营地士气目标 +3！" % [h.name_zh, ally_h.name_zh], "good")
+	if not h.rival_id.is_empty():
+		var rival_h: CampaignHero = player.get_hero(h.rival_id)
+		if rival_h != null and rival_h.alive:
+			_log_event("同伴摩擦：%s 与 %s 立场宿怨已久，同营共处令士气目标 -3.5。" % [h.name_zh, rival_h.name_zh], "warn")
 	return {"ok": true, "hero_name_zh": h.name_zh, "gold_spent": h.hire_cost}
 
 
@@ -3481,7 +3609,10 @@ func to_dict() -> Dictionary:
 	for ob in overworld_battles:
 		ob_arr.append(ob.to_dict())
 	return {
-		"schema_version": 3,
+		"schema_version": CURRENT_SAVE_SCHEMA_VERSION,
+		"is_tutorial_campaign": is_tutorial_campaign,
+		"map_half_x": terrain.half_x,
+		"map_half_z": terrain.half_z,
 		"world_seed": world_seed,
 		"campaign_hours": campaign_hours,
 		"last_daily_tick_day": last_daily_tick_day,
@@ -3508,6 +3639,7 @@ func load_from_dict(d: Dictionary, p_registry: DataRegistry = null) -> bool:
 	rng = RandomNumberGenerator.new()
 	rng.seed = world_seed + int(d.get("campaign_hours", 8.0) * 10.0)
 
+	var save_ver: int = int(d.get("schema_version", 1))
 	campaign_hours = float(d.get("campaign_hours", 8.0))
 	last_daily_tick_day = int(d.get("last_daily_tick_day", int(floor(campaign_hours / 24.0))))
 	last_payroll_day = int(d.get("last_payroll_day", 0))
@@ -3523,17 +3655,67 @@ func load_from_dict(d: Dictionary, p_registry: DataRegistry = null) -> bool:
 	_next_bandit_seq = int(d.get("next_bandit_seq", 100))
 	_next_obattle_seq = int(d.get("next_obattle_seq", 1))
 
+	var saved_s_arr: Array = d.get("settlements", []) as Array
+	var canon_s_specs: Array = campaign_data.get("settlements", []) as Array
+	var needs_v011_migration: bool = (save_ver < CURRENT_SAVE_SCHEMA_VERSION) or (saved_s_arr.size() < canon_s_specs.size())
+	var coords_shifted: bool = false
+	var old_pos_by_sid: Dictionary = {}
+
 	settlements.clear()
 	settlement_by_id.clear()
 	var pads: Array[Vector2] = []
-	for s_var in (d.get("settlements", []) as Array):
-		var s: CampaignSettlement = CampaignSettlement.from_dict(s_var as Dictionary)
-		if s.kind == "town" and s.market_target_stock.is_empty():
-			# Migrate pre-v0.10.0 town save into full 3-category dynamic market
-			s.restock_town(registry, item_catalog, rng, true, rules)
-		settlements.append(s)
-		settlement_by_id[s.id] = s
-		pads.append(s.pos)
+
+	if needs_v011_migration and not canon_s_specs.is_empty():
+		var saved_s_by_id: Dictionary = {}
+		for s_var in saved_s_arr:
+			if s_var is Dictionary:
+				var sd: Dictionary = s_var as Dictionary
+				var sid: String = String(sd.get("id", ""))
+				if not sid.is_empty():
+					saved_s_by_id[sid] = CampaignSettlement.from_dict(sd)
+					old_pos_by_sid[sid] = (saved_s_by_id[sid] as CampaignSettlement).pos
+		if saved_s_arr.size() < canon_s_specs.size():
+			coords_shifted = true
+		if d.has("map_half_x") and float(d.get("map_half_x", 240.0)) < 200.0:
+			coords_shifted = true
+		for spec_var in canon_s_specs:
+			var spec: Dictionary = spec_var as Dictionary
+			var sid: String = String(spec.get("id", ""))
+			var canon_pos: Vector2 = Vector2(float(spec.get("x", 0.0)), float(spec.get("z", 0.0)))
+			var s: CampaignSettlement
+			if saved_s_by_id.has(sid):
+				s = saved_s_by_id[sid] as CampaignSettlement
+				if s.pos.distance_to(canon_pos) > 10.0:
+					coords_shifted = true
+				# Preserve dynamic market/recruits/bounty state while upgrading canonical v0.11.0 geography & lore
+				s.pos = canon_pos
+				s.name_zh = String(spec.get("name_zh", s.name_zh))
+				s.name_en = String(spec.get("name_en", s.name_en))
+				s.kind = String(spec.get("kind", s.kind))
+				s.faction_id = String(spec.get("faction_id", s.faction_id))
+				s.region_zh = String(spec.get("region_zh", s.region_zh))
+				s.description_zh = String(spec.get("description_zh", s.description_zh))
+				var nt_v: Variant = spec.get("notable", {})
+				if nt_v is Dictionary and not (nt_v as Dictionary).is_empty():
+					s.notable = (nt_v as Dictionary).duplicate(true)
+				if s.kind == "town" and s.market_target_stock.is_empty():
+					s.restock_town(registry, item_catalog, rng, true, rules)
+			else:
+				s = CampaignSettlement.create_from_spec(spec, registry, rules, item_catalog, rng)
+				if s.kind == "town":
+					s.offered_bounty = _generate_town_bounty(s)
+			settlements.append(s)
+			settlement_by_id[s.id] = s
+			pads.append(s.pos)
+	else:
+		for s_var in saved_s_arr:
+			var s: CampaignSettlement = CampaignSettlement.from_dict(s_var as Dictionary)
+			if s.kind == "town" and s.market_target_stock.is_empty():
+				# Migrate pre-v0.10.0 town save into full 3-category dynamic market
+				s.restock_town(registry, item_catalog, rng, true, rules)
+			settlements.append(s)
+			settlement_by_id[s.id] = s
+			pads.append(s.pos)
 	terrain.configure(campaign_data.get("map_bounds", {}) as Dictionary, pads)
 
 	var p_dict: Dictionary = d.get("player", {}) as Dictionary
@@ -3541,6 +3723,36 @@ func load_from_dict(d: Dictionary, p_registry: DataRegistry = null) -> bool:
 		return false
 	player = CampaignParty.from_dict(p_dict)
 	player.is_moving = false
+
+	# Smooth migration for pre-v0.11.0 135x100 coordinates -> 480x350 passable terrain
+	if coords_shifted:
+		var best_old_sid: String = ""
+		var best_old_d: float = 28.0
+		for old_sid_var in old_pos_by_sid.keys():
+			var old_sid: String = String(old_sid_var)
+			var old_p: Vector2 = old_pos_by_sid[old_sid] as Vector2
+			var d_old: float = player.pos.distance_to(old_p)
+			if d_old < best_old_d and settlement_by_id.has(old_sid):
+				best_old_d = d_old
+				best_old_sid = old_sid
+		if not best_old_sid.is_empty():
+			var new_anchor: CampaignSettlement = settlement_by_id[best_old_sid] as CampaignSettlement
+			var rel_off: Vector2 = (player.pos - (old_pos_by_sid[best_old_sid] as Vector2)).limit_length(12.0)
+			player.pos = terrain.clamp_to_passable(new_anchor.pos + rel_off)
+		else:
+			var scaled_p: Vector2 = Vector2(player.pos.x * (terrain.half_x / 135.0), player.pos.y * (terrain.half_z / 100.0))
+			player.pos = terrain.clamp_to_passable(scaled_p)
+		var nearest_conn_s: CampaignSettlement = find_nearest_settlement(player.pos, false)
+		if nearest_conn_s != null and terrain.find_path(player.pos, nearest_conn_s.pos).is_empty():
+			player.pos = terrain.clamp_to_passable(nearest_conn_s.pos)
+		player.target_pos = player.pos
+		player.target_party_id = ""
+		player.target_settlement_id = ""
+		player.target_battle_id = ""
+		player.nav_path.clear()
+	elif not terrain.is_passable(player.pos.x, player.pos.y):
+		player.pos = terrain.clamp_to_passable(player.pos)
+		player.target_pos = player.pos
 
 	# Smooth migration for pre-v0.9.5 saves without Hero roster
 	if player.get_player_hero() == null:
@@ -3570,6 +3782,10 @@ func load_from_dict(d: Dictionary, p_registry: DataRegistry = null) -> bool:
 		_log_event("旧版存档迁移：原行囊战利品已自动折算为 +%d 第纳尔。" % player._legacy_loot_gold, "gold")
 		player._legacy_loot_gold = 0
 
+	# Smooth migration for v0.11.0 companion renames, ally/rival links & 16-companion tavern roster
+	if needs_v011_migration:
+		_migrate_companions_v011()
+
 	# Validate Party Roles against living heroes
 	for rid_var in player.party_roles.keys():
 		var rid: String = String(rid_var)
@@ -3587,17 +3803,39 @@ func load_from_dict(d: Dictionary, p_registry: DataRegistry = null) -> bool:
 	if not any_tavern_comp and player.heroes.size() <= 1:
 		_populate_tavern_companions()
 
-	bandits.clear()
-	for b_var in (d.get("bandits", []) as Array):
-		bandits.append(CampaignParty.from_dict(b_var as Dictionary))
+	var saved_b_arr: Array = d.get("bandits", []) as Array
+	var saved_tutorial_bandit_dict: Dictionary = {}
+	for b_scan_var in saved_b_arr:
+		if b_scan_var is Dictionary and String((b_scan_var as Dictionary).get("id", "")) == "tutorial_bandits":
+			saved_tutorial_bandit_dict = b_scan_var as Dictionary
+			break
+	is_tutorial_campaign = bool(d.get("is_tutorial_campaign", not saved_tutorial_bandit_dict.is_empty()))
 
-	# v0.10.1 Living Continent restore + seamless migration from v0.9 / v0.10.0 saves
+	bandits.clear()
+	if coords_shifted:
+		_replenish_bandits(true)
+		if is_tutorial_campaign or not saved_tutorial_bandit_dict.is_empty():
+			var preserved_tb: CampaignParty = CampaignParty.from_dict(saved_tutorial_bandit_dict) if not saved_tutorial_bandit_dict.is_empty() else null
+			_spawn_tutorial_bandit_near_player(preserved_tb)
+	else:
+		for b_var in saved_b_arr:
+			var bp: CampaignParty = CampaignParty.from_dict(b_var as Dictionary)
+			if not terrain.is_passable(bp.pos.x, bp.pos.y):
+				bp.pos = terrain.clamp_to_passable(bp.pos)
+				bp.target_pos = bp.pos
+			bandits.append(bp)
+
+	# v0.10.1+ Living Continent restore + seamless migration from v0.9 / v0.10.0 / v0.10.3 saves
 	lords.clear()
 	var migrated_living: bool = false
+	var migrated_v011_world: bool = false
 	if d.has("lords") and d["lords"] is Array and not (d["lords"] as Array).is_empty():
 		for l_var in (d["lords"] as Array):
 			if l_var is Dictionary:
 				lords.append(CampaignParty.from_dict(l_var as Dictionary))
+		if needs_v011_migration and (lords.size() < lord_templates.size() or coords_shifted):
+			_migrate_lords_v011(coords_shifted)
+			migrated_v011_world = true
 	else:
 		_spawn_kingdom_lords()
 		migrated_living = true
@@ -3607,13 +3845,16 @@ func load_from_dict(d: Dictionary, p_registry: DataRegistry = null) -> bool:
 		for c_var in (d["caravans"] as Array):
 			if c_var is Dictionary:
 				caravans.append(CampaignParty.from_dict(c_var as Dictionary))
+		if needs_v011_migration and (caravans.size() < caravan_templates.size() or coords_shifted):
+			_migrate_caravans_v011(coords_shifted)
+			migrated_v011_world = true
 	else:
 		_spawn_kingdom_caravans()
 		migrated_living = true
 
 	overworld_battles.clear()
 	var valid_ob_map: Dictionary = {} # ob_id -> OverworldBattle
-	if d.has("overworld_battles") and d["overworld_battles"] is Array:
+	if not coords_shifted and d.has("overworld_battles") and d["overworld_battles"] is Array:
 		for ob_var in (d["overworld_battles"] as Array):
 			if ob_var is Dictionary:
 				var ob: OverworldBattle = OverworldBattle.from_dict(ob_var as Dictionary)
@@ -3658,6 +3899,8 @@ func load_from_dict(d: Dictionary, p_registry: DataRegistry = null) -> bool:
 			event_log.append((ev_var as Dictionary).duplicate(true))
 	if migrated_living:
 		_log_event("旧版存档已平滑升级：六国领主大军与跨城商队已启程驰骋穹下大陆！", "gold")
+	elif coords_shifted or migrated_v011_world:
+		_log_event("旧版存档已升级至 v0.11.0 完整穹下大陆：102 座据点、49 位领主、16 位同伴与山河隘口已全面开放！", "gold")
 	return true
 
 
@@ -3673,9 +3916,13 @@ func save_to_file(path: String = DEFAULT_SAVE_PATH) -> bool:
 
 
 func load_from_file(path: String = DEFAULT_SAVE_PATH, p_registry: DataRegistry = null) -> bool:
-	if not FileAccess.file_exists(path):
-		return false
-	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
+	var target_path: String = path
+	if not FileAccess.file_exists(target_path):
+		if path == DEFAULT_SAVE_PATH and FileAccess.file_exists(LEGACY_SAVE_PATH):
+			target_path = LEGACY_SAVE_PATH
+		else:
+			return false
+	var f: FileAccess = FileAccess.open(target_path, FileAccess.READ)
 	if f == null:
 		return false
 	var parsed: Variant = JSON.parse_string(f.get_as_text())
@@ -3686,12 +3933,289 @@ func load_from_file(path: String = DEFAULT_SAVE_PATH, p_registry: DataRegistry =
 
 
 static func has_save_file(path: String = DEFAULT_SAVE_PATH) -> bool:
-	return FileAccess.file_exists(path)
+	if FileAccess.file_exists(path):
+		return true
+	if path == DEFAULT_SAVE_PATH and FileAccess.file_exists(LEGACY_SAVE_PATH):
+		return true
+	return false
+
+
+func _migrate_companions_v011() -> void:
+	const LEGACY_COMP_REMAP: Dictionary = {
+		"comp_roland": "comp_godefroi",
+		"comp_temur": "comp_sukhe",
+	}
+	var spec_by_id: Dictionary = {}
+	for tmpl_var in companion_templates:
+		if tmpl_var is Dictionary:
+			var td: Dictionary = tmpl_var as Dictionary
+			spec_by_id[String(td.get("id", ""))] = td
+
+	# 1. Remap & backfill player's hired companions (preserving levels, XP, skills, perks, wounds)
+	var owned_ids: Dictionary = {}
+	for h in player.heroes:
+		if h.is_player:
+			continue
+		var was_renamed: bool = false
+		if LEGACY_COMP_REMAP.has(h.id):
+			var old_id: String = h.id
+			var new_id: String = String(LEGACY_COMP_REMAP[old_id])
+			h.id = new_id
+			was_renamed = true
+			for role_k in player.party_roles.keys():
+				if String(player.party_roles[role_k]) == old_id:
+					player.party_roles[role_k] = new_id
+			for bi in range(player.battle_heroes_pref.size()):
+				if player.battle_heroes_pref[bi] == old_id:
+					player.battle_heroes_pref[bi] = new_id
+			if player.battle_commander_hero_id == old_id:
+				player.battle_commander_hero_id = new_id
+		if spec_by_id.has(h.id):
+			var spec: Dictionary = spec_by_id[h.id] as Dictionary
+			if was_renamed:
+				h.name_zh = String(spec.get("name_zh", h.name_zh))
+				h.title_zh = String(spec.get("title_zh", h.title_zh))
+				h.bio_zh = String(spec.get("bio_zh", h.bio_zh))
+			h.clan_zh = String(spec.get("clan_zh", h.clan_zh))
+			h.home_town_id = String(spec.get("home_town_id", h.home_town_id))
+			h.ally_id = String(spec.get("ally_id", h.ally_id))
+			h.rival_id = String(spec.get("rival_id", h.rival_id))
+		owned_ids[h.id] = true
+
+	# 2. Deduplicate & backfill existing tavern companions across all towns
+	var placed_ids: Dictionary = {}
+	var towns: Array[CampaignSettlement] = []
+	for s in settlements:
+		if s.kind != "town":
+			continue
+		towns.append(s)
+		var kept: Array[CampaignHero] = []
+		for ch in s.tavern_companions:
+			var cid: String = ch.id
+			var remapped: bool = false
+			if LEGACY_COMP_REMAP.has(cid):
+				cid = String(LEGACY_COMP_REMAP[cid])
+				ch.id = cid
+				remapped = true
+			if owned_ids.has(cid) or placed_ids.has(cid) or not spec_by_id.has(cid):
+				continue
+			var cspec: Dictionary = spec_by_id[cid] as Dictionary
+			if remapped:
+				ch.name_zh = String(cspec.get("name_zh", ch.name_zh))
+				ch.title_zh = String(cspec.get("title_zh", ch.title_zh))
+				ch.bio_zh = String(cspec.get("bio_zh", ch.bio_zh))
+			ch.clan_zh = String(cspec.get("clan_zh", ch.clan_zh))
+			ch.home_town_id = String(cspec.get("home_town_id", ch.home_town_id))
+			ch.ally_id = String(cspec.get("ally_id", ch.ally_id))
+			ch.rival_id = String(cspec.get("rival_id", ch.rival_id))
+			kept.append(ch)
+			placed_ids[cid] = true
+		s.tavern_companions = kept
+
+	# 3. Populate newly introduced v0.11.0 companions into their home towns
+	if towns.is_empty():
+		return
+	var tidx: int = 0
+	for tmpl_var in companion_templates:
+		if not (tmpl_var is Dictionary):
+			continue
+		var tmpl: Dictionary = tmpl_var as Dictionary
+		var cid: String = String(tmpl.get("id", ""))
+		if cid.is_empty() or owned_ids.has(cid) or placed_ids.has(cid):
+			continue
+		var nh: CampaignHero = CampaignHero.create_from_template(tmpl, false)
+		var target_town: CampaignSettlement = null
+		if not nh.home_town_id.is_empty():
+			var ht: CampaignSettlement = get_settlement(nh.home_town_id)
+			if ht != null and ht.kind == "town":
+				target_town = ht
+		if target_town == null:
+			target_town = _find_faction_town(nh.faction_id)
+		if target_town == null:
+			target_town = towns[tidx % towns.size()]
+		target_town.tavern_companions.append(nh)
+		placed_ids[cid] = true
+		tidx += 1
+
+
+func _migrate_lords_v011(relocate: bool) -> void:
+	var existing_by_id: Dictionary = {}
+	for l in lords:
+		existing_by_id[l.id] = l
+	var rebuilt: Array[CampaignParty] = []
+	for spec_var in lord_templates:
+		if not (spec_var is Dictionary):
+			continue
+		var spec: Dictionary = spec_var as Dictionary
+		var lid: String = String(spec.get("id", ""))
+		if existing_by_id.has(lid):
+			var ex: CampaignParty = existing_by_id[lid] as CampaignParty
+			var fid: String = String(spec.get("faction_id", ex.faction_id))
+			var home_s: CampaignSettlement = get_settlement(String(spec.get("home_settlement_id", ex.home_settlement_id)))
+			if home_s == null:
+				home_s = _find_faction_town(fid)
+			ex.name_zh = "%s的部队" % String(spec.get("name_zh", "领主"))
+			ex.faction_id = fid
+			ex.home_settlement_id = home_s.id if home_s != null else ex.home_settlement_id
+			ex.home_pos = home_s.pos if home_s != null else ex.home_pos
+			ex.patrol_radius = float(spec.get("patrol_radius", ex.patrol_radius))
+			ex.target_troop_count = maxi(24, int(spec.get("target_troops", ex.target_troop_count)))
+			ex.restrict_to_home_realm = bool(spec.get("restrict_to_home_realm", false))
+			var lh: CampaignHero = ex.get_primary_lord_hero()
+			if lh != null:
+				lh.name_zh = String(spec.get("name_zh", lh.name_zh))
+				lh.title_zh = String(spec.get("title_zh", lh.title_zh))
+				lh.clan_zh = String(spec.get("clan_zh", lh.clan_zh))
+				lh.bio_zh = String(spec.get("bio_zh", lh.bio_zh))
+			if relocate or not terrain.is_passable(ex.pos.x, ex.pos.y):
+				ex.pos = _pick_passable_point_near(ex.home_pos, 11.0, 15.0)
+				ex.target_pos = _pick_lord_patrol_target(ex)
+				ex.target_party_id = ""
+				ex.target_settlement_id = ""
+				ex.target_battle_id = ""
+				ex.nav_path.clear()
+				ex.active_battle_id = ""
+				if ex.respawn_timer_hours <= 0.0 and ex.rest_timer_hours <= 0.0:
+					ex.ai_state = "patrol"
+			rebuilt.append(ex)
+		else:
+			rebuilt.append(_create_lord_from_spec(spec))
+	lords = rebuilt
+
+
+func _migrate_caravans_v011(relocate: bool) -> void:
+	var existing_by_id: Dictionary = {}
+	for c in caravans:
+		existing_by_id[c.id] = c
+	var start_gold: int = int(rules.get("caravan_starting_gold", 1200))
+	var rebuilt: Array[CampaignParty] = []
+	for spec_var in caravan_templates:
+		if not (spec_var is Dictionary):
+			continue
+		var spec: Dictionary = spec_var as Dictionary
+		var cid: String = String(spec.get("id", ""))
+		if existing_by_id.has(cid):
+			var ex: CampaignParty = existing_by_id[cid] as CampaignParty
+			var fid: String = String(spec.get("faction_id", ex.faction_id))
+			var home_s: CampaignSettlement = get_settlement(String(spec.get("home_settlement_id", ex.home_settlement_id)))
+			if home_s == null:
+				home_s = _find_faction_town(fid)
+			ex.name_zh = String(spec.get("name_zh", ex.name_zh))
+			ex.faction_id = fid
+			ex.home_settlement_id = home_s.id if home_s != null else ex.home_settlement_id
+			ex.home_pos = home_s.pos if home_s != null else ex.home_pos
+			ex.preferred_goods.clear()
+			for pg_var in (spec.get("preferred_goods", []) as Array):
+				ex.preferred_goods.append(String(pg_var))
+			if relocate or not terrain.is_passable(ex.pos.x, ex.pos.y):
+				ex.pos = terrain.clamp_to_passable(ex.home_pos + Vector2(2.6, -2.2))
+				ex.target_pos = ex.pos
+				ex.caravan_origin_id = ex.home_settlement_id
+				ex.caravan_dest_id = ""
+				ex.nav_path.clear()
+				ex.active_battle_id = ""
+				ex.ai_state = "rest"
+				ex.rest_timer_hours = rng.randf_range(1.5, 4.0)
+			rebuilt.append(ex)
+		else:
+			rebuilt.append(_create_caravan_from_spec(spec, start_gold))
+	caravans = rebuilt
 
 
 # =========================================================================
 # Internal Helpers
 # =========================================================================
+
+func _move_party_along_path(
+	party: CampaignParty,
+	dest: Vector2,
+	max_step: float,
+	repath_interval: float,
+	dh: float
+) -> float:
+	## Advances any campaign party along its AStarGrid2D route around mountain ridges & across bridges.
+	if party == null or max_step <= 0.0001:
+		return 0.0
+	var start_pos: Vector2 = party.pos
+	var direct_dist: float = start_pos.distance_to(dest)
+	if direct_dist <= 0.35:
+		party.nav_path.clear()
+		return 0.0
+
+	party.nav_repath_timer = maxf(0.0, party.nav_repath_timer - dh)
+
+	# Fast direct move when target is close & line-of-sight is completely passable (no river/ridge in between)
+	if party.nav_path.is_empty() and direct_dist <= 22.0 and terrain.is_segment_clear(start_pos, dest):
+		var dir_d: Vector2 = (dest - start_pos) / direct_dist
+		party.facing = dir_d
+		var next_d: Vector2 = _move_with_terrain_slide(start_pos, dir_d, minf(direct_dist, max_step))
+		party.pos = next_d
+		return next_d.distance_to(start_pos)
+
+	var need_repath: bool = false
+	if party.nav_path.is_empty():
+		# Only throttle retries when a previous find_path failed (handled via nav_repath_timer <= 0)
+		need_repath = party.nav_repath_timer <= 0.0
+	else:
+		var path_end: Vector2 = party.nav_path[party.nav_path.size() - 1]
+		if path_end.distance_to(dest) > 4.2 and party.nav_repath_timer <= 0.0:
+			need_repath = true
+
+	if need_repath:
+		party.nav_path = terrain.find_path(start_pos, dest)
+		party.nav_repath_timer = repath_interval if not party.nav_path.is_empty() else 1.8
+
+	if party.nav_path.is_empty():
+		# Fallback slide if destination was momentarily blocked
+		var dir_f: Vector2 = (dest - start_pos) / direct_dist
+		party.facing = dir_f
+		var alt_p: Vector2 = _move_with_terrain_slide(start_pos, dir_f, minf(direct_dist, max_step))
+		party.pos = alt_p
+		return alt_p.distance_to(start_pos)
+
+	var remaining: float = max_step
+	var guard_iters: int = 0
+	var did_inline_repath: bool = false
+	while remaining > 0.0001 and not party.nav_path.is_empty() and guard_iters < 10:
+		guard_iters += 1
+		var wp: Vector2 = party.nav_path[0]
+		var to_wp: Vector2 = wp - party.pos
+		var d_wp: float = to_wp.length()
+		if d_wp <= 0.45:
+			party.nav_path.remove_at(0)
+			if party.nav_path.is_empty() and party.pos.distance_to(dest) > 0.45 and not did_inline_repath:
+				did_inline_repath = true
+				party.nav_path = terrain.find_path(party.pos, dest)
+				party.nav_repath_timer = repath_interval if not party.nav_path.is_empty() else 1.8
+			continue
+		var step_d: float = minf(remaining, d_wp)
+		var dir_w: Vector2 = to_wp / d_wp
+		party.facing = dir_w
+		var cand: Vector2 = party.pos + dir_w * step_d
+		if terrain.is_passable(cand.x, cand.y):
+			party.pos = cand
+			remaining -= step_d
+			if step_d >= d_wp - 0.05:
+				party.nav_path.remove_at(0)
+		else:
+			var slide_p: Vector2 = _move_with_terrain_slide(party.pos, dir_w, step_d)
+			var slide_d: float = slide_p.distance_to(party.pos)
+			if slide_d > minf(0.02, step_d * 0.2):
+				party.pos = slide_p
+				remaining -= slide_d
+			elif not did_inline_repath:
+				did_inline_repath = true
+				party.nav_path = terrain.find_path(party.pos, dest)
+				party.nav_repath_timer = repath_interval if not party.nav_path.is_empty() else 1.8
+			else:
+				party.nav_path.clear()
+				party.nav_repath_timer = 1.8
+				break
+
+	if party.nav_path.is_empty():
+		party.nav_repath_timer = 0.0
+	return party.pos.distance_to(start_pos)
+
 
 func _move_with_terrain_slide(pos: Vector2, dir: Vector2, step_dist: float) -> Vector2:
 	var cand: Vector2 = pos + dir * step_dist
@@ -3723,45 +4247,49 @@ func _spawn_kingdom_lords() -> void:
 	for spec_var in lord_templates:
 		if not (spec_var is Dictionary):
 			continue
-		var spec: Dictionary = spec_var as Dictionary
-		var fid: String = String(spec.get("faction_id", "aurelia"))
-		var fdef: Dictionary = registry.get_faction(fid)
-		var home_sid: String = String(spec.get("home_settlement_id", ""))
-		var home_s: CampaignSettlement = get_settlement(home_sid)
-		if home_s == null:
-			home_s = _find_faction_town(fid)
-		var home_pos: Vector2 = home_s.pos if home_s != null else Vector2.ZERO
-		# Offset slightly from player spawn so Test 6 & fresh start never collide immediately
-		var spawn_pos: Vector2 = _pick_passable_point_near(home_pos, 11.0, 15.0)
+		lords.append(_create_lord_from_spec(spec_var as Dictionary))
 
-		var l: CampaignParty = CampaignParty.new()
-		l.id = String(spec.get("id", "lord_%s" % fid))
-		l.name_zh = "%s的部队" % String(spec.get("name_zh", "领主"))
-		l.kind = "lord"
-		l.template_id = l.id
-		l.faction_id = fid
-		l.color_hex = String(fdef.get("primary_color", "#D4A338"))
-		l.ai_tier = clampi(int(spec.get("ai_tier", 3)), 2, 5)
-		l.pos = spawn_pos
-		l.home_pos = home_pos
-		l.home_settlement_id = home_s.id if home_s != null else ""
-		l.patrol_radius = float(spec.get("patrol_radius", 32.0))
-		l.target_troop_count = maxi(24, int(spec.get("target_troops", 40)))
-		l.ai_state = "patrol"
-		l.ai_rethink_timer = rng.randf_range(3.0, 9.0)
-		l.target_pos = _pick_lord_patrol_target(l)
-		l.gold = 2400
 
-		var lh: CampaignHero = CampaignHero.create_lord_hero(spec)
-		l.heroes.append(lh)
+func _create_lord_from_spec(spec: Dictionary) -> CampaignParty:
+	var fid: String = String(spec.get("faction_id", "aurelia"))
+	var fdef: Dictionary = registry.get_faction(fid)
+	var home_sid: String = String(spec.get("home_settlement_id", ""))
+	var home_s: CampaignSettlement = get_settlement(home_sid)
+	if home_s == null:
+		home_s = _find_faction_town(fid)
+	var home_pos: Vector2 = home_s.pos if home_s != null else Vector2.ZERO
+	# Offset slightly from player spawn so Test 6 & fresh start never collide immediately
+	var spawn_pos: Vector2 = _pick_passable_point_near(home_pos, 11.0, 15.0)
 
-		l.lord_retinue_pool.clear()
-		for rp_var in (spec.get("retinue_pool", []) as Array):
-			if rp_var is Dictionary:
-				l.lord_retinue_pool.append((rp_var as Dictionary).duplicate(true))
-		_add_weighted_troops_from_pool(l, l.lord_retinue_pool, l.target_troop_count)
-		_seed_npc_party_supplies(l)
-		lords.append(l)
+	var l: CampaignParty = CampaignParty.new()
+	l.id = String(spec.get("id", "lord_%s" % fid))
+	l.name_zh = "%s的部队" % String(spec.get("name_zh", "领主"))
+	l.kind = "lord"
+	l.template_id = l.id
+	l.faction_id = fid
+	l.color_hex = String(fdef.get("primary_color", "#D4A338"))
+	l.ai_tier = clampi(int(spec.get("ai_tier", 3)), 2, 5)
+	l.pos = spawn_pos
+	l.home_pos = home_pos
+	l.home_settlement_id = home_s.id if home_s != null else ""
+	l.patrol_radius = float(spec.get("patrol_radius", 32.0))
+	l.target_troop_count = maxi(24, int(spec.get("target_troops", 40)))
+	l.restrict_to_home_realm = bool(spec.get("restrict_to_home_realm", false))
+	l.ai_state = "patrol"
+	l.ai_rethink_timer = rng.randf_range(3.0, 9.0)
+	l.target_pos = _pick_lord_patrol_target(l)
+	l.gold = 2400
+
+	var lh: CampaignHero = CampaignHero.create_lord_hero(spec)
+	l.heroes.append(lh)
+
+	l.lord_retinue_pool.clear()
+	for rp_var in (spec.get("retinue_pool", []) as Array):
+		if rp_var is Dictionary:
+			l.lord_retinue_pool.append((rp_var as Dictionary).duplicate(true))
+	_add_weighted_troops_from_pool(l, l.lord_retinue_pool, l.target_troop_count)
+	_seed_npc_party_supplies(l)
+	return l
 
 
 func _spawn_kingdom_caravans() -> void:
@@ -3770,45 +4298,51 @@ func _spawn_kingdom_caravans() -> void:
 	for spec_var in caravan_templates:
 		if not (spec_var is Dictionary):
 			continue
-		var spec: Dictionary = spec_var as Dictionary
-		var fid: String = String(spec.get("faction_id", "aurelia"))
-		var home_sid: String = String(spec.get("home_settlement_id", ""))
-		var home_s: CampaignSettlement = get_settlement(home_sid)
-		if home_s == null:
-			home_s = _find_faction_town(fid)
-		var home_pos: Vector2 = home_s.pos if home_s != null else Vector2.ZERO
-		var spawn_pos: Vector2 = terrain.clamp_to_passable(home_pos + Vector2(2.6, -2.2))
+		caravans.append(_create_caravan_from_spec(spec_var as Dictionary, start_gold))
 
-		var c: CampaignParty = CampaignParty.new()
-		c.id = String(spec.get("id", "caravan_%s" % fid))
-		c.name_zh = String(spec.get("name_zh", "王国商队"))
-		c.kind = "caravan"
-		c.template_id = c.id
-		c.faction_id = fid
-		c.color_hex = String(spec.get("color_hex", "#D9B46A"))
-		c.ai_tier = int(spec.get("ai_tier", 2))
-		c.pos = spawn_pos
-		c.home_pos = home_pos
-		c.home_settlement_id = home_s.id if home_s != null else ""
-		c.caravan_origin_id = c.home_settlement_id
-		c.target_troop_count = maxi(10, int(spec.get("target_guards", 14)))
-		c.gold = start_gold
-		c.ai_state = "rest"
-		# Brief initial loading rest so fresh-start market snapshots remain untouched until time flows
-		c.rest_timer_hours = rng.randf_range(1.5, 4.5)
-		c.target_pos = spawn_pos
 
-		var pack_n: int = maxi(2, int(spec.get("pack_animals", 4)))
-		if item_catalog.has_item("pack_mule"):
-			c.add_item("pack_mule", pack_n)
+func _create_caravan_from_spec(spec: Dictionary, start_gold: int) -> CampaignParty:
+	var fid: String = String(spec.get("faction_id", "aurelia"))
+	var home_sid: String = String(spec.get("home_settlement_id", ""))
+	var home_s: CampaignSettlement = get_settlement(home_sid)
+	if home_s == null:
+		home_s = _find_faction_town(fid)
+	var home_pos: Vector2 = home_s.pos if home_s != null else Vector2.ZERO
+	var spawn_pos: Vector2 = terrain.clamp_to_passable(home_pos + Vector2(2.6, -2.2))
 
-		c.lord_retinue_pool.clear()
-		for gp_var in (spec.get("guard_pool", []) as Array):
-			if gp_var is Dictionary:
-				c.lord_retinue_pool.append((gp_var as Dictionary).duplicate(true))
-		_add_weighted_troops_from_pool(c, c.lord_retinue_pool, c.target_troop_count)
-		_top_up_caravan_travel_rations(c)
-		caravans.append(c)
+	var c: CampaignParty = CampaignParty.new()
+	c.id = String(spec.get("id", "caravan_%s" % fid))
+	c.name_zh = String(spec.get("name_zh", "王国商队"))
+	c.kind = "caravan"
+	c.template_id = c.id
+	c.faction_id = fid
+	c.color_hex = String(spec.get("color_hex", "#D9B46A"))
+	c.ai_tier = int(spec.get("ai_tier", 2))
+	c.pos = spawn_pos
+	c.home_pos = home_pos
+	c.home_settlement_id = home_s.id if home_s != null else ""
+	c.caravan_origin_id = c.home_settlement_id
+	c.target_troop_count = maxi(10, int(spec.get("target_guards", 14)))
+	c.gold = start_gold
+	c.ai_state = "rest"
+	# Brief initial loading rest so fresh-start market snapshots remain untouched until time flows
+	c.rest_timer_hours = rng.randf_range(1.5, 4.5)
+	c.target_pos = spawn_pos
+
+	var pack_n: int = maxi(2, int(spec.get("pack_animals", 4)))
+	if item_catalog.has_item("pack_mule"):
+		c.add_item("pack_mule", pack_n)
+
+	c.lord_retinue_pool.clear()
+	for gp_var in (spec.get("guard_pool", []) as Array):
+		if gp_var is Dictionary:
+			c.lord_retinue_pool.append((gp_var as Dictionary).duplicate(true))
+	c.preferred_goods.clear()
+	for pg_var in (spec.get("preferred_goods", []) as Array):
+		c.preferred_goods.append(String(pg_var))
+	_add_weighted_troops_from_pool(c, c.lord_retinue_pool, c.target_troop_count)
+	_top_up_caravan_travel_rations(c)
+	return c
 
 
 func _replenish_lord_troops(lord: CampaignParty) -> void:
@@ -4019,11 +4553,11 @@ func _spawn_bandit_from_template(tmpl: Dictionary) -> CampaignParty:
 	if b.get_total_troops() <= 0:
 		return null
 
-	var max_bosses: int = int(hero_rules.get("max_bandit_bosses_on_map", 2))
+	var max_bosses: int = int(hero_rules.get("max_bandit_bosses_on_map", 4))
 	var boss_chance: float = float(hero_rules.get("bandit_boss_spawn_chance", 0.14))
 	if not bandit_boss_templates.is_empty() and _count_bandit_bosses_on_map() < max_bosses and b.get_total_troops() >= 12:
 		if rng.randf() < boss_chance:
-			var boss_tmpl: Dictionary = _pick_bandit_boss_template(b.faction_id)
+			var boss_tmpl: Dictionary = _pick_bandit_boss_template(b.faction_id, b.template_id)
 			if not boss_tmpl.is_empty():
 				var boss_h: CampaignHero = CampaignHero.create_from_template(boss_tmpl, true, "boss_%s_%d" % [b.id, _next_bandit_seq])
 				b.heroes.append(boss_h)
@@ -4251,7 +4785,16 @@ func _count_bandit_bosses_on_map() -> int:
 	return n
 
 
-func _pick_bandit_boss_template(region_faction: String) -> Dictionary:
+func _pick_bandit_boss_template(region_faction: String, bandit_template_id: String = "") -> Dictionary:
+	if not bandit_template_id.is_empty():
+		var exact_matches: Array[Dictionary] = []
+		for tmpl_var in bandit_boss_templates:
+			var tmpl: Dictionary = tmpl_var as Dictionary
+			var bts: Array = tmpl.get("bandit_templates", []) as Array
+			if bts.has(bandit_template_id):
+				exact_matches.append(tmpl)
+		if not exact_matches.is_empty():
+			return exact_matches[rng.randi_range(0, exact_matches.size() - 1)]
 	var matches: Array[Dictionary] = []
 	for tmpl_var in bandit_boss_templates:
 		var tmpl: Dictionary = tmpl_var as Dictionary
@@ -4277,7 +4820,13 @@ func _populate_tavern_companions() -> void:
 	for tmpl_var in companion_templates:
 		var tmpl: Dictionary = tmpl_var as Dictionary
 		var h: CampaignHero = CampaignHero.create_from_template(tmpl, false)
-		var target_town: CampaignSettlement = _find_faction_town(h.faction_id)
+		var target_town: CampaignSettlement = null
+		if not h.home_town_id.is_empty():
+			var ht: CampaignSettlement = get_settlement(h.home_town_id)
+			if ht != null and ht.kind == "town":
+				target_town = ht
+		if target_town == null:
+			target_town = _find_faction_town(h.faction_id)
 		if target_town == null:
 			target_town = towns[town_idx % towns.size()]
 		target_town.tavern_companions.append(h)
@@ -4317,11 +4866,16 @@ func _generate_town_bounty(town: CampaignSettlement) -> Dictionary:
 	var req_n: int = rng.randi_range(2, 3)
 	var reward_g: int = 240 + req_n * 110
 	var reward_r: int = 8 + req_n * 4
+	var tgt_fac: String = town.faction_id
+	var tgt_lbl: String = "%s境内盗匪" % fname
+	if town.faction_id == "whitegull":
+		tgt_fac = ""
+		tgt_lbl = "沿海与商道流寇盗匪"
 	return {
 		"issuer_settlement_id": town.id,
 		"issuer_name_zh": town.name_zh,
-		"target_faction": town.faction_id,
-		"target_label_zh": "%s境内盗匪" % fname,
+		"target_faction": tgt_fac,
+		"target_label_zh": tgt_lbl,
 		"required": req_n,
 		"progress": 0,
 		"reward_gold": reward_g,

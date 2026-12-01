@@ -1,0 +1,584 @@
+{
+  "schema_version": 1,
+  "map_bounds": {
+    "half_x": 240.0,
+    "half_z": 175.0,
+    "continent_rx": 202.0,
+    "continent_rz": 144.0,
+    "sea_level": 0.0
+  },
+  "navigation": {
+    "cell_size": 2.5,
+    "mountain_block_env": 4.4,
+    "major_river_block_half_width": 2.6,
+    "settlement_pad_clear_radius": 5.0,
+    "road_pass_clear_radius": 3.0,
+    "road_cost_mult": 0.62
+  },
+  "coastline": {
+    "rx": 202.0,
+    "rz": 144.0,
+    "bays": [
+      {"id": "copper_bay", "x": -12.0, "z": 134.0, "rx": 26.0, "rz": 30.0, "amp": 0.24},
+      {"id": "dusk_bay", "x": -196.0, "z": 16.0, "rx": 24.0, "rz": 36.0, "amp": 0.14},
+      {"id": "wave_bay", "x": -16.0, "z": -144.0, "rx": 28.0, "rz": 24.0, "amp": 0.17}
+    ],
+    "bulges": [
+      {"id": "whitegull_pen", "x": -186.0, "z": -34.0, "rx": 23.0, "rz": 21.0, "amp": 0.13},
+      {"id": "nw_bulge", "x": -128.0, "z": -106.0, "rx": 36.0, "rz": 31.0, "amp": 0.14},
+      {"id": "ne_bulge", "x": 128.0, "z": -92.0, "rx": 35.0, "rz": 29.0, "amp": 0.09},
+      {"id": "east_bulge", "x": 188.0, "z": 8.0, "rx": 35.0, "rz": 62.0, "amp": 0.08},
+      {"id": "sw_bulge", "x": -158.0, "z": 92.0, "rx": 36.0, "rz": 35.0, "amp": 0.09},
+      {"id": "se_bulge", "x": 146.0, "z": 98.0, "rx": 46.0, "rz": 36.0, "amp": 0.11}
+    ],
+    "skerries": [
+      {"x": -162.0, "z": -126.0, "rx": 8.5, "rz": 5.0, "amp": 0.105},
+      {"x": -196.0, "z": 28.0, "rx": 6.0, "rz": 9.5, "amp": 0.095},
+      {"x": -14.0, "z": 144.0, "rx": 7.5, "rz": 4.2, "amp": 0.092}
+    ]
+  },
+  "mountains": [
+    {
+      "id": "dragonspine_main",
+      "name_zh": "龙脊山主脉",
+      "half_width": 9.5,
+      "peak_height": 8.6,
+      "blocks_movement": true,
+      "points": [[-36.0, -138.0], [-34.0, -112.0], [-32.0, -84.0], [-31.0, -64.0]]
+    },
+    {
+      "id": "dragonspine_nw_spur",
+      "name_zh": "龙脊山西北支脉",
+      "half_width": 6.2,
+      "peak_height": 4.4,
+      "blocks_movement": false,
+      "points": [[-34.0, -112.0], [-48.0, -104.0]]
+    },
+    {
+      "id": "dragonspine_sw_spur",
+      "name_zh": "龙脊山西南麓",
+      "half_width": 6.5,
+      "peak_height": 4.2,
+      "blocks_movement": false,
+      "points": [[-32.0, -84.0], [-44.0, -68.0], [-54.0, -52.0]]
+    },
+    {
+      "id": "eastgate_north",
+      "name_zh": "东门山北段",
+      "half_width": 7.8,
+      "peak_height": 8.0,
+      "blocks_movement": true,
+      "points": [[52.0, -40.0], [50.0, -26.0], [52.0, -14.0]]
+    },
+    {
+      "id": "eastgate_ne_shoulder",
+      "name_zh": "东门山东北肩",
+      "half_width": 5.6,
+      "peak_height": 4.0,
+      "blocks_movement": false,
+      "points": [[52.0, -40.0], [66.0, -34.0]]
+    },
+    {
+      "id": "eastgate_south",
+      "name_zh": "东门山南段",
+      "half_width": 8.2,
+      "peak_height": 8.0,
+      "blocks_movement": true,
+      "points": [[53.0, 10.0], [49.0, 24.0], [48.0, 39.0]]
+    },
+    {
+      "id": "eastgate_se_shoulder",
+      "name_zh": "东门山东南肩",
+      "half_width": 5.8,
+      "peak_height": 4.0,
+      "blocks_movement": false,
+      "points": [[49.0, 24.0], [64.0, 26.0], [72.0, 30.0]]
+    },
+    {
+      "id": "seven_valleys_north",
+      "name_zh": "七谷山北脊",
+      "half_width": 7.2,
+      "peak_height": 5.8,
+      "blocks_movement": true,
+      "points": [[-162.0, 56.0], [-136.0, 58.0], [-112.0, 60.0], [-86.0, 64.0]]
+    },
+    {
+      "id": "seven_valleys_central",
+      "name_zh": "七谷山中脊",
+      "half_width": 8.5,
+      "peak_height": 6.4,
+      "blocks_movement": true,
+      "points": [[-156.0, 94.0], [-130.0, 92.0], [-102.0, 94.0], [-74.0, 92.0]]
+    },
+    {
+      "id": "seven_valleys_south",
+      "name_zh": "七谷山南脊",
+      "half_width": 7.5,
+      "peak_height": 5.2,
+      "blocks_movement": true,
+      "points": [[-124.0, 114.0], [-98.0, 114.0], [-78.0, 110.0]]
+    },
+    {
+      "id": "redridge_north",
+      "name_zh": "赤脊山北段",
+      "half_width": 8.2,
+      "peak_height": 6.8,
+      "blocks_movement": true,
+      "points": [[-26.0, 62.0], [-24.0, 82.0]]
+    },
+    {
+      "id": "redridge_south",
+      "name_zh": "赤脊山南段",
+      "half_width": 8.2,
+      "peak_height": 6.8,
+      "blocks_movement": true,
+      "points": [[-24.0, 108.0], [-22.0, 120.0]]
+    },
+    {
+      "id": "whitecrown_main",
+      "name_zh": "白冠岭主脉",
+      "half_width": 10.5,
+      "peak_height": 8.0,
+      "blocks_movement": true,
+      "points": [[76.0, -138.0], [104.0, -124.0], [132.0, -108.0], [156.0, -86.0]]
+    },
+    {
+      "id": "whitecrown_spur_w",
+      "name_zh": "白冠岭西麓",
+      "half_width": 6.5,
+      "peak_height": 4.8,
+      "blocks_movement": false,
+      "points": [[104.0, -124.0], [112.0, -104.0]]
+    },
+    {
+      "id": "whitecrown_spur_e",
+      "name_zh": "白冠岭东麓",
+      "half_width": 6.5,
+      "peak_height": 4.4,
+      "blocks_movement": false,
+      "points": [[132.0, -108.0], [126.0, -84.0]]
+    },
+    {
+      "id": "gale_plateau_main",
+      "name_zh": "烈风台地主崖",
+      "half_width": 9.5,
+      "peak_height": 5.2,
+      "blocks_movement": true,
+      "points": [[122.0, 86.0], [144.0, 90.0], [166.0, 92.0], [178.0, 104.0]]
+    },
+    {
+      "id": "gale_plateau_south",
+      "name_zh": "烈风台地南峡",
+      "half_width": 7.5,
+      "peak_height": 4.4,
+      "blocks_movement": false,
+      "points": [[140.0, 92.0], [134.0, 112.0], [122.0, 120.0]]
+    },
+    {
+      "id": "west_aurelia_hills",
+      "name_zh": "西陲丘陵",
+      "half_width": 6.0,
+      "peak_height": 3.0,
+      "blocks_movement": false,
+      "points": [[-144.0, 30.0], [-126.0, 36.0]]
+    },
+    {
+      "id": "valgard_fjord_cliffs",
+      "name_zh": "瓦尔加峡湾崖",
+      "half_width": 6.5,
+      "peak_height": 3.5,
+      "blocks_movement": false,
+      "points": [[-156.0, -78.0], [-138.0, -86.0], [-124.0, -106.0]]
+    },
+    {
+      "id": "east_steppe_hills",
+      "name_zh": "东原丘陵",
+      "half_width": 7.2,
+      "peak_height": 3.4,
+      "blocks_movement": false,
+      "points": [[152.0, -32.0], [172.0, -18.0], [186.0, -6.0]]
+    }
+  ],
+  "rivers": [
+    {
+      "id": "caelis_river",
+      "name_zh": "塞莱斯河",
+      "start_width": 1.6,
+      "end_width": 4.4,
+      "is_major": true,
+      "blocks_movement": true,
+      "points": [[-18.0, -106.0], [-15.0, -84.0], [-14.0, -60.0], [-10.0, -34.0], [-6.0, -16.0], [-11.0, 2.0], [-3.0, 22.0], [2.0, 44.0], [-3.0, 70.0], [-1.0, 96.0], [-6.0, 120.0]]
+    },
+    {
+      "id": "caelis_delta_east",
+      "name_zh": "塞莱斯东汊",
+      "start_width": 2.0,
+      "end_width": 3.0,
+      "is_major": false,
+      "blocks_movement": false,
+      "points": [[-1.0, 96.0], [5.0, 109.0], [3.0, 124.0]]
+    },
+    {
+      "id": "golden_lion_brook",
+      "name_zh": "金狮溪",
+      "start_width": 1.0,
+      "end_width": 2.2,
+      "is_major": false,
+      "blocks_movement": false,
+      "points": [[-128.0, -22.0], [-108.0, -12.0], [-86.0, -14.0], [-68.0, -2.0], [-46.0, 6.0], [-26.0, 4.0], [-11.0, 2.0]]
+    },
+    {
+      "id": "laverne_brook",
+      "name_zh": "拉韦讷溪",
+      "start_width": 1.0,
+      "end_width": 1.8,
+      "is_major": false,
+      "blocks_movement": false,
+      "points": [[-122.0, 36.0], [-98.0, 40.0], [-74.0, 28.0], [-46.0, 32.0], [-18.0, 36.0], [1.0, 38.0]]
+    },
+    {
+      "id": "eastgate_west_stream",
+      "name_zh": "东门西溪",
+      "start_width": 1.0,
+      "end_width": 1.7,
+      "is_major": false,
+      "blocks_movement": false,
+      "points": [[36.0, 38.0], [20.0, 44.0], [2.0, 44.0]]
+    },
+    {
+      "id": "frostbrook",
+      "name_zh": "霜溪",
+      "start_width": 1.4,
+      "end_width": 3.4,
+      "is_major": true,
+      "blocks_movement": true,
+      "points": [[102.0, -104.0], [84.0, -90.0], [68.0, -76.0], [54.0, -64.0], [42.0, -52.0], [30.0, -40.0], [14.0, -36.0], [-10.0, -34.0]]
+    },
+    {
+      "id": "yew_creek",
+      "name_zh": "紫杉支流",
+      "start_width": 1.0,
+      "end_width": 1.8,
+      "is_major": false,
+      "blocks_movement": false,
+      "points": [[16.0, -122.0], [16.0, -98.0], [26.0, -80.0], [31.0, -60.0], [30.0, -40.0]]
+    },
+    {
+      "id": "wolfwood_creek",
+      "name_zh": "狼林溪",
+      "start_width": 1.0,
+      "end_width": 1.7,
+      "is_major": false,
+      "blocks_movement": false,
+      "points": [[114.0, -74.0], [92.0, -68.0], [72.0, -66.0], [54.0, -64.0]]
+    },
+    {
+      "id": "sahr_river",
+      "name_zh": "萨尔河",
+      "start_width": 1.5,
+      "end_width": 3.8,
+      "is_major": true,
+      "blocks_movement": true,
+      "points": [[60.0, 40.0], [76.0, 46.0], [96.0, 43.0], [118.0, 49.0], [144.0, 44.0], [170.0, 50.0], [196.0, 46.0], [214.0, 48.0]]
+    },
+    {
+      "id": "east_capital_stream",
+      "name_zh": "东都溪",
+      "start_width": 1.0,
+      "end_width": 1.9,
+      "is_major": false,
+      "blocks_movement": false,
+      "points": [[68.0, -22.0], [92.0, -12.0], [112.0, 12.0], [110.0, 32.0], [118.0, 49.0]]
+    },
+    {
+      "id": "gale_wadi",
+      "name_zh": "烈风谷溪",
+      "start_width": 1.0,
+      "end_width": 1.7,
+      "is_major": false,
+      "blocks_movement": false,
+      "points": [[158.0, 86.0], [146.0, 72.0], [140.0, 58.0], [144.0, 44.0]]
+    },
+    {
+      "id": "seven_valleys_river",
+      "name_zh": "格雷石山溪",
+      "start_width": 1.1,
+      "end_width": 2.4,
+      "is_major": false,
+      "blocks_movement": false,
+      "points": [[-82.0, 82.0], [-104.0, 78.0], [-128.0, 74.0], [-154.0, 68.0], [-178.0, 60.0], [-196.0, 54.0]]
+    },
+    {
+      "id": "south_greystone_creek",
+      "name_zh": "南谷溪",
+      "start_width": 1.0,
+      "end_width": 1.9,
+      "is_major": false,
+      "blocks_movement": false,
+      "points": [[-88.0, 102.0], [-74.0, 118.0], [-64.0, 134.0]]
+    },
+    {
+      "id": "dusk_coastal_creek",
+      "name_zh": "西陲暮海溪",
+      "start_width": 1.0,
+      "end_width": 2.0,
+      "is_major": false,
+      "blocks_movement": false,
+      "points": [[-116.0, 10.0], [-138.0, 12.0], [-160.0, 18.0], [-184.0, 18.0]]
+    },
+    {
+      "id": "valgard_fjord_creek",
+      "name_zh": "瓦尔加峡湾溪",
+      "start_width": 1.0,
+      "end_width": 2.1,
+      "is_major": false,
+      "blocks_movement": false,
+      "points": [[-42.0, -74.0], [-52.0, -92.0], [-54.0, -112.0], [-46.0, -134.0]]
+    }
+  ],
+  "lakes": [
+    {"id": "dragonspine_lake", "name_zh": "龙脊冰湖", "x": -18.0, "z": -106.0, "rx": 5.5, "rz": 4.0, "kind": "alpine", "blocks_movement": true},
+    {"id": "salt_lake", "name_zh": "草原盐湖", "x": 128.0, "z": 32.0, "rx": 7.2, "rz": 4.4, "kind": "salt", "blocks_movement": false},
+    {"id": "datepalm_oasis", "name_zh": "椰枣绿洲池", "x": 54.0, "z": 86.0, "rx": 4.8, "rz": 3.4, "kind": "oasis", "blocks_movement": false},
+    {"id": "camel_spring", "name_zh": "骆驼泉", "x": 118.0, "z": 76.0, "rx": 3.6, "rz": 2.6, "kind": "oasis", "blocks_movement": false}
+  ],
+  "forest_zones": [
+    {"cx": 12.0, "cz": -110.0, "rx": 26.0, "rz": 18.0, "kind": "boreal", "density": 1.0},
+    {"cx": 12.0, "cz": -64.0, "rx": 20.0, "rz": 16.0, "kind": "boreal", "density": 0.9},
+    {"cx": 96.0, "cz": -68.0, "rx": 26.0, "rz": 18.0, "kind": "boreal", "density": 1.0},
+    {"cx": 66.0, "cz": -76.0, "rx": 22.0, "rz": 14.0, "kind": "boreal", "density": 0.75},
+    {"cx": 42.0, "cz": -48.0, "rx": 16.0, "rz": 10.0, "kind": "boreal", "density": 0.7},
+    {"cx": -158.0, "cz": -62.0, "rx": 18.0, "rz": 16.0, "kind": "nordic", "density": 0.9},
+    {"cx": -114.0, "cz": -72.0, "rx": 22.0, "rz": 15.0, "kind": "nordic", "density": 0.8},
+    {"cx": -62.0, "cz": -62.0, "rx": 18.0, "rz": 14.0, "kind": "nordic", "density": 0.85},
+    {"cx": -138.0, "cz": -28.0, "rx": 24.0, "rz": 18.0, "kind": "temperate", "density": 0.9},
+    {"cx": -94.0, "cz": -34.0, "rx": 22.0, "rz": 14.0, "kind": "temperate", "density": 0.85},
+    {"cx": -50.0, "cz": -22.0, "rx": 18.0, "rz": 14.0, "kind": "temperate", "density": 0.8},
+    {"cx": -142.0, "cz": 34.0, "rx": 22.0, "rz": 16.0, "kind": "temperate", "density": 0.95},
+    {"cx": -68.0, "cz": 24.0, "rx": 16.0, "rz": 14.0, "kind": "temperate", "density": 0.65},
+    {"cx": -118.0, "cz": 108.0, "rx": 24.0, "rz": 14.0, "kind": "highland", "density": 0.9},
+    {"cx": -144.0, "cz": 74.0, "rx": 18.0, "rz": 14.0, "kind": "highland", "density": 0.8},
+    {"cx": -62.0, "cz": 114.0, "rx": 16.0, "rz": 12.0, "kind": "highland", "density": 0.75},
+    {"cx": 22.0, "cz": 18.0, "rx": 15.0, "rz": 12.0, "kind": "temperate", "density": 0.65}
+  ],
+  "roads": [
+    {
+      "id": "trunk_west_east",
+      "name_zh": "东西古驿道",
+      "is_trunk": true,
+      "points": [[-186.0, -34.0], [-174.0, -12.0], [-152.0, 16.0], [-124.0, 6.0], [-96.0, -4.0], [-64.0, -8.0], [-32.0, 2.0], [-11.0, -4.0], [-4.0, -6.0], [14.0, -6.0], [34.0, -4.0], [52.0, -2.0], [80.0, -10.0], [98.0, -2.0], [118.0, 6.0], [140.0, 2.0], [162.0, -6.0]]
+    },
+    {
+      "id": "trunk_north_frostmarch",
+      "name_zh": "塞莱斯北道",
+      "is_trunk": true,
+      "points": [[-4.0, -6.0], [-1.0, -16.0], [-8.0, -28.0], [-3.0, -45.0], [2.0, -62.0], [26.0, -76.0], [46.0, -86.0], [64.0, -92.0]]
+    },
+    {
+      "id": "trunk_south_solari",
+      "name_zh": "塞莱斯南道",
+      "is_trunk": true,
+      "points": [[-4.0, -6.0], [-2.0, 14.0], [0.0, 26.0], [6.0, 40.0], [24.0, 70.0], [22.0, 92.0], [34.0, 120.0]]
+    },
+    {
+      "id": "trunk_southern_salt",
+      "name_zh": "南方盐丝商道",
+      "is_trunk": true,
+      "points": [[-148.0, 92.0], [-126.0, 86.0], [-104.0, 82.0], [-76.0, 80.0], [-62.0, 82.0], [-38.0, 94.0], [-12.0, 102.0], [-1.5, 102.0], [18.0, 104.0], [34.0, 120.0], [62.0, 120.0], [80.0, 106.0], [96.0, 92.0], [126.0, 84.0], [152.0, 74.0]]
+    },
+    {
+      "id": "trunk_aurelia_greystone",
+      "name_zh": "血峡山道",
+      "is_trunk": true,
+      "points": [[-96.0, -4.0], [-92.0, 15.0], [-88.0, 34.0], [-98.0, 46.0], [-104.0, 56.0], [-104.0, 82.0]]
+    },
+    {
+      "id": "road_west_ironbridge",
+      "name_zh": "西陲铁桥道",
+      "is_trunk": false,
+      "points": [[-152.0, 16.0], [-132.0, 38.0], [-146.0, 48.0], [-158.0, 62.0], [-150.0, 64.0], [-154.0, 78.0], [-148.0, 92.0]]
+    },
+    {
+      "id": "road_eyrie_pass",
+      "name_zh": "鹰巢隘道",
+      "is_trunk": false,
+      "points": [[-158.0, 62.0], [-130.0, 62.0], [-116.0, 72.0], [-104.0, 82.0]]
+    },
+    {
+      "id": "trunk_valgard_coast",
+      "name_zh": "北海峡湾商道",
+      "is_trunk": true,
+      "points": [[-186.0, -34.0], [-164.0, -42.0], [-142.0, -44.0], [-150.0, -72.0], [-138.0, -86.0], [-124.0, -98.0], [-104.0, -86.0], [-84.0, -76.0], [-70.0, -98.0], [-68.0, -116.0], [-64.0, -132.0]]
+    },
+    {
+      "id": "road_cragwatch_pass",
+      "name_zh": "断崖山口道",
+      "is_trunk": false,
+      "points": [[-84.0, -76.0], [-46.0, -82.0], [-28.0, -56.0], [-10.0, -34.0], [-8.0, -28.0]]
+    },
+    {
+      "id": "road_whitefalcon_north",
+      "name_zh": "白隼北道",
+      "is_trunk": false,
+      "points": [[-96.0, -4.0], [-112.0, -26.0], [-142.0, -44.0]]
+    },
+    {
+      "id": "road_frostmarch_yew",
+      "name_zh": "紫杉林道",
+      "is_trunk": false,
+      "points": [[26.0, -76.0], [22.0, -96.0], [22.0, -114.0], [36.0, -124.0], [48.0, -130.0]]
+    },
+    {
+      "id": "road_frostmarch_east",
+      "name_zh": "雪冠东道",
+      "is_trunk": false,
+      "points": [[64.0, -92.0], [84.0, -90.0], [86.0, -80.0], [108.0, -66.0], [122.0, -78.0], [132.0, -90.0]]
+    },
+    {
+      "id": "road_birch_ford",
+      "name_zh": "白桦渡道",
+      "is_trunk": false,
+      "points": [[26.0, -76.0], [28.0, -56.0], [28.0, -38.0], [38.0, -20.0], [52.0, -2.0]]
+    },
+    {
+      "id": "road_crown_south",
+      "name_zh": "王畿东渡道",
+      "is_trunk": false,
+      "points": [[28.0, -38.0], [26.0, 16.0], [24.0, 70.0]]
+    },
+    {
+      "id": "trunk_steppe_desert",
+      "name_zh": "草原沙海商道",
+      "is_trunk": true,
+      "points": [[118.0, 6.0], [102.0, 28.0], [100.0, 46.0], [96.0, 58.0], [76.0, 76.0], [96.0, 92.0]]
+    },
+    {
+      "id": "road_northpost_dunegate",
+      "name_zh": "北驿沙关道",
+      "is_trunk": false,
+      "points": [[96.0, 58.0], [60.0, 64.0], [24.0, 70.0]]
+    },
+    {
+      "id": "road_solari_south",
+      "name_zh": "金穹绿洲道",
+      "is_trunk": false,
+      "points": [[96.0, 92.0], [124.0, 102.0], [142.0, 104.0], [152.0, 88.0], [152.0, 74.0]]
+    },
+    {
+      "id": "road_windpass",
+      "name_zh": "风峡草原道",
+      "is_trunk": false,
+      "points": [[80.0, -10.0], [98.0, -24.0], [118.0, -34.0], [144.0, -22.0], [162.0, -6.0]]
+    },
+    {
+      "id": "road_frost_windpass",
+      "name_zh": "北霜风峡道",
+      "is_trunk": false,
+      "points": [[64.0, -92.0], [52.0, -74.0], [84.0, -78.0], [96.0, -54.0], [118.0, -34.0]]
+    },
+    {
+      "id": "road_greystone_south_valleys",
+      "name_zh": "南谷山径",
+      "is_trunk": false,
+      "points": [[-104.0, 82.0], [-90.0, 94.0], [-78.0, 108.0], [-114.0, 110.0], [-130.0, 102.0], [-148.0, 92.0]]
+    }
+  ],
+  "bridges": [
+    {"id": "bridge_caelis_west", "name_zh": "塞莱斯河西桥", "x": -9.9, "z": -4.4, "radius": 6.0, "angle_deg": -18.0},
+    {"id": "bridge_halberd_north", "name_zh": "持戟门北渡口", "x": -10.0, "z": -34.0, "radius": 6.5, "angle_deg": 12.0},
+    {"id": "bridge_south_ford", "name_zh": "南渡村南渡口", "x": -1.6, "z": 26.5, "radius": 6.0, "angle_deg": 18.0},
+    {"id": "bridge_copper_salt", "name_zh": "铜湾盐道桥", "x": -1.8, "z": 102.0, "radius": 6.5, "angle_deg": -9.0},
+    {"id": "bridge_birch_ford", "name_zh": "白桦渡", "x": 27.8, "z": -38.9, "radius": 6.0, "angle_deg": -68.0},
+    {"id": "bridge_sledge_ford", "name_zh": "雪橇渡", "x": 69.2, "z": -77.0, "radius": 6.0, "angle_deg": -48.0},
+    {"id": "bridge_beewood_ford", "name_zh": "蜂林渡口", "x": 84.0, "z": -90.0, "radius": 6.0, "angle_deg": -50.0},
+    {"id": "bridge_sahr_caravan", "name_zh": "萨尔河商队渡口", "x": 100.3, "z": 43.8, "radius": 6.5, "angle_deg": 75.0},
+    {"id": "bridge_ironbridge", "name_zh": "铁桥镇石桥", "x": -151.2, "z": 68.8, "radius": 5.5, "angle_deg": 75.0}
+  ],
+  "landmarks": [
+    {
+      "id": "lm_old_coronation",
+      "name_zh": "旧登基台",
+      "x": -24.0,
+      "z": -12.0,
+      "year_zh": "帝历元年",
+      "desc_zh": "六百年前开国君主伊奥兰一世加冕称帝、颁布第一部帝历的石砌高台，如今荒草凄凄。"
+    },
+    {
+      "id": "lm_camp_hill",
+      "name_zh": "驻兵坡",
+      "x": 12.0,
+      "z": 22.0,
+      "year_zh": "帝历 501 年",
+      "desc_zh": "日轮苏丹萨伊夫兵临塞莱斯南郊、遣使索要平礼盟书时的扎营高坡，现常有王畿逃兵出没。"
+    },
+    {
+      "id": "lm_blood_gorge",
+      "name_zh": "血峡",
+      "x": -116.0,
+      "z": 48.0,
+      "year_zh": "帝历 214 年",
+      "desc_zh": "西南七谷矿民以长柄兵器大破奥瑞恩重骑的古战场，如今也是叛逃佣兵盘踞之所。"
+    },
+    {
+      "id": "lm_stone_table",
+      "name_zh": "石桌",
+      "x": -76.0,
+      "z": 86.0,
+      "year_zh": "帝历 214 年",
+      "desc_zh": "七谷代表立下「守山称民、不立君王」独立誓约的天然巨石。"
+    },
+    {
+      "id": "lm_birch_ford",
+      "name_zh": "白桦渡",
+      "x": 18.0,
+      "z": -28.0,
+      "year_zh": "帝历 455 年",
+      "desc_zh": "霜原公斯维托以长弓手依托霜溪湿地大破北上日轮重骑、夺得护冕公之位的古战场。"
+    },
+    {
+      "id": "lm_ship_barrow",
+      "name_zh": "船冢",
+      "x": -84.0,
+      "z": -104.0,
+      "year_zh": "帝历 402 年起",
+      "desc_zh": "海俸断绝后归乡的瓦尔加浪卫历代船葬圣地，长舟龙骨半埋冻土之中。"
+    },
+    {
+      "id": "lm_altai_tomb",
+      "name_zh": "阿尔泰娅陵",
+      "x": 112.0,
+      "z": 20.0,
+      "year_zh": "帝历 398 年",
+      "desc_zh": "被废草原皇后阿尔泰娅的长眠之地，东都之焚的导火索，至今有神秘废都游骑在陵周巡弋。"
+    }
+  ],
+  "map_labels": {
+    "realms": [
+      {"faction_id": "valgard", "name_zh": "瓦尔加盟邦", "x": -98.0, "z": -110.0, "scale": 1.0},
+      {"faction_id": "frostmarch", "name_zh": "霜原公国", "x": 66.0, "z": -112.0, "scale": 1.0},
+      {"faction_id": "aurelia", "name_zh": "奥瑞恩王国", "x": -112.0, "z": -28.0, "scale": 1.0},
+      {"faction_id": "crownlands", "name_zh": "塞莱斯王畿", "x": 24.0, "z": 10.0, "scale": 0.78},
+      {"faction_id": "greystone", "name_zh": "格雷石共和国", "x": -104.0, "z": 134.0, "scale": 1.0},
+      {"faction_id": "ashland", "name_zh": "阿什兰汗国", "x": 144.0, "z": -40.0, "scale": 1.0},
+      {"faction_id": "solari", "name_zh": "日轮苏丹国", "x": 96.0, "z": 138.0, "scale": 1.0}
+    ],
+    "seas": [
+      {"name_zh": "鲸 路 海", "x": -20.0, "z": -158.0},
+      {"name_zh": "浪卫湾", "x": -20.0, "z": -138.0},
+      {"name_zh": "暮  海", "x": -216.0, "z": 28.0},
+      {"name_zh": "铜  湾", "x": -14.0, "z": 152.0},
+      {"name_zh": "晨  海", "x": 218.0, "z": 12.0}
+    ],
+    "geography": [
+      {"name_zh": "▲ 龙脊山", "x": -34.0, "z": -96.0, "kind": "mountain"},
+      {"name_zh": "▲ 东门山", "x": 50.0, "z": 22.0, "kind": "mountain"},
+      {"name_zh": "▲ 七谷山", "x": -118.0, "z": 96.0, "kind": "mountain"},
+      {"name_zh": "▲ 赤脊山", "x": -24.0, "z": 72.0, "kind": "mountain"},
+      {"name_zh": "▲ 白冠岭", "x": 124.0, "z": -112.0, "kind": "mountain"},
+      {"name_zh": "▲ 烈风台地", "x": 150.0, "z": 90.0, "kind": "mountain"},
+      {"name_zh": "塞莱斯河", "x": -14.0, "z": 38.0, "kind": "river"},
+      {"name_zh": "霜溪", "x": 14.0, "z": -37.0, "kind": "river"},
+      {"name_zh": "萨尔河", "x": 136.0, "z": 48.0, "kind": "river"}
+    ]
+  }
+}

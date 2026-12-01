@@ -1,14 +1,15 @@
 class_name CampaignMapMesh
 extends Node3D
-## Builds the 3D rotatable tabletop sandbox diorama for Calardia's 6-kingdom continent:
-## - Sculpted vertex-colored 6-biome terrain mesh + shallow shoreline & river tints
+## Builds the 3D rotatable tabletop sandbox diorama for Calardia's 480x350 continent (v0.11.0):
+## - Sculpted vertex-colored 6-biome terrain mesh + alpine/salt lakes, oases, rivers, redridge cliffs
 ## - Medieval sea plane + carved dark-oak tabletop sandbox border frame
+## - Data-driven curved trade roads (trunk & secondary) + 3D stone bridges/fords
 ## - Batched hand-painted pine/oak forests & rocky crags via MultiMeshInstance3D
-## - Trade road ribbons connecting major towns & castles
-## - Distinct 3D miniatures & faction banners for all 36 settlements (Towns, Castles, Villages)
+## - Distinct 3D miniatures & LOD nameplates for all 102 settlements (Towns, Castles, Villages)
+## - 7 outdoor historical landmark obelisks + realm/sea/mountain cartographic watermarks
 
-const GRID_X: int = 144
-const GRID_Z: int = 108
+const GRID_X: int = 224
+const GRID_Z: int = 164
 
 const PROP_PINE_PATH: String = "res://assets/sprites/props/pine_tree.png"
 const PROP_OAK_PATH: String = "res://assets/sprites/props/oak_tree.png"
@@ -16,9 +17,11 @@ const PROP_ROCK_PATH: String = "res://assets/sprites/props/rock_boulder.png"
 const TEX_STONE_PATH: String = "res://assets/textures/castle_stone.png"
 const TEX_WOOD_PATH: String = "res://assets/textures/castle_wood.png"
 
-var settlement_nodes: Dictionary = {} # settlement_id -> Dictionary {root, label, recruit_badge}
+var settlement_nodes: Dictionary = {} # settlement_id -> Dictionary {root, label}
+var landmark_nodes: Dictionary = {} # landmark_id -> Dictionary {root, label, data}
 var _stone_mat: StandardMaterial3D
 var _wood_mat: StandardMaterial3D
+var _gold_mat: StandardMaterial3D
 var _roof_mats: Dictionary = {} # faction_id -> StandardMaterial3D
 var _trim_mats: Dictionary = {} # faction_id -> StandardMaterial3D
 
@@ -27,12 +30,13 @@ func build_world_map(campaign: CampaignWorld) -> void:
 	for ch in get_children():
 		ch.queue_free()
 	settlement_nodes.clear()
+	landmark_nodes.clear()
 	_roof_mats.clear()
 	_trim_mats.clear()
 
 	_init_shared_materials(campaign.registry)
 
-	# 1. Sculpted 6-kingdom continent terrain mesh
+	# 1. Sculpted 480x350 continent terrain mesh
 	var terrain_mi: MeshInstance3D = MeshInstance3D.new()
 	terrain_mi.name = "ContinentTerrainMesh"
 	terrain_mi.mesh = _build_continent_mesh(campaign.terrain)
@@ -50,16 +54,20 @@ func build_world_map(campaign: CampaignWorld) -> void:
 	# 3. Carved dark-oak tabletop sandbox border plinth (makes rotating feel like a physical war-table!)
 	_build_sandbox_table_frame(campaign.terrain)
 
-	# 4. Trade roads connecting the 6 kingdom towns & key castles
+	# 4. Data-driven curved trade roads + 3D stone bridges / fords
 	_build_trade_roads(campaign)
+	_build_stone_bridges(campaign)
 
 	# 5. Batched 2.5D hand-painted forests & mountain crags
 	_build_batched_props(campaign)
 
-	# 6. 3D miniatures + floating nameplates for all 36 settlements
+	# 6. 3D miniatures + floating LOD nameplates for all 102 settlements
 	_build_settlement_miniatures(campaign)
 
-	# 7. Subtle 3D Kingdom Territory watermarks floating gently above each realm
+	# 7. 7 outdoor historical landmarks
+	_build_outdoor_landmarks(campaign)
+
+	# 8. Cartographic Realm, Sea, Mountain & River watermarks
 	_build_kingdom_realm_labels(campaign)
 
 
@@ -92,6 +100,11 @@ func _init_shared_materials(registry: DataRegistry) -> void:
 	_wood_mat.albedo_color = Color(0.62, 0.46, 0.30)
 	_wood_mat.albedo_texture = ViewAssetUtils.load_texture(TEX_WOOD_PATH)
 	_wood_mat.roughness = 0.90
+
+	_gold_mat = StandardMaterial3D.new()
+	_gold_mat.albedo_color = Color(0.84, 0.68, 0.30)
+	_gold_mat.metallic = 0.55
+	_gold_mat.roughness = 0.38
 
 	for fid in registry.get_all_faction_ids(true):
 		var fdef: Dictionary = registry.get_faction(fid)
@@ -167,16 +180,25 @@ func _build_continent_mesh(terrain: CampaignTerrain) -> ArrayMesh:
 
 func _sample_terrain_color(terrain: CampaignTerrain, x: float, z: float, y: float) -> Color:
 	if y <= 0.12:
-		return Color(0.24, 0.30, 0.34) # submerged sea floor
+		return Color(0.20, 0.28, 0.34) # submerged sea floor
+
+	# Check named lakes & oases first
+	var lake_kind: String = terrain.get_lake_kind_at(x, z)
+	if lake_kind == "alpine":
+		return Color(0.18, 0.36, 0.48)
+	elif lake_kind == "salt":
+		return Color(0.68, 0.78, 0.78) # 咸湖 pale turquoise salt pan
+	elif lake_kind == "oasis":
+		return Color(0.24, 0.52, 0.46) # 绿洲泉水
 
 	var w: Dictionary = terrain.get_biome_weights(x, z)
-	# Painterly desaturated medieval tabletop palette per realm
-	var c_temp: Color = Color(0.42, 0.50, 0.28) # Aurelia lush meadow green
-	var c_high: Color = Color(0.35, 0.43, 0.31) # Greystone moss highland
-	var c_valg: Color = Color(0.32, 0.42, 0.38) # Valgard misty frost-pine coast
-	var c_snow: Color = Color(0.84, 0.87, 0.90) # Frostmarch snowfield
-	var c_step: Color = Color(0.66, 0.50, 0.30) # Ashland terracotta ochre steppe
-	var c_dese: Color = Color(0.80, 0.67, 0.42) # Solari warm golden desert
+	# Painterly desaturated medieval tabletop palette per realm (v3 cartography)
+	var c_temp: Color = Color(0.41, 0.50, 0.28) # Aurelia & Crownlands lush meadow
+	var c_high: Color = Color(0.35, 0.43, 0.30) # Greystone moss highland
+	var c_valg: Color = Color(0.31, 0.41, 0.37) # Valgard misty frost-pine coast
+	var c_snow: Color = Color(0.84, 0.87, 0.91) # Frostmarch snowfield
+	var c_step: Color = Color(0.66, 0.51, 0.31) # Ashland warm ochre steppe
+	var c_dese: Color = Color(0.82, 0.69, 0.44) # Solari golden sand sea
 
 	var col: Color = (
 		c_temp * float(w["temperate"])
@@ -187,31 +209,48 @@ func _sample_terrain_color(terrain: CampaignTerrain, x: float, z: float, y: floa
 		+ c_dese * float(w["desert"])
 	)
 
-	# Subtle organic ground grain variation
-	var grain: float = sin(x * 0.27 + z * 0.19) * cos(x * 0.14 - z * 0.23) * 0.045
+	# Forest canopy undertone so wooded regions read clearly even at high zoom
+	var fd: float = terrain.get_forest_density(x, z)
+	if fd > 0.12:
+		var canopy_col: Color = Color(0.22, 0.32, 0.19) if float(w["snow"]) < 0.45 else Color(0.25, 0.36, 0.33)
+		col = col.lerp(canopy_col, clampf(fd * 0.42, 0.0, 0.38))
+
+	# Subtle organic ground grain variation + desert dune ripple
+	var grain: float = sin(x * 0.21 + z * 0.17) * cos(x * 0.11 - z * 0.19) * 0.042
+	if float(w["desert"]) > 0.45:
+		grain += sin((x * 0.32 + z * 0.14) * 1.1) * 0.032
 	col = Color(clampf(col.r + grain, 0.0, 1.0), clampf(col.g + grain, 0.0, 1.0), clampf(col.b + grain * 0.7, 0.0, 1.0))
 
 	# Sandy / pebbled coastal beach rim
 	if y < 1.15:
-		var beach_t: float = 1.0 - smoothstep(0.25, 1.15, y)
+		var beach_t: float = 1.0 - smoothstep(0.22, 1.15, y)
 		var beach_col: Color = Color(0.68, 0.63, 0.48)
-		col = col.lerp(beach_col, beach_t * 0.78)
+		col = col.lerp(beach_col, beach_t * 0.76)
 
-	# Rocky slopes & snowy alpine summits
+	# Rocky mountain ridges (Redridge gets warm rust-red sandstone tint!) & snowy alpine summits
 	var slope: float = terrain.get_slope(x, z)
-	if slope > 0.10 or y > 5.8:
-		var rock_t: float = clampf((slope - 0.08) * 3.8 + maxf(0.0, (y - 5.4) * 0.22), 0.0, 0.88)
-		var rock_col: Color = Color(0.45, 0.43, 0.40) if float(w["desert"]) < 0.45 else Color(0.60, 0.48, 0.34)
+	if slope > 0.09 or y > 5.4:
+		var rock_t: float = clampf((slope - 0.07) * 3.6 + maxf(0.0, (y - 5.2) * 0.20), 0.0, 0.90)
+		var is_redridge: bool = (x >= -42.0 and x <= 32.0 and z >= 56.0 and z <= 122.0)
+		var rock_col: Color = Color(0.45, 0.43, 0.40)
+		if is_redridge:
+			rock_col = Color(0.56, 0.36, 0.27)
+		elif float(w["desert"]) > 0.42:
+			rock_col = Color(0.62, 0.49, 0.35)
 		col = col.lerp(rock_col, rock_t)
-	if y > 8.2:
-		var cap_t: float = clampf((y - 8.2) / 3.0, 0.0, 0.92)
+	if y > 8.6:
+		var cap_t: float = clampf((y - 8.6) / 3.2, 0.0, 0.92)
 		col = col.lerp(Color(0.92, 0.94, 0.97), cap_t)
 
-	# Scenic blue-slate river channels
+	# Scenic blue-slate river channels (major trunks visibly wider & deeper)
+	var mrd: float = terrain.get_major_river_distance(x, z)
 	var rd: float = terrain.get_river_distance(x, z)
-	if rd < 3.6 and y > 0.35:
-		var riv_t: float = 1.0 - smoothstep(0.8, 3.6, rd)
-		col = col.lerp(Color(0.22, 0.42, 0.54), riv_t * 0.85)
+	if mrd < 4.2 and y > 0.25:
+		var mr_t: float = 1.0 - smoothstep(0.9, 4.2, mrd)
+		col = col.lerp(Color(0.16, 0.36, 0.50), mr_t * 0.92)
+	elif rd < 2.8 and y > 0.30:
+		var riv_t: float = 1.0 - smoothstep(0.6, 2.8, rd)
+		col = col.lerp(Color(0.22, 0.42, 0.54), riv_t * 0.82)
 
 	return col
 
@@ -283,44 +322,33 @@ func _build_sandbox_table_frame(terrain: CampaignTerrain) -> void:
 
 
 func _build_trade_roads(campaign: CampaignWorld) -> void:
-	## Subtle dirt road ribbons connecting major towns & neighboring castles.
-	var road_pairs: Array[Array] = [
-		["aurelia_capital", "aurelia_keep_1"],
-		["aurelia_capital", "aurelia_keep_2"],
-		["aurelia_capital", "greystone_city"],
-		["aurelia_capital", "valgard_harbor"],
-		["aurelia_keep_2", "ashland_keep_1"],
-		["aurelia_keep_2", "frostmarch_keep_1"],
-		["ashland_keep_1", "ashland_ordu"],
-		["frostmarch_keep_1", "frostmarch_citadel"],
-		["greystone_city", "greystone_keep_2"],
-		["greystone_keep_2", "solari_keep_1"],
-		["solari_keep_1", "solari_oasis"],
-		["ashland_ordu", "solari_oasis"],
-		["valgard_harbor", "valgard_keep_2"],
-		["valgard_keep_2", "frostmarch_keep_1"],
-	]
+	## Curved data-driven trade road ribbons (trunk stone highways & secondary trails) from world_geography.json.
+	var road_splines: Array[Dictionary] = campaign.terrain.get_road_splines()
+	if road_splines.is_empty():
+		return
 
-	var st: SurfaceTool = SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var half_w: float = 0.75
+	var st_trunk: SurfaceTool = SurfaceTool.new()
+	st_trunk.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st_sec: SurfaceTool = SurfaceTool.new()
+	st_sec.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var trunk_tris: int = 0
+	var sec_tris: int = 0
 
-	for pair in road_pairs:
-		var s0: CampaignSettlement = campaign.get_settlement(String(pair[0]))
-		var s1: CampaignSettlement = campaign.get_settlement(String(pair[1]))
-		if s0 == null or s1 == null:
+	for r in road_splines:
+		var pts: PackedVector2Array = r.get("pts", PackedVector2Array())
+		if pts.size() < 2:
 			continue
-		var steps: int = 18
-		var dir2: Vector2 = (s1.pos - s0.pos).normalized()
-		var perp: Vector2 = Vector2(-dir2.y, dir2.x)
-		for i in range(steps):
-			var t0: float = float(i) / float(steps)
-			var t1: float = float(i + 1) / float(steps)
-			var bend0: float = sin(t0 * PI) * 2.8
-			var bend1: float = sin(t1 * PI) * 2.8
-			var p0: Vector2 = s0.pos.lerp(s1.pos, t0) + perp * bend0
-			var p1: Vector2 = s0.pos.lerp(s1.pos, t1) + perp * bend1
-			var seg_d: Vector2 = (p1 - p0).normalized()
+		var is_trunk: bool = bool(r.get("is_trunk", false))
+		var half_w: float = 1.05 if is_trunk else 0.62
+		var st: SurfaceTool = st_trunk if is_trunk else st_sec
+		for i in range(pts.size() - 1):
+			var p0: Vector2 = pts[i]
+			var p1: Vector2 = pts[i + 1]
+			var seg_v: Vector2 = p1 - p0
+			var seg_len: float = seg_v.length()
+			if seg_len < 0.05:
+				continue
+			var seg_d: Vector2 = seg_v / seg_len
 			var seg_r: Vector2 = Vector2(-seg_d.y, seg_d.x) * half_w
 
 			var a0: Vector2 = p0 - seg_r
@@ -328,10 +356,11 @@ func _build_trade_roads(campaign: CampaignWorld) -> void:
 			var a1: Vector2 = p1 - seg_r
 			var b1: Vector2 = p1 + seg_r
 
-			var va0: Vector3 = Vector3(a0.x, campaign.terrain.get_height(a0.x, a0.y) + 0.14, a0.y)
-			var vb0: Vector3 = Vector3(b0.x, campaign.terrain.get_height(b0.x, b0.y) + 0.14, b0.y)
-			var va1: Vector3 = Vector3(a1.x, campaign.terrain.get_height(a1.x, a1.y) + 0.14, a1.y)
-			var vb1: Vector3 = Vector3(b1.x, campaign.terrain.get_height(b1.x, b1.y) + 0.14, b1.y)
+			var y_off: float = 0.19 if is_trunk else 0.15
+			var va0: Vector3 = Vector3(a0.x, maxf(0.22, campaign.terrain.get_height(a0.x, a0.y)) + y_off, a0.y)
+			var vb0: Vector3 = Vector3(b0.x, maxf(0.22, campaign.terrain.get_height(b0.x, b0.y)) + y_off, b0.y)
+			var va1: Vector3 = Vector3(a1.x, maxf(0.22, campaign.terrain.get_height(a1.x, a1.y)) + y_off, a1.y)
+			var vb1: Vector3 = Vector3(b1.x, maxf(0.22, campaign.terrain.get_height(b1.x, b1.y)) + y_off, b1.y)
 
 			st.set_normal(Vector3.UP)
 			st.add_vertex(va0)
@@ -340,62 +369,135 @@ func _build_trade_roads(campaign: CampaignWorld) -> void:
 			st.add_vertex(vb0)
 			st.add_vertex(vb1)
 			st.add_vertex(va1)
+			if is_trunk:
+				trunk_tris += 2
+			else:
+				sec_tris += 2
 
-	var road_mi: MeshInstance3D = MeshInstance3D.new()
-	road_mi.name = "TradeRoads"
-	road_mi.mesh = st.commit()
-	var rmat: StandardMaterial3D = StandardMaterial3D.new()
-	rmat.albedo_color = Color(0.56, 0.48, 0.34, 0.85)
-	rmat.roughness = 0.96
-	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	road_mi.material_override = rmat
-	road_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(road_mi)
+	if trunk_tris > 0:
+		var trunk_mi: MeshInstance3D = MeshInstance3D.new()
+		trunk_mi.name = "TradeRoads"
+		trunk_mi.mesh = st_trunk.commit()
+		var tmat: StandardMaterial3D = StandardMaterial3D.new()
+		tmat.albedo_color = Color(0.64, 0.56, 0.41, 0.90)
+		tmat.roughness = 0.94
+		tmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		trunk_mi.material_override = tmat
+		trunk_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(trunk_mi)
+
+	if sec_tris > 0:
+		var sec_mi: MeshInstance3D = MeshInstance3D.new()
+		sec_mi.name = "SecondaryRoads"
+		sec_mi.mesh = st_sec.commit()
+		var smat: StandardMaterial3D = StandardMaterial3D.new()
+		smat.albedo_color = Color(0.55, 0.47, 0.34, 0.78)
+		smat.roughness = 0.96
+		smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sec_mi.material_override = smat
+		sec_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(sec_mi)
+
+
+func _build_stone_bridges(campaign: CampaignWorld) -> void:
+	## 3D medieval arched stone bridges / timber fords marking legal crossings over major rivers.
+	if campaign.terrain.bridges.is_empty():
+		return
+	var b_root: Node3D = Node3D.new()
+	b_root.name = "StoneBridgesRoot"
+	add_child(b_root)
+
+	for br in campaign.terrain.bridges:
+		var bx: float = float(br.get("x", 0.0))
+		var bz: float = float(br.get("z", 0.0))
+		var ang_deg: float = float(br.get("angle_deg", 0.0))
+		var gy: float = maxf(0.45, campaign.terrain.get_height(bx, bz))
+
+		var bnode: Node3D = Node3D.new()
+		bnode.name = "Bridge_" + String(br.get("id", "b"))
+		bnode.position = Vector3(bx, gy + 0.18, bz)
+		bnode.rotation_degrees = Vector3(0.0, ang_deg, 0.0)
+		b_root.add_child(bnode)
+
+		# Stone deck spanning the river
+		var deck: MeshInstance3D = MeshInstance3D.new()
+		var dm: BoxMesh = BoxMesh.new()
+		dm.size = Vector3(7.6, 0.55, 2.35)
+		deck.mesh = dm
+		deck.position = Vector3(0.0, 0.38, 0.0)
+		deck.material_override = _stone_mat
+		bnode.add_child(deck)
+
+		# Two low stone parapets + corner bollards
+		for pz in [-1.02, 1.02]:
+			var rail: MeshInstance3D = MeshInstance3D.new()
+			var rm: BoxMesh = BoxMesh.new()
+			rm.size = Vector3(7.4, 0.52, 0.28)
+			rail.mesh = rm
+			rail.position = Vector3(0.0, 0.85, pz)
+			rail.material_override = _stone_mat
+			bnode.add_child(rail)
+
+		for px in [-3.4, 3.4]:
+			var pier: MeshInstance3D = MeshInstance3D.new()
+			var pm: BoxMesh = BoxMesh.new()
+			pm.size = Vector3(0.75, 1.25, 2.6)
+			pier.mesh = pm
+			pier.position = Vector3(px, 0.2, 0.0)
+			pier.material_override = _stone_mat
+			bnode.add_child(pier)
 
 
 func _build_batched_props(campaign: CampaignWorld) -> void:
-	## Scatters batched hand-painted pine trees, oak trees, and boulders cleanly across the 6 kingdoms.
+	## Scatters batched hand-painted pine trees, oak trees, and boulders cleanly across the 480x350 continent.
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 987651
 
 	var pine_xforms: Array[Transform3D] = []
 	var oak_xforms: Array[Transform3D] = []
 	var rock_xforms: Array[Transform3D] = []
+	var hx: float = campaign.terrain.half_x - 14.0
+	var hz: float = campaign.terrain.half_z - 14.0
 
-	for _i in range(950):
-		var x: float = rng.randf_range(-112.0, 112.0)
-		var z: float = rng.randf_range(-80.0, 80.0)
+	for _i in range(4200):
+		var x: float = rng.randf_range(-hx, hx)
+		var z: float = rng.randf_range(-hz, hz)
 		if campaign.terrain.is_in_sea(x, z):
 			continue
+		if not campaign.terrain.get_lake_kind_at(x, z).is_empty():
+			continue
 		var y: float = campaign.terrain.get_height(x, z)
-		if y < 1.2 or campaign.terrain.get_river_distance(x, z) < 4.0:
+		if y < 1.15 or campaign.terrain.get_river_distance(x, z) < 3.4 or campaign.terrain.get_road_distance(x, z) < 2.2:
 			continue
 
-		# Keep clear of all 36 settlements
+		# Keep clear of all 102 settlements
 		var near_s: bool = false
 		for s in campaign.settlements:
-			if Vector2(x, z).distance_squared_to(s.pos) < 30.0:
+			var dx: float = x - s.pos.x
+			var dz: float = z - s.pos.y
+			if dx * dx + dz * dz < 25.0:
 				near_s = true
 				break
 		if near_s:
 			continue
 
 		var biome: String = campaign.terrain.get_biome(x, z)
-		if y > 6.2 or (biome == "highland" and rng.randf() < 0.25):
-			var rs: float = rng.randf_range(1.6, 3.0)
-			rock_xforms.append(Transform3D(Basis.from_scale(Vector3(rs, rs, rs)), Vector3(x, y + rs * 0.35, z)))
+		if y > 6.4 or (biome == "highland" and rng.randf() < 0.18):
+			if rng.randf() < 0.65:
+				var rs: float = rng.randf_range(1.7, 3.2)
+				rock_xforms.append(Transform3D(Basis.from_scale(Vector3(rs, rs, rs)), Vector3(x, y + rs * 0.35, z)))
 			continue
 
 		var fd: float = campaign.terrain.get_forest_density(x, z)
-		if rng.randf() > fd * 0.72:
+		if fd <= 0.05 or rng.randf() > fd * 0.85:
 			continue
 
-		var ts: float = rng.randf_range(2.1, 3.4)
+		var ts: float = rng.randf_range(2.2, 3.6)
 		var xf: Transform3D = Transform3D(Basis.from_scale(Vector3(ts, ts, ts)), Vector3(x, y + ts * 0.45, z))
-		if biome == "snow" or biome == "highland":
+		if biome == "snow" or biome == "highland" or biome == "valgard":
 			pine_xforms.append(xf)
 		else:
-			if rng.randf() < 0.65:
+			if rng.randf() < 0.68:
 				oak_xforms.append(xf)
 			else:
 				pine_xforms.append(xf)
@@ -477,6 +579,10 @@ func _build_settlement_miniatures(campaign: CampaignWorld) -> void:
 		lbl.outline_size = 9
 		lbl.outline_modulate = Color(0.06, 0.05, 0.04, 0.95)
 		lbl.modulate = f_sec.lerp(Color.WHITE, 0.35) if s.kind != "village" else Color(0.92, 0.90, 0.82)
+		# Distance-based LOD so zoomed-out continental overview stays uncluttered across 102 settlements
+		lbl.visibility_range_end = 560.0 if s.kind == "town" else (275.0 if s.kind == "castle" else 175.0)
+		lbl.visibility_range_end_margin = 24.0
+		lbl.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		node.add_child(lbl)
 
 		settlement_nodes[s.id] = {
@@ -635,34 +741,135 @@ func _add_banner_pole(parent: Node3D, base_pos: Vector3, pole_h: float, flag_mat
 	parent.add_child(flag)
 
 
-func _build_kingdom_realm_labels(campaign: CampaignWorld) -> void:
-	## Soft map-style kingdom titles laid flat across each of the 6 realms (visible when zoomed out).
-	var realm_centers: Dictionary = {
-		"aurelia": Vector2(-28.0, -1.0),
-		"greystone": Vector2(-56.0, 48.0),
-		"valgard": Vector2(-60.0, -45.0),
-		"frostmarch": Vector2(52.0, -44.0),
-		"ashland": Vector2(58.0, 8.0),
-		"solari": Vector2(46.0, 48.0),
-	}
-	for fid in realm_centers.keys():
-		var fdef: Dictionary = campaign.registry.get_faction(String(fid))
-		var c: Vector2 = realm_centers[fid] as Vector2
-		var lx: float = c.x
-		var lz: float = c.y + 11.5
-		# Sample max terrain height across the actual label footprint so hills/ridges never bury the text
-		var max_gy: float = campaign.terrain.get_height(lx, lz)
-		for ox in [-8.0, 0.0, 8.0]:
-			for oz in [-2.5, 2.5]:
-				max_gy = maxf(max_gy, campaign.terrain.get_height(lx + ox, lz + oz))
+func _build_outdoor_landmarks(campaign: CampaignWorld) -> void:
+	## 7 outdoor historical landmarks from the worldbuilding bible (golden stone obelisks + gold plaques).
+	if campaign.terrain.landmarks.is_empty():
+		return
+	var l_root: Node3D = Node3D.new()
+	l_root.name = "LandmarksRoot"
+	add_child(l_root)
+
+	for lm_var in campaign.terrain.landmarks:
+		var lm: Dictionary = lm_var as Dictionary
+		var lid: String = String(lm.get("id", "lm"))
+		var lpos: Vector2 = lm.get("pos", Vector2.ZERO)
+		var gy: float = maxf(0.35, campaign.terrain.get_height(lpos.x, lpos.y))
+
+		var node: Node3D = Node3D.new()
+		node.name = "Landmark_" + lid
+		node.position = Vector3(lpos.x, gy, lpos.y)
+		l_root.add_child(node)
+
+		# Tiered stone plinth + gilded obelisk spire
+		var plinth: MeshInstance3D = MeshInstance3D.new()
+		var pm: CylinderMesh = CylinderMesh.new()
+		pm.top_radius = 1.25
+		pm.bottom_radius = 1.55
+		pm.height = 0.75
+		pm.radial_segments = 6
+		plinth.mesh = pm
+		plinth.position = Vector3(0.0, 0.35, 0.0)
+		plinth.material_override = _stone_mat
+		node.add_child(plinth)
+
+		var spire: MeshInstance3D = MeshInstance3D.new()
+		var sm: CylinderMesh = CylinderMesh.new()
+		sm.top_radius = 0.14
+		sm.bottom_radius = 0.65
+		sm.height = 3.2
+		sm.radial_segments = 4
+		spire.mesh = sm
+		spire.position = Vector3(0.0, 2.25, 0.0)
+		spire.rotation_degrees = Vector3(0.0, 45.0, 0.0)
+		spire.material_override = _gold_mat
+		node.add_child(spire)
+
 		var lbl: Label3D = Label3D.new()
-		lbl.text = String(fdef.get("name_zh", fid))
-		lbl.position = Vector3(lx, max_gy + 0.75, lz)
+		lbl.name = "LandmarkLabel"
+		lbl.text = "★ %s" % String(lm.get("name_zh", lid))
+		lbl.position = Vector3(0.0, 4.75, 0.0)
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.no_depth_test = true
+		lbl.pixel_size = 0.0125
+		lbl.font_size = 30
+		lbl.outline_size = 8
+		lbl.outline_modulate = Color(0.07, 0.05, 0.03, 0.94)
+		lbl.modulate = Color(0.96, 0.86, 0.56, 0.96)
+		lbl.visibility_range_end = 260.0
+		lbl.visibility_range_end_margin = 24.0
+		lbl.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		node.add_child(lbl)
+
+		landmark_nodes[lid] = {
+			"root": node,
+			"label": lbl,
+			"data": lm,
+		}
+
+
+func _build_kingdom_realm_labels(campaign: CampaignWorld) -> void:
+	## Cartographic map-style watermarks for Realms, Seas, Mountain Ranges & Major Rivers.
+	var labels_cfg: Dictionary = campaign.terrain.map_labels
+	var realms: Array = labels_cfg.get("realms", []) as Array
+	for r_var in realms:
+		var r: Dictionary = r_var as Dictionary
+		var fid: String = String(r.get("faction_id", ""))
+		var fdef: Dictionary = campaign.registry.get_faction(fid)
+		var lx: float = float(r.get("x", 0.0))
+		var lz: float = float(r.get("z", 0.0))
+		var sc: float = float(r.get("scale", 1.0))
+		var max_gy: float = _sample_label_footprint_height(campaign.terrain, lx, lz, 12.0, 3.5)
+		var lbl: Label3D = Label3D.new()
+		lbl.text = String(r.get("name_zh", fdef.get("name_zh", fid)))
+		lbl.position = Vector3(lx, max_gy + 1.05, lz)
 		lbl.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
-		lbl.pixel_size = 0.042
-		lbl.font_size = 64
-		lbl.outline_size = 10
-		lbl.outline_modulate = Color(0.08, 0.07, 0.05, 0.72)
+		lbl.pixel_size = 0.052 * sc
+		lbl.font_size = 68
+		lbl.outline_size = 12
+		lbl.outline_modulate = Color(0.08, 0.07, 0.05, 0.74)
 		var fcol: Color = Color.from_string(String(fdef.get("secondary_color", "#D4A338")), Color(0.92, 0.84, 0.58))
-		lbl.modulate = Color(fcol.r, fcol.g, fcol.b, 0.62)
+		lbl.modulate = Color(fcol.r, fcol.g, fcol.b, 0.66)
 		add_child(lbl)
+
+	var seas: Array = labels_cfg.get("seas", []) as Array
+	for s_var in seas:
+		var sd: Dictionary = s_var as Dictionary
+		var sx: float = float(sd.get("x", 0.0))
+		var sz: float = float(sd.get("z", 0.0))
+		var gy_s: float = maxf(0.18, campaign.terrain.get_height(sx, sz))
+		var slbl: Label3D = Label3D.new()
+		slbl.text = String(sd.get("name_zh", ""))
+		slbl.position = Vector3(sx, gy_s + 0.85, sz)
+		slbl.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+		slbl.pixel_size = 0.046
+		slbl.font_size = 58
+		slbl.outline_size = 8
+		slbl.outline_modulate = Color(0.05, 0.11, 0.16, 0.65)
+		slbl.modulate = Color(0.66, 0.80, 0.88, 0.55)
+		add_child(slbl)
+
+	var geos: Array = labels_cfg.get("geography", []) as Array
+	for g_var in geos:
+		var gd: Dictionary = g_var as Dictionary
+		var gx: float = float(gd.get("x", 0.0))
+		var gz: float = float(gd.get("z", 0.0))
+		var gkind: String = String(gd.get("kind", "mountain"))
+		var max_gy_g: float = _sample_label_footprint_height(campaign.terrain, gx, gz, 8.0, 2.5)
+		var glbl: Label3D = Label3D.new()
+		glbl.text = String(gd.get("name_zh", ""))
+		glbl.position = Vector3(gx, max_gy_g + 1.15, gz)
+		glbl.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+		glbl.pixel_size = 0.030
+		glbl.font_size = 44
+		glbl.outline_size = 8
+		glbl.outline_modulate = Color(0.06, 0.06, 0.05, 0.78)
+		glbl.modulate = Color(0.56, 0.78, 0.90, 0.72) if gkind == "river" else Color(0.86, 0.82, 0.74, 0.72)
+		add_child(glbl)
+
+
+func _sample_label_footprint_height(terrain: CampaignTerrain, lx: float, lz: float, half_w: float, half_d: float) -> float:
+	var max_gy: float = maxf(0.18, terrain.get_height(lx, lz))
+	for ox in [-half_w, 0.0, half_w]:
+		for oz in [-half_d, 0.0, half_d]:
+			max_gy = maxf(max_gy, terrain.get_height(lx + ox, lz + oz))
+	return max_gy

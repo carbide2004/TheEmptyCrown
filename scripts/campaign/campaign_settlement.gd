@@ -12,7 +12,10 @@ var kind: String = "village" # "town" | "castle" | "village"
 var faction_id: String = "aurelia"
 var pos: Vector2 = Vector2.ZERO
 var prosperity: float = 1.0
+var region_zh: String = ""
 var description_zh: String = ""
+## Town local notable from worldbuilding bible: {"name_zh": String, "role_zh": String, "rumor_zh": String}
+var notable: Dictionary = {}
 
 # Village recruit pool
 var recruits_unit_id: String = ""
@@ -48,13 +51,26 @@ static func create_from_spec(
 	s.faction_id = String(spec.get("faction_id", "aurelia"))
 	s.pos = Vector2(float(spec.get("x", 0.0)), float(spec.get("z", 0.0)))
 	s.prosperity = float(spec.get("prosperity", 1.0))
+	s.region_zh = String(spec.get("region_zh", ""))
 	s.description_zh = String(spec.get("description_zh", ""))
+	var nt: Variant = spec.get("notable", {})
+	s.notable = (nt as Dictionary).duplicate(true) if nt is Dictionary else {}
 
 	s.recruit_cost = int(rules.get("village_recruit_cost", 18))
 	s.recruits_unit_id = _find_faction_t1_unit(registry, s.faction_id)
+	var rec_udef: Dictionary = registry.get_unit(s.recruits_unit_id)
+	var rec_tier: int = int(rec_udef.get("tier", 1))
+	if rec_tier >= 3:
+		# Crownlands villages recruit T3 Royal Guards at fair tier-scaled cost (never T3 for 18g!)
+		var hire_tbl: Dictionary = rules.get("tavern_hire_costs", {}) as Dictionary
+		s.recruit_cost = maxi(s.recruit_cost, int(round(float(hire_tbl.get(str(rec_tier), 95)) * 0.78)))
 	if s.kind == "village":
-		s.recruits_max = rng.randi_range(7, 11)
-		s.recruits_available = rng.randi_range(4, s.recruits_max)
+		if rec_tier >= 3:
+			s.recruits_max = rng.randi_range(4, 6)
+			s.recruits_available = rng.randi_range(2, s.recruits_max)
+		else:
+			s.recruits_max = rng.randi_range(7, 11)
+			s.recruits_available = rng.randi_range(4, s.recruits_max)
 	elif s.kind == "town":
 		s.restock_town(registry, catalog, rng, true, rules)
 	return s
@@ -76,6 +92,7 @@ func restock_town(
 	rules: Dictionary = {}
 ) -> void:
 	if catalog != null and catalog.is_loaded():
+		var is_neutral_hub: bool = (faction_id == "crownlands" or faction_id == "whitegull")
 		for item in catalog.items_list:
 			var iid: String = String(item.get("id", ""))
 			var cat: String = String(item.get("category", "food"))
@@ -86,7 +103,15 @@ func restock_town(
 
 			var target: int = int(market_target_stock.get(iid, 0))
 			if full_reset or target <= 0:
-				if cat == "food":
+				if is_neutral_hub:
+					# Open neutral entrepots (Caelis & Whitegull) stock rich cross-continental supply
+					if cat == "food":
+						target = rng.randi_range(10, 15)
+					elif cat == "trade":
+						target = rng.randi_range(9, 14) if faction_id == "whitegull" else rng.randi_range(8, 12)
+					else:
+						target = rng.randi_range(5, 8)
+				elif cat == "food":
 					target = rng.randi_range(13, 19) if is_prod else (rng.randi_range(4, 7) if is_cons else rng.randi_range(8, 12))
 				elif cat == "trade":
 					target = rng.randi_range(12, 18) if is_prod else (rng.randi_range(2, 5) if is_cons else rng.randi_range(6, 10))
@@ -112,27 +137,59 @@ func restock_town(
 					market_stock[iid] = maxi(target, cur - step)
 
 	# Refresh tavern mercenaries when empty or on full reset:
-	# 1 local regional troop (T2-T3) + up to 2 Free Mercenaries (mercenaries faction T2-T4)
+	# - Major kingdoms: 1 local regional troop (T2-T3) + up to 2 Free Mercenaries (T2-T4)
+	# - Caelis (crownlands): 1 Crownlands Halberdier (T3-T4) + 1 random 6-kingdom troop (T2-T3) + 2 Free Mercenaries
+	# - Whitegull (free port): 1 coastal kingdom troop (Aurelia/Valgard/Frostmarch T2-T3) + 3 Free Mercenaries
 	if full_reset or tavern_mercenaries.is_empty():
 		tavern_mercenaries.clear()
 		var hire_costs: Dictionary = rules.get("tavern_hire_costs", {}) as Dictionary
 		var cav_hire_mult: float = float(rules.get("cavalry_tavern_hire_mult", 1.45))
 
-		var local_pool: Array[Dictionary] = []
-		for u in registry.get_units_by_faction(faction_id):
-			var t: int = int(u.get("tier", 1))
-			if t == 2 or t == 3:
-				local_pool.append(u)
-		if not local_pool.is_empty():
-			var lidx: int = rng.randi_range(0, local_pool.size() - 1)
-			_append_tavern_offer(local_pool[lidx], hire_costs, cav_hire_mult, rng)
+		if faction_id == "crownlands":
+			var crown_pool: Array[Dictionary] = []
+			for cu in registry.get_units_by_faction("crownlands"):
+				var ct: int = int(cu.get("tier", 3))
+				if ct == 3 or ct == 4:
+					crown_pool.append(cu)
+			if not crown_pool.is_empty():
+				_append_tavern_offer(crown_pool[rng.randi_range(0, crown_pool.size() - 1)], hire_costs, cav_hire_mult, rng)
+			var major_fids: Array[String] = registry.get_all_faction_ids(false)
+			if not major_fids.is_empty():
+				var pick_f: String = major_fids[rng.randi_range(0, major_fids.size() - 1)]
+				var mix_pool: Array[Dictionary] = []
+				for mu2 in registry.get_units_by_faction(pick_f):
+					var t2: int = int(mu2.get("tier", 1))
+					if t2 == 2 or t2 == 3:
+						mix_pool.append(mu2)
+				if not mix_pool.is_empty():
+					_append_tavern_offer(mix_pool[rng.randi_range(0, mix_pool.size() - 1)], hire_costs, cav_hire_mult, rng)
+		elif faction_id == "whitegull":
+			var port_fids: Array[String] = ["aurelia", "valgard", "frostmarch"]
+			var pick_pf: String = port_fids[rng.randi_range(0, port_fids.size() - 1)]
+			var p_pool: Array[Dictionary] = []
+			for pu in registry.get_units_by_faction(pick_pf):
+				var pt: int = int(pu.get("tier", 1))
+				if pt == 2 or pt == 3:
+					p_pool.append(pu)
+			if not p_pool.is_empty():
+				_append_tavern_offer(p_pool[rng.randi_range(0, p_pool.size() - 1)], hire_costs, cav_hire_mult, rng)
+		else:
+			var local_pool: Array[Dictionary] = []
+			for u in registry.get_units_by_faction(faction_id):
+				var t: int = int(u.get("tier", 1))
+				if t == 2 or t == 3:
+					local_pool.append(u)
+			if not local_pool.is_empty():
+				var lidx: int = rng.randi_range(0, local_pool.size() - 1)
+				_append_tavern_offer(local_pool[lidx], hire_costs, cav_hire_mult, rng)
 
 		var merc_pool: Array[Dictionary] = []
 		for mu in registry.get_units_by_faction("mercenaries"):
 			var mt: int = int(mu.get("tier", 2))
 			if mt >= 2 and mt <= 4:
 				merc_pool.append(mu)
-		var merc_picks: int = mini(2, merc_pool.size())
+		var want_mercs: int = 3 if faction_id == "whitegull" else 2
+		var merc_picks: int = mini(want_mercs, merc_pool.size())
 		for _mi in range(merc_picks):
 			var midx: int = rng.randi_range(0, merc_pool.size() - 1)
 			var mudef: Dictionary = merc_pool[midx]
@@ -279,7 +336,9 @@ func to_dict() -> Dictionary:
 		"faction_id": faction_id,
 		"pos": [pos.x, pos.y],
 		"prosperity": prosperity,
+		"region_zh": region_zh,
 		"description_zh": description_zh,
+		"notable": notable.duplicate(true),
 		"recruits_unit_id": recruits_unit_id,
 		"recruits_available": recruits_available,
 		"recruits_max": recruits_max,
@@ -303,7 +362,10 @@ static func from_dict(d: Dictionary) -> CampaignSettlement:
 	if pos_arr.size() >= 2:
 		s.pos = Vector2(float(pos_arr[0]), float(pos_arr[1]))
 	s.prosperity = float(d.get("prosperity", 1.0))
+	s.region_zh = String(d.get("region_zh", ""))
 	s.description_zh = String(d.get("description_zh", ""))
+	var nt_d: Variant = d.get("notable", {})
+	s.notable = (nt_d as Dictionary).duplicate(true) if nt_d is Dictionary else {}
 	s.recruits_unit_id = String(d.get("recruits_unit_id", ""))
 	s.recruits_available = int(d.get("recruits_available", 0))
 	s.recruits_max = int(d.get("recruits_max", 9))

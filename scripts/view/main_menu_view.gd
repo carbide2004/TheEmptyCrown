@@ -51,8 +51,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	_orbit_angle += delta * 0.085
 	if _orbit_cam != null:
-		var r: float = 128.0
-		var cam_pos: Vector3 = Vector3(sin(_orbit_angle) * r, 76.0, cos(_orbit_angle) * r)
+		var r: float = 215.0
+		var cam_pos: Vector3 = Vector3(sin(_orbit_angle) * r, 128.0, cos(_orbit_angle) * r)
 		_orbit_cam.global_position = cam_pos
 		_orbit_cam.look_at(Vector3(0.0, 2.0, 4.0), Vector3.UP)
 
@@ -73,7 +73,7 @@ func _setup_live_diorama_backdrop() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.76, 0.70, 0.58)
-	env.fog_density = 0.0012
+	env.fog_density = 0.00065
 
 	var we: WorldEnvironment = WorldEnvironment.new()
 	we.environment = env
@@ -88,7 +88,7 @@ func _setup_live_diorama_backdrop() -> void:
 	_orbit_cam = Camera3D.new()
 	_orbit_cam.fov = 42.0
 	_orbit_cam.near = 0.8
-	_orbit_cam.far = 650.0
+	_orbit_cam.far = 1000.0
 	_orbit_cam.current = true
 	add_child(_orbit_cam)
 
@@ -175,7 +175,7 @@ func _build_menu_ui() -> void:
 	_lbl_feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(_lbl_feedback)
 
-	var ver: Label = UITheme.make_label("v0.10.0 六属性十二技能树与专精 · 军粮/特产/坐骑战略商贸 · 可旋转六国3D沙盘", 11, UITheme.TEXT_DIM)
+	var ver: Label = UITheme.make_label("v0.11.0 102定居点完整大陆沙盘 · 山脉河流阻挡与隘口桥梁寻路 · 49领主/16同伴/塞莱斯王畿与白鸥港", 11, UITheme.TEXT_DIM)
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(ver)
 

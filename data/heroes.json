@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "hero_rules": {
     "max_deployed_heroes": 3,
     "max_level": 30,
@@ -12,13 +12,13 @@
     "companion_death_chance_when_wounded": 0.75,
     "wounded_deploy_hp_ratio": 0.45,
     "bandit_boss_spawn_chance": 0.14,
-    "max_bandit_bosses_on_map": 2,
+    "max_bandit_bosses_on_map": 4,
     "prowess_growth": {
       "hp_per_lv": 2.2,
       "armor_per_lv": 0.22,
       "shield_per_lv": 0.002,
       "attack_per_lv": 0.28,
-      "charge_per_lv": 0.20,
+      "charge_per_lv": 0.2,
       "ap_per_lv": 0.0022,
       "speed_per_lv": 0.008,
       "riding_speed_per_lv": 0.015,
@@ -90,19 +90,56 @@
       "solari": "solari_horseman"
     }
   },
+  "neutral_dignitaries": [
+    {
+      "id": "dig_ioran_iv",
+      "name_zh": "伊奥兰四世",
+      "title_zh": "旧帝（十四岁）",
+      "faction_id": "crownlands",
+      "settlement_id": "caelis_capital",
+      "bio_zh": "穹顶帝国名义上的年轻共主，自幼受宰相掣肘，近来已察觉自身处境，暗中留心六国动向。"
+    },
+    {
+      "id": "dig_selwyn",
+      "name_zh": "塞尔温·韦恩",
+      "title_zh": "帝国宰相",
+      "faction_id": "crownlands",
+      "settlement_id": "caelis_capital",
+      "bio_zh": "把持王畿实权的权臣，靠出售爵位文书与过境税维持帝廷开销，竭力让六国互相牵制、拖延新任护冕公诞生。"
+    },
+    {
+      "id": "dig_novius",
+      "name_zh": "诺维乌斯",
+      "title_zh": "帝国大历官",
+      "faction_id": "crownlands",
+      "settlement_id": "caelis_capital",
+      "bio_zh": "执掌帝历推算与冬至岁首祭典的博学老臣，也是帝历 606 年碎盟之宴当晚的司仪。"
+    },
+    {
+      "id": "dig_octavia",
+      "name_zh": "奥塔维娅",
+      "title_zh": "白鸥港港督",
+      "faction_id": "whitegull",
+      "settlement_id": "whitegull_port",
+      "bio_zh": "白鸥同盟推举的商港领袖，严守自由港中立特许，只做生意绝不选边站。"
+    }
+  ],
   "tavern_companions": [
     {
-      "id": "comp_roland",
-      "name_zh": "罗兰爵士",
-      "title_zh": "落魄游侠骑士",
-      "bio_zh": "曾效力奥瑞恩边境骑士团，因拒交重税流落酒馆。擅长策马突击与正面硬撼。",
+      "id": "comp_godefroi",
+      "name_zh": "戈德弗鲁瓦爵士",
+      "title_zh": "奥瑞恩失地骑士",
+      "bio_zh": "封地被王室划予布伦弩手行会，愤而出走游历诸国。擅长策马突击与正面硬撼。",
       "faction_id": "aurelia",
+      "home_town_id": "aurelia_capital",
       "role": "heavy_cavalry",
       "mounted": true,
       "sprite_unit_id": "aurelia_knight",
       "level": 3,
       "hire_cost": 260,
       "weekly_wage": 26,
+      "ally_id": "comp_yusuf",
+      "rival_id": "comp_josse",
       "attributes": {
         "vigor": 4,
         "control": 4,
@@ -112,11 +149,11 @@
         "intelligence": 1
       },
       "skills": {
-        "prowess": 32,
+        "prowess": 34,
         "infantry_tactics": 16,
-        "riding_combat": 36,
+        "riding_combat": 38,
         "ranged_command": 6,
-        "drill": 12,
+        "drill": 14,
         "engineering": 5,
         "scouting": 10,
         "tactics": 14,
@@ -141,17 +178,72 @@
       "base_mass": 1.85
     },
     {
-      "id": "comp_barret",
-      "name_zh": "老巴雷特",
-      "title_zh": "断矛老军士",
-      "bio_zh": "在格雷石山口守过十年盾墙的退伍教官，深谙步阵操练与筑垒工程。",
-      "faction_id": "greystone",
-      "role": "shield_infantry",
+      "id": "comp_josse",
+      "name_zh": "若斯",
+      "title_zh": "布伦弩手军士",
+      "bio_zh": "因揭发布伦弩手行会账目弊端而被逐出城门，精通弩阵排布与破甲齐射。",
+      "faction_id": "aurelia",
+      "home_town_id": "aurelia_town_2",
+      "role": "crossbowman",
       "mounted": false,
-      "sprite_unit_id": "greystone_sergeant",
+      "sprite_unit_id": "aurelia_marksman",
       "level": 3,
       "hire_cost": 240,
       "weekly_wage": 24,
+      "ally_id": "comp_barret",
+      "rival_id": "comp_godefroi",
+      "attributes": {
+        "vigor": 2,
+        "control": 4,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 2,
+        "intelligence": 2
+      },
+      "skills": {
+        "prowess": 20,
+        "infantry_tactics": 14,
+        "riding_combat": 4,
+        "ranged_command": 40,
+        "drill": 22,
+        "engineering": 14,
+        "scouting": 14,
+        "tactics": 22,
+        "leadership": 14,
+        "trade": 16,
+        "steward": 18,
+        "medicine": 6
+      },
+      "focus": {
+        "ranged_command": 3,
+        "drill": 2,
+        "tactics": 1
+      },
+      "base_hp": 74.0,
+      "base_armor": 9.0,
+      "base_attack": 16.5,
+      "base_charge": 4.5,
+      "base_speed": 5.1,
+      "base_morale": 84.0,
+      "base_shield": 0.0,
+      "base_ap": 0.26,
+      "base_mass": 1.12
+    },
+    {
+      "id": "comp_barret",
+      "name_zh": "老巴雷特",
+      "title_zh": "格雷石退伍教官",
+      "bio_zh": "反感共和国对外卖兵，却为生计仍需以教艺谋生。深谙长枪方阵操练与筑垒纪律。",
+      "faction_id": "greystone",
+      "home_town_id": "greystone_city",
+      "role": "pikeman",
+      "mounted": false,
+      "sprite_unit_id": "greystone_halberdier",
+      "level": 3,
+      "hire_cost": 240,
+      "weekly_wage": 24,
+      "ally_id": "comp_josse",
+      "rival_id": "comp_merrick",
       "attributes": {
         "vigor": 3,
         "control": 2,
@@ -161,14 +253,14 @@
         "intelligence": 2
       },
       "skills": {
-        "prowess": 24,
+        "prowess": 26,
         "infantry_tactics": 38,
         "riding_combat": 4,
         "ranged_command": 10,
-        "drill": 32,
-        "engineering": 28,
+        "drill": 36,
+        "engineering": 24,
         "scouting": 8,
-        "tactics": 18,
+        "tactics": 20,
         "leadership": 26,
         "trade": 8,
         "steward": 16,
@@ -176,32 +268,87 @@
       },
       "focus": {
         "infantry_tactics": 3,
-        "drill": 2,
-        "engineering": 2,
+        "drill": 3,
         "leadership": 1
       },
       "base_hp": 86.0,
       "base_armor": 12.0,
-      "base_attack": 14.0,
+      "base_attack": 14.5,
       "base_charge": 6.0,
       "base_speed": 4.9,
       "base_morale": 88.0,
-      "base_shield": 0.42,
-      "base_ap": 0.14,
+      "base_shield": 0.3,
+      "base_ap": 0.2,
       "base_mass": 1.35
+    },
+    {
+      "id": "comp_garrick",
+      "name_zh": "铁手加里克",
+      "title_zh": "格雷石工兵",
+      "bio_zh": "因替外邦绘制攻城器草图被守城匠会除名，精通围城工程、营地工事与重甲肉搏。",
+      "faction_id": "greystone",
+      "home_town_id": "greystone_town_2",
+      "role": "shield_infantry",
+      "mounted": false,
+      "sprite_unit_id": "greystone_sergeant",
+      "level": 4,
+      "hire_cost": 310,
+      "weekly_wage": 30,
+      "ally_id": "comp_nadia",
+      "rival_id": "comp_adrien",
+      "attributes": {
+        "vigor": 3,
+        "control": 2,
+        "endurance": 5,
+        "cunning": 3,
+        "social": 2,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 28,
+        "infantry_tactics": 24,
+        "riding_combat": 8,
+        "ranged_command": 12,
+        "drill": 28,
+        "engineering": 44,
+        "scouting": 14,
+        "tactics": 30,
+        "leadership": 22,
+        "trade": 12,
+        "steward": 26,
+        "medicine": 10
+      },
+      "focus": {
+        "engineering": 3,
+        "tactics": 2,
+        "steward": 2,
+        "drill": 1
+      },
+      "base_hp": 84.0,
+      "base_armor": 11.5,
+      "base_attack": 15.0,
+      "base_charge": 6.5,
+      "base_speed": 5.0,
+      "base_morale": 86.0,
+      "base_shield": 0.38,
+      "base_ap": 0.16,
+      "base_mass": 1.38
     },
     {
       "id": "comp_astrid",
       "name_zh": "阿斯特丽德",
-      "title_zh": "霜海女战斧",
-      "bio_zh": "瓦尔加峡湾最凶悍的盾女，提斧斩盾如劈枯柴，最恨懦弱逃兵。",
+      "title_zh": "瓦尔加盾女",
+      "bio_zh": "家族欠饷簿继承人，执意亲自向大陆讨回旧帝国拖欠的海俸，挥斧破盾悍勇无双。",
       "faction_id": "valgard",
+      "home_town_id": "valgard_harbor",
       "role": "shield_infantry",
       "mounted": false,
       "sprite_unit_id": "valgard_huscarl",
       "level": 3,
       "hire_cost": 270,
       "weekly_wage": 28,
+      "ally_id": "comp_sukhe",
+      "rival_id": "comp_cassian",
       "attributes": {
         "vigor": 5,
         "control": 2,
@@ -212,7 +359,7 @@
       },
       "skills": {
         "prowess": 42,
-        "infantry_tactics": 34,
+        "infantry_tactics": 36,
         "riding_combat": 2,
         "ranged_command": 14,
         "drill": 18,
@@ -242,15 +389,18 @@
     {
       "id": "comp_verena",
       "name_zh": "维蕾娜",
-      "title_zh": "雪原白羽斥候",
-      "bio_zh": "霜原林海长大的神射猎手，能在百步外精准狙杀敌方要员，亦是绝佳的战团斥候。",
+      "title_zh": "霜原猎手",
+      "bio_zh": "父亲凭军功获授的田产遭旧贵族私兵黑貂骑强占，百步穿杨且精于雪林斥候侦察。",
       "faction_id": "frostmarch",
+      "home_town_id": "frostmarch_citadel",
       "role": "archer",
       "mounted": false,
       "sprite_unit_id": "frostmarch_marksman",
       "level": 3,
       "hire_cost": 230,
       "weekly_wage": 22,
+      "ally_id": "comp_irina",
+      "rival_id": "comp_lyra",
       "attributes": {
         "vigor": 2,
         "control": 4,
@@ -266,12 +416,12 @@
         "ranged_command": 40,
         "drill": 10,
         "engineering": 8,
-        "scouting": 38,
+        "scouting": 40,
         "tactics": 16,
         "leadership": 8,
         "trade": 8,
         "steward": 10,
-        "medicine": 22
+        "medicine": 20
       },
       "focus": {
         "ranged_command": 3,
@@ -289,17 +439,72 @@
       "base_mass": 1.05
     },
     {
-      "id": "comp_temur",
-      "name_zh": "铁木尔",
-      "title_zh": "流亡草原游骑",
-      "bio_zh": "因部族内讧出走阿什兰的骑射好手，马术卓绝，擅长侦察探路与绕翼游击。",
+      "id": "comp_irina",
+      "name_zh": "伊琳娜",
+      "title_zh": "霜原法度派学者",
+      "bio_zh": "变法者塞维林的门生，因旧贵族迫害而流亡在外，精通军阵战术、法令治军与统御调度。",
+      "faction_id": "frostmarch",
+      "home_town_id": "frostmarch_town_2",
+      "role": "archer",
+      "mounted": false,
+      "sprite_unit_id": "frostmarch_longbowman",
+      "level": 3,
+      "hire_cost": 250,
+      "weekly_wage": 24,
+      "ally_id": "comp_verena",
+      "rival_id": "comp_tariq",
+      "attributes": {
+        "vigor": 1,
+        "control": 3,
+        "endurance": 2,
+        "cunning": 4,
+        "social": 4,
+        "intelligence": 4
+      },
+      "skills": {
+        "prowess": 14,
+        "infantry_tactics": 16,
+        "riding_combat": 6,
+        "ranged_command": 24,
+        "drill": 22,
+        "engineering": 14,
+        "scouting": 16,
+        "tactics": 40,
+        "leadership": 38,
+        "trade": 14,
+        "steward": 30,
+        "medicine": 18
+      },
+      "focus": {
+        "tactics": 3,
+        "leadership": 3,
+        "steward": 1
+      },
+      "base_hp": 72.0,
+      "base_armor": 8.0,
+      "base_attack": 14.0,
+      "base_charge": 4.0,
+      "base_speed": 5.1,
+      "base_morale": 86.0,
+      "base_shield": 0.0,
+      "base_ap": 0.18,
+      "base_mass": 1.05
+    },
+    {
+      "id": "comp_sukhe",
+      "name_zh": "苏赫",
+      "title_zh": "阿什兰流亡骑射手",
+      "bio_zh": "游牧守旧部落之子，反对博尔赤大汗重建东都转向定居而出奔，精于骑射侦察。",
       "faction_id": "ashland",
+      "home_town_id": "ashland_ordu",
       "role": "horse_archer",
       "mounted": true,
       "sprite_unit_id": "ashland_veteran_horse_archer",
       "level": 3,
       "hire_cost": 280,
       "weekly_wage": 28,
+      "ally_id": "comp_astrid",
+      "rival_id": "comp_toya",
       "attributes": {
         "vigor": 2,
         "control": 5,
@@ -315,7 +520,7 @@
         "ranged_command": 34,
         "drill": 12,
         "engineering": 4,
-        "scouting": 32,
+        "scouting": 34,
         "tactics": 20,
         "leadership": 14,
         "trade": 10,
@@ -338,17 +543,72 @@
       "base_mass": 1.65
     },
     {
+      "id": "comp_toya",
+      "name_zh": "托雅",
+      "title_zh": "阿什兰守陵人之女",
+      "bio_zh": "自幼长于阿尔泰娅陵畔，熟悉东都废墟与草原秘辛，兼擅控弦骑射与长途斥候。",
+      "faction_id": "ashland",
+      "home_town_id": "ashland_town_2",
+      "role": "horse_archer",
+      "mounted": true,
+      "sprite_unit_id": "ashland_horse_archer",
+      "level": 3,
+      "hire_cost": 265,
+      "weekly_wage": 26,
+      "ally_id": "comp_adrien",
+      "rival_id": "comp_sukhe",
+      "attributes": {
+        "vigor": 2,
+        "control": 4,
+        "endurance": 2,
+        "cunning": 5,
+        "social": 2,
+        "intelligence": 2
+      },
+      "skills": {
+        "prowess": 22,
+        "infantry_tactics": 6,
+        "riding_combat": 36,
+        "ranged_command": 36,
+        "drill": 10,
+        "engineering": 6,
+        "scouting": 42,
+        "tactics": 24,
+        "leadership": 12,
+        "trade": 12,
+        "steward": 10,
+        "medicine": 14
+      },
+      "focus": {
+        "scouting": 3,
+        "ranged_command": 2,
+        "riding_combat": 2
+      },
+      "base_hp": 74.0,
+      "base_armor": 8.5,
+      "base_attack": 15.0,
+      "base_charge": 8.0,
+      "base_speed": 7.5,
+      "base_morale": 84.0,
+      "base_shield": 0.14,
+      "base_ap": 0.18,
+      "base_mass": 1.6
+    },
+    {
       "id": "comp_tariq",
       "name_zh": "塔里克",
-      "title_zh": "绿洲医官与账房",
-      "bio_zh": "曾随日轮商队行医记账的学者，最适合出任医官或军需官，能大幅降低战损与粮耗。",
+      "title_zh": "日轮医官与账房",
+      "bio_zh": "精通历法、医术与商队账目，对帝历与日轮历皆存疑，最适合出任医官或军需官。",
       "faction_id": "solari",
+      "home_town_id": "solari_oasis",
       "role": "shield_infantry",
       "mounted": false,
       "sprite_unit_id": "solari_guard",
       "level": 2,
       "hire_cost": 220,
       "weekly_wage": 20,
+      "ally_id": "comp_cassian",
+      "rival_id": "comp_irina",
       "attributes": {
         "vigor": 1,
         "control": 1,
@@ -368,8 +628,8 @@
         "tactics": 12,
         "leadership": 14,
         "trade": 28,
-        "steward": 36,
-        "medicine": 42
+        "steward": 38,
+        "medicine": 44
       },
       "focus": {
         "medicine": 3,
@@ -382,72 +642,25 @@
       "base_charge": 5.0,
       "base_speed": 5.0,
       "base_morale": 82.0,
-      "base_shield": 0.30,
+      "base_shield": 0.3,
       "base_ap": 0.12,
       "base_mass": 1.15
     },
     {
-      "id": "comp_garrick",
-      "name_zh": "铁手加里克",
-      "title_zh": "攻城工兵副官",
-      "bio_zh": "打过二十年围城与佣兵仗的硬汉，精通攻城器械、营地工事与战前调度。",
-      "faction_id": "aurelia",
-      "role": "heavy_cavalry",
-      "mounted": true,
-      "sprite_unit_id": "aurelia_man_at_arms",
-      "level": 4,
-      "hire_cost": 320,
-      "weekly_wage": 32,
-      "attributes": {
-        "vigor": 3,
-        "control": 2,
-        "endurance": 5,
-        "cunning": 3,
-        "social": 2,
-        "intelligence": 3
-      },
-      "skills": {
-        "prowess": 28,
-        "infantry_tactics": 22,
-        "riding_combat": 22,
-        "ranged_command": 10,
-        "drill": 30,
-        "engineering": 42,
-        "scouting": 14,
-        "tactics": 30,
-        "leadership": 24,
-        "trade": 12,
-        "steward": 28,
-        "medicine": 10
-      },
-      "focus": {
-        "engineering": 3,
-        "tactics": 2,
-        "steward": 2,
-        "drill": 1
-      },
-      "base_hp": 82.0,
-      "base_armor": 10.5,
-      "base_attack": 15.0,
-      "base_charge": 10.5,
-      "base_speed": 6.6,
-      "base_morale": 86.0,
-      "base_shield": 0.25,
-      "base_ap": 0.16,
-      "base_mass": 1.85
-    },
-    {
       "id": "comp_nadia",
       "name_zh": "娜迪亚",
-      "title_zh": "沙海商队护卫",
-      "bio_zh": "出身绿洲斥候与商旅世家，精于骑战护航、辨识市价与野外急救。",
+      "title_zh": "日轮商队护卫",
+      "bio_zh": "琉璃港商贾之女，习得一身精良骑术，善护航、辨识六国市价与野外急救。",
       "faction_id": "solari",
+      "home_town_id": "solari_town_2",
       "role": "heavy_cavalry",
       "mounted": true,
       "sprite_unit_id": "solari_mamluke",
       "level": 3,
       "hire_cost": 265,
       "weekly_wage": 26,
+      "ally_id": "comp_garrick",
+      "rival_id": "comp_yusuf",
       "attributes": {
         "vigor": 2,
         "control": 3,
@@ -459,22 +672,22 @@
       "skills": {
         "prowess": 24,
         "infantry_tactics": 10,
-        "riding_combat": 30,
+        "riding_combat": 32,
         "ranged_command": 12,
         "drill": 10,
         "engineering": 8,
-        "scouting": 34,
+        "scouting": 30,
         "tactics": 18,
         "leadership": 14,
-        "trade": 32,
+        "trade": 36,
         "steward": 22,
-        "medicine": 26
+        "medicine": 24
       },
       "focus": {
-        "scouting": 2,
-        "trade": 2,
-        "medicine": 2,
-        "riding_combat": 1
+        "trade": 3,
+        "riding_combat": 2,
+        "scouting": 1,
+        "medicine": 1
       },
       "base_hp": 78.0,
       "base_armor": 9.5,
@@ -485,25 +698,304 @@
       "base_shield": 0.24,
       "base_ap": 0.18,
       "base_mass": 1.78
+    },
+    {
+      "id": "comp_yusuf",
+      "name_zh": "优素福",
+      "title_zh": "日轮放逐骑兵",
+      "bio_zh": "上届苏丹推举落败后遭政敌流放的马穆鲁克重骑老兵，冲阵勇猛、信守骑士荣誉。",
+      "faction_id": "solari",
+      "home_town_id": "solari_town_3",
+      "role": "heavy_cavalry",
+      "mounted": true,
+      "sprite_unit_id": "solari_mamluke",
+      "level": 4,
+      "hire_cost": 300,
+      "weekly_wage": 30,
+      "ally_id": "comp_godefroi",
+      "rival_id": "comp_nadia",
+      "attributes": {
+        "vigor": 4,
+        "control": 4,
+        "endurance": 3,
+        "cunning": 2,
+        "social": 2,
+        "intelligence": 2
+      },
+      "skills": {
+        "prowess": 38,
+        "infantry_tactics": 18,
+        "riding_combat": 42,
+        "ranged_command": 10,
+        "drill": 18,
+        "engineering": 6,
+        "scouting": 14,
+        "tactics": 20,
+        "leadership": 22,
+        "trade": 8,
+        "steward": 10,
+        "medicine": 8
+      },
+      "focus": {
+        "prowess": 3,
+        "riding_combat": 3,
+        "tactics": 1
+      },
+      "base_hp": 84.0,
+      "base_armor": 11.0,
+      "base_attack": 15.5,
+      "base_charge": 11.5,
+      "base_speed": 6.9,
+      "base_morale": 88.0,
+      "base_shield": 0.28,
+      "base_ap": 0.2,
+      "base_mass": 1.9
+    },
+    {
+      "id": "comp_cassian",
+      "name_zh": "卡西安",
+      "title_zh": "王畿落魄历官",
+      "bio_zh": "帝历 606 年碎盟之宴当晚值守的帝廷书吏，掌握敏感内情，长于统御礼法与后勤管理。",
+      "faction_id": "crownlands",
+      "home_town_id": "caelis_capital",
+      "role": "shield_infantry",
+      "mounted": false,
+      "sprite_unit_id": "crownlands_guard",
+      "level": 2,
+      "hire_cost": 230,
+      "weekly_wage": 22,
+      "ally_id": "comp_tariq",
+      "rival_id": "comp_astrid",
+      "attributes": {
+        "vigor": 1,
+        "control": 2,
+        "endurance": 2,
+        "cunning": 3,
+        "social": 4,
+        "intelligence": 4
+      },
+      "skills": {
+        "prowess": 12,
+        "infantry_tactics": 12,
+        "riding_combat": 6,
+        "ranged_command": 8,
+        "drill": 16,
+        "engineering": 14,
+        "scouting": 16,
+        "tactics": 26,
+        "leadership": 36,
+        "trade": 26,
+        "steward": 40,
+        "medicine": 22
+      },
+      "focus": {
+        "steward": 3,
+        "leadership": 3,
+        "tactics": 1
+      },
+      "base_hp": 74.0,
+      "base_armor": 9.0,
+      "base_attack": 12.5,
+      "base_charge": 4.5,
+      "base_speed": 5.0,
+      "base_morale": 84.0,
+      "base_shield": 0.22,
+      "base_ap": 0.14,
+      "base_mass": 1.15
+    },
+    {
+      "id": "comp_adrien",
+      "name_zh": "阿德里安",
+      "title_zh": "前王廷戟卫队长",
+      "bio_zh": "不满宰相塞尔温卖爵牟利而辞职离京的旧帝廷精锐，深谙长戟步阵与反骑方阵。",
+      "faction_id": "crownlands",
+      "home_town_id": "caelis_capital",
+      "role": "pikeman",
+      "mounted": false,
+      "sprite_unit_id": "crownlands_halberdier",
+      "level": 4,
+      "hire_cost": 305,
+      "weekly_wage": 30,
+      "ally_id": "comp_toya",
+      "rival_id": "comp_garrick",
+      "attributes": {
+        "vigor": 4,
+        "control": 3,
+        "endurance": 4,
+        "cunning": 2,
+        "social": 3,
+        "intelligence": 2
+      },
+      "skills": {
+        "prowess": 38,
+        "infantry_tactics": 42,
+        "riding_combat": 6,
+        "ranged_command": 8,
+        "drill": 34,
+        "engineering": 12,
+        "scouting": 12,
+        "tactics": 26,
+        "leadership": 28,
+        "trade": 6,
+        "steward": 14,
+        "medicine": 8
+      },
+      "focus": {
+        "infantry_tactics": 3,
+        "prowess": 2,
+        "drill": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 12.5,
+      "base_attack": 16.0,
+      "base_charge": 6.5,
+      "base_speed": 5.0,
+      "base_morale": 90.0,
+      "base_shield": 0.18,
+      "base_ap": 0.26,
+      "base_mass": 1.4
+    },
+    {
+      "id": "comp_merrick",
+      "name_zh": "梅里克",
+      "title_zh": "无籍游说家",
+      "bio_zh": "奔走诸国酒馆的纵横家，曾替多国起草盟约又亲手拆台，消息灵通且精于交易与统御。",
+      "faction_id": "whitegull",
+      "home_town_id": "whitegull_port",
+      "role": "crossbowman",
+      "mounted": false,
+      "sprite_unit_id": "merc_crossbowman",
+      "level": 3,
+      "hire_cost": 255,
+      "weekly_wage": 24,
+      "ally_id": "comp_lyra",
+      "rival_id": "comp_barret",
+      "attributes": {
+        "vigor": 1,
+        "control": 2,
+        "endurance": 2,
+        "cunning": 4,
+        "social": 5,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 14,
+        "infantry_tactics": 10,
+        "riding_combat": 8,
+        "ranged_command": 18,
+        "drill": 10,
+        "engineering": 10,
+        "scouting": 24,
+        "tactics": 30,
+        "leadership": 38,
+        "trade": 42,
+        "steward": 28,
+        "medicine": 12
+      },
+      "focus": {
+        "trade": 3,
+        "leadership": 3,
+        "tactics": 1
+      },
+      "base_hp": 72.0,
+      "base_armor": 8.0,
+      "base_attack": 14.0,
+      "base_charge": 4.0,
+      "base_speed": 5.1,
+      "base_morale": 82.0,
+      "base_shield": 0.0,
+      "base_ap": 0.18,
+      "base_mass": 1.08
+    },
+    {
+      "id": "comp_lyra",
+      "name_zh": "莱拉",
+      "title_zh": "白鸥港走私贩",
+      "bio_zh": "曾替霜原旧贵族走私毛皮的精明水手与向导，熟知全大陆隐秘商道与山谷小径。",
+      "faction_id": "whitegull",
+      "home_town_id": "whitegull_port",
+      "role": "archer",
+      "mounted": false,
+      "sprite_unit_id": "merc_watchman",
+      "level": 3,
+      "hire_cost": 245,
+      "weekly_wage": 23,
+      "ally_id": "comp_merrick",
+      "rival_id": "comp_verena",
+      "attributes": {
+        "vigor": 2,
+        "control": 3,
+        "endurance": 2,
+        "cunning": 5,
+        "social": 3,
+        "intelligence": 2
+      },
+      "skills": {
+        "prowess": 20,
+        "infantry_tactics": 12,
+        "riding_combat": 14,
+        "ranged_command": 22,
+        "drill": 8,
+        "engineering": 10,
+        "scouting": 44,
+        "tactics": 22,
+        "leadership": 12,
+        "trade": 38,
+        "steward": 18,
+        "medicine": 10
+      },
+      "focus": {
+        "scouting": 3,
+        "trade": 3,
+        "tactics": 1
+      },
+      "base_hp": 74.0,
+      "base_armor": 8.5,
+      "base_attack": 14.5,
+      "base_charge": 4.5,
+      "base_speed": 5.4,
+      "base_morale": 82.0,
+      "base_shield": 0.0,
+      "base_ap": 0.18,
+      "base_mass": 1.08
     }
   ],
   "bandit_bosses": [
     {
       "id": "boss_forest_king",
-      "name_zh": "黑棘匪首·科尔",
-      "title_zh": "绿林悍匪头目",
-      "region_factions": ["aurelia", "frostmarch"],
-      "faction_id": "aurelia",
+      "name_zh": "黑棘·科尔",
+      "title_zh": "绿林落草骑士头目",
+      "bio_zh": "失地骑士落草为寇，曾是戈德弗鲁瓦爵士的旧日同袍。",
+      "bandit_templates": [
+        "forest_bandits",
+        "looters"
+      ],
+      "region_factions": [
+        "aurelia"
+      ],
+      "faction_id": "outlaws",
       "role": "heavy_cavalry",
       "mounted": true,
-      "sprite_unit_id": "aurelia_man_at_arms",
+      "sprite_unit_id": "outlaw_black_knight",
       "level": 5,
-      "attributes": {"vigor": 4, "control": 3, "endurance": 2, "cunning": 3, "social": 2, "intelligence": 1},
-      "skills": {"prowess": 40, "riding_combat": 34, "leadership": 26, "tactics": 22},
+      "attributes": {
+        "vigor": 4,
+        "control": 3,
+        "endurance": 2,
+        "cunning": 3,
+        "social": 2,
+        "intelligence": 1
+      },
+      "skills": {
+        "prowess": 42,
+        "riding_combat": 36,
+        "leadership": 26,
+        "tactics": 22
+      },
       "base_hp": 84.0,
-      "base_armor": 10.0,
+      "base_armor": 10.5,
       "base_attack": 15.0,
-      "base_charge": 10.0,
+      "base_charge": 10.5,
       "base_speed": 6.5,
       "base_morale": 85.0,
       "base_shield": 0.25,
@@ -511,17 +1003,76 @@
       "base_mass": 1.85
     },
     {
-      "id": "boss_mountain_reaver",
-      "name_zh": "断岩枭雄·乌尔夫",
-      "title_zh": "凶名山地匪首",
-      "region_factions": ["greystone", "valgard"],
-      "faction_id": "valgard",
+      "id": "boss_oathbreaker",
+      "name_zh": "铁戟·克劳斯",
+      "title_zh": "叛逃佣兵长枪队长",
+      "bio_zh": "卷款违约逃亡血峡的格雷石长枪队长，曾是老巴雷特的得意门徒。",
+      "bandit_templates": [
+        "oathbreaker_mercs",
+        "mountain_bandits"
+      ],
+      "region_factions": [
+        "greystone"
+      ],
+      "faction_id": "outlaws",
+      "role": "pikeman",
+      "mounted": false,
+      "sprite_unit_id": "outlaw_oathbreaker_veteran",
+      "level": 5,
+      "attributes": {
+        "vigor": 4,
+        "control": 3,
+        "endurance": 4,
+        "cunning": 2,
+        "social": 2,
+        "intelligence": 2
+      },
+      "skills": {
+        "prowess": 44,
+        "infantry_tactics": 38,
+        "drill": 28,
+        "leadership": 24
+      },
+      "base_hp": 88.0,
+      "base_armor": 11.5,
+      "base_attack": 16.0,
+      "base_charge": 6.5,
+      "base_speed": 5.0,
+      "base_morale": 86.0,
+      "base_shield": 0.16,
+      "base_ap": 0.24,
+      "base_mass": 1.38
+    },
+    {
+      "id": "boss_sea_reaver",
+      "name_zh": "断岩·乌尔夫",
+      "title_zh": "北海私掠海寇头目",
+      "bio_zh": "借欠饷簿之名四处登岸劫掠的凶悍海寇枭雄。",
+      "bandit_templates": [
+        "north_sea_privateers",
+        "sea_raiders"
+      ],
+      "region_factions": [
+        "valgard"
+      ],
+      "faction_id": "outlaws",
       "role": "shield_infantry",
       "mounted": false,
-      "sprite_unit_id": "valgard_huscarl",
+      "sprite_unit_id": "outlaw_waveguard_raider",
       "level": 5,
-      "attributes": {"vigor": 5, "control": 2, "endurance": 3, "cunning": 2, "social": 2, "intelligence": 1},
-      "skills": {"prowess": 46, "infantry_tactics": 36, "leadership": 22},
+      "attributes": {
+        "vigor": 5,
+        "control": 2,
+        "endurance": 3,
+        "cunning": 2,
+        "social": 2,
+        "intelligence": 1
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 36,
+        "leadership": 24
+      },
       "base_hp": 90.0,
       "base_armor": 12.0,
       "base_attack": 16.0,
@@ -530,42 +1081,159 @@
       "base_morale": 88.0,
       "base_shield": 0.36,
       "base_ap": 0.22,
-      "base_mass": 1.40
+      "base_mass": 1.4
+    },
+    {
+      "id": "boss_sable_lord",
+      "name_zh": "黑貂·格列布",
+      "title_zh": "黑貂私骑头目",
+      "bio_zh": "霜原旧贵族暗中豢养的私兵头目，专袭军功授田农庄，也是杀害维蕾娜父亲的凶手。",
+      "bandit_templates": [
+        "sable_riders",
+        "tundra_bandits"
+      ],
+      "region_factions": [
+        "frostmarch"
+      ],
+      "faction_id": "outlaws",
+      "role": "heavy_cavalry",
+      "mounted": true,
+      "sprite_unit_id": "outlaw_sable_raider",
+      "level": 6,
+      "attributes": {
+        "vigor": 4,
+        "control": 4,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 2,
+        "intelligence": 1
+      },
+      "skills": {
+        "prowess": 46,
+        "riding_combat": 42,
+        "scouting": 32,
+        "leadership": 26
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.0,
+      "base_attack": 16.0,
+      "base_charge": 11.0,
+      "base_speed": 6.8,
+      "base_morale": 86.0,
+      "base_shield": 0.24,
+      "base_ap": 0.2,
+      "base_mass": 1.88
     },
     {
       "id": "boss_steppe_raider",
-      "name_zh": "赤风大盗·巴图",
+      "name_zh": "赤风·铁格",
       "title_zh": "草原马贼首领",
-      "region_factions": ["ashland"],
-      "faction_id": "ashland",
-      "role": "heavy_cavalry",
+      "bio_zh": "不服博尔赤大汗号令的流散草原马贼首领，来去如风。",
+      "bandit_templates": [
+        "steppe_bandits"
+      ],
+      "region_factions": [
+        "ashland"
+      ],
+      "faction_id": "outlaws",
+      "role": "horse_archer",
       "mounted": true,
-      "sprite_unit_id": "ashland_lancer",
+      "sprite_unit_id": "outlaw_steppe_raider",
       "level": 6,
-      "attributes": {"vigor": 4, "control": 5, "endurance": 2, "cunning": 3, "social": 2, "intelligence": 1},
-      "skills": {"prowess": 48, "riding_combat": 46, "leadership": 26},
-      "base_hp": 86.0,
-      "base_armor": 10.5,
+      "attributes": {
+        "vigor": 4,
+        "control": 5,
+        "endurance": 2,
+        "cunning": 4,
+        "social": 2,
+        "intelligence": 1
+      },
+      "skills": {
+        "prowess": 44,
+        "riding_combat": 46,
+        "ranged_command": 40,
+        "leadership": 26
+      },
+      "base_hp": 82.0,
+      "base_armor": 10.0,
       "base_attack": 16.0,
-      "base_charge": 12.0,
-      "base_speed": 7.2,
+      "base_charge": 9.5,
+      "base_speed": 7.4,
       "base_morale": 86.0,
-      "base_shield": 0.20,
-      "base_ap": 0.20,
-      "base_mass": 1.90
+      "base_shield": 0.18,
+      "base_ap": 0.2,
+      "base_mass": 1.76
+    },
+    {
+      "id": "boss_nameless",
+      "name_zh": "无名者",
+      "title_zh": "废都蒙面游骑首领",
+      "bio_zh": "蒙面出没于东都废墟与阿尔泰娅陵周、阻挠修城的神秘骑手，托雅认得其面具来历。",
+      "bandit_templates": [
+        "ruins_outriders"
+      ],
+      "region_factions": [
+        "ashland"
+      ],
+      "faction_id": "outlaws",
+      "role": "horse_archer",
+      "mounted": true,
+      "sprite_unit_id": "outlaw_ruins_outrider",
+      "level": 6,
+      "attributes": {
+        "vigor": 3,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 5,
+        "social": 2,
+        "intelligence": 2
+      },
+      "skills": {
+        "prowess": 44,
+        "riding_combat": 48,
+        "ranged_command": 44,
+        "scouting": 42,
+        "tactics": 30
+      },
+      "base_hp": 84.0,
+      "base_armor": 10.5,
+      "base_attack": 16.5,
+      "base_charge": 10.0,
+      "base_speed": 7.5,
+      "base_morale": 88.0,
+      "base_shield": 0.18,
+      "base_ap": 0.22,
+      "base_mass": 1.78
     },
     {
       "id": "boss_desert_chieftain",
-      "name_zh": "毒蝎酋长·哈桑",
+      "name_zh": "毒蝎·哈桑",
       "title_zh": "沙海劫掠首领",
-      "region_factions": ["solari"],
-      "faction_id": "solari",
+      "bio_zh": "活跃于南部香料商路的荒漠悍匪首领，善以快骑标枪袭扰驼队。",
+      "bandit_templates": [
+        "desert_bandits"
+      ],
+      "region_factions": [
+        "solari"
+      ],
+      "faction_id": "outlaws",
       "role": "heavy_cavalry",
       "mounted": true,
-      "sprite_unit_id": "solari_mamluke",
+      "sprite_unit_id": "outlaw_scorpion_marauder",
       "level": 6,
-      "attributes": {"vigor": 4, "control": 4, "endurance": 2, "cunning": 3, "social": 2, "intelligence": 1},
-      "skills": {"prowess": 48, "riding_combat": 42, "leadership": 28},
+      "attributes": {
+        "vigor": 4,
+        "control": 4,
+        "endurance": 2,
+        "cunning": 3,
+        "social": 2,
+        "intelligence": 1
+      },
+      "skills": {
+        "prowess": 48,
+        "riding_combat": 44,
+        "leadership": 28
+      },
       "base_hp": 88.0,
       "base_armor": 11.5,
       "base_attack": 16.0,
@@ -573,16 +1241,57 @@
       "base_speed": 6.9,
       "base_morale": 86.0,
       "base_shield": 0.28,
-      "base_ap": 0.20,
-      "base_mass": 1.90
+      "base_ap": 0.2,
+      "base_mass": 1.9
+    },
+    {
+      "id": "boss_forger_lucas",
+      "name_zh": "老卢卡斯",
+      "title_zh": "王畿逃兵头目",
+      "bio_zh": "前王廷戟卫逃兵，靠伪造爵位文书与劫掠王畿商旅牟利，曾是阿德里安旧部。",
+      "bandit_templates": [
+        "crownlands_deserters"
+      ],
+      "region_factions": [
+        "crownlands"
+      ],
+      "faction_id": "outlaws",
+      "role": "pikeman",
+      "mounted": false,
+      "sprite_unit_id": "outlaw_forger",
+      "level": 5,
+      "attributes": {
+        "vigor": 4,
+        "control": 3,
+        "endurance": 3,
+        "cunning": 4,
+        "social": 2,
+        "intelligence": 2
+      },
+      "skills": {
+        "prowess": 40,
+        "infantry_tactics": 36,
+        "tactics": 26,
+        "leadership": 24
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.0,
+      "base_attack": 15.5,
+      "base_charge": 6.0,
+      "base_speed": 5.0,
+      "base_morale": 84.0,
+      "base_shield": 0.16,
+      "base_ap": 0.22,
+      "base_mass": 1.35
     }
   ],
   "kingdom_lords": [
     {
       "id": "lord_aurelia_1",
-      "name_zh": "奥德里克国王",
-      "title_zh": "奥瑞恩金狮之王",
-      "bio_zh": "奥瑞恩王国君主，以重甲骑士团横扫平原，常亲率禁卫巡狩金狮城周边清剿匪患。",
+      "name_zh": "奥德里克王",
+      "title_zh": "国王 · 金狮城",
+      "clan_zh": "奥瑞克王室",
+      "bio_zh": "尊帝重礼的奥瑞恩君主，誓要查明父王赫里克在碎盟之宴暴毙的真相，对霜原深怀戒心。",
       "faction_id": "aurelia",
       "home_settlement_id": "aurelia_capital",
       "role": "heavy_cavalry",
@@ -591,33 +1300,73 @@
       "level": 8,
       "ai_tier": 4,
       "target_troops": 48,
-      "patrol_radius": 34.0,
-      "attributes": {"vigor": 5, "control": 4, "endurance": 4, "cunning": 3, "social": 5, "intelligence": 3},
-      "skills": {"prowess": 58, "infantry_tactics": 34, "riding_combat": 56, "ranged_command": 20, "drill": 36, "tactics": 44, "leadership": 62, "steward": 45, "medicine": 26},
-      "focus": {"prowess": 3, "riding_combat": 3, "leadership": 4, "tactics": 2},
+      "patrol_radius": 36.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 5,
+        "endurance": 4,
+        "cunning": 3,
+        "social": 5,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 56,
+        "infantry_tactics": 24,
+        "riding_combat": 56,
+        "ranged_command": 18,
+        "drill": 36,
+        "scouting": 28,
+        "tactics": 46,
+        "leadership": 58,
+        "steward": 44
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 3,
+        "tactics": 2
+      },
       "base_hp": 92.0,
       "base_armor": 13.0,
       "base_attack": 16.5,
       "base_charge": 12.5,
       "base_speed": 6.8,
       "base_morale": 92.0,
-      "base_shield": 0.30,
-      "base_ap": 0.20,
-      "base_mass": 1.95,
+      "base_shield": 0.28,
+      "base_ap": 0.2,
+      "base_mass": 1.92,
       "retinue_pool": [
-        {"unit_id": "aurelia_militia", "weight": 3},
-        {"unit_id": "aurelia_footman", "weight": 4},
-        {"unit_id": "aurelia_crossbowman", "weight": 3},
-        {"unit_id": "aurelia_sergeant", "weight": 2},
-        {"unit_id": "aurelia_man_at_arms", "weight": 3},
-        {"unit_id": "aurelia_knight", "weight": 2}
+        {
+          "unit_id": "aurelia_militia",
+          "weight": 3
+        },
+        {
+          "unit_id": "aurelia_footman",
+          "weight": 4
+        },
+        {
+          "unit_id": "aurelia_crossbowman",
+          "weight": 3
+        },
+        {
+          "unit_id": "aurelia_sergeant",
+          "weight": 2
+        },
+        {
+          "unit_id": "aurelia_man_at_arms",
+          "weight": 3
+        },
+        {
+          "unit_id": "aurelia_knight",
+          "weight": 2
+        }
       ]
     },
     {
       "id": "lord_aurelia_2",
       "name_zh": "加雷斯伯爵",
-      "title_zh": "晨光边境侯",
-      "bio_zh": "扼守奥瑞恩西疆丘陵的铁血骑士伯爵，以迅疾骑兵巡逻商道、追剿绿林强盗。",
+      "title_zh": "晨光边境侯 · 晨光堡",
+      "clan_zh": "晨光家",
+      "bio_zh": "老派骑士代表，念念不忘血峡旧仇，以迅疾骑兵巡守西陲丘陵并敌视格雷石。",
       "faction_id": "aurelia",
       "home_settlement_id": "aurelia_keep_1",
       "role": "heavy_cavalry",
@@ -627,66 +1376,573 @@
       "ai_tier": 3,
       "target_troops": 36,
       "patrol_radius": 30.0,
-      "attributes": {"vigor": 4, "control": 4, "endurance": 3, "cunning": 3, "social": 3, "intelligence": 2},
-      "skills": {"prowess": 46, "infantry_tactics": 26, "riding_combat": 48, "ranged_command": 18, "drill": 28, "scouting": 32, "tactics": 34, "leadership": 42},
-      "focus": {"prowess": 2, "riding_combat": 3, "leadership": 2},
+      "attributes": {
+        "vigor": 5,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 24,
+        "riding_combat": 56,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
       "base_hp": 86.0,
-      "base_armor": 11.5,
+      "base_armor": 11.8,
       "base_attack": 15.5,
-      "base_charge": 11.5,
-      "base_speed": 6.7,
-      "base_morale": 88.0,
+      "base_charge": 11.0,
+      "base_speed": 6.8,
+      "base_morale": 87.0,
       "base_shield": 0.28,
-      "base_ap": 0.18,
-      "base_mass": 1.88,
+      "base_ap": 0.2,
+      "base_mass": 1.92,
       "retinue_pool": [
-        {"unit_id": "aurelia_militia", "weight": 4},
-        {"unit_id": "aurelia_footman", "weight": 4},
-        {"unit_id": "aurelia_skirmisher", "weight": 3},
-        {"unit_id": "aurelia_infantry", "weight": 2},
-        {"unit_id": "aurelia_man_at_arms", "weight": 2}
+        {
+          "unit_id": "aurelia_militia",
+          "weight": 3
+        },
+        {
+          "unit_id": "aurelia_footman",
+          "weight": 4
+        },
+        {
+          "unit_id": "aurelia_crossbowman",
+          "weight": 3
+        },
+        {
+          "unit_id": "aurelia_sergeant",
+          "weight": 2
+        },
+        {
+          "unit_id": "aurelia_man_at_arms",
+          "weight": 3
+        },
+        {
+          "unit_id": "aurelia_knight",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "id": "lord_aurelia_3",
+      "name_zh": "梅瑞尔王太后",
+      "title_zh": "太后 · 十二柱堡",
+      "clan_zh": "奥瑞克王室",
+      "bio_zh": "先王赫里克遗孀，主持十二重臣议事，主战复仇倾向更强。",
+      "faction_id": "aurelia",
+      "home_settlement_id": "aurelia_keep_3",
+      "role": "crossbowman",
+      "mounted": false,
+      "sprite_unit_id": "aurelia_marksman",
+      "level": 7,
+      "ai_tier": 4,
+      "target_troops": 38,
+      "patrol_radius": 28.0,
+      "attributes": {
+        "vigor": 3,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 4,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 36,
+        "infantry_tactics": 24,
+        "riding_combat": 8,
+        "ranged_command": 54,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 82.0,
+      "base_armor": 10.0,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.0,
+      "base_ap": 0.24,
+      "base_mass": 1.15,
+      "retinue_pool": [
+        {
+          "unit_id": "aurelia_militia",
+          "weight": 3
+        },
+        {
+          "unit_id": "aurelia_skirmisher",
+          "weight": 5
+        },
+        {
+          "unit_id": "aurelia_crossbowman",
+          "weight": 4
+        },
+        {
+          "unit_id": "aurelia_marksman",
+          "weight": 2
+        },
+        {
+          "unit_id": "aurelia_footman",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "id": "lord_aurelia_4",
+      "name_zh": "于连亲王",
+      "title_zh": "王弟 · 白隼堡",
+      "clan_zh": "奥瑞克王室",
+      "bio_zh": "镇守北海防线的野心亲王，私下与霜原使者有书信往来。",
+      "faction_id": "aurelia",
+      "home_settlement_id": "aurelia_keep_4",
+      "role": "heavy_cavalry",
+      "mounted": true,
+      "sprite_unit_id": "aurelia_knight",
+      "level": 6,
+      "ai_tier": 3,
+      "target_troops": 36,
+      "patrol_radius": 30.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 24,
+        "riding_combat": 56,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.8,
+      "base_attack": 15.5,
+      "base_charge": 11.0,
+      "base_speed": 6.8,
+      "base_morale": 87.0,
+      "base_shield": 0.28,
+      "base_ap": 0.2,
+      "base_mass": 1.92,
+      "retinue_pool": [
+        {
+          "unit_id": "aurelia_militia",
+          "weight": 3
+        },
+        {
+          "unit_id": "aurelia_footman",
+          "weight": 4
+        },
+        {
+          "unit_id": "aurelia_crossbowman",
+          "weight": 3
+        },
+        {
+          "unit_id": "aurelia_sergeant",
+          "weight": 2
+        },
+        {
+          "unit_id": "aurelia_man_at_arms",
+          "weight": 3
+        },
+        {
+          "unit_id": "aurelia_knight",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "id": "lord_aurelia_5",
+      "name_zh": "埃莫里伯爵",
+      "title_zh": "河渡伯爵 · 河渡堡",
+      "clan_zh": "晨光家旁支",
+      "bio_zh": "尊崇旧礼的学者型贵族，扼守塞莱斯河西桥，与塞莱斯王畿往来最密。",
+      "faction_id": "aurelia",
+      "home_settlement_id": "aurelia_keep_2",
+      "role": "shield_infantry",
+      "mounted": false,
+      "sprite_unit_id": "aurelia_sergeant",
+      "level": 6,
+      "ai_tier": 3,
+      "target_troops": 34,
+      "patrol_radius": 28.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 3,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 52,
+        "riding_combat": 8,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.8,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.4,
+      "base_ap": 0.2,
+      "base_mass": 1.4,
+      "retinue_pool": [
+        {
+          "unit_id": "aurelia_militia",
+          "weight": 4
+        },
+        {
+          "unit_id": "aurelia_footman",
+          "weight": 5
+        },
+        {
+          "unit_id": "aurelia_infantry",
+          "weight": 4
+        },
+        {
+          "unit_id": "aurelia_sergeant",
+          "weight": 3
+        },
+        {
+          "unit_id": "aurelia_skirmisher",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "id": "lord_aurelia_6",
+      "name_zh": "于格·瓦朗",
+      "title_zh": "关守 · 狮口关",
+      "clan_zh": "瓦朗家",
+      "bio_zh": "沉稳务实的边关老将，恪守护冕时代留下的东门山大关防务，不涉党争。",
+      "faction_id": "aurelia",
+      "home_settlement_id": "aurelia_keep_5",
+      "role": "shield_infantry",
+      "mounted": false,
+      "sprite_unit_id": "aurelia_sergeant",
+      "level": 7,
+      "ai_tier": 4,
+      "target_troops": 38,
+      "patrol_radius": 24.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 3,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 52,
+        "riding_combat": 8,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.8,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.4,
+      "base_ap": 0.2,
+      "base_mass": 1.4,
+      "retinue_pool": [
+        {
+          "unit_id": "aurelia_militia",
+          "weight": 4
+        },
+        {
+          "unit_id": "aurelia_footman",
+          "weight": 5
+        },
+        {
+          "unit_id": "aurelia_infantry",
+          "weight": 4
+        },
+        {
+          "unit_id": "aurelia_sergeant",
+          "weight": 3
+        },
+        {
+          "unit_id": "aurelia_skirmisher",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "id": "lord_aurelia_7",
+      "name_zh": "伊莎波·德·布伦",
+      "title_zh": "行会会长 · 布伦城",
+      "clan_zh": "布伦公社",
+      "bio_zh": "布伦城镇行会领袖，以提供精锐连射弩手换取自治特许状。",
+      "faction_id": "aurelia",
+      "home_settlement_id": "aurelia_town_2",
+      "role": "crossbowman",
+      "mounted": false,
+      "sprite_unit_id": "aurelia_crossbowman",
+      "level": 6,
+      "ai_tier": 3,
+      "target_troops": 36,
+      "patrol_radius": 28.0,
+      "attributes": {
+        "vigor": 3,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 4,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 36,
+        "infantry_tactics": 24,
+        "riding_combat": 8,
+        "ranged_command": 54,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 82.0,
+      "base_armor": 10.0,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.0,
+      "base_ap": 0.24,
+      "base_mass": 1.15,
+      "retinue_pool": [
+        {
+          "unit_id": "aurelia_militia",
+          "weight": 3
+        },
+        {
+          "unit_id": "aurelia_skirmisher",
+          "weight": 5
+        },
+        {
+          "unit_id": "aurelia_crossbowman",
+          "weight": 4
+        },
+        {
+          "unit_id": "aurelia_marksman",
+          "weight": 2
+        },
+        {
+          "unit_id": "aurelia_footman",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "id": "lord_aurelia_8",
+      "name_zh": "克莱芒丝女伯爵",
+      "title_zh": "拉韦讷女伯爵 · 拉韦讷",
+      "clan_zh": "拉韦讷家",
+      "bio_zh": "掌管南部酒业与借贷的大领主，帝廷亦欠下她大笔债务。",
+      "faction_id": "aurelia",
+      "home_settlement_id": "aurelia_town_3",
+      "role": "crossbowman",
+      "mounted": false,
+      "sprite_unit_id": "aurelia_crossbowman",
+      "level": 6,
+      "ai_tier": 3,
+      "target_troops": 34,
+      "patrol_radius": 28.0,
+      "attributes": {
+        "vigor": 3,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 4,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 36,
+        "infantry_tactics": 24,
+        "riding_combat": 8,
+        "ranged_command": 54,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 82.0,
+      "base_armor": 10.0,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.0,
+      "base_ap": 0.24,
+      "base_mass": 1.15,
+      "retinue_pool": [
+        {
+          "unit_id": "aurelia_militia",
+          "weight": 3
+        },
+        {
+          "unit_id": "aurelia_skirmisher",
+          "weight": 5
+        },
+        {
+          "unit_id": "aurelia_crossbowman",
+          "weight": 4
+        },
+        {
+          "unit_id": "aurelia_marksman",
+          "weight": 2
+        },
+        {
+          "unit_id": "aurelia_footman",
+          "weight": 3
+        }
       ]
     },
     {
       "id": "lord_greystone_1",
-      "name_zh": "马库斯执政官",
-      "title_zh": "格雷石大元帅",
-      "bio_zh": "共和国议会推举的铁壁统帅，麾下塔盾军士与重弩方阵森严不可撼动。",
+      "name_zh": "乌尔斯·哈尔德",
+      "title_zh": "本年执政官 · 格雷石城",
+      "clan_zh": "石桌谷",
+      "bio_zh": "代表山谷农户派的寡言执政官，力主限制对外出卖佣兵、固守七谷本业。",
       "faction_id": "greystone",
       "home_settlement_id": "greystone_city",
-      "role": "shield_infantry",
+      "role": "pikeman",
       "mounted": false,
-      "sprite_unit_id": "greystone_sergeant",
+      "sprite_unit_id": "greystone_halberdier",
       "level": 8,
       "ai_tier": 4,
       "target_troops": 48,
       "patrol_radius": 32.0,
-      "attributes": {"vigor": 4, "control": 3, "endurance": 5, "cunning": 4, "social": 4, "intelligence": 4},
-      "skills": {"prowess": 48, "infantry_tactics": 60, "ranged_command": 48, "drill": 46, "engineering": 44, "tactics": 52, "leadership": 56, "steward": 42},
-      "focus": {"infantry_tactics": 4, "ranged_command": 3, "tactics": 3, "leadership": 3},
-      "base_hp": 94.0,
-      "base_armor": 14.0,
-      "base_attack": 15.5,
+      "attributes": {
+        "vigor": 5,
+        "control": 3,
+        "endurance": 4,
+        "cunning": 3,
+        "social": 5,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 56,
+        "infantry_tactics": 52,
+        "riding_combat": 8,
+        "ranged_command": 18,
+        "drill": 36,
+        "scouting": 28,
+        "tactics": 46,
+        "leadership": 58,
+        "steward": 44
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 3,
+        "tactics": 2
+      },
+      "base_hp": 92.0,
+      "base_armor": 13.0,
+      "base_attack": 16.5,
       "base_charge": 6.5,
-      "base_speed": 5.0,
+      "base_speed": 5.1,
       "base_morale": 92.0,
-      "base_shield": 0.46,
-      "base_ap": 0.18,
-      "base_mass": 1.45,
+      "base_shield": 0.18,
+      "base_ap": 0.24,
+      "base_mass": 1.4,
       "retinue_pool": [
-        {"unit_id": "greystone_spearman", "weight": 3},
-        {"unit_id": "greystone_trained_spearman", "weight": 4},
-        {"unit_id": "greystone_trained_crossbowman", "weight": 4},
-        {"unit_id": "greystone_pikeman", "weight": 3},
-        {"unit_id": "greystone_sergeant", "weight": 2},
-        {"unit_id": "greystone_sharpshooter", "weight": 2}
+        {
+          "unit_id": "greystone_spearman",
+          "weight": 4
+        },
+        {
+          "unit_id": "greystone_trained_spearman",
+          "weight": 5
+        },
+        {
+          "unit_id": "greystone_pikeman",
+          "weight": 4
+        },
+        {
+          "unit_id": "greystone_halberdier",
+          "weight": 2
+        },
+        {
+          "unit_id": "greystone_trained_crossbowman",
+          "weight": 3
+        }
       ]
     },
     {
       "id": "lord_greystone_2",
-      "name_zh": "瓦莱里奥将军",
-      "title_zh": "鹰巢重弩统领",
-      "bio_zh": "镇守格雷石西山隘口的锐目神射，善以长枪护弩、在山道上伏击悍匪。",
+      "name_zh": "瓦莱里奥·施坦",
+      "title_zh": "佣兵大队长 · 鹰巢关",
+      "clan_zh": "鹰谷",
+      "bio_zh": "佣兵豪门代表，奉行价高者得，善以重弩与长枪控扼鹰谷隘口。",
       "faction_id": "greystone",
       "home_settlement_id": "greystone_keep_1",
       "role": "crossbowman",
@@ -696,31 +1952,502 @@
       "ai_tier": 3,
       "target_troops": 36,
       "patrol_radius": 28.0,
-      "attributes": {"vigor": 3, "control": 5, "endurance": 3, "cunning": 4, "social": 3, "intelligence": 3},
-      "skills": {"prowess": 34, "infantry_tactics": 34, "ranged_command": 54, "drill": 32, "scouting": 34, "tactics": 40, "leadership": 40},
-      "focus": {"ranged_command": 4, "tactics": 2, "leadership": 2},
-      "base_hp": 80.0,
-      "base_armor": 10.5,
-      "base_attack": 17.5,
-      "base_charge": 4.5,
+      "attributes": {
+        "vigor": 3,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 4,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 36,
+        "infantry_tactics": 24,
+        "riding_combat": 8,
+        "ranged_command": 54,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 82.0,
+      "base_armor": 10.0,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
       "base_speed": 5.1,
-      "base_morale": 86.0,
+      "base_morale": 87.0,
       "base_shield": 0.0,
-      "base_ap": 0.28,
+      "base_ap": 0.24,
       "base_mass": 1.15,
       "retinue_pool": [
-        {"unit_id": "greystone_spearman", "weight": 4},
-        {"unit_id": "greystone_crossbowman", "weight": 4},
-        {"unit_id": "greystone_trained_spearman", "weight": 3},
-        {"unit_id": "greystone_veteran_crossbowman", "weight": 3},
-        {"unit_id": "greystone_pikeman", "weight": 2}
+        {
+          "unit_id": "greystone_spearman",
+          "weight": 4
+        },
+        {
+          "unit_id": "greystone_crossbowman",
+          "weight": 4
+        },
+        {
+          "unit_id": "greystone_trained_crossbowman",
+          "weight": 4
+        },
+        {
+          "unit_id": "greystone_veteran_crossbowman",
+          "weight": 3
+        },
+        {
+          "unit_id": "greystone_sharpshooter",
+          "weight": 2
+        },
+        {
+          "unit_id": "greystone_pikeman",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "id": "lord_greystone_3",
+      "name_zh": "戈特弗里德",
+      "title_zh": "募兵官 · 铁桥镇",
+      "clan_zh": "鹰谷",
+      "bio_zh": "瓦莱里奥的商业劲敌，长年承接霜原公国的大额雇佣军约。",
+      "faction_id": "greystone",
+      "home_settlement_id": "greystone_town_3",
+      "role": "pikeman",
+      "mounted": false,
+      "sprite_unit_id": "greystone_pikeman",
+      "level": 6,
+      "ai_tier": 3,
+      "target_troops": 36,
+      "patrol_radius": 28.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 3,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 52,
+        "riding_combat": 8,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.8,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.18,
+      "base_ap": 0.24,
+      "base_mass": 1.4,
+      "retinue_pool": [
+        {
+          "unit_id": "greystone_spearman",
+          "weight": 4
+        },
+        {
+          "unit_id": "greystone_trained_spearman",
+          "weight": 5
+        },
+        {
+          "unit_id": "greystone_pikeman",
+          "weight": 4
+        },
+        {
+          "unit_id": "greystone_halberdier",
+          "weight": 2
+        },
+        {
+          "unit_id": "greystone_trained_crossbowman",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "id": "lord_greystone_4",
+      "name_zh": "莉泽尔",
+      "title_zh": "守城匠会大匠 · 铁炉镇",
+      "clan_zh": "铁谷",
+      "bio_zh": "严守行会祖训，只造守城器械与重弩，拒接一切攻城器订单。",
+      "faction_id": "greystone",
+      "home_settlement_id": "greystone_town_2",
+      "role": "crossbowman",
+      "mounted": false,
+      "sprite_unit_id": "greystone_sharpshooter",
+      "level": 7,
+      "ai_tier": 4,
+      "target_troops": 36,
+      "patrol_radius": 28.0,
+      "attributes": {
+        "vigor": 3,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 4,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 36,
+        "infantry_tactics": 24,
+        "riding_combat": 8,
+        "ranged_command": 54,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 82.0,
+      "base_armor": 10.0,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.0,
+      "base_ap": 0.24,
+      "base_mass": 1.15,
+      "retinue_pool": [
+        {
+          "unit_id": "greystone_spearman",
+          "weight": 4
+        },
+        {
+          "unit_id": "greystone_crossbowman",
+          "weight": 4
+        },
+        {
+          "unit_id": "greystone_trained_crossbowman",
+          "weight": 4
+        },
+        {
+          "unit_id": "greystone_veteran_crossbowman",
+          "weight": 3
+        },
+        {
+          "unit_id": "greystone_sharpshooter",
+          "weight": 2
+        },
+        {
+          "unit_id": "greystone_pikeman",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "id": "lord_greystone_5",
+      "name_zh": "马库斯·贝尔",
+      "title_zh": "前执政官 · 血峡堡",
+      "clan_zh": "血峡谷",
+      "bio_zh": "强硬鹰派前执政官，率塔盾军士坐镇血峡堡，主张趁无护之年向外拓土。",
+      "faction_id": "greystone",
+      "home_settlement_id": "greystone_keep_4",
+      "role": "shield_infantry",
+      "mounted": false,
+      "sprite_unit_id": "greystone_sergeant",
+      "level": 7,
+      "ai_tier": 4,
+      "target_troops": 40,
+      "patrol_radius": 28.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 3,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 52,
+        "riding_combat": 8,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.8,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.4,
+      "base_ap": 0.2,
+      "base_mass": 1.4,
+      "retinue_pool": [
+        {
+          "unit_id": "greystone_trained_spearman",
+          "weight": 4
+        },
+        {
+          "unit_id": "greystone_veteran_spearman",
+          "weight": 4
+        },
+        {
+          "unit_id": "greystone_sergeant",
+          "weight": 3
+        },
+        {
+          "unit_id": "greystone_pikeman",
+          "weight": 3
+        },
+        {
+          "unit_id": "greystone_trained_crossbowman",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "id": "lord_greystone_6",
+      "name_zh": "安娜·伦茨",
+      "title_zh": "关守 · 盐道关",
+      "clan_zh": "盐谷",
+      "bio_zh": "执掌赤脊山南下盐道关税，与日轮商界关系密切。",
+      "faction_id": "greystone",
+      "home_settlement_id": "greystone_keep_5",
+      "role": "pikeman",
+      "mounted": false,
+      "sprite_unit_id": "greystone_pikeman",
+      "level": 6,
+      "ai_tier": 3,
+      "target_troops": 34,
+      "patrol_radius": 26.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 3,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 52,
+        "riding_combat": 8,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.8,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.18,
+      "base_ap": 0.24,
+      "base_mass": 1.4,
+      "retinue_pool": [
+        {
+          "unit_id": "greystone_spearman",
+          "weight": 4
+        },
+        {
+          "unit_id": "greystone_trained_spearman",
+          "weight": 5
+        },
+        {
+          "unit_id": "greystone_pikeman",
+          "weight": 4
+        },
+        {
+          "unit_id": "greystone_halberdier",
+          "weight": 2
+        },
+        {
+          "unit_id": "greystone_trained_crossbowman",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "id": "lord_greystone_7",
+      "name_zh": "老约斯特",
+      "title_zh": "杉谷议员 · 誓约塔",
+      "clan_zh": "杉谷",
+      "bio_zh": "德高望重的元老，坚持石桌誓约「守山称民、不立君王」之本义。",
+      "faction_id": "greystone",
+      "home_settlement_id": "greystone_keep_3",
+      "role": "pikeman",
+      "mounted": false,
+      "sprite_unit_id": "greystone_halberdier",
+      "level": 6,
+      "ai_tier": 3,
+      "target_troops": 34,
+      "patrol_radius": 26.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 3,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 52,
+        "riding_combat": 8,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.8,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.18,
+      "base_ap": 0.24,
+      "base_mass": 1.4,
+      "retinue_pool": [
+        {
+          "unit_id": "greystone_spearman",
+          "weight": 4
+        },
+        {
+          "unit_id": "greystone_trained_spearman",
+          "weight": 5
+        },
+        {
+          "unit_id": "greystone_pikeman",
+          "weight": 4
+        },
+        {
+          "unit_id": "greystone_halberdier",
+          "weight": 2
+        },
+        {
+          "unit_id": "greystone_trained_crossbowman",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "id": "lord_greystone_8",
+      "name_zh": "鲁埃迪",
+      "title_zh": "枪阵队长 · 铁锤要塞",
+      "clan_zh": "泉谷",
+      "bio_zh": "年轻有为的枪阵指挥官，曾师从酒馆同伴老巴雷特。",
+      "faction_id": "greystone",
+      "home_settlement_id": "greystone_keep_2",
+      "role": "pikeman",
+      "mounted": false,
+      "sprite_unit_id": "greystone_pikeman",
+      "level": 5,
+      "ai_tier": 3,
+      "target_troops": 34,
+      "patrol_radius": 28.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 3,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 52,
+        "riding_combat": 8,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.8,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.18,
+      "base_ap": 0.24,
+      "base_mass": 1.4,
+      "retinue_pool": [
+        {
+          "unit_id": "greystone_spearman",
+          "weight": 4
+        },
+        {
+          "unit_id": "greystone_trained_spearman",
+          "weight": 5
+        },
+        {
+          "unit_id": "greystone_pikeman",
+          "weight": 4
+        },
+        {
+          "unit_id": "greystone_halberdier",
+          "weight": 2
+        },
+        {
+          "unit_id": "greystone_trained_crossbowman",
+          "weight": 3
+        }
       ]
     },
     {
       "id": "lord_valgard_1",
-      "name_zh": "拉格纳大领主",
-      "title_zh": "瓦尔加霜海狮王",
-      "bio_zh": "瓦尔加盟邦众酋长共尊的海上霸主，身先士卒率领侍卫长盾墙碾碎海寇。",
+      "name_zh": "斯蒂纳尔",
+      "title_zh": "峡湾王 · 沃尔港",
+      "clan_zh": "鲸氏",
+      "bio_zh": "雄心勃勃的舰队统帅，谋划集结长舟南下迫使塞莱斯帝廷偿清百年欠饷。",
       "faction_id": "valgard",
       "home_settlement_id": "valgard_harbor",
       "role": "shield_infantry",
@@ -729,32 +2456,69 @@
       "level": 8,
       "ai_tier": 4,
       "target_troops": 46,
-      "patrol_radius": 32.0,
-      "attributes": {"vigor": 6, "control": 3, "endurance": 5, "cunning": 3, "social": 4, "intelligence": 2},
-      "skills": {"prowess": 64, "infantry_tactics": 60, "ranged_command": 26, "drill": 42, "tactics": 38, "leadership": 58, "steward": 34},
-      "focus": {"prowess": 4, "infantry_tactics": 4, "leadership": 3},
-      "base_hp": 96.0,
-      "base_armor": 13.5,
-      "base_attack": 17.5,
-      "base_charge": 8.0,
-      "base_speed": 5.2,
-      "base_morale": 94.0,
-      "base_shield": 0.42,
-      "base_ap": 0.24,
-      "base_mass": 1.48,
+      "patrol_radius": 34.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 3,
+        "endurance": 4,
+        "cunning": 3,
+        "social": 5,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 56,
+        "infantry_tactics": 52,
+        "riding_combat": 8,
+        "ranged_command": 18,
+        "drill": 36,
+        "scouting": 28,
+        "tactics": 46,
+        "leadership": 58,
+        "steward": 44
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 3,
+        "tactics": 2
+      },
+      "base_hp": 92.0,
+      "base_armor": 13.0,
+      "base_attack": 16.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 92.0,
+      "base_shield": 0.4,
+      "base_ap": 0.2,
+      "base_mass": 1.4,
       "retinue_pool": [
-        {"unit_id": "valgard_footman", "weight": 3},
-        {"unit_id": "valgard_warrior", "weight": 4},
-        {"unit_id": "valgard_veteran", "weight": 4},
-        {"unit_id": "valgard_huscarl", "weight": 3},
-        {"unit_id": "valgard_archer", "weight": 3}
+        {
+          "unit_id": "valgard_footman",
+          "weight": 3
+        },
+        {
+          "unit_id": "valgard_warrior",
+          "weight": 5
+        },
+        {
+          "unit_id": "valgard_veteran",
+          "weight": 4
+        },
+        {
+          "unit_id": "valgard_huscarl",
+          "weight": 3
+        },
+        {
+          "unit_id": "valgard_archer",
+          "weight": 2
+        }
       ]
     },
     {
       "id": "lord_valgard_2",
-      "name_zh": "比约恩酋长",
-      "title_zh": "霜狼峡湾先锋",
-      "bio_zh": "性烈如火的北方战斧领主，终年在西海岸峡湾与海寇血战不休。",
+      "name_zh": "比约恩",
+      "title_zh": "狼氏酋长 · 霜狼堡",
+      "clan_zh": "狼氏",
+      "bio_zh": "传统劫掠派老酋长，主张抢足财货便返航过冬，终年巡守西岸峡湾。",
       "faction_id": "valgard",
       "home_settlement_id": "valgard_keep_1",
       "role": "shield_infantry",
@@ -764,31 +2528,494 @@
       "ai_tier": 3,
       "target_troops": 36,
       "patrol_radius": 28.0,
-      "attributes": {"vigor": 5, "control": 2, "endurance": 4, "cunning": 3, "social": 3, "intelligence": 2},
-      "skills": {"prowess": 52, "infantry_tactics": 46, "ranged_command": 22, "drill": 30, "scouting": 28, "tactics": 32, "leadership": 42},
-      "focus": {"prowess": 3, "infantry_tactics": 3, "leadership": 2},
-      "base_hp": 88.0,
-      "base_armor": 12.0,
-      "base_attack": 16.5,
-      "base_charge": 7.5,
-      "base_speed": 5.2,
-      "base_morale": 90.0,
-      "base_shield": 0.38,
-      "base_ap": 0.22,
-      "base_mass": 1.40,
+      "attributes": {
+        "vigor": 5,
+        "control": 3,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 52,
+        "riding_combat": 8,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.8,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.4,
+      "base_ap": 0.2,
+      "base_mass": 1.4,
       "retinue_pool": [
-        {"unit_id": "valgard_footman", "weight": 4},
-        {"unit_id": "valgard_warrior", "weight": 4},
-        {"unit_id": "valgard_huntsman", "weight": 3},
-        {"unit_id": "valgard_veteran", "weight": 3},
-        {"unit_id": "valgard_archer", "weight": 2}
+        {
+          "unit_id": "valgard_footman",
+          "weight": 4
+        },
+        {
+          "unit_id": "valgard_warrior",
+          "weight": 4
+        },
+        {
+          "unit_id": "valgard_huntsman",
+          "weight": 3
+        },
+        {
+          "unit_id": "valgard_veteran",
+          "weight": 4
+        },
+        {
+          "unit_id": "valgard_archer",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "id": "lord_valgard_3",
+      "name_zh": "西格丽德",
+      "title_zh": "掌誓长老 · 石环集",
+      "clan_zh": "共治",
+      "bio_zh": "欠饷簿保管人，依据潮祖古誓裁断五大氏族纠纷，极有威望。",
+      "faction_id": "valgard",
+      "home_settlement_id": "valgard_town_2",
+      "role": "shield_infantry",
+      "mounted": false,
+      "sprite_unit_id": "valgard_huscarl",
+      "level": 7,
+      "ai_tier": 4,
+      "target_troops": 38,
+      "patrol_radius": 28.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 3,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 52,
+        "riding_combat": 8,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.8,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.4,
+      "base_ap": 0.2,
+      "base_mass": 1.4,
+      "retinue_pool": [
+        {
+          "unit_id": "valgard_footman",
+          "weight": 3
+        },
+        {
+          "unit_id": "valgard_warrior",
+          "weight": 5
+        },
+        {
+          "unit_id": "valgard_veteran",
+          "weight": 4
+        },
+        {
+          "unit_id": "valgard_huscarl",
+          "weight": 3
+        },
+        {
+          "unit_id": "valgard_archer",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "id": "lord_valgard_4",
+      "name_zh": "埃纳尔",
+      "title_zh": "浪氏少主 · 浪卫湾寨",
+      "clan_zh": "浪氏",
+      "bio_zh": "年轻派领袖，渴望在温暖的大陆沿海攻城定居、自立为侯。",
+      "faction_id": "valgard",
+      "home_settlement_id": "valgard_keep_4",
+      "role": "shield_infantry",
+      "mounted": false,
+      "sprite_unit_id": "valgard_veteran",
+      "level": 6,
+      "ai_tier": 3,
+      "target_troops": 36,
+      "patrol_radius": 28.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 3,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 52,
+        "riding_combat": 8,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.8,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.4,
+      "base_ap": 0.2,
+      "base_mass": 1.4,
+      "retinue_pool": [
+        {
+          "unit_id": "valgard_footman",
+          "weight": 3
+        },
+        {
+          "unit_id": "valgard_warrior",
+          "weight": 5
+        },
+        {
+          "unit_id": "valgard_veteran",
+          "weight": 4
+        },
+        {
+          "unit_id": "valgard_huscarl",
+          "weight": 3
+        },
+        {
+          "unit_id": "valgard_archer",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "id": "lord_valgard_5",
+      "name_zh": "吉丽德",
+      "title_zh": "鸦氏女酋 · 鸦岬寨",
+      "clan_zh": "鸦氏",
+      "bio_zh": "掌管北海情报船队，熟悉各国沿海虚实与航道暗礁。",
+      "faction_id": "valgard",
+      "home_settlement_id": "valgard_keep_3",
+      "role": "archer",
+      "mounted": false,
+      "sprite_unit_id": "valgard_veteran_archer",
+      "level": 6,
+      "ai_tier": 3,
+      "target_troops": 34,
+      "patrol_radius": 30.0,
+      "attributes": {
+        "vigor": 3,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 4,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 36,
+        "infantry_tactics": 24,
+        "riding_combat": 8,
+        "ranged_command": 54,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 82.0,
+      "base_armor": 10.0,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.0,
+      "base_ap": 0.2,
+      "base_mass": 1.15,
+      "retinue_pool": [
+        {
+          "unit_id": "valgard_footman",
+          "weight": 3
+        },
+        {
+          "unit_id": "valgard_huntsman",
+          "weight": 5
+        },
+        {
+          "unit_id": "valgard_archer",
+          "weight": 4
+        },
+        {
+          "unit_id": "valgard_veteran_archer",
+          "weight": 3
+        },
+        {
+          "unit_id": "valgard_warrior",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "id": "lord_valgard_6",
+      "name_zh": "托尔维",
+      "title_zh": "石氏酋长 · 断崖寨",
+      "clan_zh": "石氏",
+      "bio_zh": "镇守龙脊山口的沉稳酋长，私下与霜原山商往来毛皮生意。",
+      "faction_id": "valgard",
+      "home_settlement_id": "valgard_keep_2",
+      "role": "shield_infantry",
+      "mounted": false,
+      "sprite_unit_id": "valgard_warrior",
+      "level": 6,
+      "ai_tier": 3,
+      "target_troops": 34,
+      "patrol_radius": 26.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 3,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 52,
+        "riding_combat": 8,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.8,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.4,
+      "base_ap": 0.2,
+      "base_mass": 1.4,
+      "retinue_pool": [
+        {
+          "unit_id": "valgard_footman",
+          "weight": 3
+        },
+        {
+          "unit_id": "valgard_warrior",
+          "weight": 5
+        },
+        {
+          "unit_id": "valgard_veteran",
+          "weight": 4
+        },
+        {
+          "unit_id": "valgard_huscarl",
+          "weight": 3
+        },
+        {
+          "unit_id": "valgard_archer",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "id": "lord_valgard_7",
+      "name_zh": "布兰德",
+      "title_zh": "港主 · 鲸骨港",
+      "clan_zh": "鲸氏旁支",
+      "bio_zh": "峡湾王表亲，依仗捕鲸与渔贸财力图谋割据自立。",
+      "faction_id": "valgard",
+      "home_settlement_id": "valgard_town_3",
+      "role": "shield_infantry",
+      "mounted": false,
+      "sprite_unit_id": "valgard_veteran",
+      "level": 6,
+      "ai_tier": 3,
+      "target_troops": 38,
+      "patrol_radius": 28.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 3,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 52,
+        "riding_combat": 8,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.8,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.4,
+      "base_ap": 0.2,
+      "base_mass": 1.4,
+      "retinue_pool": [
+        {
+          "unit_id": "valgard_footman",
+          "weight": 4
+        },
+        {
+          "unit_id": "valgard_warrior",
+          "weight": 4
+        },
+        {
+          "unit_id": "valgard_huntsman",
+          "weight": 3
+        },
+        {
+          "unit_id": "valgard_veteran",
+          "weight": 4
+        },
+        {
+          "unit_id": "valgard_archer",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "id": "lord_valgard_8",
+      "name_zh": "哈尔瓦德",
+      "title_zh": "守冢长老 · 船冢堡",
+      "clan_zh": "浪氏",
+      "bio_zh": "年迈的浪卫后裔，看守着先祖留下的最后一套旧帝国甲胄。",
+      "faction_id": "valgard",
+      "home_settlement_id": "valgard_keep_5",
+      "role": "shield_infantry",
+      "mounted": false,
+      "sprite_unit_id": "valgard_huscarl",
+      "level": 7,
+      "ai_tier": 4,
+      "target_troops": 34,
+      "patrol_radius": 26.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 3,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 52,
+        "riding_combat": 8,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.8,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.4,
+      "base_ap": 0.2,
+      "base_mass": 1.4,
+      "retinue_pool": [
+        {
+          "unit_id": "valgard_footman",
+          "weight": 3
+        },
+        {
+          "unit_id": "valgard_warrior",
+          "weight": 5
+        },
+        {
+          "unit_id": "valgard_veteran",
+          "weight": 4
+        },
+        {
+          "unit_id": "valgard_huscarl",
+          "weight": 3
+        },
+        {
+          "unit_id": "valgard_archer",
+          "weight": 2
+        }
       ]
     },
     {
       "id": "lord_frostmarch_1",
-      "name_zh": "阿列克谢大公",
-      "title_zh": "霜原北境大公",
-      "bio_zh": "霜原公国统治者，统率雪原铁骑、长弓集群与战斧禁卫巡视林海雪原。",
+      "name_zh": "雅罗米尔大公",
+      "title_zh": "大公 · 北霜城",
+      "clan_zh": "大公家",
+      "bio_zh": "沉稳多疑的守法君主，坚定维护军功新法，意图凭强盛国力夺下护冕公之位。",
       "faction_id": "frostmarch",
       "home_settlement_id": "frostmarch_citadel",
       "role": "heavy_cavalry",
@@ -796,68 +3023,579 @@
       "sprite_unit_id": "frostmarch_knight",
       "level": 8,
       "ai_tier": 4,
-      "target_troops": 46,
-      "patrol_radius": 34.0,
-      "attributes": {"vigor": 5, "control": 4, "endurance": 4, "cunning": 3, "social": 5, "intelligence": 3},
-      "skills": {"prowess": 56, "infantry_tactics": 42, "riding_combat": 52, "ranged_command": 46, "drill": 38, "tactics": 44, "leadership": 58, "steward": 40},
-      "focus": {"prowess": 3, "riding_combat": 3, "ranged_command": 2, "leadership": 3},
-      "base_hp": 90.0,
-      "base_armor": 12.5,
+      "target_troops": 48,
+      "patrol_radius": 36.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 5,
+        "endurance": 4,
+        "cunning": 3,
+        "social": 5,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 56,
+        "infantry_tactics": 24,
+        "riding_combat": 56,
+        "ranged_command": 18,
+        "drill": 36,
+        "scouting": 28,
+        "tactics": 46,
+        "leadership": 58,
+        "steward": 44
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 3,
+        "tactics": 2
+      },
+      "base_hp": 92.0,
+      "base_armor": 13.0,
       "base_attack": 16.5,
-      "base_charge": 12.0,
-      "base_speed": 6.7,
+      "base_charge": 12.5,
+      "base_speed": 6.8,
       "base_morale": 92.0,
       "base_shield": 0.28,
-      "base_ap": 0.22,
+      "base_ap": 0.2,
       "base_mass": 1.92,
       "retinue_pool": [
-        {"unit_id": "frostmarch_footman", "weight": 3},
-        {"unit_id": "frostmarch_veteran", "weight": 4},
-        {"unit_id": "frostmarch_longbowman", "weight": 4},
-        {"unit_id": "frostmarch_infantry", "weight": 3},
-        {"unit_id": "frostmarch_guard", "weight": 2},
-        {"unit_id": "frostmarch_knight", "weight": 2}
+        {
+          "unit_id": "frostmarch_footman",
+          "weight": 3
+        },
+        {
+          "unit_id": "frostmarch_veteran",
+          "weight": 4
+        },
+        {
+          "unit_id": "frostmarch_longbowman",
+          "weight": 4
+        },
+        {
+          "unit_id": "frostmarch_horseman",
+          "weight": 3
+        },
+        {
+          "unit_id": "frostmarch_knight",
+          "weight": 2
+        },
+        {
+          "unit_id": "frostmarch_guard",
+          "weight": 2
+        }
       ]
     },
     {
       "id": "lord_frostmarch_2",
-      "name_zh": "鲍里斯总督",
-      "title_zh": "寒松战斧将军",
-      "bio_zh": "常年驻防寒松堡的雪域老将，以双手战斧劈甲破阵，令冻原响马闻风丧胆。",
+      "name_zh": "拉多斯",
+      "title_zh": "军功伯爵 · 寒松堡",
+      "clan_zh": "军功新贵",
+      "bio_zh": "平民出身，凭军功田令晋爵的长弓军团统领，忠于新法镇守西线。",
       "faction_id": "frostmarch",
       "home_settlement_id": "frostmarch_keep_1",
+      "role": "archer",
+      "mounted": false,
+      "sprite_unit_id": "frostmarch_marksman",
+      "level": 6,
+      "ai_tier": 3,
+      "target_troops": 36,
+      "patrol_radius": 30.0,
+      "attributes": {
+        "vigor": 3,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 4,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 36,
+        "infantry_tactics": 24,
+        "riding_combat": 8,
+        "ranged_command": 54,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 82.0,
+      "base_armor": 10.0,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.0,
+      "base_ap": 0.2,
+      "base_mass": 1.15,
+      "retinue_pool": [
+        {
+          "unit_id": "frostmarch_footman",
+          "weight": 3
+        },
+        {
+          "unit_id": "frostmarch_archer",
+          "weight": 4
+        },
+        {
+          "unit_id": "frostmarch_longbowman",
+          "weight": 5
+        },
+        {
+          "unit_id": "frostmarch_marksman",
+          "weight": 2
+        },
+        {
+          "unit_id": "frostmarch_veteran",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "id": "lord_frostmarch_3",
+      "name_zh": "斯维亚托",
+      "title_zh": "世子 · 紫杉镇",
+      "clan_zh": "大公家",
+      "bio_zh": "年轻气盛的主战派世子，也是雪岭旧贵族竭力拉拢的对象。",
+      "faction_id": "frostmarch",
+      "home_settlement_id": "frostmarch_town_3",
+      "role": "heavy_cavalry",
+      "mounted": true,
+      "sprite_unit_id": "frostmarch_knight",
+      "level": 6,
+      "ai_tier": 3,
+      "target_troops": 38,
+      "patrol_radius": 30.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 24,
+        "riding_combat": 56,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.8,
+      "base_attack": 15.5,
+      "base_charge": 11.0,
+      "base_speed": 6.8,
+      "base_morale": 87.0,
+      "base_shield": 0.28,
+      "base_ap": 0.2,
+      "base_mass": 1.92,
+      "retinue_pool": [
+        {
+          "unit_id": "frostmarch_footman",
+          "weight": 3
+        },
+        {
+          "unit_id": "frostmarch_veteran",
+          "weight": 4
+        },
+        {
+          "unit_id": "frostmarch_longbowman",
+          "weight": 4
+        },
+        {
+          "unit_id": "frostmarch_horseman",
+          "weight": 3
+        },
+        {
+          "unit_id": "frostmarch_knight",
+          "weight": 2
+        },
+        {
+          "unit_id": "frostmarch_guard",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "id": "lord_frostmarch_4",
+      "name_zh": "博格丹",
+      "title_zh": "首席法吏 · 石碑城",
+      "clan_zh": "法吏直辖",
+      "bio_zh": "变法者塞维林的继任人，严厉执法、不徇私情，统率新法长弓军团。",
+      "faction_id": "frostmarch",
+      "home_settlement_id": "frostmarch_town_2",
+      "role": "archer",
+      "mounted": false,
+      "sprite_unit_id": "frostmarch_marksman",
+      "level": 7,
+      "ai_tier": 4,
+      "target_troops": 38,
+      "patrol_radius": 30.0,
+      "attributes": {
+        "vigor": 3,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 4,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 36,
+        "infantry_tactics": 24,
+        "riding_combat": 8,
+        "ranged_command": 54,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 82.0,
+      "base_armor": 10.0,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.0,
+      "base_ap": 0.2,
+      "base_mass": 1.15,
+      "retinue_pool": [
+        {
+          "unit_id": "frostmarch_footman",
+          "weight": 3
+        },
+        {
+          "unit_id": "frostmarch_archer",
+          "weight": 4
+        },
+        {
+          "unit_id": "frostmarch_longbowman",
+          "weight": 5
+        },
+        {
+          "unit_id": "frostmarch_marksman",
+          "weight": 2
+        },
+        {
+          "unit_id": "frostmarch_veteran",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "id": "lord_frostmarch_5",
+      "name_zh": "卡佳",
+      "title_zh": "军功男爵 · 冰原哨",
+      "clan_zh": "军功新贵",
+      "bio_zh": "猎户之女，屡挫北海海寇立功受爵，镇守冻原北岸。",
+      "faction_id": "frostmarch",
+      "home_settlement_id": "frostmarch_keep_3",
+      "role": "archer",
+      "mounted": false,
+      "sprite_unit_id": "frostmarch_longbowman",
+      "level": 6,
+      "ai_tier": 3,
+      "target_troops": 34,
+      "patrol_radius": 28.0,
+      "attributes": {
+        "vigor": 3,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 4,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 36,
+        "infantry_tactics": 24,
+        "riding_combat": 8,
+        "ranged_command": 54,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 82.0,
+      "base_armor": 10.0,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.0,
+      "base_ap": 0.2,
+      "base_mass": 1.15,
+      "retinue_pool": [
+        {
+          "unit_id": "frostmarch_footman",
+          "weight": 3
+        },
+        {
+          "unit_id": "frostmarch_archer",
+          "weight": 4
+        },
+        {
+          "unit_id": "frostmarch_longbowman",
+          "weight": 5
+        },
+        {
+          "unit_id": "frostmarch_marksman",
+          "weight": 2
+        },
+        {
+          "unit_id": "frostmarch_veteran",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "id": "lord_frostmarch_6",
+      "name_zh": "米罗斯拉夫",
+      "title_zh": "渡口守将 · 白桦渡堡",
+      "clan_zh": "军功新贵",
+      "bio_zh": "白桦渡老兵之后，常年率战斧步兵戒备南方日轮与王畿动向。",
+      "faction_id": "frostmarch",
+      "home_settlement_id": "frostmarch_keep_4",
       "role": "pikeman",
       "mounted": false,
       "sprite_unit_id": "frostmarch_guard",
       "level": 6,
       "ai_tier": 3,
       "target_troops": 36,
-      "patrol_radius": 28.0,
-      "attributes": {"vigor": 5, "control": 3, "endurance": 4, "cunning": 3, "social": 3, "intelligence": 2},
-      "skills": {"prowess": 50, "infantry_tactics": 44, "ranged_command": 36, "drill": 32, "scouting": 30, "tactics": 34, "leadership": 42},
-      "focus": {"prowess": 3, "infantry_tactics": 3, "ranged_command": 2},
-      "base_hp": 88.0,
-      "base_armor": 12.0,
-      "base_attack": 17.0,
-      "base_charge": 7.0,
+      "patrol_radius": 26.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 3,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 52,
+        "riding_combat": 8,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.8,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
       "base_speed": 5.1,
-      "base_morale": 88.0,
-      "base_shield": 0.16,
-      "base_ap": 0.28,
-      "base_mass": 1.40,
+      "base_morale": 87.0,
+      "base_shield": 0.18,
+      "base_ap": 0.24,
+      "base_mass": 1.4,
       "retinue_pool": [
-        {"unit_id": "frostmarch_footman", "weight": 4},
-        {"unit_id": "frostmarch_archer", "weight": 4},
-        {"unit_id": "frostmarch_veteran", "weight": 3},
-        {"unit_id": "frostmarch_infantry", "weight": 3},
-        {"unit_id": "frostmarch_longbowman", "weight": 2}
+        {
+          "unit_id": "frostmarch_footman",
+          "weight": 3
+        },
+        {
+          "unit_id": "frostmarch_veteran",
+          "weight": 4
+        },
+        {
+          "unit_id": "frostmarch_infantry",
+          "weight": 4
+        },
+        {
+          "unit_id": "frostmarch_guard",
+          "weight": 3
+        },
+        {
+          "unit_id": "frostmarch_archer",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "id": "lord_frostmarch_7",
+      "name_zh": "维雅莎女伯爵",
+      "title_zh": "旧贵族首领 · 雪冠堡",
+      "clan_zh": "旧贵族",
+      "bio_zh": "家族曾参与杀害法相塞维林，盘踞东北雪岭暗中阻挠军功新法。",
+      "faction_id": "frostmarch",
+      "home_settlement_id": "frostmarch_keep_2",
+      "role": "pikeman",
+      "mounted": false,
+      "sprite_unit_id": "frostmarch_guard",
+      "level": 7,
+      "ai_tier": 4,
+      "target_troops": 38,
+      "patrol_radius": 28.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 3,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 52,
+        "riding_combat": 8,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.8,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.18,
+      "base_ap": 0.24,
+      "base_mass": 1.4,
+      "retinue_pool": [
+        {
+          "unit_id": "frostmarch_footman",
+          "weight": 3
+        },
+        {
+          "unit_id": "frostmarch_veteran",
+          "weight": 4
+        },
+        {
+          "unit_id": "frostmarch_infantry",
+          "weight": 4
+        },
+        {
+          "unit_id": "frostmarch_guard",
+          "weight": 3
+        },
+        {
+          "unit_id": "frostmarch_archer",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "id": "lord_frostmarch_8",
+      "name_zh": "季米特尔",
+      "title_zh": "狼林伯爵 · 狼林堡",
+      "clan_zh": "旧贵族",
+      "bio_zh": "维雅莎盟友，暗中豢养私兵黑貂骑袭扰授田村落。",
+      "faction_id": "frostmarch",
+      "home_settlement_id": "frostmarch_keep_5",
+      "role": "heavy_cavalry",
+      "mounted": true,
+      "sprite_unit_id": "frostmarch_horseman",
+      "level": 6,
+      "ai_tier": 3,
+      "target_troops": 34,
+      "patrol_radius": 28.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 24,
+        "riding_combat": 56,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.8,
+      "base_attack": 15.5,
+      "base_charge": 11.0,
+      "base_speed": 6.8,
+      "base_morale": 87.0,
+      "base_shield": 0.28,
+      "base_ap": 0.2,
+      "base_mass": 1.92,
+      "retinue_pool": [
+        {
+          "unit_id": "frostmarch_footman",
+          "weight": 3
+        },
+        {
+          "unit_id": "frostmarch_veteran",
+          "weight": 4
+        },
+        {
+          "unit_id": "frostmarch_longbowman",
+          "weight": 4
+        },
+        {
+          "unit_id": "frostmarch_horseman",
+          "weight": 3
+        },
+        {
+          "unit_id": "frostmarch_knight",
+          "weight": 2
+        },
+        {
+          "unit_id": "frostmarch_guard",
+          "weight": 2
+        }
       ]
     },
     {
       "id": "lord_ashland_1",
-      "name_zh": "桑贾尔大汗",
-      "title_zh": "阿什兰赤原大汗",
-      "bio_zh": "驰骋赤土草原的游牧雄主，全军皆骑，疾如烈风，善以漫天骑射围猎强敌。",
+      "name_zh": "博尔赤大汗",
+      "title_zh": "大汗 · 赤原大帐",
+      "clan_zh": "金帐",
+      "bio_zh": "帝历 609 年统一草原诸部的雄主，欲重修东都、凭皇后血脉与金册称尊东方。",
       "faction_id": "ashland",
       "home_settlement_id": "ashland_ordu",
       "role": "heavy_cavalry",
@@ -865,34 +3603,70 @@
       "sprite_unit_id": "ashland_lancer",
       "level": 8,
       "ai_tier": 4,
-      "target_troops": 44,
+      "target_troops": 46,
       "patrol_radius": 38.0,
-      "attributes": {"vigor": 4, "control": 6, "endurance": 3, "cunning": 5, "social": 4, "intelligence": 2},
-      "skills": {"prowess": 54, "riding_combat": 64, "ranged_command": 52, "scouting": 52, "tactics": 46, "leadership": 56, "steward": 36},
-      "focus": {"riding_combat": 4, "ranged_command": 3, "scouting": 3, "leadership": 3},
-      "base_hp": 88.0,
-      "base_armor": 11.5,
+      "attributes": {
+        "vigor": 5,
+        "control": 5,
+        "endurance": 4,
+        "cunning": 3,
+        "social": 5,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 56,
+        "infantry_tactics": 24,
+        "riding_combat": 56,
+        "ranged_command": 18,
+        "drill": 36,
+        "scouting": 28,
+        "tactics": 46,
+        "leadership": 58,
+        "steward": 44
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 3,
+        "tactics": 2
+      },
+      "base_hp": 92.0,
+      "base_armor": 13.0,
       "base_attack": 16.5,
       "base_charge": 12.5,
-      "base_speed": 7.4,
-      "base_morale": 90.0,
-      "base_shield": 0.22,
-      "base_ap": 0.20,
-      "base_mass": 1.88,
+      "base_speed": 6.8,
+      "base_morale": 92.0,
+      "base_shield": 0.28,
+      "base_ap": 0.2,
+      "base_mass": 1.92,
       "retinue_pool": [
-        {"unit_id": "ashland_skirmisher", "weight": 4},
-        {"unit_id": "ashland_horseman", "weight": 4},
-        {"unit_id": "ashland_horse_archer", "weight": 4},
-        {"unit_id": "ashland_steppe_lancer", "weight": 3},
-        {"unit_id": "ashland_lancer", "weight": 2},
-        {"unit_id": "ashland_veteran_horse_archer", "weight": 2}
+        {
+          "unit_id": "ashland_skirmisher",
+          "weight": 4
+        },
+        {
+          "unit_id": "ashland_horseman",
+          "weight": 4
+        },
+        {
+          "unit_id": "ashland_horse_archer",
+          "weight": 3
+        },
+        {
+          "unit_id": "ashland_steppe_lancer",
+          "weight": 4
+        },
+        {
+          "unit_id": "ashland_lancer",
+          "weight": 2
+        }
       ]
     },
     {
       "id": "lord_ashland_2",
       "name_zh": "诺颜·巴彦",
-      "title_zh": "风峡游骑万户",
-      "bio_zh": "游弋于风峡山口的草原神射贵族，专职清扫袭扰东西商队的草原马贼。",
+      "title_zh": "风峡万户 · 风峡堡",
+      "clan_zh": "风峡部",
+      "bio_zh": "草原劫掠派代表，驰骋西北风峡山口，频频袭扰边境商路与流寇。",
       "faction_id": "ashland",
       "home_settlement_id": "ashland_keep_1",
       "role": "horse_archer",
@@ -900,32 +3674,496 @@
       "sprite_unit_id": "ashland_veteran_horse_archer",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 34,
+      "target_troops": 36,
       "patrol_radius": 34.0,
-      "attributes": {"vigor": 3, "control": 5, "endurance": 3, "cunning": 4, "social": 3, "intelligence": 2},
-      "skills": {"prowess": 38, "riding_combat": 52, "ranged_command": 50, "scouting": 46, "tactics": 36, "leadership": 40},
-      "focus": {"riding_combat": 3, "ranged_command": 3, "scouting": 3},
+      "attributes": {
+        "vigor": 3,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 4,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 36,
+        "infantry_tactics": 24,
+        "riding_combat": 56,
+        "ranged_command": 54,
+        "drill": 26,
+        "scouting": 42,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
       "base_hp": 82.0,
       "base_armor": 10.0,
-      "base_attack": 16.0,
-      "base_charge": 9.0,
-      "base_speed": 7.5,
-      "base_morale": 86.0,
-      "base_shield": 0.16,
-      "base_ap": 0.20,
-      "base_mass": 1.72,
+      "base_attack": 15.5,
+      "base_charge": 11.0,
+      "base_speed": 7.2,
+      "base_morale": 87.0,
+      "base_shield": 0.0,
+      "base_ap": 0.2,
+      "base_mass": 1.76,
       "retinue_pool": [
-        {"unit_id": "ashland_skirmisher", "weight": 5},
-        {"unit_id": "ashland_horseman", "weight": 4},
-        {"unit_id": "ashland_horse_archer", "weight": 4},
-        {"unit_id": "ashland_steppe_lancer", "weight": 2}
+        {
+          "unit_id": "ashland_skirmisher",
+          "weight": 5
+        },
+        {
+          "unit_id": "ashland_horseman",
+          "weight": 3
+        },
+        {
+          "unit_id": "ashland_horse_archer",
+          "weight": 5
+        },
+        {
+          "unit_id": "ashland_veteran_horse_archer",
+          "weight": 2
+        },
+        {
+          "unit_id": "ashland_steppe_lancer",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "id": "lord_ashland_3",
+      "name_zh": "乌兰",
+      "title_zh": "汗长子 · 东门营",
+      "clan_zh": "金帐",
+      "bio_zh": "骁勇善战的汗长子，主张挥师西出狮口关劫掠王畿，与父亲定居路线不合。",
+      "faction_id": "ashland",
+      "home_settlement_id": "ashland_keep_3",
+      "role": "horse_archer",
+      "mounted": true,
+      "sprite_unit_id": "ashland_veteran_horse_archer",
+      "level": 7,
+      "ai_tier": 4,
+      "target_troops": 40,
+      "patrol_radius": 30.0,
+      "attributes": {
+        "vigor": 3,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 4,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 36,
+        "infantry_tactics": 24,
+        "riding_combat": 56,
+        "ranged_command": 54,
+        "drill": 26,
+        "scouting": 42,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 82.0,
+      "base_armor": 10.0,
+      "base_attack": 15.5,
+      "base_charge": 11.0,
+      "base_speed": 7.2,
+      "base_morale": 87.0,
+      "base_shield": 0.0,
+      "base_ap": 0.2,
+      "base_mass": 1.76,
+      "retinue_pool": [
+        {
+          "unit_id": "ashland_skirmisher",
+          "weight": 5
+        },
+        {
+          "unit_id": "ashland_horseman",
+          "weight": 3
+        },
+        {
+          "unit_id": "ashland_horse_archer",
+          "weight": 5
+        },
+        {
+          "unit_id": "ashland_veteran_horse_archer",
+          "weight": 2
+        },
+        {
+          "unit_id": "ashland_steppe_lancer",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "id": "lord_ashland_4",
+      "name_zh": "帖斯",
+      "title_zh": "东都监造官 · 东都",
+      "clan_zh": "金帐家臣",
+      "bio_zh": "大汗心腹，总领东都城墙修复工程并清剿袭扰工地的废都游骑。",
+      "faction_id": "ashland",
+      "home_settlement_id": "ashland_town_2",
+      "role": "heavy_cavalry",
+      "mounted": true,
+      "sprite_unit_id": "ashland_steppe_lancer",
+      "level": 6,
+      "ai_tier": 3,
+      "target_troops": 36,
+      "patrol_radius": 28.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 24,
+        "riding_combat": 56,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.8,
+      "base_attack": 15.5,
+      "base_charge": 11.0,
+      "base_speed": 6.8,
+      "base_morale": 87.0,
+      "base_shield": 0.28,
+      "base_ap": 0.2,
+      "base_mass": 1.92,
+      "retinue_pool": [
+        {
+          "unit_id": "ashland_skirmisher",
+          "weight": 4
+        },
+        {
+          "unit_id": "ashland_horseman",
+          "weight": 4
+        },
+        {
+          "unit_id": "ashland_horse_archer",
+          "weight": 3
+        },
+        {
+          "unit_id": "ashland_steppe_lancer",
+          "weight": 4
+        },
+        {
+          "unit_id": "ashland_lancer",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "id": "lord_ashland_5",
+      "name_zh": "哈达",
+      "title_zh": "赤狼部首领 · 红岩营",
+      "clan_zh": "赤狼部",
+      "bio_zh": "草原第一大部首领，在大汗与游牧守旧派之间审时度势。",
+      "faction_id": "ashland",
+      "home_settlement_id": "ashland_keep_2",
+      "role": "heavy_cavalry",
+      "mounted": true,
+      "sprite_unit_id": "ashland_lancer",
+      "level": 7,
+      "ai_tier": 4,
+      "target_troops": 40,
+      "patrol_radius": 32.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 24,
+        "riding_combat": 56,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.8,
+      "base_attack": 15.5,
+      "base_charge": 11.0,
+      "base_speed": 6.8,
+      "base_morale": 87.0,
+      "base_shield": 0.28,
+      "base_ap": 0.2,
+      "base_mass": 1.92,
+      "retinue_pool": [
+        {
+          "unit_id": "ashland_skirmisher",
+          "weight": 4
+        },
+        {
+          "unit_id": "ashland_horseman",
+          "weight": 4
+        },
+        {
+          "unit_id": "ashland_horse_archer",
+          "weight": 3
+        },
+        {
+          "unit_id": "ashland_steppe_lancer",
+          "weight": 4
+        },
+        {
+          "unit_id": "ashland_lancer",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "id": "lord_ashland_6",
+      "name_zh": "巴尔斯",
+      "title_zh": "守石长老 · 石人坡",
+      "clan_zh": "赤狼部",
+      "bio_zh": "德高望重的老萨满，维护无垠天古俗与游牧传统。",
+      "faction_id": "ashland",
+      "home_settlement_id": "ashland_keep_5",
+      "role": "horse_archer",
+      "mounted": true,
+      "sprite_unit_id": "ashland_horse_archer",
+      "level": 6,
+      "ai_tier": 3,
+      "target_troops": 34,
+      "patrol_radius": 30.0,
+      "attributes": {
+        "vigor": 3,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 4,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 36,
+        "infantry_tactics": 24,
+        "riding_combat": 56,
+        "ranged_command": 54,
+        "drill": 26,
+        "scouting": 42,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 82.0,
+      "base_armor": 10.0,
+      "base_attack": 15.5,
+      "base_charge": 11.0,
+      "base_speed": 7.2,
+      "base_morale": 87.0,
+      "base_shield": 0.0,
+      "base_ap": 0.2,
+      "base_mass": 1.76,
+      "retinue_pool": [
+        {
+          "unit_id": "ashland_skirmisher",
+          "weight": 5
+        },
+        {
+          "unit_id": "ashland_horseman",
+          "weight": 3
+        },
+        {
+          "unit_id": "ashland_horse_archer",
+          "weight": 5
+        },
+        {
+          "unit_id": "ashland_veteran_horse_archer",
+          "weight": 2
+        },
+        {
+          "unit_id": "ashland_steppe_lancer",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "id": "lord_ashland_7",
+      "name_zh": "琪琪格",
+      "title_zh": "女那颜 · 烽火台",
+      "clan_zh": "后族",
+      "bio_zh": "阿尔泰娅血脉守护者，掌管象征东都正统的大汗金册。",
+      "faction_id": "ashland",
+      "home_settlement_id": "ashland_keep_4",
+      "role": "horse_archer",
+      "mounted": true,
+      "sprite_unit_id": "ashland_veteran_horse_archer",
+      "level": 6,
+      "ai_tier": 3,
+      "target_troops": 36,
+      "patrol_radius": 28.0,
+      "attributes": {
+        "vigor": 3,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 4,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 36,
+        "infantry_tactics": 24,
+        "riding_combat": 56,
+        "ranged_command": 54,
+        "drill": 26,
+        "scouting": 42,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 82.0,
+      "base_armor": 10.0,
+      "base_attack": 15.5,
+      "base_charge": 11.0,
+      "base_speed": 7.2,
+      "base_morale": 87.0,
+      "base_shield": 0.0,
+      "base_ap": 0.2,
+      "base_mass": 1.76,
+      "retinue_pool": [
+        {
+          "unit_id": "ashland_skirmisher",
+          "weight": 5
+        },
+        {
+          "unit_id": "ashland_horseman",
+          "weight": 3
+        },
+        {
+          "unit_id": "ashland_horse_archer",
+          "weight": 5
+        },
+        {
+          "unit_id": "ashland_veteran_horse_archer",
+          "weight": 2
+        },
+        {
+          "unit_id": "ashland_steppe_lancer",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "id": "lord_ashland_8",
+      "name_zh": "萨仁",
+      "title_zh": "集主 · 千马集",
+      "clan_zh": "白毡部",
+      "bio_zh": "精明的女马商，与六国皆有贸易往来，极力反对大战断绝商道。",
+      "faction_id": "ashland",
+      "home_settlement_id": "ashland_town_3",
+      "role": "horse_archer",
+      "mounted": true,
+      "sprite_unit_id": "ashland_horse_archer",
+      "level": 6,
+      "ai_tier": 3,
+      "target_troops": 34,
+      "patrol_radius": 28.0,
+      "attributes": {
+        "vigor": 3,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 4,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 36,
+        "infantry_tactics": 24,
+        "riding_combat": 56,
+        "ranged_command": 54,
+        "drill": 26,
+        "scouting": 42,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 82.0,
+      "base_armor": 10.0,
+      "base_attack": 15.5,
+      "base_charge": 11.0,
+      "base_speed": 7.2,
+      "base_morale": 87.0,
+      "base_shield": 0.0,
+      "base_ap": 0.2,
+      "base_mass": 1.76,
+      "retinue_pool": [
+        {
+          "unit_id": "ashland_skirmisher",
+          "weight": 5
+        },
+        {
+          "unit_id": "ashland_horseman",
+          "weight": 3
+        },
+        {
+          "unit_id": "ashland_horse_archer",
+          "weight": 5
+        },
+        {
+          "unit_id": "ashland_veteran_horse_archer",
+          "weight": 2
+        },
+        {
+          "unit_id": "ashland_steppe_lancer",
+          "weight": 2
+        }
       ]
     },
     {
       "id": "lord_solari_1",
-      "name_zh": "哈基姆苏丹",
-      "title_zh": "日轮绿洲苏丹",
-      "bio_zh": "日轮苏丹国雄才大略的君主，以披甲马穆鲁克重骑卫护丝绸与香料商道。",
+      "name_zh": "阿兹拉克苏丹",
+      "title_zh": "苏丹 · 日轮圣城",
+      "clan_zh": "阿兹拉克门",
+      "bio_zh": "精明强硬的日轮君主，坚持与塞莱斯平礼外交，以马穆鲁克重骑卫护南方商路。",
       "faction_id": "solari",
       "home_settlement_id": "solari_oasis",
       "role": "heavy_cavalry",
@@ -934,33 +4172,73 @@
       "level": 8,
       "ai_tier": 4,
       "target_troops": 48,
-      "patrol_radius": 34.0,
-      "attributes": {"vigor": 5, "control": 4, "endurance": 4, "cunning": 3, "social": 5, "intelligence": 4},
-      "skills": {"prowess": 58, "infantry_tactics": 36, "riding_combat": 58, "ranged_command": 34, "tactics": 44, "leadership": 60, "trade": 42, "steward": 48},
-      "focus": {"prowess": 3, "riding_combat": 4, "leadership": 3, "steward": 2},
+      "patrol_radius": 36.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 5,
+        "endurance": 4,
+        "cunning": 3,
+        "social": 5,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 56,
+        "infantry_tactics": 24,
+        "riding_combat": 56,
+        "ranged_command": 18,
+        "drill": 36,
+        "scouting": 28,
+        "tactics": 46,
+        "leadership": 58,
+        "steward": 44
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 3,
+        "tactics": 2
+      },
       "base_hp": 92.0,
-      "base_armor": 13.5,
+      "base_armor": 13.0,
       "base_attack": 16.5,
-      "base_charge": 13.0,
-      "base_speed": 7.0,
+      "base_charge": 12.5,
+      "base_speed": 6.8,
       "base_morale": 92.0,
-      "base_shield": 0.30,
-      "base_ap": 0.20,
-      "base_mass": 1.96,
+      "base_shield": 0.28,
+      "base_ap": 0.2,
+      "base_mass": 1.92,
       "retinue_pool": [
-        {"unit_id": "solari_footman", "weight": 3},
-        {"unit_id": "solari_veteran_footman", "weight": 4},
-        {"unit_id": "solari_archer", "weight": 3},
-        {"unit_id": "solari_guard", "weight": 2},
-        {"unit_id": "solari_horseman", "weight": 3},
-        {"unit_id": "solari_mamluke", "weight": 2}
+        {
+          "unit_id": "solari_footman",
+          "weight": 3
+        },
+        {
+          "unit_id": "solari_veteran_footman",
+          "weight": 4
+        },
+        {
+          "unit_id": "solari_archer",
+          "weight": 3
+        },
+        {
+          "unit_id": "solari_horseman",
+          "weight": 4
+        },
+        {
+          "unit_id": "solari_mamluke",
+          "weight": 2
+        },
+        {
+          "unit_id": "solari_guard",
+          "weight": 2
+        }
       ]
     },
     {
       "id": "lord_solari_2",
       "name_zh": "阿米尔·萨利赫",
-      "title_zh": "沙关铁骑统帅",
-      "bio_zh": "守望沙关商道与驼队驿站的精锐沙漠贵族，驰援商队神速果断。",
+      "title_zh": "沙关统帅 · 沙关堡",
+      "clan_zh": "阿兹拉克门",
+      "bio_zh": "苏丹最信赖的旧部，镇守西北沙关商道要冲，驰援驼队果断神速。",
       "faction_id": "solari",
       "home_settlement_id": "solari_keep_1",
       "role": "heavy_cavalry",
@@ -970,25 +4248,567 @@
       "ai_tier": 3,
       "target_troops": 36,
       "patrol_radius": 32.0,
-      "attributes": {"vigor": 4, "control": 4, "endurance": 3, "cunning": 4, "social": 3, "intelligence": 2},
-      "skills": {"prowess": 46, "riding_combat": 48, "ranged_command": 26, "scouting": 38, "tactics": 36, "leadership": 42},
-      "focus": {"prowess": 2, "riding_combat": 3, "scouting": 2, "leadership": 2},
+      "attributes": {
+        "vigor": 5,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 24,
+        "riding_combat": 56,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
       "base_hp": 86.0,
-      "base_armor": 11.5,
+      "base_armor": 11.8,
       "base_attack": 15.5,
-      "base_charge": 11.5,
-      "base_speed": 6.9,
-      "base_morale": 88.0,
-      "base_shield": 0.26,
-      "base_ap": 0.18,
-      "base_mass": 1.88,
+      "base_charge": 11.0,
+      "base_speed": 6.8,
+      "base_morale": 87.0,
+      "base_shield": 0.28,
+      "base_ap": 0.2,
+      "base_mass": 1.92,
       "retinue_pool": [
-        {"unit_id": "solari_footman", "weight": 4},
-        {"unit_id": "solari_skirmisher", "weight": 4},
-        {"unit_id": "solari_veteran_footman", "weight": 3},
-        {"unit_id": "solari_horseman", "weight": 3},
-        {"unit_id": "solari_infantry", "weight": 2}
+        {
+          "unit_id": "solari_footman",
+          "weight": 3
+        },
+        {
+          "unit_id": "solari_veteran_footman",
+          "weight": 4
+        },
+        {
+          "unit_id": "solari_archer",
+          "weight": 3
+        },
+        {
+          "unit_id": "solari_horseman",
+          "weight": 4
+        },
+        {
+          "unit_id": "solari_mamluke",
+          "weight": 2
+        },
+        {
+          "unit_id": "solari_guard",
+          "weight": 2
+        }
       ]
+    },
+    {
+      "id": "lord_solari_3",
+      "name_zh": "卡穆兰",
+      "title_zh": "学营总教头 · 金铠学营",
+      "clan_zh": "学营",
+      "bio_zh": "统管马穆鲁克新兵教习，威望极高，是下任苏丹的热门人选。",
+      "faction_id": "solari",
+      "home_settlement_id": "solari_keep_3",
+      "role": "heavy_cavalry",
+      "mounted": true,
+      "sprite_unit_id": "solari_mamluke",
+      "level": 7,
+      "ai_tier": 4,
+      "target_troops": 42,
+      "patrol_radius": 30.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 24,
+        "riding_combat": 56,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.8,
+      "base_attack": 15.5,
+      "base_charge": 11.0,
+      "base_speed": 6.8,
+      "base_morale": 87.0,
+      "base_shield": 0.28,
+      "base_ap": 0.2,
+      "base_mass": 1.92,
+      "retinue_pool": [
+        {
+          "unit_id": "solari_footman",
+          "weight": 3
+        },
+        {
+          "unit_id": "solari_veteran_footman",
+          "weight": 4
+        },
+        {
+          "unit_id": "solari_archer",
+          "weight": 3
+        },
+        {
+          "unit_id": "solari_horseman",
+          "weight": 4
+        },
+        {
+          "unit_id": "solari_mamluke",
+          "weight": 2
+        },
+        {
+          "unit_id": "solari_guard",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "id": "lord_solari_4",
+      "name_zh": "巴克尔",
+      "title_zh": "埃米尔 · 蝎尾堡",
+      "clan_zh": "穆尼尔门",
+      "bio_zh": "战功赫赫的南境悍将，卡穆兰的劲敌，常年清剿沙漠悍匪。",
+      "faction_id": "solari",
+      "home_settlement_id": "solari_keep_4",
+      "role": "heavy_cavalry",
+      "mounted": true,
+      "sprite_unit_id": "solari_mamluke",
+      "level": 7,
+      "ai_tier": 4,
+      "target_troops": 38,
+      "patrol_radius": 32.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 24,
+        "riding_combat": 56,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.8,
+      "base_attack": 15.5,
+      "base_charge": 11.0,
+      "base_speed": 6.8,
+      "base_morale": 87.0,
+      "base_shield": 0.28,
+      "base_ap": 0.2,
+      "base_mass": 1.92,
+      "retinue_pool": [
+        {
+          "unit_id": "solari_footman",
+          "weight": 3
+        },
+        {
+          "unit_id": "solari_veteran_footman",
+          "weight": 4
+        },
+        {
+          "unit_id": "solari_archer",
+          "weight": 3
+        },
+        {
+          "unit_id": "solari_horseman",
+          "weight": 4
+        },
+        {
+          "unit_id": "solari_mamluke",
+          "weight": 2
+        },
+        {
+          "unit_id": "solari_guard",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "id": "lord_solari_5",
+      "name_zh": "穆尼尔",
+      "title_zh": "老埃米尔 · 金穹堡",
+      "clan_zh": "穆尼尔门",
+      "bio_zh": "历经三朝的元老，曾拥立三任苏丹，对下一次推举举足轻重。",
+      "faction_id": "solari",
+      "home_settlement_id": "solari_keep_2",
+      "role": "heavy_cavalry",
+      "mounted": true,
+      "sprite_unit_id": "solari_mamluke",
+      "level": 7,
+      "ai_tier": 4,
+      "target_troops": 40,
+      "patrol_radius": 30.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 24,
+        "riding_combat": 56,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.8,
+      "base_attack": 15.5,
+      "base_charge": 11.0,
+      "base_speed": 6.8,
+      "base_morale": 87.0,
+      "base_shield": 0.28,
+      "base_ap": 0.2,
+      "base_mass": 1.92,
+      "retinue_pool": [
+        {
+          "unit_id": "solari_footman",
+          "weight": 3
+        },
+        {
+          "unit_id": "solari_veteran_footman",
+          "weight": 4
+        },
+        {
+          "unit_id": "solari_archer",
+          "weight": 3
+        },
+        {
+          "unit_id": "solari_horseman",
+          "weight": 4
+        },
+        {
+          "unit_id": "solari_mamluke",
+          "weight": 2
+        },
+        {
+          "unit_id": "solari_guard",
+          "weight": 2
+        }
+      ]
+    },
+    {
+      "id": "lord_solari_6",
+      "name_zh": "扎赫拉",
+      "title_zh": "女埃米尔 · 北驿堡",
+      "clan_zh": "扎赫拉门",
+      "bio_zh": "亡夫战死后接掌家门，守望萨尔河渡口并长年与阿什兰经营马匹贸易。",
+      "faction_id": "solari",
+      "home_settlement_id": "solari_keep_5",
+      "role": "archer",
+      "mounted": false,
+      "sprite_unit_id": "solari_archer",
+      "level": 6,
+      "ai_tier": 3,
+      "target_troops": 36,
+      "patrol_radius": 28.0,
+      "attributes": {
+        "vigor": 3,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 4,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 36,
+        "infantry_tactics": 24,
+        "riding_combat": 8,
+        "ranged_command": 54,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 82.0,
+      "base_armor": 10.0,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.0,
+      "base_ap": 0.2,
+      "base_mass": 1.15,
+      "retinue_pool": [
+        {
+          "unit_id": "solari_footman",
+          "weight": 3
+        },
+        {
+          "unit_id": "solari_skirmisher",
+          "weight": 4
+        },
+        {
+          "unit_id": "solari_archer",
+          "weight": 5
+        },
+        {
+          "unit_id": "solari_master_archer",
+          "weight": 2
+        },
+        {
+          "unit_id": "solari_infantry",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "id": "lord_solari_7",
+      "name_zh": "法丽达",
+      "title_zh": "总商 · 琉璃港",
+      "clan_zh": "商人",
+      "bio_zh": "非军籍出身的铜湾商界领袖，力争让商帮在苏丹廷获得话语权。",
+      "faction_id": "solari",
+      "home_settlement_id": "solari_town_2",
+      "role": "archer",
+      "mounted": false,
+      "sprite_unit_id": "solari_archer",
+      "level": 6,
+      "ai_tier": 3,
+      "target_troops": 34,
+      "patrol_radius": 28.0,
+      "attributes": {
+        "vigor": 3,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 4,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 36,
+        "infantry_tactics": 24,
+        "riding_combat": 8,
+        "ranged_command": 54,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 82.0,
+      "base_armor": 10.0,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.0,
+      "base_ap": 0.2,
+      "base_mass": 1.15,
+      "retinue_pool": [
+        {
+          "unit_id": "solari_footman",
+          "weight": 3
+        },
+        {
+          "unit_id": "solari_skirmisher",
+          "weight": 4
+        },
+        {
+          "unit_id": "solari_archer",
+          "weight": 5
+        },
+        {
+          "unit_id": "solari_master_archer",
+          "weight": 2
+        },
+        {
+          "unit_id": "solari_infantry",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "id": "lord_solari_8",
+      "name_zh": "伊德里斯",
+      "title_zh": "日晷大祭司 · 晷城",
+      "clan_zh": "日轮教",
+      "bio_zh": "掌管日轮历推算的宗教领袖，坚决抵制塞莱斯帝历。",
+      "faction_id": "solari",
+      "home_settlement_id": "solari_town_3",
+      "role": "archer",
+      "mounted": false,
+      "sprite_unit_id": "solari_master_archer",
+      "level": 7,
+      "ai_tier": 4,
+      "target_troops": 36,
+      "patrol_radius": 28.0,
+      "attributes": {
+        "vigor": 3,
+        "control": 5,
+        "endurance": 3,
+        "cunning": 4,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 36,
+        "infantry_tactics": 24,
+        "riding_combat": 8,
+        "ranged_command": 54,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 82.0,
+      "base_armor": 10.0,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.0,
+      "base_ap": 0.2,
+      "base_mass": 1.15,
+      "retinue_pool": [
+        {
+          "unit_id": "solari_footman",
+          "weight": 3
+        },
+        {
+          "unit_id": "solari_skirmisher",
+          "weight": 4
+        },
+        {
+          "unit_id": "solari_archer",
+          "weight": 5
+        },
+        {
+          "unit_id": "solari_master_archer",
+          "weight": 2
+        },
+        {
+          "unit_id": "solari_infantry",
+          "weight": 3
+        }
+      ]
+    },
+    {
+      "id": "lord_crownlands_1",
+      "name_zh": "安塞姆",
+      "title_zh": "戟卫长 · 持戟门",
+      "clan_zh": "王廷戟卫",
+      "bio_zh": "统领王畿最后一支直属精锐「王廷戟卫」，纪律严明，只忠于旧帝本人，巡守王畿周边绝不对外出征。",
+      "faction_id": "crownlands",
+      "home_settlement_id": "crownlands_keep_1",
+      "role": "pikeman",
+      "mounted": false,
+      "sprite_unit_id": "crownlands_imperial_halberdier",
+      "level": 7,
+      "ai_tier": 4,
+      "target_troops": 28,
+      "patrol_radius": 22.0,
+      "attributes": {
+        "vigor": 5,
+        "control": 3,
+        "endurance": 3,
+        "cunning": 3,
+        "social": 3,
+        "intelligence": 3
+      },
+      "skills": {
+        "prowess": 46,
+        "infantry_tactics": 52,
+        "riding_combat": 8,
+        "ranged_command": 18,
+        "drill": 26,
+        "scouting": 28,
+        "tactics": 36,
+        "leadership": 42,
+        "steward": 30
+      },
+      "focus": {
+        "prowess": 3,
+        "leadership": 2,
+        "tactics": 2
+      },
+      "base_hp": 86.0,
+      "base_armor": 11.8,
+      "base_attack": 15.5,
+      "base_charge": 6.5,
+      "base_speed": 5.1,
+      "base_morale": 87.0,
+      "base_shield": 0.18,
+      "base_ap": 0.24,
+      "base_mass": 1.4,
+      "retinue_pool": [
+        {
+          "unit_id": "crownlands_guard",
+          "weight": 5
+        },
+        {
+          "unit_id": "crownlands_halberdier",
+          "weight": 4
+        },
+        {
+          "unit_id": "crownlands_imperial_halberdier",
+          "weight": 2
+        }
+      ],
+      "restrict_to_home_realm": true
     }
   ]
 }

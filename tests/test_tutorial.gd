@@ -176,7 +176,7 @@ func _test_tutorial_campaign_and_battle_presets() -> void:
 
 	var cw: CampaignWorld = CampaignWorld.new()
 	var ok_camp: bool = cw.start_tutorial_campaign(reg)
-	_check("CampaignWorld.start_tutorial_campaign succeeds & flags is_tutorial_campaign", ok_camp and cw.is_tutorial_campaign and cw.settlements.size() == 36 and cw.player != null)
+	_check("CampaignWorld.start_tutorial_campaign succeeds & flags is_tutorial_campaign", ok_camp and cw.is_tutorial_campaign and cw.settlements.size() == 102 and cw.player != null)
 	var cw_norm: CampaignWorld = CampaignWorld.new()
 	cw_norm.start_new_campaign("aurelia", "普通团", 12345, reg)
 	_check("Normal start_new_campaign has is_tutorial_campaign == false", not cw_norm.is_tutorial_campaign)
@@ -362,6 +362,23 @@ func _test_scene_integration() -> void:
 		GameSession.tutorial.active and GameSession.tutorial.get_current_step_id() == "camp_debrief" and cv_ret.hud.tutorial_panel.visible
 	)
 	cv_ret.hud.close_debrief()
+	# Verify manual save graduates tutorial campaign BOTH in memory AND on disk (so reload preserves auto-save)
+	var tmp_tut_save: String = ProjectSettings.globalize_path("res://.godot/test_tutorial_manual_save.json")
+	var fail_save_ok: bool = cv_ret._save_campaign_manual("res://__nonexistent_dir__/cannot_write.json")
+	_check(
+		"Failed manual save rolls back is_tutorial_campaign=true cleanly",
+		(not fail_save_ok) and cv_ret.campaign.is_tutorial_campaign
+	)
+	var manual_save_ok: bool = cv_ret._save_campaign_manual(tmp_tut_save)
+	var cw_reloaded: CampaignWorld = CampaignWorld.new()
+	var reloaded_ok: bool = manual_save_ok and cw_reloaded.load_from_file(tmp_tut_save)
+	if FileAccess.file_exists(tmp_tut_save):
+		DirAccess.remove_absolute(tmp_tut_save)
+	_check(
+		"Manual save from tutorial CampaignView graduates is_tutorial_campaign=false both in memory and on disk",
+		manual_save_ok and reloaded_ok and (not cv_ret.campaign.is_tutorial_campaign) and (not cw_reloaded.is_tutorial_campaign),
+		"saved=%s reloaded=%s mem=%s disk=%s" % [str(manual_save_ok), str(reloaded_ok), str(cv_ret.campaign.is_tutorial_campaign), str(cw_reloaded.is_tutorial_campaign)]
+	)
 	cv_ret.queue_free()
 
 	# 5. Standalone Tutorial Skirmish BattleView
