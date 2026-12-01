@@ -8,6 +8,9 @@ extends Control
 signal fight_requested(bandit_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
 signal auto_resolve_requested(bandit_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
 signal retreat_requested(bandit_id: String)
+signal join_fight_requested(battle_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
+signal join_auto_requested(battle_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
+signal join_decline_requested(battle_id: String)
 
 const FORMATION_OPTS: Array[Array] = [
 	["line", "方阵"],
@@ -18,6 +21,7 @@ const FORMATION_OPTS: Array[Array] = [
 
 var _campaign: CampaignWorld = null
 var _bandit: CampaignParty = null
+var _overworld_battle: OverworldBattle = null
 var _unit_textures: Dictionary = {}
 var _groups: Array[Dictionary] = []
 var _deployed_hero_ids: Array[String] = []
@@ -26,6 +30,7 @@ var _max_squads: int = 6
 var _max_heroes: int = 3
 
 var _lbl_title: Label
+var _lbl_ally_intel: Label
 var _lbl_enemy_intel: Label
 var _lbl_terrain_intel: Label
 var _lbl_heroes_header: Label
@@ -34,6 +39,7 @@ var _lbl_deploy_summary: Label
 var _lbl_groups_header: Label
 var _pool_vbox: VBoxContainer
 var _groups_vbox: VBoxContainer
+var _btn_retreat: Button
 var _btn_fight: Button
 var _btn_auto: Button
 
@@ -48,6 +54,22 @@ func _ready() -> void:
 func open_encounter(campaign: CampaignWorld, bandit: CampaignParty, unit_textures: Dictionary) -> void:
 	_campaign = campaign
 	_bandit = bandit
+	_overworld_battle = null
+	_unit_textures = unit_textures
+	_max_squads = campaign.get_max_battle_squads()
+	_max_heroes = campaign.get_max_deployed_heroes()
+	_groups = campaign.get_initial_battle_groups_for_player()
+	var h_init: Dictionary = campaign.get_initial_battle_heroes_for_player()
+	_deployed_hero_ids = (h_init["hero_ids"] as Array[String]).duplicate()
+	_commander_hero_id = String(h_init.get("commander_id", ""))
+	_refresh()
+	visible = true
+
+
+func open_join_battle(campaign: CampaignWorld, ob: OverworldBattle, unit_textures: Dictionary) -> void:
+	_campaign = campaign
+	_bandit = null
+	_overworld_battle = ob
 	_unit_textures = unit_textures
 	_max_squads = campaign.get_max_battle_squads()
 	_max_heroes = campaign.get_max_deployed_heroes()
@@ -94,6 +116,11 @@ func _build_ui() -> void:
 	var intel_vb: VBoxContainer = VBoxContainer.new()
 	intel_vb.add_theme_constant_override("separation", 4)
 	intel_panel.add_child(intel_vb)
+
+	_lbl_ally_intel = UITheme.make_label("", 13, Color(0.56, 0.94, 0.88))
+	_lbl_ally_intel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lbl_ally_intel.visible = false
+	intel_vb.add_child(_lbl_ally_intel)
 
 	_lbl_enemy_intel = UITheme.make_label("", 13, Color(0.96, 0.78, 0.70))
 	_lbl_enemy_intel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -193,19 +220,26 @@ func _build_ui() -> void:
 	footer.add_theme_constant_override("separation", 18)
 	main_vb.add_child(footer)
 
-	var btn_retreat: Button = UITheme.make_button("尝试撤退脱离", Vector2(165.0, 44.0), 14)
-	btn_retreat.pressed.connect(func() -> void:
-		if _bandit != null:
+	_btn_retreat = UITheme.make_button("尝试撤退脱离", Vector2(165.0, 44.0), 14)
+	_btn_retreat.pressed.connect(func() -> void:
+		if _overworld_battle != null:
+			visible = false
+			join_decline_requested.emit(_overworld_battle.id)
+		elif _bandit != null:
 			visible = false
 			retreat_requested.emit(_bandit.id)
 	)
-	footer.add_child(btn_retreat)
+	footer.add_child(_btn_retreat)
 
 	_btn_auto = UITheme.make_button("坐镇指挥 · 自动结算", Vector2(205.0, 44.0), 14)
 	_btn_auto.pressed.connect(func() -> void:
-		if _bandit != null and (not _groups.is_empty() or not _deployed_hero_ids.is_empty()):
-			visible = false
-			auto_resolve_requested.emit(_bandit.id, _groups.duplicate(true), _deployed_hero_ids.duplicate(), _commander_hero_id)
+		if not _groups.is_empty() or not _deployed_hero_ids.is_empty():
+			if _overworld_battle != null:
+				visible = false
+				join_auto_requested.emit(_overworld_battle.id, _groups.duplicate(true), _deployed_hero_ids.duplicate(), _commander_hero_id)
+			elif _bandit != null:
+				visible = false
+				auto_resolve_requested.emit(_bandit.id, _groups.duplicate(true), _deployed_hero_ids.duplicate(), _commander_hero_id)
 	)
 	footer.add_child(_btn_auto)
 
@@ -213,15 +247,21 @@ func _build_ui() -> void:
 	_btn_fight.add_theme_color_override("font_color", UITheme.GOLD)
 	_btn_fight.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color(0.32, 0.24, 0.12, 0.96), UITheme.GOLD, 2, 5, 10.0, 6.0))
 	_btn_fight.pressed.connect(func() -> void:
-		if _bandit != null and (not _groups.is_empty() or not _deployed_hero_ids.is_empty()):
-			visible = false
-			fight_requested.emit(_bandit.id, _groups.duplicate(true), _deployed_hero_ids.duplicate(), _commander_hero_id)
+		if not _groups.is_empty() or not _deployed_hero_ids.is_empty():
+			if _overworld_battle != null:
+				visible = false
+				join_fight_requested.emit(_overworld_battle.id, _groups.duplicate(true), _deployed_hero_ids.duplicate(), _commander_hero_id)
+			elif _bandit != null:
+				visible = false
+				fight_requested.emit(_bandit.id, _groups.duplicate(true), _deployed_hero_ids.duplicate(), _commander_hero_id)
 	)
 	footer.add_child(_btn_fight)
 
 
 func _refresh() -> void:
-	if _campaign == null or _bandit == null or _campaign.player == null:
+	if _campaign == null or _campaign.player == null:
+		return
+	if _bandit == null and _overworld_battle == null:
 		return
 	var p: CampaignParty = _campaign.player
 	var reg: DataRegistry = _campaign.registry
@@ -231,9 +271,66 @@ func _refresh() -> void:
 	_deployed_hero_ids = (h_val["hero_ids"] as Array[String]).duplicate()
 	_commander_hero_id = String(h_val.get("commander_id", ""))
 
-	var boss_list: Array[CampaignHero] = _bandit.get_living_heroes()
-	var enemy_total_n: int = _bandit.get_total_troops() + boss_list.size()
-	_lbl_title.text = "遭遇 %s（%d 人）— 战前英雄与编组" % [_bandit.name_zh, enemy_total_n]
+	var deployed_str: float = _compute_groups_strength(_groups, reg) + _compute_heroes_strength(_deployed_hero_ids, p)
+	if _overworld_battle != null:
+		_lbl_title.text = "驰援助战：%s — 战前英雄与编组" % _overworld_battle.label_zh
+		_btn_retreat.text = "放弃介入"
+		_btn_auto.text = "坐镇助战 · 自动结算"
+		_btn_fight.text = "亲自率军助战 · 进入 3D 战场！"
+
+		var ally_parts: PackedStringArray = PackedStringArray()
+		var ally_str: float = 0.0
+		for aid in _overworld_battle.side_a_ids:
+			var ap: CampaignParty = _campaign.get_ai_party(aid)
+			if ap == null or not ap.is_active_on_map():
+				continue
+			ally_str += ap.get_combat_strength(reg, _campaign.hero_rules)
+			var a_n: int = ap.get_ready_troops() + ap.get_living_heroes().size()
+			ally_parts.append("%s（可战 %d 人）" % [ap.name_zh, a_n])
+		_lbl_ally_intel.visible = true
+		_lbl_ally_intel.text = "友军助战力量：%s   |   友军战力 %.0f（将由友军 AI 自主协同作战）" % [
+			"、".join(ally_parts), ally_str
+		]
+
+		var e_parts_j: PackedStringArray = PackedStringArray()
+		var e_str_j: float = 0.0
+		for bid in _overworld_battle.side_b_ids:
+			var ep: CampaignParty = _campaign.get_ai_party(bid)
+			if ep == null or not ep.is_active_on_map():
+				continue
+			e_str_j += ep.get_combat_strength(reg, _campaign.hero_rules)
+			var e_n: int = ep.get_ready_troops() + ep.get_living_heroes().size()
+			e_parts_j.append("%s（%d 人）" % [ep.name_zh, e_n])
+		var combined_str: float = deployed_str + ally_str
+		var odds_j: String = "联军大优" if combined_str >= e_str_j * 1.25 else ("势均力敌" if combined_str >= e_str_j * 0.85 else "敌军凶悍！")
+		_lbl_enemy_intel.text = "敌军：%s   |   综合战力：我方 %.0f + 友军 %.0f = %.0f vs 敌方 %.0f（%s）" % [
+			"、".join(e_parts_j), deployed_str, ally_str, combined_str, e_str_j, odds_j
+		]
+	else:
+		_lbl_ally_intel.visible = false
+		_btn_retreat.text = "尝试撤退脱离"
+		_btn_auto.text = "坐镇指挥 · 自动结算"
+		_btn_fight.text = "亲自指挥 · 进入 3D 战场！"
+
+		var boss_list: Array[CampaignHero] = _bandit.get_living_heroes()
+		var enemy_total_n: int = _bandit.get_total_troops() + boss_list.size()
+		_lbl_title.text = "遭遇 %s（%d 人）— 战前英雄与编组" % [_bandit.name_zh, enemy_total_n]
+
+		# Enemy breakdown & deployed combat strength comparison
+		var e_parts: PackedStringArray = PackedStringArray()
+		for bh in boss_list:
+			e_parts.append("★%s(Lv.%d)" % [bh.name_zh, bh.level])
+		for st in _bandit.troops:
+			var udef: Dictionary = reg.get_unit(String(st.get("unit_id", "")))
+			e_parts.append("%s ×%d" % [String(udef.get("name_zh", st["unit_id"])), int(st.get("count", 0))])
+		var e_str: float = _bandit.get_combat_strength(reg, _campaign.hero_rules)
+		var odds_str: String = "我方占优" if deployed_str >= e_str * 1.2 else ("势均力敌" if deployed_str >= e_str * 0.85 else "敌军凶悍！")
+		var pris_n: int = _bandit.get_total_prisoners()
+		var pris_tag: String = ("   |   押解俘虏 %d 人（战胜可解救！）" % pris_n) if pris_n > 0 else ""
+		_lbl_enemy_intel.text = "敌军构成：%s   |   出战战力：我方 %.0f vs 敌方 %.0f（%s）%s" % [
+			"、".join(e_parts), deployed_str, e_str, odds_str, pris_tag
+		]
+
 	if _lbl_groups_header != null:
 		var hk_start: int = _deployed_hero_ids.size() + 1
 		var hk_end: int = _deployed_hero_ids.size() + _max_squads
@@ -254,23 +351,7 @@ func _refresh() -> void:
 			for h in living_h:
 				_add_hero_deploy_card(h)
 
-	# Enemy breakdown & deployed combat strength comparison
-	var e_parts: PackedStringArray = PackedStringArray()
-	for bh in boss_list:
-		e_parts.append("★%s(Lv.%d)" % [bh.name_zh, bh.level])
-	for st in _bandit.troops:
-		var udef: Dictionary = reg.get_unit(String(st.get("unit_id", "")))
-		e_parts.append("%s ×%d" % [String(udef.get("name_zh", st["unit_id"])), int(st.get("count", 0))])
-	var deployed_str: float = _compute_groups_strength(_groups, reg) + _compute_heroes_strength(_deployed_hero_ids, p)
-	var e_str: float = _bandit.get_combat_strength(reg, _campaign.hero_rules)
-	var odds_str: String = "我方占优" if deployed_str >= e_str * 1.2 else ("势均力敌" if deployed_str >= e_str * 0.85 else "敌军凶悍！")
-	var pris_n: int = _bandit.get_total_prisoners()
-	var pris_tag: String = ("   |   押解俘虏 %d 人（战胜可解救！）" % pris_n) if pris_n > 0 else ""
-	_lbl_enemy_intel.text = "敌军构成：%s   |   出战战力：我方 %.0f vs 敌方 %.0f（%s）%s" % [
-		"、".join(e_parts), deployed_str, e_str, odds_str, pris_tag
-	]
-
-	var feat: Dictionary = _campaign.get_encounter_terrain_preview()
+	var feat: Dictionary = _campaign.get_encounter_terrain_preview(_overworld_battle.pos if _overworld_battle != null else null)
 	var biome_zh: String = _biome_label_zh(String(feat.get("biome", "temperate")))
 	_lbl_terrain_intel.text = "当地战场环境：%s   ·   起伏 %.0f%%   ·   林木 %.0f%%   ·   %s" % [
 		biome_zh,

@@ -393,13 +393,13 @@ func setup_for_battle(world: BattleWorld, unit_textures: Dictionary) -> void:
 
 	var team0_sq_count: int = 0
 	for sq_c in world.squads:
-		if sq_c.team == 0:
+		if sq_c.team == 0 and not sq_c.is_allied_ai:
 			team0_sq_count += 1
 	var card_width: float = 132.0 if team0_sq_count > 6 else 150.0
 
 	var hotkey_idx: int = 1
 	for sq in world.squads:
-		if sq.team != 0:
+		if sq.team != 0 or sq.is_allied_ai:
 			continue
 		var tex: Texture2D = unit_textures.get(sq.unit_id, null) as Texture2D
 		var card_info: Dictionary = _create_squad_card(sq, hotkey_idx, c0, c0_sec, tex, card_width)
@@ -476,7 +476,7 @@ func _refresh_action_bar(world: BattleWorld, selected_ids: Array[int]) -> void:
 	var active_form: String = ""
 	if not selected_ids.is_empty():
 		var first_sq: SquadSim = world.get_squad(selected_ids[0])
-		if first_sq != null:
+		if first_sq != null and first_sq.team == 0 and not first_sq.is_allied_ai:
 			active_form = first_sq.formation_id
 
 	if active_form != _last_active_form:
@@ -610,7 +610,8 @@ func show_result_modal(result: BattleResult, registry: DataRegistry) -> void:
 	for sq_res in result.squad_results:
 		if int(sq_res.get("team", 0)) != 0:
 			continue
-		var prefix: String = "★ " if bool(sq_res.get("is_commander", false)) else ""
+		var ally_tag: String = "[友军] " if bool(sq_res.get("is_allied_ai", false)) else ""
+		var prefix: String = ally_tag + ("★ " if bool(sq_res.get("is_commander", false)) else "")
 		_add_result_row(
 			prefix + String(sq_res.get("name_zh", "")),
 			"%d / %d" % [int(sq_res.get("survivors", 0)), int(sq_res.get("initial", 0))],

@@ -7,7 +7,7 @@ extends RefCounted
 
 var id: String = ""
 var name_zh: String = ""
-var kind: String = "player" # "player" | "bandit"
+var kind: String = "player" # "player" | "bandit" | "lord" | "caravan"
 var faction_id: String = "aurelia"
 var template_id: String = ""
 var color_hex: String = "#D4A338"
@@ -20,12 +20,25 @@ var facing: Vector2 = Vector2(0.0, 1.0)
 var target_pos: Vector2 = Vector2.ZERO
 var target_party_id: String = ""
 var target_settlement_id: String = ""
+var target_battle_id: String = ""
 var is_moving: bool = false
-var ai_state: String = "patrol" # "patrol" | "chase" | "flee"
+var ai_state: String = "patrol" # "patrol" | "chase" | "flee" | "hunt" | "replenish" | "trade" | "rest" | "battle"
 var home_pos: Vector2 = Vector2.ZERO
 var patrol_radius: float = 22.0
 var ai_rethink_timer: float = 0.0
 var encounter_cooldown: float = 0.0
+
+# Living Continent state (v0.10.1: Lords, Caravans & Overworld AI Battles)
+var active_battle_id: String = ""
+var home_settlement_id: String = ""
+var target_troop_count: int = 0
+var rest_timer_hours: float = 0.0
+var respawn_timer_hours: float = 0.0
+var caravan_origin_id: String = ""
+var caravan_dest_id: String = ""
+var caravan_last_profit: int = 0
+var caravan_trips_completed: int = 0
+var lord_retinue_pool: Array[Dictionary] = []
 
 # Troop, hero & prisoner rosters
 ## Romance Heroes in party (Player protagonist + hired Tavern NPCs; rare bandit boss for bandits)
@@ -151,6 +164,36 @@ func get_player_hero() -> CampaignHero:
 		if h.is_player:
 			return h
 	return null
+
+
+func get_primary_lord_hero() -> CampaignHero:
+	for h in heroes:
+		if h.alive and h.is_lord:
+			return h
+	for h in heroes:
+		if h.alive:
+			return h
+	return null
+
+
+func is_active_on_map() -> bool:
+	return respawn_timer_hours <= 0.001 and (get_total_troops() > 0 or not get_living_heroes().is_empty())
+
+
+func is_in_overworld_battle() -> bool:
+	return not active_battle_id.is_empty()
+
+
+func get_total_cargo_units(catalog: ItemCatalog) -> int:
+	if catalog == null:
+		return 0
+	var total: int = 0
+	for iid_var in inventory.keys():
+		var iid: String = String(iid_var)
+		var spec: Dictionary = catalog.get_item(iid)
+		if String(spec.get("category", "")) != "mount":
+			total += maxi(0, int(inventory[iid_var]))
+	return total
 
 
 func has_any_wounded_hero() -> bool:
@@ -663,15 +706,15 @@ func get_map_speed_breakdown(
 	var herd_penalty: float = float(mnt_sum["herd_penalty"])
 
 	var scouting_bonus: float = float(mods.get("map_speed_flat", 0.0))
-	var size_penalty: float = clampf(float(total) * 0.028, 0.0, 1.45)
+	var size_penalty: float = clampf(float(total) * (0.014 if kind == "lord" else 0.028), 0.0, 0.78 if kind == "lord" else 1.45)
 	var prisoner_penalty: float = clampf(float(get_total_prisoners()) * 0.045, 0.0, 0.85)
 	var wounded_ratio: float = float(get_wounded_troops()) / float(maxi(1, total))
 	var wound_penalty: float = wounded_ratio * 0.75
 	var morale_bonus: float = clampf((morale - 50.0) * 0.014, -0.45, 0.85)
 
-	# Overweight penalty
+	# Overweight penalty (caravans manage pack trains automatically)
 	var overweight_penalty: float = 0.0
-	if catalog != null:
+	if catalog != null and kind != "caravan":
 		var used_w: float = get_inventory_weight(catalog)
 		var max_w: float = maxf(1.0, get_carry_capacity(catalog, mods))
 		if used_w > max_w:
@@ -700,6 +743,10 @@ func get_map_speed_breakdown(
 	)
 	if kind == "bandit":
 		pre_terrain *= 0.94
+	elif kind == "lord":
+		pre_terrain *= 1.04
+	elif kind == "caravan":
+		pre_terrain *= 0.86
 	var final_spd: float = maxf(2.2, pre_terrain * eff_terrain_mult)
 
 	return {
@@ -1135,11 +1182,22 @@ func to_dict() -> Dictionary:
 		"target_pos": [target_pos.x, target_pos.y],
 		"target_party_id": target_party_id,
 		"target_settlement_id": target_settlement_id,
+		"target_battle_id": target_battle_id,
 		"is_moving": is_moving,
 		"ai_state": ai_state,
 		"home_pos": [home_pos.x, home_pos.y],
 		"patrol_radius": patrol_radius,
 		"encounter_cooldown": encounter_cooldown,
+		"active_battle_id": active_battle_id,
+		"home_settlement_id": home_settlement_id,
+		"target_troop_count": target_troop_count,
+		"rest_timer_hours": rest_timer_hours,
+		"respawn_timer_hours": respawn_timer_hours,
+		"caravan_origin_id": caravan_origin_id,
+		"caravan_dest_id": caravan_dest_id,
+		"caravan_last_profit": caravan_last_profit,
+		"caravan_trips_completed": caravan_trips_completed,
+		"lord_retinue_pool": lord_retinue_pool.duplicate(true),
 		"heroes": h_arr,
 		"party_roles": party_roles.duplicate(true),
 		"troops": troops.duplicate(true),
@@ -1182,10 +1240,24 @@ static func from_dict(d: Dictionary) -> CampaignParty:
 
 	p.target_party_id = String(d.get("target_party_id", ""))
 	p.target_settlement_id = String(d.get("target_settlement_id", ""))
+	p.target_battle_id = String(d.get("target_battle_id", ""))
 	p.is_moving = bool(d.get("is_moving", false))
 	p.ai_state = String(d.get("ai_state", "patrol"))
 	p.patrol_radius = float(d.get("patrol_radius", 22.0))
 	p.encounter_cooldown = float(d.get("encounter_cooldown", 0.0))
+	p.active_battle_id = String(d.get("active_battle_id", ""))
+	p.home_settlement_id = String(d.get("home_settlement_id", ""))
+	p.target_troop_count = int(d.get("target_troop_count", 0))
+	p.rest_timer_hours = float(d.get("rest_timer_hours", 0.0))
+	p.respawn_timer_hours = float(d.get("respawn_timer_hours", 0.0))
+	p.caravan_origin_id = String(d.get("caravan_origin_id", ""))
+	p.caravan_dest_id = String(d.get("caravan_dest_id", ""))
+	p.caravan_last_profit = int(d.get("caravan_last_profit", 0))
+	p.caravan_trips_completed = int(d.get("caravan_trips_completed", 0))
+	p.lord_retinue_pool.clear()
+	for rp_var in (d.get("lord_retinue_pool", []) as Array):
+		if rp_var is Dictionary:
+			p.lord_retinue_pool.append((rp_var as Dictionary).duplicate(true))
 
 	p.heroes.clear()
 	for h_var in (d.get("heroes", []) as Array):

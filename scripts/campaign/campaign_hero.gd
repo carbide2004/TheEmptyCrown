@@ -17,6 +17,7 @@ var sprite_unit_id: String = "aurelia_man_at_arms"
 
 var is_player: bool = false
 var is_enemy_boss: bool = false
+var is_lord: bool = false
 
 # Bannerlord-inspired Character Progression (v0.10.0)
 var level: int = 1
@@ -135,6 +136,16 @@ static func create_from_template(spec: Dictionary, is_boss: bool = false, unique
 	h.resilient = true
 	h.wounded_days = 0.0
 	h.hp_ratio = 1.0
+	return h
+
+
+static func create_lord_hero(spec: Dictionary) -> CampaignHero:
+	var h: CampaignHero = create_from_template(spec, false)
+	h.is_lord = true
+	h.is_player = false
+	h.is_enemy_boss = false
+	h.hire_cost = 0
+	h.weekly_wage = 0
 	return h
 
 
@@ -639,7 +650,7 @@ func apply_knockout(
 			"wounded_days": wounded_days,
 		}
 
-	if is_player:
+	if is_player or is_lord:
 		wounded_days = maxf(wounded_days, base_days) + extra_days
 		hp_ratio = 0.25
 		return {
@@ -698,6 +709,7 @@ func to_dict() -> Dictionary:
 		"sprite_unit_id": sprite_unit_id,
 		"is_player": is_player,
 		"is_enemy_boss": is_enemy_boss,
+		"is_lord": is_lord,
 		"level": level,
 		"xp": xp,
 		"attribute_points": attribute_points,
@@ -739,6 +751,7 @@ static func from_dict(d: Dictionary) -> CampaignHero:
 	h.sprite_unit_id = String(d.get("sprite_unit_id", "aurelia_man_at_arms"))
 	h.is_player = bool(d.get("is_player", false))
 	h.is_enemy_boss = bool(d.get("is_enemy_boss", false))
+	h.is_lord = bool(d.get("is_lord", false))
 	h.level = int(d.get("level", 1))
 	h.xp = int(d.get("xp", 0))
 	h._load_base_stats(d)

@@ -420,7 +420,7 @@ func _start_battle_with_params(p_params: BattleSceneParams) -> void:
 
 	# Select all player squads initially so player can command right away
 	for sq in world.squads:
-		if sq.team == 0:
+		if sq.team == 0 and not sq.is_allied_ai:
 			selected_squad_ids.append(sq.id)
 
 	var f0_name: String = String(f0_def.get("name_zh", "奥瑞恩王国"))
@@ -523,8 +523,8 @@ func spawn_squad_visuals(sq: SquadSim) -> void:
 	# Spawn floating 3D Squad Banner
 	_spawn_squad_banner(sq, f_primary, f_secondary)
 
-	# Spawn selection ring under player squads
-	if sq.team == 0:
+	# Spawn selection ring under player-controllable squads
+	if sq.team == 0 and not sq.is_allied_ai:
 		# Terrain-hugging brushed ring, rebuilt each frame while selected (see _sync_squad_banners).
 		if _sel_ring_mat == null:
 			_sel_ring_mat = GroundMarkerKit.make_material(GroundMarkerKit.TEX_STROKE, GroundMarkerKit.COLOR_SELECT, 1)
@@ -619,7 +619,7 @@ func _spawn_squad_banner(sq: SquadSim, primary: Color, secondary: Color) -> void
 	label.no_depth_test = true
 	label.font_size = 38
 	label.outline_modulate = Color(0.06, 0.05, 0.04, 0.95)
-	label.modulate = secondary if sq.team == 0 else secondary.lerp(Color.WHITE, 0.25)
+	label.modulate = BattleMinimap.ALLIED_SEC_COLOR if (sq.team == 0 and sq.is_allied_ai) else (secondary if sq.team == 0 else secondary.lerp(Color.WHITE, 0.25))
 	label.pixel_size = 0.0115
 	label.outline_size = 8
 	label.render_priority = 4
@@ -661,7 +661,8 @@ func _spawn_squad_banner(sq: SquadSim, primary: Color, secondary: Color) -> void
 		ammo_fg_mat = ammo_fg.material_override as StandardMaterial3D
 
 	# Faction crest diamond badge
-	var crest: MeshInstance3D = _make_banner_quad(Vector2(0.55, 0.68), primary, false, 1)
+	var init_crest_col: Color = BattleMinimap.ALLIED_PRI_COLOR if (sq.team == 0 and sq.is_allied_ai) else primary
+	var crest: MeshInstance3D = _make_banner_quad(Vector2(0.55, 0.68), init_crest_col, false, 1)
 	crest.position = Vector3(0.0, 1.66 + y_shift, 0.0)
 	root.add_child(crest)
 
@@ -907,12 +908,15 @@ func _handle_key_press(keycode: int, shift_held: bool) -> void:
 func _get_player_squads() -> Array[SquadSim]:
 	var out: Array[SquadSim] = []
 	for sq in world.squads:
-		if sq.team == 0:
+		if sq.team == 0 and not sq.is_allied_ai:
 			out.append(sq)
 	return out
 
 
 func _on_hud_squad_card_clicked(squad_id: int, shift_held: bool, double_click: bool) -> void:
+	var sq_target: SquadSim = world.get_squad(squad_id) if world != null else null
+	if sq_target == null or sq_target.team != 0 or sq_target.is_allied_ai:
+		return
 	_hud_dirty = true
 	if shift_held:
 		if selected_squad_ids.has(squad_id):
@@ -923,9 +927,8 @@ func _on_hud_squad_card_clicked(squad_id: int, shift_held: bool, double_click: b
 		selected_squad_ids = [squad_id]
 
 	if double_click:
-		var sq: SquadSim = world.get_squad(squad_id)
-		if sq != null and sq.get_alive_count() > 0:
-			rts_camera.focus_on(sq.get_centroid())
+		if sq_target.get_alive_count() > 0:
+			rts_camera.focus_on(sq_target.get_centroid())
 	_report_tutorial_action("battle_select")
 
 
@@ -1000,7 +1003,7 @@ func _apply_formation_to_selected(form_id: String) -> void:
 	var applied_any: bool = false
 	for sq_id in selected_squad_ids:
 		var sq: SquadSim = world.get_squad(sq_id)
-		if sq != null and sq.team == 0 and sq.get_fighting_count() > 0:
+		if sq != null and sq.team == 0 and not sq.is_allied_ai and sq.get_fighting_count() > 0:
 			sq.set_formation(form_id, form_def)
 			applied_any = true
 	if applied_any:
@@ -1080,7 +1083,7 @@ func _finish_box_select(p0: Vector2, p1: Vector2, shift_held: bool) -> void:
 		selected_squad_ids.clear()
 
 	for sq in world.squads:
-		if sq.team != 0 or sq.get_alive_count() <= 0:
+		if sq.team != 0 or sq.is_allied_ai or sq.get_alive_count() <= 0:
 			continue
 		var c2: Vector2 = sq.get_centroid()
 		var c3: Vector3 = Vector3(c2.x, world.terrain.get_height(c2.x, c2.y) + 1.2, c2.y)
@@ -1198,7 +1201,7 @@ func _get_active_selected_squads() -> Array[SquadSim]:
 	var out: Array[SquadSim] = []
 	for sq_id in selected_squad_ids:
 		var sq: SquadSim = world.get_squad(sq_id)
-		if sq != null and sq.team == 0 and sq.get_fighting_count() > 0:
+		if sq != null and sq.team == 0 and not sq.is_allied_ai and sq.get_fighting_count() > 0:
 			out.append(sq)
 	return out
 
@@ -1208,6 +1211,8 @@ func _pick_squad_near_screen(screen_pos: Vector2, team: int, max_px: float) -> S
 	var best_d: float = max_px
 	for sq in world.squads:
 		if sq.team != team or sq.get_alive_count() <= 0:
+			continue
+		if team == 0 and sq.is_allied_ai:
 			continue
 		var c2: Vector2 = sq.get_centroid()
 		var c3: Vector3 = Vector3(c2.x, world.terrain.get_height(c2.x, c2.y) + 2.2, c2.y)
@@ -1226,6 +1231,8 @@ func _pick_squad_near_world(world_xz: Vector2, team: int, max_dist: float) -> Sq
 	var best_d: float = max_dist
 	for sq in world.squads:
 		if sq.team != team or sq.get_alive_count() <= 0:
+			continue
+		if team == 0 and sq.is_allied_ai:
 			continue
 		var d: float = sq.get_centroid().distance_to(world_xz)
 		if d < best_d:
@@ -1399,7 +1406,7 @@ func _sync_squad_banners() -> void:
 		root.position = Vector3(c.x, gy + hover_h, c.y)
 
 		var is_routing: bool = (sq.order == SquadSim.Order.ROUTING)
-		var is_sel: bool = selected_squad_ids.has(sq.id)
+		var is_sel: bool = (sq.team == 0 and not sq.is_allied_ai and selected_squad_ids.has(sq.id))
 		var next_text: String = _format_squad_banner_text(sq, alive_n, c, gy)
 		if is_routing:
 			if sq.shattered:
@@ -1410,8 +1417,12 @@ func _sync_squad_banners() -> void:
 				crest_mat.albedo_color = Color(0.95, 0.95, 0.95).lerp(Color(0.75, 0.75, 0.75), pulse)
 		else:
 			var sec_col: Color = b["secondary"] as Color
-			label.modulate = Color(0.98, 0.86, 0.55) if is_sel else (sec_col if sq.team == 0 else sec_col.lerp(Color.WHITE, 0.25))
-			crest_mat.albedo_color = Color(1.0, 0.85, 0.35) if is_sel else (b["primary"] as Color)
+			if sq.team == 0 and sq.is_allied_ai:
+				label.modulate = BattleMinimap.ALLIED_SEC_COLOR
+				crest_mat.albedo_color = BattleMinimap.ALLIED_PRI_COLOR
+			else:
+				label.modulate = Color(0.98, 0.86, 0.55) if is_sel else (sec_col if sq.team == 0 else sec_col.lerp(Color.WHITE, 0.25))
+				crest_mat.albedo_color = Color(1.0, 0.85, 0.35) if is_sel else (b["primary"] as Color)
 
 		if next_text != String(b["last_text"]):
 			b["last_text"] = next_text
@@ -1470,13 +1481,14 @@ func _sync_squad_banners() -> void:
 
 func _format_squad_banner_text(sq: SquadSim, alive_n: int, c: Vector2, gy: float) -> String:
 	var unit_name: String = String(sq.unit_def.get("name_zh", sq.unit_id))
+	var ally_tag: String = "[友军] " if sq.is_allied_ai else ""
 	if sq.is_hero_squad:
-		var h_prefix: String = "★ " if sq.is_commander_squad else ""
+		var h_prefix: String = "%s★ " % ally_tag if sq.is_commander_squad else ally_tag
 		if sq.order == SquadSim.Order.ROUTING:
 			return "%s%s 撤退中" % [h_prefix, unit_name]
 		return "%s%s HP %.0f/%.0f" % [h_prefix, unit_name, sq.get_hero_hp(), sq.get_hero_max_hp()]
 	if sq.order == SquadSim.Order.ROUTING:
-		return ("%s (%d) 溃散!" if sq.shattered else "%s (%d) 溃逃!") % [unit_name, alive_n]
+		return ("%s%s (%d) 溃散!" if sq.shattered else "%s%s (%d) 溃逃!") % [ally_tag, unit_name, alive_n]
 	var star: String = "★ " if sq.is_commander_squad else ""
 	var braced_tag: String = " [架枪]" if (sq.is_braced() and float(sq.unit_def.get("anti_cavalry_mult", 1.0)) >= 1.8) else ""
 	var terrain_tag: String = ""
@@ -1504,7 +1516,7 @@ func _format_squad_banner_text(sq: SquadSim, alive_n: int, c: Vector2, gy: float
 	elif sq.has_thrown_weapon():
 		var t_ch: String = "斧" if sq.get_thrown_weapon_kind() == "throwing_axe" else "标"
 		ammo_tag = " [掷尽]" if not sq.has_thrown_ammo() else (" %s%d/%d" % [t_ch, int(round(sq.get_average_thrown_ammo())), sq.get_max_thrown_ammo()])
-	return "%s%s (%d)%s%s%s%s" % [star, unit_name, alive_n, braced_tag, terrain_tag, fatigue_tag, ammo_tag]
+	return "%s%s%s (%d)%s%s%s%s" % [ally_tag, star, unit_name, alive_n, braced_tag, terrain_tag, fatigue_tag, ammo_tag]
 
 
 func _consume_sim_events() -> void:

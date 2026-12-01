@@ -32,6 +32,8 @@ var morale_max: float = 100.0
 var is_commander_squad: bool = false
 var is_hero_squad: bool = false
 var hero_id: String = ""
+var is_allied_ai: bool = false
+var owner_party_id: String = ""
 var commander_aura_bonus: float = 12.0
 var start_hp_ratio: float = 1.0
 

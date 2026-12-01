@@ -29,6 +29,7 @@ var projectiles: Array[ProjectileSim] = []
 var siege_engines: Array[SiegeEngineSim] = []
 
 var ai_controllers: Dictionary = {} # team_id -> BattleAI
+var allied_ai: BattleAI = null
 var elapsed_time: float = 0.0
 var battle_over: bool = false
 var winner_team: int = -1
@@ -88,6 +89,7 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 	projectiles.clear()
 	siege_engines.clear()
 	ai_controllers.clear()
+	allied_ai = null
 	recent_melee_hits.clear()
 	recent_ranged_shots.clear()
 	recent_charge_impacts.clear()
@@ -127,6 +129,15 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 		var t1_tier: int = clampi(scene_params.team1_ai_tier, 1, 5) if scene_params != null else 3
 		ai_controllers[1] = BattleAI.new(1, t1_tier, registry)
 
+	var has_allied_t0: bool = false
+	for sq_chk in squads:
+		if sq_chk.team == 0 and sq_chk.is_allied_ai:
+			has_allied_t0 = true
+			break
+	if has_allied_t0:
+		allied_ai = BattleAI.new(0, 3, registry)
+		allied_ai.allied_only = true
+
 	spatial_grid.rebuild(all_soldiers)
 	return true
 
@@ -144,7 +155,8 @@ func spawn_squad(spec: Dictionary) -> SquadSim:
 		return null
 
 	var is_hero_spec: bool = bool(spec.get("is_hero", false)) or not String(spec.get("hero_id", "")).is_empty()
-	if not is_hero_spec and team_modifiers.has(team) and team_modifiers[team] is Dictionary:
+	var is_ally_spec: bool = bool(spec.get("is_allied_ai", false))
+	if not is_hero_spec and not is_ally_spec and team_modifiers.has(team) and team_modifiers[team] is Dictionary:
 		var tmod: Dictionary = team_modifiers[team] as Dictionary
 		if not tmod.is_empty():
 			unit_def = _apply_team_modifiers_to_unit_def(unit_def, tmod, siege_layout != null)
@@ -180,6 +192,8 @@ func spawn_squad(spec: Dictionary) -> SquadSim:
 	if not String(spec.get("hero_id", "")).is_empty():
 		sq.hero_id = String(spec.get("hero_id", ""))
 		sq.is_hero_squad = true
+	sq.is_allied_ai = is_ally_spec
+	sq.owner_party_id = String(spec.get("owner_party_id", ""))
 	_next_squad_id += 1
 
 	squads.append(sq)
@@ -375,6 +389,8 @@ func step(dt: float) -> void:
 	for ai_team in ai_controllers.keys():
 		var ai: BattleAI = ai_controllers[ai_team] as BattleAI
 		ai.update(self, clamped_dt)
+	if allied_ai != null and not ai_controllers.has(0):
+		allied_ai.update(self, clamped_dt)
 
 	# 3. Spatial grid rebuild
 	spatial_grid.rebuild(all_soldiers)
@@ -452,6 +468,8 @@ func build_result() -> BattleResult:
 			"is_commander": sq.is_commander_squad,
 			"is_hero": sq.is_hero_squad,
 			"hero_id": sq.hero_id,
+			"is_allied_ai": sq.is_allied_ai,
+			"owner_party_id": sq.owner_party_id,
 		}
 		if sq.is_hero_squad and not sq.soldiers.is_empty():
 			var hs: SoldierSim = sq.soldiers[0]

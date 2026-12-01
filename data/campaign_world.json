@@ -50,7 +50,19 @@
     },
     "cavalry_upgrade_cost_mult": 1.65,
     "cavalry_tavern_hire_mult": 1.45,
-    "cavalry_wage_mult": 1.25
+    "cavalry_wage_mult": 1.25,
+    "daily_bandit_respawn_cap": 3,
+    "lord_vision_radius": 21.0,
+    "lord_replenish_ratio": 0.68,
+    "lord_respawn_hours": 60.0,
+    "caravan_vision_radius": 20.0,
+    "caravan_respawn_hours": 72.0,
+    "caravan_rest_hours": 6.0,
+    "caravan_starting_gold": 1200,
+    "ai_battle_round_hours": 3.0,
+    "ai_battle_max_rounds": 8,
+    "ai_battle_join_radius": 4.4,
+    "ai_battle_spot_mult": 1.35
   },
   "starting_retinues": {
     "aurelia": [
@@ -600,6 +612,97 @@
         {"unit_id": "solari_footman", "min": 5, "max": 10},
         {"unit_id": "solari_skirmisher", "min": 5, "max": 9},
         {"unit_id": "solari_horseman", "min": 2, "max": 5}
+      ]
+    }
+  ],
+  "caravan_templates": [
+    {
+      "id": "caravan_aurelia",
+      "name_zh": "金狮王室商队",
+      "faction_id": "aurelia",
+      "home_settlement_id": "aurelia_capital",
+      "color_hex": "#D4A338",
+      "ai_tier": 2,
+      "target_guards": 14,
+      "pack_animals": 4,
+      "guard_pool": [
+        {"unit_id": "aurelia_militia", "weight": 4},
+        {"unit_id": "aurelia_footman", "weight": 3},
+        {"unit_id": "aurelia_skirmisher", "weight": 3}
+      ]
+    },
+    {
+      "id": "caravan_greystone",
+      "name_zh": "格雷石山谷商队",
+      "faction_id": "greystone",
+      "home_settlement_id": "greystone_city",
+      "color_hex": "#6BA37C",
+      "ai_tier": 2,
+      "target_guards": 14,
+      "pack_animals": 4,
+      "guard_pool": [
+        {"unit_id": "greystone_spearman", "weight": 4},
+        {"unit_id": "greystone_crossbowman", "weight": 4},
+        {"unit_id": "greystone_trained_spearman", "weight": 2}
+      ]
+    },
+    {
+      "id": "caravan_valgard",
+      "name_zh": "沃尔港海贸商队",
+      "faction_id": "valgard",
+      "home_settlement_id": "valgard_harbor",
+      "color_hex": "#7CAEC8",
+      "ai_tier": 2,
+      "target_guards": 14,
+      "pack_animals": 4,
+      "guard_pool": [
+        {"unit_id": "valgard_footman", "weight": 5},
+        {"unit_id": "valgard_warrior", "weight": 3},
+        {"unit_id": "valgard_huntsman", "weight": 2}
+      ]
+    },
+    {
+      "id": "caravan_frostmarch",
+      "name_zh": "北霜皮毛商队",
+      "faction_id": "frostmarch",
+      "home_settlement_id": "frostmarch_citadel",
+      "color_hex": "#B494B0",
+      "ai_tier": 2,
+      "target_guards": 14,
+      "pack_animals": 4,
+      "guard_pool": [
+        {"unit_id": "frostmarch_footman", "weight": 4},
+        {"unit_id": "frostmarch_archer", "weight": 4},
+        {"unit_id": "frostmarch_veteran", "weight": 2}
+      ]
+    },
+    {
+      "id": "caravan_ashland",
+      "name_zh": "赤原骏马商队",
+      "faction_id": "ashland",
+      "home_settlement_id": "ashland_ordu",
+      "color_hex": "#D9B46A",
+      "ai_tier": 2,
+      "target_guards": 13,
+      "pack_animals": 5,
+      "guard_pool": [
+        {"unit_id": "ashland_skirmisher", "weight": 5},
+        {"unit_id": "ashland_horseman", "weight": 4}
+      ]
+    },
+    {
+      "id": "caravan_solari",
+      "name_zh": "日轮香料驼队",
+      "faction_id": "solari",
+      "home_settlement_id": "solari_oasis",
+      "color_hex": "#E2B26B",
+      "ai_tier": 2,
+      "target_guards": 15,
+      "pack_animals": 5,
+      "guard_pool": [
+        {"unit_id": "solari_footman", "weight": 4},
+        {"unit_id": "solari_skirmisher", "weight": 4},
+        {"unit_id": "solari_horseman", "weight": 2}
       ]
     }
   ]

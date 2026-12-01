@@ -36,7 +36,9 @@ func add_squad(
 	formation_id: String = "",
 	unit_def_override: Dictionary = {},
 	hero_id: String = "",
-	start_hp_ratio: float = 1.0
+	start_hp_ratio: float = 1.0,
+	is_allied_ai: bool = false,
+	owner_party_id: String = ""
 ) -> void:
 	var rec: Dictionary = {
 		"team": team,
@@ -46,6 +48,8 @@ func add_squad(
 		"start_pos": start_pos,
 		"facing": facing.normalized() if facing.length_squared() > 0.0001 else Vector2(0.0, -1.0),
 		"formation_id": formation_id,
+		"is_allied_ai": is_allied_ai,
+		"owner_party_id": owner_party_id,
 	}
 	if not unit_def_override.is_empty():
 		rec["unit_def_override"] = unit_def_override.duplicate(true)
@@ -601,6 +605,7 @@ static func _deploy_campaign_field_team(
 	var ranged_idxs: Array[int] = []
 	var cav_idxs: Array[int] = []
 	var ha_idxs: Array[int] = []
+	var allied_idxs: Array[int] = []
 	var has_cmd: bool = false
 
 	for entry in roster:
@@ -612,6 +617,7 @@ static func _deploy_campaign_field_team(
 		if udef.is_empty() or cnt <= 0:
 			continue
 		var idx: int = ordered.size()
+		var is_ally_ai: bool = bool(entry.get("is_allied_ai", false))
 		var item: Dictionary = {
 			"unit_id": uid,
 			"count": maxi(1, cnt),
@@ -623,10 +629,16 @@ static func _deploy_campaign_field_team(
 			"hero_id": String(entry.get("hero_id", "")),
 			"start_hp_ratio": float(entry.get("start_hp_ratio", 1.0)),
 			"is_hero": is_hero_entry,
+			"is_allied_ai": is_ally_ai,
+			"owner_party_id": String(entry.get("owner_party_id", "")),
 		}
 		if bool(item["is_commander"]):
 			has_cmd = true
 		ordered.append(item)
+
+		if is_ally_ai:
+			allied_idxs.append(idx)
+			continue
 
 		if is_hero_entry:
 			hero_idxs.append(idx)
@@ -680,6 +692,17 @@ static func _deploy_campaign_field_team(
 			var wing_z_ha: float = 23.0 * sign_z
 			ha_item["start_pos"] = _find_valid_field_spawn(terrain, Vector2(wing_x_ha, wing_z_ha), team)
 
+	# Place allied reinforcement squads neatly on the right/forward flank so they form up alongside player
+	if not allied_idxs.is_empty():
+		var an: int = allied_idxs.size()
+		for ai in range(an):
+			var a_item: Dictionary = ordered[allied_idxs[ai]]
+			var row: int = ai / 3
+			var col: int = ai % 3
+			var ax: float = 26.0 + float(col) * 12.0
+			var az: float = (19.0 + float(row) * 9.5) * sign_z
+			a_item["start_pos"] = _find_valid_field_spawn(terrain, Vector2(ax, az), team)
+
 	# Emit squads in the EXACT player-configured order so hotkeys [1]..[9] never scramble
 	for item in ordered:
 		setup.add_squad(
@@ -692,7 +715,9 @@ static func _deploy_campaign_field_team(
 			String(item["formation_id"]),
 			item["unit_def_override"] as Dictionary,
 			String(item["hero_id"]),
-			float(item["start_hp_ratio"])
+			float(item["start_hp_ratio"]),
+			bool(item["is_allied_ai"]),
+			String(item["owner_party_id"])
 		)
 
 

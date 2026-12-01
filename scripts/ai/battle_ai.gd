@@ -17,6 +17,7 @@ const FALLBACK_PROFILE: Dictionary = {
 
 var team: int = 1
 var difficulty_tier: int = 3
+var allied_only: bool = false
 var profile: Dictionary = {}
 var decision_interval: float = 0.70
 var _timer: float = 0.15
@@ -86,7 +87,7 @@ func update(world: Variant, dt: float) -> void:
 		return
 	_timer = decision_interval
 
-	var intel: AITacticalIntel = AITacticalIntel.build(world, team)
+	var intel: AITacticalIntel = AITacticalIntel.build(world, team, allied_only)
 	if intel.enemy_all.is_empty() or intel.own_all.is_empty():
 		return
 

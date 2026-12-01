@@ -12,6 +12,8 @@ signal tactical_order_requested(world_xz: Vector2, shift_held: bool)
 const MAP_DISPLAY_SIZE: float = 196.0
 const TERRAIN_TEX_RES: int = 128
 const WORLD_HALF: float = TerrainHeightField.HALF_SIZE # 75.0m -> 150m x 150m arena
+const ALLIED_PRI_COLOR: Color = Color(0.28, 0.72, 0.68)
+const ALLIED_SEC_COLOR: Color = Color(0.58, 0.92, 0.88)
 
 var _world: BattleWorld = null
 var _camera: RTSCamera = null
@@ -317,7 +319,7 @@ func _draw_canvas(c: Control) -> void:
 	for sq in _world.squads:
 		if sq.get_alive_count() <= 0:
 			continue
-		var tc: Dictionary = _team_colors.get(sq.team, {"pri": Color.WHITE, "sec": UITheme.GOLD}) as Dictionary
+		var tc: Dictionary = get_squad_marker_colors(sq)
 		var dot_col: Color = (tc["pri"] as Color)
 		dot_col.a = 0.55 if sq.order == SquadSim.Order.ROUTING else 0.85
 		for s in sq.soldiers:
@@ -373,7 +375,7 @@ func _draw_siege_overlay(c: Control, sz: Vector2, siege: SiegeLayout, pulse: flo
 func _draw_selected_orders(c: Control, sz: Vector2) -> void:
 	for sq_id in _selected_ids:
 		var sq: SquadSim = _world.get_squad(sq_id)
-		if sq == null or sq.team != 0 or sq.get_fighting_count() <= 0:
+		if not is_squad_selected(sq) or sq.get_fighting_count() <= 0:
 			continue
 		var cur_p: Vector2 = world_to_map(sq.get_centroid(), sz)
 		if sq.order == SquadSim.Order.MOVE:
@@ -407,12 +409,22 @@ func _draw_selected_orders(c: Control, sz: Vector2) -> void:
 				prev_p = next_p
 
 
+func is_squad_selected(sq: SquadSim) -> bool:
+	return sq != null and sq.team == 0 and not sq.is_allied_ai and _selected_ids.has(sq.id)
+
+
+func get_squad_marker_colors(sq: SquadSim) -> Dictionary:
+	if sq != null and sq.team == 0 and sq.is_allied_ai:
+		return {"pri": ALLIED_PRI_COLOR, "sec": ALLIED_SEC_COLOR}
+	return _team_colors.get(sq.team if sq != null else 0, {"pri": Color.WHITE, "sec": UITheme.GOLD}) as Dictionary
+
+
 func _draw_squad_marker(c: Control, sz: Vector2, sq: SquadSim, pulse: float) -> void:
 	var mp: Vector2 = world_to_map(sq.get_centroid(), sz)
-	var tc: Dictionary = _team_colors.get(sq.team, {"pri": Color.WHITE, "sec": UITheme.GOLD}) as Dictionary
+	var tc: Dictionary = get_squad_marker_colors(sq)
 	var pri: Color = tc["pri"] as Color
 	var sec: Color = tc["sec"] as Color
-	var is_sel: bool = (sq.team == 0 and _selected_ids.has(sq.id))
+	var is_sel: bool = is_squad_selected(sq)
 	var is_routing: bool = (sq.order == SquadSim.Order.ROUTING)
 
 	if is_sel:

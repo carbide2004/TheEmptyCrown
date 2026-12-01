@@ -35,7 +35,7 @@ var shared_focus_target_id: int = -1
 var _facing_cache: Dictionary = {} # squad id -> Vector2 (average soldier facing)
 
 
-static func build(world: Variant, p_team: int) -> AITacticalIntel:
+static func build(world: Variant, p_team: int, allied_only: bool = false) -> AITacticalIntel:
 	var intel: AITacticalIntel = AITacticalIntel.new()
 	intel.team = p_team
 	var own_pos_sum: Vector2 = Vector2.ZERO
@@ -50,6 +50,8 @@ static func build(world: Variant, p_team: int) -> AITacticalIntel:
 			continue
 
 		if sq.team == p_team:
+			if allied_only and not sq.is_allied_ai:
+				continue
 			intel.own_all.append(sq)
 			intel.own_fighting_total += fighting
 			own_pos_sum += sq.get_centroid()

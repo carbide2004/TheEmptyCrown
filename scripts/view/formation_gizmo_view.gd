@@ -227,7 +227,7 @@ func sync_waypoint_paths(world: BattleWorld, selected_squad_ids: Array[int]) -> 
 	var height_fn: Callable = world.terrain.get_height
 	for sq_id in selected_squad_ids:
 		var sq: SquadSim = world.get_squad(sq_id)
-		if sq == null or sq.team != 0 or sq.get_fighting_count() <= 0:
+		if sq == null or sq.team != 0 or sq.is_allied_ai or sq.get_fighting_count() <= 0:
 			continue
 		if sq.order != SquadSim.Order.MOVE and sq.order_queue.is_empty():
 			continue

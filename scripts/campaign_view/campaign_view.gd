@@ -21,6 +21,9 @@ var _parties_root: Node3D
 var _unit_textures: Dictionary = {} # unit_id -> Texture2D
 var _player_token: Dictionary = {} # {root, sprite, label, base_disc}
 var _bandit_tokens: Dictionary = {} # bandit_id -> Dictionary
+var _lord_tokens: Dictionary = {} # lord_id -> Dictionary
+var _caravan_tokens: Dictionary = {} # caravan_id -> Dictionary
+var _battle_markers: Dictionary = {} # overworld_battle_id -> Dictionary
 var _waypoint_ring: MeshInstance3D
 var _path_line_mi: MeshInstance3D
 var _path_line_mesh: ImmediateMesh
@@ -64,8 +67,7 @@ func _ready() -> void:
 		cam_rig.reset_to(campaign.player.pos, 54.0, 0.0)
 
 	_spawn_player_token()
-	_sync_bandit_tokens(0.0)
-	_sync_player_token(0.0)
+	_sync_all_overworld_tokens(0.0)
 	_reset_tutorial_camera_baseline()
 
 	if is_return_from_battle:
@@ -78,8 +80,7 @@ func _ready() -> void:
 		var debrief: Dictionary = campaign.apply_battle_result(battle_result, battle_retreated)
 		if bool(debrief.get("regrouped", false)) or campaign.player.pos.distance_to(pos_before) > 8.0:
 			cam_rig.snap_focus_to(campaign.player.pos)
-		_sync_bandit_tokens(0.0)
-		_sync_player_token(0.0)
+		_sync_all_overworld_tokens(0.0)
 		map_mesh.refresh_settlement_badges(campaign)
 		if not campaign.is_tutorial_campaign:
 			campaign.save_to_file()
@@ -182,6 +183,9 @@ func _setup_scene_nodes() -> void:
 	hud.encounter_fight_requested.connect(_on_encounter_fight)
 	hud.encounter_auto_requested.connect(_on_encounter_auto_resolve)
 	hud.encounter_retreat_requested.connect(_on_encounter_retreat)
+	hud.join_fight_requested.connect(_on_join_battle_fight)
+	hud.join_auto_requested.connect(_on_join_battle_auto_resolve)
+	hud.join_decline_requested.connect(_on_join_battle_decline)
 	hud.settlement_rest_started.connect(_on_settlement_rest_started)
 	hud.modal_state_changed.connect(_on_modal_state_changed)
 	hud.tutorial_toggle_requested.connect(_on_tutorial_toggle)
@@ -212,8 +216,7 @@ func _process(delta: float) -> void:
 
 	_anim_clock += delta * (campaign.time_speed if campaign.is_time_flowing() else 0.35)
 	_update_day_night_lighting()
-	_sync_player_token(delta)
-	_sync_bandit_tokens(delta)
+	_sync_all_overworld_tokens(delta)
 	_sync_path_visuals()
 
 	_hud_timer += delta
@@ -299,23 +302,89 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _handle_order_click(screen_pos: Vector2) -> void:
-	# 1. Pick roaming bandit first (for clean interception)
-	var picked_bandit: CampaignParty = _pick_bandit_near_screen(screen_pos, 42.0)
-	if picked_bandit != null:
-		campaign.order_intercept_bandit(picked_bandit.id)
+	# Closest screen-space hit among spotted battles, bandits, allies, and settlements,
+	# with a gentle priority bias toward active battles/bandits when overlapping tightly.
+	var battle_hit: Dictionary = _pick_overworld_battle_near_screen_scored(screen_pos, 48.0)
+	var bandit_hit: Dictionary = _pick_bandit_near_screen_scored(screen_pos, 42.0)
+	var ally_hit: Dictionary = _pick_friendly_party_near_screen_scored(screen_pos, 42.0)
+	var settle_hit: Dictionary = _pick_settlement_near_screen_scored(screen_pos, 46.0)
+
+	var best_kind: String = ""
+	var best_score: float = INF
+	if battle_hit["target"] != null:
+		var sc_ob: float = float(battle_hit["dist"]) - 10.0
+		if sc_ob < best_score:
+			best_score = sc_ob
+			best_kind = "battle"
+	if bandit_hit["target"] != null:
+		var sc_b: float = float(bandit_hit["dist"]) - 4.0
+		if sc_b < best_score:
+			best_score = sc_b
+			best_kind = "bandit"
+	if ally_hit["target"] != null:
+		var sc_a: float = float(ally_hit["dist"]) - 2.0
+		if sc_a < best_score:
+			best_score = sc_a
+			best_kind = "ally"
+	if settle_hit["target"] != null:
+		var sc_s: float = float(settle_hit["dist"])
+		if sc_s < best_score:
+			best_score = sc_s
+			best_kind = "settlement"
+
+	if best_kind == "battle":
+		var picked_battle: OverworldBattle = battle_hit["target"] as OverworldBattle
+		campaign.order_join_overworld_battle(picked_battle.id)
 		_report_tutorial_action("camp_march")
-		hud.show_callout("追击拦截：%s（%d 人）" % [picked_bandit.name_zh, picked_bandit.get_total_troops()], Color(0.98, 0.72, 0.36), 2.0)
+		hud.show_callout("驰援战场：%s（正在赶往助战！）" % picked_battle.label_zh, Color(1.0, 0.78, 0.34), 2.4)
+		_check_pending_campaign_triggers()
 		return
 
-	# 2. Pick settlement miniature (Village / Town / Castle)
-	var picked_settlement: CampaignSettlement = _pick_settlement_near_screen(screen_pos, 46.0)
-	if picked_settlement != null:
+	if best_kind == "bandit":
+		var picked_bandit: CampaignParty = bandit_hit["target"] as CampaignParty
+		if picked_bandit.is_in_overworld_battle():
+			campaign.order_join_overworld_battle(picked_bandit.active_battle_id)
+			hud.show_callout("驰援战场：拦截交战中的 %s！" % picked_bandit.name_zh, Color(1.0, 0.78, 0.34), 2.2)
+			_check_pending_campaign_triggers()
+		else:
+			campaign.order_intercept_bandit(picked_bandit.id)
+			hud.show_callout("追击拦截：%s（%d 人）" % [picked_bandit.name_zh, picked_bandit.get_total_troops()], Color(0.98, 0.72, 0.36), 2.0)
+		_report_tutorial_action("camp_march")
+		return
+
+	if best_kind == "ally":
+		var picked_ally: CampaignParty = ally_hit["target"] as CampaignParty
+		if picked_ally.is_in_overworld_battle():
+			campaign.order_join_overworld_battle(picked_ally.active_battle_id)
+			_report_tutorial_action("camp_march")
+			hud.show_callout("火速驰援：%s 正在激战中！" % picked_ally.name_zh, Color(0.58, 0.94, 0.86), 2.4)
+			_check_pending_campaign_triggers()
+			return
+		var fdef: Dictionary = campaign.registry.get_faction(picked_ally.faction_id)
+		var fname: String = String(fdef.get("name_zh", picked_ally.faction_id))
+		var rel: int = campaign.get_faction_relation(picked_ally.faction_id)
+		if picked_ally.kind == "lord":
+			var st_zh: String = "追剿盗匪中" if picked_ally.ai_state == "hunt" else ("回城补员中" if picked_ally.ai_state == "replenish" else "巡防领地中")
+			hud.show_callout("⚑ %s [%s · 关系 %+d] — 兵力 %d 人（%s）" % [
+				picked_ally.name_zh, fname, rel, picked_ally.get_total_troops() + picked_ally.get_living_heroes().size(), st_zh
+			], Color(0.76, 0.90, 0.98), 3.0)
+		else:
+			var dst: CampaignSettlement = campaign.get_settlement(picked_ally.caravan_dest_id)
+			var dst_s: String = ("前往 %s" % dst.name_zh) if dst != null else "城内装卸货物"
+			var cargo_n: int = picked_ally.get_total_cargo_units(campaign.item_catalog)
+			hud.show_callout("◆ %s [%s · 关系 %+d] — 护卫 %d 人 · 载货 %d 份（%s）" % [
+				picked_ally.name_zh, fname, rel, picked_ally.get_total_troops(), cargo_n, dst_s
+			], Color(0.98, 0.90, 0.62), 3.0)
+		return
+
+	if best_kind == "settlement":
+		var picked_settlement: CampaignSettlement = settle_hit["target"] as CampaignSettlement
 		campaign.order_interact_settlement(picked_settlement.id)
 		_report_tutorial_action("camp_march")
 		_check_pending_campaign_triggers()
 		return
 
-	# 3. Otherwise raycast to 3D continental ground and march there
+	# 5. Otherwise raycast to 3D continental ground and march there
 	var hit: Dictionary = cam_rig.screen_to_ground(screen_pos)
 	if bool(hit.get("hit", false)):
 		var hit_pos: Vector3 = hit["pos"] as Vector3
@@ -330,6 +399,13 @@ func _handle_order_click(screen_pos: Vector2) -> void:
 func _check_pending_campaign_triggers() -> void:
 	if hud.is_any_modal_open():
 		return
+	if not campaign.pending_join_battle_id.is_empty():
+		var ob: OverworldBattle = campaign.get_overworld_battle(campaign.pending_join_battle_id)
+		if ob != null:
+			hud.battle_group_modal.open_join_battle(campaign, ob, _unit_textures)
+			hud.sync_tutorial_overlay()
+			return
+		campaign.pending_join_battle_id = ""
 	if not campaign.pending_encounter_bandit_id.is_empty():
 		var b: CampaignParty = campaign.get_bandit(campaign.pending_encounter_bandit_id)
 		if b != null:
@@ -347,7 +423,52 @@ func _check_pending_campaign_triggers() -> void:
 			hud.sync_tutorial_overlay()
 
 
-func _pick_bandit_near_screen(screen_pos: Vector2, max_px: float) -> CampaignParty:
+func _pick_overworld_battle_near_screen_scored(screen_pos: Vector2, max_px: float) -> Dictionary:
+	var best: OverworldBattle = null
+	var best_d: float = max_px
+	for ob in campaign.overworld_battles:
+		if not campaign.is_battle_spotted(ob):
+			continue
+		var gy: float = campaign.terrain.get_height(ob.pos.x, ob.pos.y)
+		var p3: Vector3 = Vector3(ob.pos.x, gy + 2.4, ob.pos.y)
+		if cam_rig.camera.is_position_behind(p3):
+			continue
+		var d: float = cam_rig.camera.unproject_position(p3).distance_to(screen_pos)
+		if d < best_d:
+			best_d = d
+			best = ob
+	return {"target": best, "dist": best_d}
+
+
+func _pick_friendly_party_near_screen_scored(screen_pos: Vector2, max_px: float) -> Dictionary:
+	var best: CampaignParty = null
+	var best_d: float = max_px
+	for l in campaign.lords:
+		if not campaign.is_party_spotted(l) or not l.is_active_on_map():
+			continue
+		var gy: float = campaign.terrain.get_height(l.pos.x, l.pos.y)
+		var p3: Vector3 = Vector3(l.pos.x, gy + 2.2, l.pos.y)
+		if cam_rig.camera.is_position_behind(p3):
+			continue
+		var d: float = cam_rig.camera.unproject_position(p3).distance_to(screen_pos)
+		if d < best_d:
+			best_d = d
+			best = l
+	for c in campaign.caravans:
+		if not campaign.is_party_spotted(c) or not c.is_active_on_map():
+			continue
+		var gy_c: float = campaign.terrain.get_height(c.pos.x, c.pos.y)
+		var p3_c: Vector3 = Vector3(c.pos.x, gy_c + 2.0, c.pos.y)
+		if cam_rig.camera.is_position_behind(p3_c):
+			continue
+		var d_c: float = cam_rig.camera.unproject_position(p3_c).distance_to(screen_pos)
+		if d_c < best_d:
+			best_d = d_c
+			best = c
+	return {"target": best, "dist": best_d}
+
+
+func _pick_bandit_near_screen_scored(screen_pos: Vector2, max_px: float) -> Dictionary:
 	var best: CampaignParty = null
 	var best_d: float = max_px
 	for b in campaign.bandits:
@@ -361,10 +482,10 @@ func _pick_bandit_near_screen(screen_pos: Vector2, max_px: float) -> CampaignPar
 		if d < best_d:
 			best_d = d
 			best = b
-	return best
+	return {"target": best, "dist": best_d}
 
 
-func _pick_settlement_near_screen(screen_pos: Vector2, max_px: float) -> CampaignSettlement:
+func _pick_settlement_near_screen_scored(screen_pos: Vector2, max_px: float) -> Dictionary:
 	var best: CampaignSettlement = null
 	var best_d: float = max_px
 	for s in campaign.settlements:
@@ -377,7 +498,7 @@ func _pick_settlement_near_screen(screen_pos: Vector2, max_px: float) -> Campaig
 		if d < best_d:
 			best_d = d
 			best = s
-	return best
+	return {"target": best, "dist": best_d}
 
 
 # =========================================================================
@@ -399,8 +520,9 @@ func _create_party_token_node(party: CampaignParty, is_player: bool) -> Dictiona
 	# Tabletop brass/iron miniature base disc
 	var base: MeshInstance3D = MeshInstance3D.new()
 	var cyl: CylinderMesh = CylinderMesh.new()
-	cyl.top_radius = 1.45 if is_player else 1.15
-	cyl.bottom_radius = 1.60 if is_player else 1.28
+	var is_lord_p: bool = (party.kind == "lord")
+	cyl.top_radius = 1.45 if is_player else (1.34 if is_lord_p else 1.15)
+	cyl.bottom_radius = 1.60 if is_player else (1.48 if is_lord_p else 1.28)
 	cyl.height = 0.28
 	cyl.radial_segments = 16
 	base.mesh = cyl
@@ -409,7 +531,7 @@ func _create_party_token_node(party: CampaignParty, is_player: bool) -> Dictiona
 	# Painted wooden base (matte, desaturated faction tint) rather than glossy coloured plastic.
 	var base_col: Color = Color(0.62, 0.48, 0.24) if is_player else Color.from_string(party.color_hex, Color(0.50, 0.38, 0.34))
 	var bh: float = base_col.h
-	bmat.albedo_color = Color.from_hsv(bh, minf(base_col.s, 0.45), clampf(base_col.v * 0.8, 0.2, 0.62))
+	bmat.albedo_color = Color.from_hsv(bh, minf(base_col.s, 0.55 if is_lord_p else 0.45), clampf(base_col.v * 0.85, 0.2, 0.68))
 	bmat.albedo_texture = ViewAssetUtils.load_texture(PaintedPanelStyle.GRAIN_PATH)
 	bmat.metallic = 0.0
 	bmat.roughness = 1.0
@@ -425,7 +547,7 @@ func _create_party_token_node(party: CampaignParty, is_player: bool) -> Dictiona
 	sp.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	sp.alpha_scissor_threshold = 0.4
 	sp.centered = false
-	var target_h: float = 3.8 if is_player else 3.1
+	var target_h: float = 3.8 if is_player else (3.55 if is_lord_p else 3.1)
 	if tex != null and tex.get_height() > 0:
 		sp.pixel_size = target_h / float(tex.get_height())
 		sp.offset = Vector2(-float(tex.get_width()) * 0.5, 0.0)
@@ -511,7 +633,10 @@ func _sync_bandit_tokens(_delta: float) -> void:
 
 		var b_str: float = b.get_combat_strength(campaign.registry, campaign.hero_rules)
 		var state_tag: String = ""
-		if b.ai_state == "chase":
+		if b.is_in_overworld_battle():
+			state_tag = " [交战中!]"
+			lbl.modulate = Color(1.0, 0.56, 0.28)
+		elif b.ai_state == "chase":
 			state_tag = " [追击!]"
 			lbl.modulate = Color(1.0, 0.42, 0.36)
 		elif b.ai_state == "flee":
@@ -538,6 +663,185 @@ func _sync_bandit_tokens(_delta: float) -> void:
 		if rec.has("root") and is_instance_valid(rec["root"]):
 			(rec["root"] as Node).queue_free()
 		_bandit_tokens.erase(bid)
+
+
+func _sync_all_overworld_tokens(delta: float) -> void:
+	_sync_player_token(delta)
+	_sync_bandit_tokens(delta)
+	_sync_lord_tokens(delta)
+	_sync_caravan_tokens(delta)
+	_sync_overworld_battle_markers(delta)
+
+
+func _sync_lord_tokens(_delta: float) -> void:
+	var alive_ids: Dictionary = {}
+	var cam_right_xz: Vector2 = Vector2(cos(cam_rig.yaw_rad), -sin(cam_rig.yaw_rad))
+	for l in campaign.lords:
+		alive_ids[l.id] = true
+		if not _lord_tokens.has(l.id):
+			_lord_tokens[l.id] = _create_party_token_node(l, false)
+		var rec: Dictionary = _lord_tokens[l.id] as Dictionary
+		var root: Node3D = rec["root"] as Node3D
+		var sp: Sprite3D = rec["sprite"] as Sprite3D
+		var lbl: Label3D = rec["label"] as Label3D
+
+		var visible_now: bool = l.is_active_on_map() and campaign.is_party_spotted(l)
+		root.visible = visible_now
+		if not visible_now:
+			continue
+
+		var gy: float = campaign.terrain.get_height(l.pos.x, l.pos.y)
+		var bob: float = absf(sin(_anim_clock * 7.8 + float(l.id.hash() % 13))) * 0.24 if l.is_moving else 0.0
+		root.position = Vector3(l.pos.x, gy, l.pos.y)
+		sp.position.y = 0.26 + bob
+		var screen_dx: float = l.facing.dot(cam_right_xz)
+		if absf(screen_dx) > 0.08:
+			sp.flip_h = screen_dx < 0.0
+
+		var fdef: Dictionary = campaign.registry.get_faction(l.faction_id)
+		var fcol: Color = Color.from_string(String(fdef.get("secondary_color", "#D4A338")), UITheme.GOLD).lightened(0.18)
+		lbl.modulate = Color(1.0, 0.72, 0.34) if l.is_in_overworld_battle() else fcol
+		var tag: String = ""
+		if l.is_in_overworld_battle():
+			tag = " [交战中!]"
+		elif l.ai_state == "hunt":
+			tag = " [清匪]"
+		elif l.ai_state == "replenish":
+			tag = " [补员]"
+		lbl.text = "⚑ %s (%d)%s" % [l.name_zh, l.get_total_troops() + l.get_living_heroes().size(), tag]
+
+	var to_remove: Array[String] = []
+	for lid_var in _lord_tokens.keys():
+		if not alive_ids.has(String(lid_var)):
+			to_remove.append(String(lid_var))
+	for lid in to_remove:
+		var rec: Dictionary = _lord_tokens[lid] as Dictionary
+		if rec.has("root") and is_instance_valid(rec["root"]):
+			(rec["root"] as Node).queue_free()
+		_lord_tokens.erase(lid)
+
+
+func _sync_caravan_tokens(_delta: float) -> void:
+	var alive_ids: Dictionary = {}
+	var cam_right_xz: Vector2 = Vector2(cos(cam_rig.yaw_rad), -sin(cam_rig.yaw_rad))
+	for c in campaign.caravans:
+		alive_ids[c.id] = true
+		if not _caravan_tokens.has(c.id):
+			_caravan_tokens[c.id] = _create_party_token_node(c, false)
+		var rec: Dictionary = _caravan_tokens[c.id] as Dictionary
+		var root: Node3D = rec["root"] as Node3D
+		var sp: Sprite3D = rec["sprite"] as Sprite3D
+		var lbl: Label3D = rec["label"] as Label3D
+
+		var visible_now: bool = c.is_active_on_map() and campaign.is_party_spotted(c)
+		root.visible = visible_now
+		if not visible_now:
+			continue
+
+		var gy: float = campaign.terrain.get_height(c.pos.x, c.pos.y)
+		var bob: float = absf(sin(_anim_clock * 6.8 + float(c.id.hash() % 11))) * 0.18 if c.is_moving else 0.0
+		root.position = Vector3(c.pos.x, gy, c.pos.y)
+		sp.position.y = 0.26 + bob
+		var screen_dx: float = c.facing.dot(cam_right_xz)
+		if absf(screen_dx) > 0.08:
+			sp.flip_h = screen_dx < 0.0
+
+		var tag: String = ""
+		if c.is_in_overworld_battle():
+			tag = " [遇袭求援!]"
+			lbl.modulate = Color(1.0, 0.45, 0.34)
+		elif c.ai_state == "flee":
+			tag = " [躲避盗匪]"
+			lbl.modulate = Color(1.0, 0.78, 0.42)
+		elif c.rest_timer_hours > 0.0:
+			tag = " [市集装卸]"
+			lbl.modulate = Color(0.92, 0.88, 0.72)
+		else:
+			var dst: CampaignSettlement = campaign.get_settlement(c.caravan_dest_id)
+			tag = (" [→%s]" % dst.name_zh) if dst != null else ""
+			lbl.modulate = Color(0.98, 0.90, 0.60)
+		lbl.text = "◆ %s (%d)%s" % [c.name_zh, c.get_total_troops(), tag]
+
+	var to_remove: Array[String] = []
+	for cid_var in _caravan_tokens.keys():
+		if not alive_ids.has(String(cid_var)):
+			to_remove.append(String(cid_var))
+	for cid in to_remove:
+		var rec: Dictionary = _caravan_tokens[cid] as Dictionary
+		if rec.has("root") and is_instance_valid(rec["root"]):
+			(rec["root"] as Node).queue_free()
+		_caravan_tokens.erase(cid)
+
+
+func _sync_overworld_battle_markers(_delta: float) -> void:
+	var alive_ids: Dictionary = {}
+	for ob in campaign.overworld_battles:
+		alive_ids[ob.id] = true
+		if not _battle_markers.has(ob.id):
+			_battle_markers[ob.id] = _create_overworld_battle_marker(ob)
+		var rec: Dictionary = _battle_markers[ob.id] as Dictionary
+		var root: Node3D = rec["root"] as Node3D
+		var ring: MeshInstance3D = rec["ring"] as MeshInstance3D
+		var lbl: Label3D = rec["label"] as Label3D
+
+		var spotted: bool = campaign.is_battle_spotted(ob)
+		root.visible = spotted
+		if not spotted:
+			continue
+
+		var gy: float = campaign.terrain.get_height(ob.pos.x, ob.pos.y)
+		root.position = Vector3(ob.pos.x, gy, ob.pos.y)
+		var pulse: float = 1.0 + sin(_anim_clock * 7.0) * 0.22
+		ring.scale = Vector3(2.8 * pulse, 1.0, 2.8 * pulse)
+		ring.rotation.y = _anim_clock * 1.4
+
+		var a_n: int = 0
+		for aid in ob.side_a_ids:
+			var pa: CampaignParty = campaign.get_ai_party(aid)
+			if pa != null:
+				a_n += pa.get_ready_troops() + pa.get_living_heroes().size()
+		var b_n: int = 0
+		for bid in ob.side_b_ids:
+			var pb: CampaignParty = campaign.get_ai_party(bid)
+			if pb != null:
+				b_n += pb.get_ready_troops() + pb.get_living_heroes().size()
+		lbl.text = "⚔ 激战中！%s (%d vs %d)\n[右键驰援助战]" % [ob.label_zh, a_n, b_n]
+
+	var to_remove: Array[String] = []
+	for oid_var in _battle_markers.keys():
+		if not alive_ids.has(String(oid_var)):
+			to_remove.append(String(oid_var))
+	for oid in to_remove:
+		var rec: Dictionary = _battle_markers[oid] as Dictionary
+		if rec.has("root") and is_instance_valid(rec["root"]):
+			(rec["root"] as Node).queue_free()
+		_battle_markers.erase(oid)
+
+
+func _create_overworld_battle_marker(ob: OverworldBattle) -> Dictionary:
+	var root: Node3D = Node3D.new()
+	root.name = "OBattle_" + ob.id
+	_parties_root.add_child(root)
+
+	var ring: MeshInstance3D = MeshInstance3D.new()
+	ring.mesh = GroundMarkerKit.flat_ring_mesh()
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.material_override = GroundMarkerKit.make_material(GroundMarkerKit.TEX_STROKE, Color(0.98, 0.36, 0.16, 0.92), 2)
+	ring.position = Vector3(0.0, 0.34, 0.0)
+	root.add_child(ring)
+
+	var lbl: Label3D = Label3D.new()
+	lbl.position = Vector3(0.0, 5.4, 0.0)
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.pixel_size = 0.015
+	lbl.font_size = 34
+	lbl.outline_size = 9
+	lbl.outline_modulate = Color(0.12, 0.04, 0.02, 0.96)
+	lbl.modulate = Color(1.0, 0.82, 0.36)
+	root.add_child(lbl)
+
+	return {"root": root, "ring": ring, "label": lbl}
 
 
 func _sync_path_visuals() -> void:
@@ -680,7 +984,7 @@ func _on_encounter_auto_resolve(
 	if campaign == null or campaign.player == null:
 		return
 	var pos_before: Vector2 = campaign.player.pos
-	var use_explicit: bool = (not hero_ids.is_empty() or not commander_hero_id.is_empty())
+	var use_explicit: bool = (not hero_ids.is_empty() or not commander_hero_id.is_empty() or not groups.is_empty())
 	var debrief: Dictionary = campaign.resolve_auto_battle(bandit_id, groups, hero_ids, commander_hero_id, use_explicit)
 	if debrief.is_empty():
 		hud.show_callout("⚠ 无法自动结算（请确保敌军有效且至少编入 1 名英雄或 1 支健康部队）", Color(0.98, 0.48, 0.38), 2.6)
@@ -688,8 +992,7 @@ func _on_encounter_auto_resolve(
 		return
 	if bool(debrief.get("regrouped", false)) or campaign.player.pos.distance_to(pos_before) > 8.0:
 		cam_rig.snap_focus_to(campaign.player.pos)
-	_sync_bandit_tokens(0.0)
-	_sync_player_token(0.0)
+	_sync_all_overworld_tokens(0.0)
 	_sync_path_visuals()
 	map_mesh.refresh_settlement_badges(campaign)
 	if not campaign.is_tutorial_campaign:
@@ -702,8 +1005,69 @@ func _on_encounter_auto_resolve(
 
 func _on_encounter_retreat(bandit_id: String) -> void:
 	campaign.attempt_retreat_from_encounter(bandit_id)
-	_sync_player_token(0.0)
-	_sync_bandit_tokens(0.0)
+	_sync_all_overworld_tokens(0.0)
+	hud.refresh_hud(campaign, cam_rig.focus_xz)
+
+
+func _on_join_battle_fight(
+	battle_id: String,
+	groups: Array[Dictionary],
+	hero_ids: Array[String] = [],
+	commander_hero_id: String = ""
+) -> void:
+	var ob: OverworldBattle = campaign.get_overworld_battle(battle_id)
+	var battle_label: String = ob.label_zh if ob != null else "联军助战"
+	var use_explicit: bool = (not hero_ids.is_empty() or not commander_hero_id.is_empty() or not groups.is_empty())
+	var setup: BattleSetup = campaign.prepare_join_battle(battle_id, groups, hero_ids, commander_hero_id, use_explicit)
+	if setup == null:
+		hud.show_callout("⚠ 无法介入战斗（前方战事可能已结束或我方无健康战力）", Color(0.98, 0.48, 0.38), 2.6)
+		campaign.pending_join_battle_id = ""
+		return
+	var title: String = "驰援助战 · %s" % battle_label
+	GameSession.enter_campaign_battle(
+		campaign,
+		setup,
+		battle_label,
+		title,
+		cam_rig.focus_xz,
+		cam_rig.distance,
+		cam_rig.yaw_rad,
+		cam_rig.pitch_offset_deg
+	)
+	get_tree().change_scene_to_file(BATTLE_SCENE_PATH)
+
+
+func _on_join_battle_auto_resolve(
+	battle_id: String,
+	groups: Array[Dictionary],
+	hero_ids: Array[String] = [],
+	commander_hero_id: String = ""
+) -> void:
+	if campaign == null or campaign.player == null:
+		return
+	var pos_before: Vector2 = campaign.player.pos
+	var use_explicit: bool = (not hero_ids.is_empty() or not commander_hero_id.is_empty() or not groups.is_empty())
+	var debrief: Dictionary = campaign.resolve_auto_join_battle(battle_id, groups, hero_ids, commander_hero_id, use_explicit)
+	if debrief.is_empty():
+		hud.show_callout("⚠ 无法自动助战结算（前方战事可能已结束或我方无健康战力）", Color(0.98, 0.48, 0.38), 2.6)
+		campaign.pending_join_battle_id = ""
+		hud.refresh_hud(campaign, cam_rig.focus_xz)
+		return
+	if bool(debrief.get("regrouped", false)) or campaign.player.pos.distance_to(pos_before) > 8.0:
+		cam_rig.snap_focus_to(campaign.player.pos)
+	_sync_all_overworld_tokens(0.0)
+	_sync_path_visuals()
+	map_mesh.refresh_settlement_badges(campaign)
+	if not campaign.is_tutorial_campaign:
+		campaign.save_to_file()
+	hud.refresh_hud(campaign, cam_rig.focus_xz)
+	hud.show_post_battle_debrief(debrief)
+	hud.sync_tutorial_overlay()
+
+
+func _on_join_battle_decline(battle_id: String) -> void:
+	campaign.decline_join_overworld_battle(battle_id)
+	_sync_all_overworld_tokens(0.0)
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
 
 

@@ -17,6 +17,9 @@ signal minimap_clicked(world_xz: Vector2)
 signal encounter_fight_requested(bandit_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
 signal encounter_auto_requested(bandit_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
 signal encounter_retreat_requested(bandit_id: String)
+signal join_fight_requested(battle_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
+signal join_auto_requested(battle_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
+signal join_decline_requested(battle_id: String)
 signal settlement_rest_started(settlement_id: String)
 signal modal_state_changed()
 signal tutorial_toggle_requested()
@@ -239,6 +242,11 @@ func show_post_battle_debrief(debrief: Dictionary) -> void:
 	var bmsg: String = String(debrief.get("bounty_msg", ""))
 	if not bmsg.is_empty():
 		summary_lines += "\n" + bmsg
+	if bool(debrief.get("is_allied_battle", false)):
+		var aid_msg: String = String(debrief.get("aid_msg_zh", ""))
+		var ally_n: String = String(debrief.get("ally_name_zh", "友军"))
+		var ally_cas: int = int(debrief.get("ally_casualties", 0))
+		summary_lines += "\n★ 联军助战（友军：%s · 减员 %d）：%s" % [ally_n, ally_cas, aid_msg]
 	if bool(debrief.get("regrouped", false)):
 		var rtown: String = String(debrief.get("regroup_town_zh", ""))
 		if not rtown.is_empty():
@@ -344,6 +352,13 @@ func _build_ui() -> void:
 		encounter_auto_requested.emit(bid, gs, hids, cmd_id)
 	)
 	battle_group_modal.retreat_requested.connect(func(bid: String) -> void: encounter_retreat_requested.emit(bid))
+	battle_group_modal.join_fight_requested.connect(func(ob_id: String, gs: Array[Dictionary], hids: Array[String], cmd_id: String) -> void:
+		join_fight_requested.emit(ob_id, gs, hids, cmd_id)
+	)
+	battle_group_modal.join_auto_requested.connect(func(ob_id: String, gs: Array[Dictionary], hids: Array[String], cmd_id: String) -> void:
+		join_auto_requested.emit(ob_id, gs, hids, cmd_id)
+	)
+	battle_group_modal.join_decline_requested.connect(func(ob_id: String) -> void: join_decline_requested.emit(ob_id))
 	_root.add_child(battle_group_modal)
 
 	# Tutorial overlay on a higher CanvasLayer so compact guidance stays visible above modals
@@ -439,7 +454,7 @@ func _build_controls_hint_and_bounty() -> void:
 	_root.add_child(hint_panel)
 
 	var hlbl: Label = UITheme.make_label(
-		"右键：行军 / 进村入城 / 拦截盗匪  |  左键拖拽或 Q/E：360°旋转沙盘（短按停止）  |  滚轮：缩放  |  WASD：平移  |  Space：扎营  |  F：回中",
+		"右键：行军 / 进村入城 / 拦截盗匪 / 驰援交战  |  左键拖拽或 Q/E：360°旋转沙盘（短按停止）  |  滚轮：缩放  |  WASD：平移  |  Space：扎营  |  F：回中",
 		11, UITheme.TEXT_DIM
 	)
 	hlbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -642,6 +657,9 @@ class CampaignMinimapWidget extends Control:
 	var _half_z: float = 100.0
 	var _settlements: Array[Dictionary] = []
 	var _bandits: Array[Vector2] = []
+	var _lords: Array[Dictionary] = []
+	var _caravans: Array[Vector2] = []
+	var _battles: Array[Vector2] = []
 	var _player_pos: Vector2 = Vector2.ZERO
 	var _cam_pos: Vector2 = Vector2.ZERO
 	var _vision_radius: float = 38.0
@@ -661,6 +679,20 @@ class CampaignMinimapWidget extends Control:
 		for b in campaign.bandits:
 			if campaign.is_bandit_spotted(b):
 				_bandits.append(b.pos)
+		_lords.clear()
+		for l in campaign.lords:
+			if l.is_active_on_map() and campaign.is_party_spotted(l):
+				var lfdef: Dictionary = campaign.registry.get_faction(l.faction_id)
+				var lcol: Color = Color.from_string(String(lfdef.get("primary_color", "#D4A338")), UITheme.GOLD)
+				_lords.append({"pos": l.pos, "col": lcol})
+		_caravans.clear()
+		for c in campaign.caravans:
+			if c.is_active_on_map() and campaign.is_party_spotted(c):
+				_caravans.append(c.pos)
+		_battles.clear()
+		for ob in campaign.overworld_battles:
+			if campaign.is_battle_spotted(ob):
+				_battles.append(ob.pos)
 		queue_redraw()
 
 	func _gui_input(event: InputEvent) -> void:
@@ -699,6 +731,31 @@ class CampaignMinimapWidget extends Control:
 		# Roaming bandits
 		for bp in _bandits:
 			draw_circle(_world_to_px(bp), 2.1, Color(0.92, 0.32, 0.26))
+
+		# Kingdom Caravans (warm ivory/gold squares)
+		for cp_v in _caravans:
+			var cpx: Vector2 = _world_to_px(cp_v)
+			draw_rect(Rect2(cpx - Vector2(2.6, 2.6), Vector2(5.2, 5.2)), Color(0.10, 0.08, 0.05))
+			draw_rect(Rect2(cpx - Vector2(1.8, 1.8), Vector2(3.6, 3.6)), Color(0.96, 0.88, 0.58))
+
+		# Kingdom Lords (faction-colored diamonds)
+		for ld in _lords:
+			var lpx: Vector2 = _world_to_px(ld["pos"] as Vector2)
+			var lcol: Color = (ld["col"] as Color).lightened(0.32)
+			var d_out: PackedVector2Array = PackedVector2Array([
+				lpx + Vector2(0.0, -4.0), lpx + Vector2(3.6, 0.0), lpx + Vector2(0.0, 4.0), lpx + Vector2(-3.6, 0.0)
+			])
+			var d_in: PackedVector2Array = PackedVector2Array([
+				lpx + Vector2(0.0, -2.8), lpx + Vector2(2.5, 0.0), lpx + Vector2(0.0, 2.8), lpx + Vector2(-2.5, 0.0)
+			])
+			draw_colored_polygon(d_out, Color(0.08, 0.06, 0.04))
+			draw_colored_polygon(d_in, lcol)
+
+		# Active Overworld AI Battles (vivid clash rings)
+		for ob_p in _battles:
+			var bpx: Vector2 = _world_to_px(ob_p)
+			draw_arc(bpx, 5.4, 0.0, TAU, 16, Color(1.0, 0.42, 0.18, 0.95), 1.8)
+			draw_circle(bpx, 2.4, Color(1.0, 0.86, 0.30))
 
 		# Player scouting vision ring & gold star marker
 		var pp: Vector2 = _world_to_px(_player_pos)
