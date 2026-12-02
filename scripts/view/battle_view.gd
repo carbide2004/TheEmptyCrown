@@ -688,16 +688,16 @@ func _spawn_squad_banner(sq: SquadSim, primary: Color, secondary: Color) -> void
 	label.font_size = 38
 	label.outline_modulate = Color(0.06, 0.05, 0.04, 0.95)
 	label.modulate = BattleMinimap.ALLIED_SEC_COLOR if (sq.team == 0 and sq.is_allied_ai) else (secondary if sq.team == 0 else secondary.lerp(Color.WHITE, 0.25))
-	label.pixel_size = 0.0115
+	label.pixel_size = 0.014
 	label.outline_size = 8
 	label.render_priority = 4
 	label.outline_render_priority = 3
-	label.position = Vector3(0.0, 1.02 + y_shift, 0.0)
+	label.position = Vector3(0.0, 1.07 + y_shift, 0.0)
 	root.add_child(label)
 
 	# Dark painted name plate behind the label: keeps the name legible over selection rings,
 	# routes and busy terrain (sized to the text in _sync_squad_banners).
-	var name_plate: MeshInstance3D = _make_banner_quad(Vector2(1.0, 0.56), Color(0.09, 0.075, 0.06, 0.82), true, 2)
+	var name_plate: MeshInstance3D = _make_banner_quad(Vector2(1.0, 0.66), Color(0.09, 0.075, 0.06, 0.82), true, 2)
 	name_plate.position = label.position
 	root.add_child(name_plate)
 

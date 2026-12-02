@@ -372,12 +372,13 @@ func setup_for_battle(world: BattleWorld, unit_textures: Dictionary) -> void:
 		t1_name = String(f1.get("name_zh", "格雷石共和国"))
 	_team0_base_name = t0_name
 	_last_ai_takeover_tier = -1
-	if world.get_ai_difficulty(0) > 0:
-		t0_name += " [AI接管·%s]" % world.get_ai_difficulty_label(0)
-	if world.get_ai_difficulty(1) > 0:
-		t1_name += " [%s]" % world.get_ai_difficulty_label(1)
+	# Names stay whole: the AI tier lives in the tooltip (and on the AI-takeover button), not in the name.
 	_lbl_team0_name.text = t0_name
 	_lbl_team1_name.text = t1_name
+	_lbl_team0_name.tooltip_text = t0_name
+	_lbl_team1_name.tooltip_text = t1_name + ("（敌军 AI：%s）" % world.get_ai_difficulty_label(1) if world.get_ai_difficulty(1) > 0 else "")
+	_lbl_team0_name.mouse_filter = Control.MOUSE_FILTER_PASS
+	_lbl_team1_name.mouse_filter = Control.MOUSE_FILTER_PASS
 	_lbl_team0_name.add_theme_color_override("font_color", c0_sec.lerp(Color.WHITE, 0.15))
 	_lbl_team1_name.add_theme_color_override("font_color", c1_sec.lerp(Color.WHITE, 0.25))
 	_bar_team0_fill.color = c0
@@ -473,7 +474,7 @@ func _refresh_top_bar(world: BattleWorld, paused: bool, time_scale: float) -> vo
 				_btn_ai_takeover.tooltip_text = "快捷键 G：%s" % cmd_h
 			else:
 				_btn_ai_takeover.tooltip_text = "快捷键 G：随时切换我方全军由战术 AI 托管接管，或收回手动指挥权"
-		_lbl_team0_name.text = ("%s [AI接管·%s]" % [_team0_base_name, world.get_ai_difficulty_label(0)]) if ai_on else _team0_base_name
+		_lbl_team0_name.text = ("%s（AI）" % _team0_base_name) if ai_on else _team0_base_name
 
 
 func _refresh_siege_bar(world: BattleWorld) -> void:

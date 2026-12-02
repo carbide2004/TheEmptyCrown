@@ -55,7 +55,7 @@ var _style_row: StyleBox
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
 	_style_btn_normal = _make_box(COLOR_PANEL, COLOR_BORDER_MUTED, 1)
