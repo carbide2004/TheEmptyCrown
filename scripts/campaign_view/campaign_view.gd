@@ -207,6 +207,7 @@ func _setup_scene_nodes() -> void:
 	hud.encounter_fight_requested.connect(_on_encounter_fight)
 	hud.encounter_auto_requested.connect(_on_encounter_auto_resolve)
 	hud.encounter_retreat_requested.connect(_on_encounter_retreat)
+	hud.encounter_rearguard_requested.connect(_on_encounter_rearguard)
 	hud.join_fight_requested.connect(_on_join_battle_fight)
 	hud.join_auto_requested.connect(_on_join_battle_auto_resolve)
 	hud.join_decline_requested.connect(_on_join_battle_decline)
@@ -298,6 +299,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					_focus_on_player()
 			KEY_F5:
 				_on_save_requested()
+			KEY_H:
+				hud.toggle_controls_hint()
 			KEY_ESCAPE:
 				if hud.party_modal.visible:
 					hud.party_modal.close_modal()
@@ -622,11 +625,16 @@ func _create_party_token_node(party: CampaignParty, is_player: bool) -> Dictiona
 	lbl.position = Vector3(0.0, target_h + 1.25, 0.0)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.no_depth_test = true
-	lbl.pixel_size = 0.015 if is_player else 0.012
+	lbl.fixed_size = true # screen-space: ≈16 / 13 px regardless of zoom
+	lbl.pixel_size = 0.00038 if is_player else 0.00039
 	lbl.font_size = 38 if is_player else 30
 	lbl.outline_size = 8
 	lbl.outline_modulate = Color(0.06, 0.05, 0.04, 0.95)
 	lbl.modulate = Color(1.0, 0.90, 0.46) if is_player else Color(0.95, 0.85, 0.78)
+	if not is_player:
+		lbl.visibility_range_end = 115.0
+		lbl.visibility_range_end_margin = 16.0
+		lbl.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	root.add_child(lbl)
 
 	return {
@@ -876,7 +884,8 @@ func _create_overworld_battle_marker(ob: OverworldBattle) -> Dictionary:
 	lbl.position = Vector3(0.0, 5.4, 0.0)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.no_depth_test = true
-	lbl.pixel_size = 0.015
+	lbl.fixed_size = true
+	lbl.pixel_size = 0.00037
 	lbl.font_size = 34
 	lbl.outline_size = 9
 	lbl.outline_modulate = Color(0.12, 0.04, 0.02, 0.96)
@@ -1064,7 +1073,20 @@ func _on_encounter_auto_resolve(
 
 
 func _on_encounter_retreat(bandit_id: String) -> void:
-	campaign.attempt_retreat_from_encounter(bandit_id)
+	var res: Dictionary = campaign.attempt_retreat_from_encounter(bandit_id)
+	if bool(res.get("caught", false)):
+		hud.battle_group_modal.refresh_retreat_state()
+		hud.show_callout("⚠ 撤退失败！敌军追上了我军后队", Color(0.98, 0.48, 0.38), 2.6)
+	else:
+		hud.battle_group_modal.close_modal()
+	_sync_all_overworld_tokens(0.0)
+	hud.refresh_hud(campaign, cam_rig.focus_xz)
+
+
+func _on_encounter_rearguard(bandit_id: String) -> void:
+	var res: Dictionary = campaign.retreat_with_rearguard(bandit_id)
+	if bool(res.get("ok", false)):
+		hud.show_callout("留下 %d 人断后，主力已脱离追击" % int(res.get("lost", 0)), Color(0.98, 0.70, 0.42), 2.6)
 	_sync_all_overworld_tokens(0.0)
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
 

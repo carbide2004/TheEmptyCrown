@@ -8,6 +8,7 @@ extends Control
 signal fight_requested(bandit_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
 signal auto_resolve_requested(bandit_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
 signal retreat_requested(bandit_id: String)
+signal rearguard_requested(bandit_id: String)
 signal join_fight_requested(battle_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
 signal join_auto_requested(battle_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
 signal join_decline_requested(battle_id: String)
@@ -40,12 +41,23 @@ var _lbl_groups_header: Label
 var _pool_vbox: VBoxContainer
 var _groups_vbox: VBoxContainer
 var _btn_retreat: Button
+var _btn_rearguard: Button
 var _btn_fight: Button
 var _btn_auto: Button
+var _modal_panel: PanelContainer
+var _detail_box: VBoxContainer
+var _btn_toggle_detail: Button
+var _detail_open: bool = false
+var _odds_ours: ColorRect
+var _odds_theirs: ColorRect
+var _lbl_odds_ours: Label
+var _lbl_odds_theirs: Label
+var _lbl_odds_verdict: Label
+var _lbl_retreat_info: Label
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
 	_build_ui()
@@ -62,6 +74,7 @@ func open_encounter(campaign: CampaignWorld, bandit: CampaignParty, unit_texture
 	var h_init: Dictionary = campaign.get_initial_battle_heroes_for_player()
 	_deployed_hero_ids = (h_init["hero_ids"] as Array[String]).duplicate()
 	_commander_hero_id = String(h_init.get("commander_id", ""))
+	_set_detail_open(false)
 	_refresh()
 	visible = true
 
@@ -77,12 +90,29 @@ func open_join_battle(campaign: CampaignWorld, ob: OverworldBattle, unit_texture
 	var h_init: Dictionary = campaign.get_initial_battle_heroes_for_player()
 	_deployed_hero_ids = (h_init["hero_ids"] as Array[String]).duplicate()
 	_commander_hero_id = String(h_init.get("commander_id", ""))
+	_set_detail_open(false)
 	_refresh()
 	visible = true
 
 
+func _set_detail_open(open: bool) -> void:
+	_detail_open = open
+	if _detail_box != null:
+		_detail_box.visible = open
+	if _btn_toggle_detail != null:
+		_btn_toggle_detail.text = "收起编组" if open else "调整编组…"
+	if _modal_panel != null:
+		_modal_panel.custom_minimum_size = Vector2(1240.0, 720.0) if open else Vector2(980.0, 0.0)
+		_modal_panel.reset_size()
+
+
 func close_modal() -> void:
 	visible = false
+
+
+func refresh_retreat_state() -> void:
+	if _campaign != null and _bandit != null:
+		_refresh_retreat_state()
 
 
 func _build_ui() -> void:
@@ -96,7 +126,8 @@ func _build_ui() -> void:
 	add_child(center)
 
 	var modal: PanelContainer = PanelContainer.new()
-	modal.custom_minimum_size = Vector2(1240.0, 720.0)
+	_modal_panel = modal
+	modal.custom_minimum_size = Vector2(980.0, 0.0)
 	modal.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 3, 6, 16.0, 14.0))
 	center.add_child(modal)
 
@@ -107,6 +138,36 @@ func _build_ui() -> void:
 	_lbl_title = UITheme.make_label("遭遇敌军 · 战前自由编组", 22, UITheme.GOLD)
 	_lbl_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	main_vb.add_child(_lbl_title)
+
+	# Headline: deployed strength comparison bar (the one number that decides fight / flee)
+	var odds_vb: VBoxContainer = VBoxContainer.new()
+	odds_vb.add_theme_constant_override("separation", 4)
+	main_vb.add_child(odds_vb)
+	var odds_lbls: HBoxContainer = HBoxContainer.new()
+	odds_vb.add_child(odds_lbls)
+	_lbl_odds_ours = UITheme.make_label("", 17, UITheme.ACCENT_GOOD)
+	_lbl_odds_ours.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	odds_lbls.add_child(_lbl_odds_ours)
+	_lbl_odds_verdict = UITheme.make_label("", 20, UITheme.GOLD)
+	_lbl_odds_verdict.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_odds_verdict.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	odds_lbls.add_child(_lbl_odds_verdict)
+	_lbl_odds_theirs = UITheme.make_label("", 17, UITheme.ACCENT_BAD)
+	_lbl_odds_theirs.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_lbl_odds_theirs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	odds_lbls.add_child(_lbl_odds_theirs)
+	var bar: HBoxContainer = HBoxContainer.new()
+	bar.custom_minimum_size = Vector2(0.0, 14.0)
+	bar.add_theme_constant_override("separation", 2)
+	odds_vb.add_child(bar)
+	_odds_ours = ColorRect.new()
+	_odds_ours.color = Color(0.46, 0.60, 0.34)
+	_odds_ours.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.add_child(_odds_ours)
+	_odds_theirs = ColorRect.new()
+	_odds_theirs.color = Color(0.66, 0.28, 0.22)
+	_odds_theirs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.add_child(_odds_theirs)
 
 	# Enemy & Local Battlefield Terrain Intel Strip
 	var intel_panel: PanelContainer = PanelContainer.new()
@@ -129,10 +190,27 @@ func _build_ui() -> void:
 	_lbl_terrain_intel = UITheme.make_label("", 12, Color(0.76, 0.88, 0.80))
 	intel_vb.add_child(_lbl_terrain_intel)
 
+	# Deployment summary + toggle; the full grouping editor is optional and collapsed by default
+	var sum_hb: HBoxContainer = HBoxContainer.new()
+	sum_hb.add_theme_constant_override("separation", 10)
+	main_vb.add_child(sum_hb)
+	_lbl_deploy_summary = UITheme.make_label("", 14, UITheme.GOLD)
+	_lbl_deploy_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sum_hb.add_child(_lbl_deploy_summary)
+	_btn_toggle_detail = UITheme.make_button("调整编组…", Vector2(128.0, 32.0), 13)
+	_btn_toggle_detail.pressed.connect(func() -> void: _set_detail_open(not _detail_open))
+	sum_hb.add_child(_btn_toggle_detail)
+
+	_detail_box = VBoxContainer.new()
+	_detail_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_detail_box.add_theme_constant_override("separation", 9)
+	_detail_box.visible = false
+	main_vb.add_child(_detail_box)
+
 	# Romance Hero Deployment Strip (max 3 heroes, choose 1 as Battle Commander)
 	var hero_panel: PanelContainer = PanelContainer.new()
 	hero_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.14, 0.12, 0.09, 0.94), UITheme.GOLD, 1, 5, 10.0, 7.0))
-	main_vb.add_child(hero_panel)
+	_detail_box.add_child(hero_panel)
 
 	var hero_vb: VBoxContainer = VBoxContainer.new()
 	hero_vb.add_theme_constant_override("separation", 5)
@@ -148,11 +226,8 @@ func _build_ui() -> void:
 	# Quick toolbar
 	var tool_hb: HBoxContainer = HBoxContainer.new()
 	tool_hb.add_theme_constant_override("separation", 10)
-	main_vb.add_child(tool_hb)
-
-	_lbl_deploy_summary = UITheme.make_label("", 14, UITheme.GOLD)
-	_lbl_deploy_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tool_hb.add_child(_lbl_deploy_summary)
+	tool_hb.alignment = BoxContainer.ALIGNMENT_END
+	_detail_box.add_child(tool_hb)
 
 	var btn_smart: Button = UITheme.make_button("智能自动编组", Vector2(138.0, 32.0), 12)
 	btn_smart.pressed.connect(func() -> void:
@@ -169,13 +244,13 @@ func _build_ui() -> void:
 	)
 	tool_hb.add_child(btn_clear)
 
-	main_vb.add_child(HSeparator.new())
+	_detail_box.add_child(HSeparator.new())
 
 	# Split body: Left = Warband Ready Pool, Right = Configured Tactical Squads (up to cap)
 	var cols: HBoxContainer = HBoxContainer.new()
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	cols.add_theme_constant_override("separation", 14)
-	main_vb.add_child(cols)
+	_detail_box.add_child(cols)
 
 	# Left column
 	var left_vb: VBoxContainer = VBoxContainer.new()
@@ -214,6 +289,10 @@ func _build_ui() -> void:
 
 	main_vb.add_child(HSeparator.new())
 
+	_lbl_retreat_info = UITheme.make_label("", 13, UITheme.TEXT_DIM)
+	_lbl_retreat_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	main_vb.add_child(_lbl_retreat_info)
+
 	# Footer action buttons
 	var footer: HBoxContainer = HBoxContainer.new()
 	footer.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -226,10 +305,19 @@ func _build_ui() -> void:
 			visible = false
 			join_decline_requested.emit(_overworld_battle.id)
 		elif _bandit != null:
-			visible = false
 			retreat_requested.emit(_bandit.id)
 	)
 	footer.add_child(_btn_retreat)
+
+	_btn_rearguard = UITheme.make_button("留下断后撤离", Vector2(190.0, 44.0), 14)
+	_btn_rearguard.add_theme_color_override("font_color", Color(0.98, 0.62, 0.48))
+	_btn_rearguard.visible = false
+	_btn_rearguard.pressed.connect(func() -> void:
+		if _bandit != null:
+			visible = false
+			rearguard_requested.emit(_bandit.id)
+	)
+	footer.add_child(_btn_rearguard)
 
 	_btn_auto = UITheme.make_button("坐镇指挥 · 自动结算", Vector2(205.0, 44.0), 14)
 	_btn_auto.pressed.connect(func() -> void:
@@ -273,7 +361,7 @@ func _refresh() -> void:
 
 	var deployed_str: float = _compute_groups_strength(_groups, reg) + _compute_heroes_strength(_deployed_hero_ids, p)
 	if _overworld_battle != null:
-		_lbl_title.text = "驰援助战：%s — 战前英雄与编组" % _overworld_battle.label_zh
+		_lbl_title.text = "驰援助战：%s" % _overworld_battle.label_zh
 		_btn_retreat.text = "放弃介入"
 		_btn_auto.text = "坐镇助战 · 自动结算"
 		_btn_fight.text = "亲自率军助战 · 进入 3D 战场！"
@@ -302,19 +390,19 @@ func _refresh() -> void:
 			var e_n: int = ep.get_ready_troops() + ep.get_living_heroes().size()
 			e_parts_j.append("%s（%d 人）" % [ep.name_zh, e_n])
 		var combined_str: float = deployed_str + ally_str
-		var odds_j: String = "联军大优" if combined_str >= e_str_j * 1.25 else ("势均力敌" if combined_str >= e_str_j * 0.85 else "敌军凶悍！")
-		_lbl_enemy_intel.text = "敌军：%s   |   综合战力：我方 %.0f + 友军 %.0f = %.0f vs 敌方 %.0f（%s）" % [
-			"、".join(e_parts_j), deployed_str, ally_str, combined_str, e_str_j, odds_j
-		]
+		_set_odds(combined_str, e_str_j, "我方 %.0f + 友军 %.0f" % [deployed_str, ally_str])
+		_lbl_enemy_intel.text = "敌军：%s" % "、".join(e_parts_j)
+		_btn_retreat.disabled = false
+		_btn_rearguard.visible = false
+		_lbl_retreat_info.visible = false
 	else:
 		_lbl_ally_intel.visible = false
-		_btn_retreat.text = "尝试撤退脱离"
 		_btn_auto.text = "坐镇指挥 · 自动结算"
 		_btn_fight.text = "亲自指挥 · 进入 3D 战场！"
 
 		var boss_list: Array[CampaignHero] = _bandit.get_living_heroes()
 		var enemy_total_n: int = _bandit.get_total_troops() + boss_list.size()
-		_lbl_title.text = "遭遇 %s（%d 人）— 战前英雄与编组" % [_bandit.name_zh, enemy_total_n]
+		_lbl_title.text = "遭遇 %s（%d 人）" % [_bandit.name_zh, enemy_total_n]
 
 		# Enemy breakdown & deployed combat strength comparison
 		var e_parts: PackedStringArray = PackedStringArray()
@@ -324,14 +412,13 @@ func _refresh() -> void:
 			var udef: Dictionary = reg.get_unit(String(st.get("unit_id", "")))
 			e_parts.append("%s ×%d" % [String(udef.get("name_zh", st["unit_id"])), int(st.get("count", 0))])
 		var e_str: float = _bandit.get_combat_strength(reg, _campaign.hero_rules)
-		var odds_str: String = "我方占优" if deployed_str >= e_str * 1.2 else ("势均力敌" if deployed_str >= e_str * 0.85 else "敌军凶悍！")
+		_set_odds(deployed_str, e_str, "我方出战 %.0f" % deployed_str)
+		_refresh_retreat_state()
 		var pris_n: int = _bandit.get_total_prisoners()
 		var pris_tag: String = ("   |   押解俘虏 %d 人（战胜可解救！）" % pris_n) if pris_n > 0 else ""
 		var cargo_preview: String = _campaign.format_party_inventory_preview(_bandit, 3)
 		var cargo_tag: String = ("   |   携带物资：%s" % cargo_preview) if not cargo_preview.is_empty() else ""
-		_lbl_enemy_intel.text = "敌军构成：%s   |   出战战力：我方 %.0f vs 敌方 %.0f（%s）%s%s" % [
-			"、".join(e_parts), deployed_str, e_str, odds_str, pris_tag, cargo_tag
-		]
+		_lbl_enemy_intel.text = "敌军构成：%s%s%s" % ["、".join(e_parts), pris_tag, cargo_tag]
 
 	if _lbl_groups_header != null:
 		var hk_start: int = _deployed_hero_ids.size() + 1
@@ -375,9 +462,9 @@ func _refresh() -> void:
 
 	var total_ready: int = p.get_ready_troops()
 	var reserve_n: int = maxi(0, total_ready - deployed_total)
-	var reserve_txt: String = ("⚠ 留守预备：%d 人不参战" % reserve_n) if reserve_n > 0 else "全员上阵"
-	_lbl_deploy_summary.text = "英雄：%d/%d   |   常规编组：%d/%d 队   |   出战士兵：%d/%d 人   |   %s" % [
-		_deployed_hero_ids.size(), _max_heroes, _groups.size(), _max_squads, deployed_total, total_ready, reserve_txt
+	var reserve_txt: String = ("   ·   ⚠ 留守 %d 人不参战" % reserve_n) if reserve_n > 0 else "   ·   全员上阵"
+	_lbl_deploy_summary.text = "出战：英雄 %d 名 · %d 队 %d 人%s" % [
+		_deployed_hero_ids.size(), _groups.size(), deployed_total, reserve_txt
 	]
 	_lbl_deploy_summary.add_theme_color_override("font_color", Color(0.98, 0.74, 0.34) if reserve_n > 0 else UITheme.GOLD)
 
@@ -415,6 +502,52 @@ func _refresh() -> void:
 			var ready: int = p.get_ready_count_for(uid)
 			var free_n: int = maxi(0, ready - int(assigned.get(uid, 0)))
 			_add_group_row(i, g, free_n)
+
+
+func _set_odds(ours: float, theirs: float, ours_label: String) -> void:
+	var total: float = maxf(1.0, ours + theirs)
+	_odds_ours.size_flags_stretch_ratio = maxf(0.02, ours / total)
+	_odds_theirs.size_flags_stretch_ratio = maxf(0.02, theirs / total)
+	_lbl_odds_ours.text = ours_label
+	_lbl_odds_theirs.text = "敌军 %.0f" % theirs
+	var verdict: String = "我方占优"
+	var col: Color = UITheme.ACCENT_GOOD
+	if ours < theirs * 0.85:
+		verdict = "敌军凶悍！"
+		col = UITheme.ACCENT_BAD
+	elif ours < theirs * 1.2:
+		verdict = "势均力敌"
+		col = UITheme.GOLD
+	_lbl_odds_verdict.text = verdict
+	_lbl_odds_verdict.add_theme_color_override("font_color", col)
+
+
+func _refresh_retreat_state() -> void:
+	var pv: Dictionary = _campaign.get_retreat_preview(_bandit.id)
+	var rg_n: int = int(pv.get("rearguard_n", 0))
+	_lbl_retreat_info.visible = true
+	_btn_rearguard.visible = false
+	_btn_retreat.disabled = false
+	_lbl_retreat_info.remove_theme_color_override("font_color")
+	if bool(pv.get("caught", false)):
+		_btn_retreat.text = "撤退失败"
+		_btn_retreat.disabled = true
+		_btn_rearguard.visible = bool(pv.get("can_rearguard", false))
+		_btn_rearguard.text = "留下 %d 人断后撤离" % rg_n
+		_lbl_retreat_info.text = "敌军已咬住后队：只能迎战，或留下 %d 名最廉价的士兵断后（会被俘）换主力脱身。" % rg_n
+		_lbl_retreat_info.add_theme_color_override("font_color", Color(0.98, 0.56, 0.42))
+	elif bool(pv.get("helpless", false)):
+		_btn_retreat.text = "丢弃辎重突围"
+		_lbl_retreat_info.text = "战团已无可战之兵：突围必定成功，但会丢下部分金币与物资。"
+	elif not bool(pv.get("pursuit", true)):
+		_btn_retreat.text = "撤退（敌不敢追）"
+		_lbl_retreat_info.text = "敌军自知不敌，不会追击。"
+	else:
+		var pct: int = int(round(float(pv.get("chance", 0.5)) * 100.0))
+		_btn_retreat.text = "尝试撤退（%d%%）" % pct
+		_lbl_retreat_info.text = "撤退成功率 %d%%（%s；林地有利脱身）。失败会被追上，只能迎战或留下断后部队。" % [
+			pct, "我军更快" if bool(pv.get("faster", false)) else "敌军更快，即使成功也要舍弃辎重"
+		]
 
 
 func _add_pool_row(uid: String, ready: int, free_n: int, wounded: int) -> void:

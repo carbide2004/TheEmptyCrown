@@ -939,14 +939,16 @@ func _build_settlement_miniatures(campaign: CampaignWorld) -> void:
 		lbl.position = Vector3(0.0, label_y, 0.0)
 		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		lbl.no_depth_test = true
-		lbl.fixed_size = false
-		lbl.pixel_size = 0.017 if s.kind == "town" else (0.0135 if s.kind == "castle" else 0.0115)
+		# Screen-space size (≈19 / 16 / 14 px at 900p) so names stay readable at every zoom;
+		# the visibility ranges below still thin them out on the zoomed-out overview.
+		lbl.fixed_size = true
+		lbl.pixel_size = 0.00039 if s.kind == "town" else (0.00042 if s.kind == "castle" else 0.00045)
 		lbl.font_size = 44 if s.kind == "town" else (34 if s.kind == "castle" else 28)
 		lbl.outline_size = 9
 		lbl.outline_modulate = Color(0.06, 0.05, 0.04, 0.95)
 		lbl.modulate = f_sec.lerp(Color.WHITE, 0.35) if s.kind != "village" else Color(0.92, 0.90, 0.82)
 		# Distance-based LOD so the zoomed-out overview stays uncluttered
-		lbl.visibility_range_end = 560.0 if s.kind == "town" else (275.0 if s.kind == "castle" else 175.0)
+		lbl.visibility_range_end = 560.0 if s.kind == "town" else (220.0 if s.kind == "castle" else 130.0)
 		lbl.visibility_range_end_margin = 24.0
 		lbl.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		node.add_child(lbl)

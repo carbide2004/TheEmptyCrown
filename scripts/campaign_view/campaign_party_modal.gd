@@ -21,7 +21,7 @@ var _prisoners_vbox: VBoxContainer
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
 	_build_ui()
@@ -520,9 +520,18 @@ func _add_troop_row(st: Dictionary, mods: Dictionary) -> void:
 		11, UITheme.TEXT_DIM
 	))
 
-	var btn_dismiss: Button = UITheme.make_button("遣散 -1", Vector2(72.0, 30.0), 12)
+	# Destructive and rarely needed: a quiet flat button that asks for a second click.
+	var btn_dismiss: Button = UITheme.make_button("遣散", Vector2(52.0, 24.0), 11)
+	btn_dismiss.flat = true
+	btn_dismiss.add_theme_color_override("font_color", UITheme.TEXT_DIM)
+	btn_dismiss.tooltip_text = "遣散 1 名（再次点击确认）"
 	btn_dismiss.disabled = p.get_total_troops() <= 1
 	btn_dismiss.pressed.connect(func() -> void:
+		if not bool(btn_dismiss.get_meta("armed", false)):
+			btn_dismiss.set_meta("armed", true)
+			btn_dismiss.text = "确认？"
+			btn_dismiss.add_theme_color_override("font_color", UITheme.ACCENT_BAD)
+			return
 		p.remove_troops(uid, 1, false)
 		_lbl_feedback.text = "已遣散 1 名 %s。" % String(udef.get("name_zh", uid))
 		party_changed.emit()

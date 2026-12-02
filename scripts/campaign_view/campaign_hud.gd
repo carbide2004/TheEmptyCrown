@@ -17,6 +17,7 @@ signal minimap_clicked(world_xz: Vector2)
 signal encounter_fight_requested(bandit_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
 signal encounter_auto_requested(bandit_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
 signal encounter_retreat_requested(bandit_id: String)
+signal encounter_rearguard_requested(bandit_id: String)
 signal join_fight_requested(battle_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
 signal join_auto_requested(battle_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
 signal join_decline_requested(battle_id: String)
@@ -55,6 +56,11 @@ var _minimap: CampaignMinimapWidget
 var _callout_panel: PanelContainer
 var _lbl_callout: Label
 var _callout_timer: float = 0.0
+var _hint_panel: PanelContainer
+var _hint_timer: float = 45.0 # controls cheat-sheet fades out after the first minute; H brings it back
+var _log_panel: PanelContainer
+var _log_expanded: bool = false
+var _last_campaign: CampaignWorld = null
 
 # Post-battle Debrief Modal
 var _debrief_backdrop: ColorRect
@@ -71,6 +77,10 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _hint_timer > 0.0 and _hint_panel != null:
+		_hint_timer -= delta
+		if _hint_timer <= 0.0:
+			_hint_panel.visible = false
 	if _callout_timer > 0.0:
 		_callout_timer -= delta
 		if _callout_timer <= 0.0 and _callout_panel != null:
@@ -97,6 +107,17 @@ func is_any_modal_open() -> bool:
 	)
 
 
+func toggle_controls_hint() -> void:
+	if _hint_panel != null:
+		_hint_panel.visible = not _hint_panel.visible
+		_hint_timer = 0.0
+
+
+func _set_stat(lbl: Label, text: String, tip: String) -> void:
+	lbl.text = text
+	lbl.tooltip_text = tip
+
+
 func show_callout(text: String, color: Color = UITheme.GOLD, duration: float = 3.0) -> void:
 	_lbl_callout.text = text
 	_lbl_callout.add_theme_color_override("font_color", color)
@@ -118,23 +139,34 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 
 	var mods: Dictionary = campaign.get_player_modifiers()
 	var cat: ItemCatalog = campaign.item_catalog
-	_lbl_gold.text = "%d 金" % p.gold
+	_last_campaign = campaign
+	_set_stat(_lbl_gold, "金 %d" % p.gold, "第纳尔（金币）：招募、购买军粮与发饷")
 	var food_days: float = p.get_food_days_remaining(campaign.rules, cat, mods, campaign.waiting_in_camp)
-	_lbl_food.text = "粮%.1f天" % food_days
+	_set_stat(_lbl_food, "军粮 %.0f 天" % floor(food_days), "按当前人数还能吃 %.1f 天；断粮会每天大幅降低士气并导致逃兵" % food_days)
 	_lbl_food.add_theme_color_override("font_color", Color(0.98, 0.45, 0.35) if food_days < 2.5 else UITheme.TEXT_MAIN)
 
 	var used_w: float = p.get_inventory_weight(cat)
 	var max_w: float = p.get_carry_capacity(cat, mods)
 	var over_w: bool = used_w > max_w + 0.01
-	_lbl_weight.text = "重%.0f/%.0f%s" % [used_w, max_w, "!" if over_w else ""]
-	_lbl_weight.add_theme_color_override("font_color", Color(0.98, 0.45, 0.35) if over_w else UITheme.TEXT_DIM)
+	# Load only matters when it is getting close to the limit
+	_lbl_weight.visible = used_w > max_w * 0.8
+	_set_stat(_lbl_weight, ("超重 %.0f/%.0f" if over_w else "负重 %.0f/%.0f") % [used_w, max_w], "行囊负重 / 承载上限；超重会拖慢行军（多买骡马可提高上限）")
+	_lbl_weight.add_theme_color_override("font_color", Color(0.98, 0.45, 0.35) if over_w else Color(0.98, 0.74, 0.36))
 
-	_lbl_morale.text = "士气%.0f" % p.morale
-	_lbl_party.text = "%d/%d(伤%d)·英%d·俘%d" % [
-		p.get_total_troops(), p.get_party_limit(campaign.rules, mods),
-		p.get_wounded_troops(), p.get_living_heroes().size(), p.get_total_prisoners()
-	]
-	_lbl_payroll.text = "薪:%d天(%d金)" % [campaign.get_days_until_payroll(), p.get_weekly_wage(campaign.registry, campaign.rules, mods)]
+	_set_stat(_lbl_morale, "士气 %.0f" % p.morale, "士气：影响战斗中的坚守与溃逃；低于 30 会出现逃兵。吃得好、按时发饷、打胜仗都会提升")
+	_lbl_morale.add_theme_color_override("font_color", Color(0.98, 0.45, 0.35) if p.morale < 30.0 else (Color(0.98, 0.74, 0.36) if p.morale < 50.0 else UITheme.TEXT_MAIN))
+	var wounded_n: int = p.get_wounded_troops()
+	var pris_n: int = p.get_total_prisoners()
+	var party_txt: String = "兵力 %d/%d" % [p.get_total_troops(), p.get_party_limit(campaign.rules, mods)]
+	if wounded_n > 0:
+		party_txt += "（伤 %d）" % wounded_n
+	if pris_n > 0:
+		party_txt += " · 俘虏 %d" % pris_n
+	_set_stat(_lbl_party, party_txt, "士兵人数 / 带兵上限（声望越高上限越大）；伤兵不能出战，在城镇休养或随时间恢复。英雄 %d 名不占名额" % p.get_living_heroes().size())
+	var wage: int = p.get_weekly_wage(campaign.registry, campaign.rules, mods)
+	var pay_days: int = campaign.get_days_until_payroll()
+	_set_stat(_lbl_payroll, "发饷 %d 天后 · %d 金" % [pay_days, wage], "每 7 天自动支付全军周薪；金币不足会拖欠，士气骤降")
+	_lbl_payroll.add_theme_color_override("font_color", Color(0.98, 0.45, 0.35) if wage > p.gold else UITheme.TEXT_DIM)
 
 	_btn_pause.text = "▶ 继续" if campaign.time_paused else "暂停"
 	_btn_speed.text = "2.5x" if campaign.time_speed > 1.5 else "1.0x"
@@ -165,11 +197,21 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 		]
 		_lbl_bounty.add_theme_color_override("font_color", Color(0.98, 0.88, 0.42) if done else UITheme.TEXT_MAIN)
 
-	# Event ticker (last 5 events)
+	_refresh_event_log(campaign)
+
+	# Minimap refresh
+	if _minimap != null:
+		_minimap.update_snapshot(campaign, cam_focus, campaign.get_player_vision_radius(mods))
+
+	sync_tutorial_overlay()
+
+
+func _refresh_event_log(campaign: CampaignWorld) -> void:
+	## Compact ticker: latest 2 events; click the panel to see the last 8.
 	for ch in _event_vbox.get_children():
 		ch.queue_free()
 	var n_ev: int = campaign.event_log.size()
-	var start_i: int = maxi(0, n_ev - 5)
+	var start_i: int = maxi(0, n_ev - (8 if _log_expanded else 2))
 	for i in range(start_i, n_ev):
 		var ev: Dictionary = campaign.event_log[i]
 		var tone: String = String(ev.get("tone", "info"))
@@ -183,14 +225,13 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 		elif tone == "danger":
 			col = Color(0.98, 0.46, 0.40)
 		var lbl: Label = UITheme.make_label("[第%d天] %s" % [int(ev.get("day", 1)), String(ev.get("text", ""))], 11, col)
+
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_event_vbox.add_child(lbl)
-
-	# Minimap refresh
-	if _minimap != null:
-		_minimap.update_snapshot(campaign, cam_focus, campaign.get_player_vision_radius(mods))
-
-	sync_tutorial_overlay()
+	var more: Label = UITheme.make_label("收起日志" if _log_expanded else "点击查看更多战报…", 10, UITheme.TEXT_DIM)
+	more.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_event_vbox.add_child(more)
 
 
 func sync_tutorial_overlay() -> void:
@@ -366,6 +407,7 @@ func _build_ui() -> void:
 		encounter_auto_requested.emit(bid, gs, hids, cmd_id)
 	)
 	battle_group_modal.retreat_requested.connect(func(bid: String) -> void: encounter_retreat_requested.emit(bid))
+	battle_group_modal.rearguard_requested.connect(func(bid: String) -> void: encounter_rearguard_requested.emit(bid))
 	battle_group_modal.join_fight_requested.connect(func(ob_id: String, gs: Array[Dictionary], hids: Array[String], cmd_id: String) -> void:
 		join_fight_requested.emit(ob_id, gs, hids, cmd_id)
 	)
@@ -438,27 +480,30 @@ func _build_top_bar() -> void:
 
 	hb.add_child(VSeparator.new())
 
-	_lbl_gold = UITheme.make_label("650 金", 14, UITheme.GOLD)
+	_lbl_gold = UITheme.make_label("金", 15, UITheme.GOLD)
 	hb.add_child(_lbl_gold)
 
-	_lbl_food = UITheme.make_label("粮12.0天", 13, UITheme.TEXT_MAIN)
+	_lbl_food = UITheme.make_label("军粮", 14, UITheme.TEXT_MAIN)
 	hb.add_child(_lbl_food)
 
 	_lbl_weight = UITheme.make_label("重35/340", 12, UITheme.TEXT_DIM)
 	hb.add_child(_lbl_weight)
 
-	_lbl_morale = UITheme.make_label("士气74", 13, UITheme.TEXT_MAIN)
+	_lbl_morale = UITheme.make_label("士气", 14, UITheme.TEXT_MAIN)
 	hb.add_child(_lbl_morale)
 
-	_lbl_party = UITheme.make_label("20/30·俘0", 13, UITheme.TEXT_MAIN)
+	_lbl_party = UITheme.make_label("兵力", 14, UITheme.TEXT_MAIN)
 	hb.add_child(_lbl_party)
 
-	_lbl_payroll = UITheme.make_label("薪:7天", 12, UITheme.TEXT_DIM)
+	_lbl_payroll = UITheme.make_label("发饷", 12, UITheme.TEXT_DIM)
 	hb.add_child(_lbl_payroll)
+	for stat_lbl in [_lbl_gold, _lbl_food, _lbl_weight, _lbl_morale, _lbl_party, _lbl_payroll]:
+		(stat_lbl as Label).mouse_filter = Control.MOUSE_FILTER_PASS
 
 
 func _build_controls_hint_and_bounty() -> void:
 	var hint_panel: PanelContainer = PanelContainer.new()
+	_hint_panel = hint_panel
 	hint_panel.anchor_left = 0.0
 	hint_panel.anchor_top = 0.0
 	hint_panel.offset_left = 14.0
@@ -468,7 +513,7 @@ func _build_controls_hint_and_bounty() -> void:
 	_root.add_child(hint_panel)
 
 	var hlbl: Label = UITheme.make_label(
-		"右键：行军 / 进村入城 / 拦截盗匪 / 驰援交战  |  左键拖拽或 Q/E：360°旋转沙盘（短按停止）  |  滚轮：缩放  |  WASD：平移  |  Space：扎营  |  F：回中",
+		"右键：行军 / 进城 / 追击 / 助战  |  左键拖拽或 Q/E：旋转  |  滚轮：缩放  |  WASD：平移  |  Space：扎营  |  F：回中  |  H：显示/隐藏本提示",
 		11, UITheme.TEXT_DIM
 	)
 	hlbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -526,9 +571,18 @@ func _build_bottom_dock() -> void:
 
 	# Event log panel
 	var log_panel: PanelContainer = PanelContainer.new()
-	log_panel.custom_minimum_size = Vector2(540.0, 108.0)
+	_log_panel = log_panel
+	log_panel.custom_minimum_size = Vector2(540.0, 0.0)
+	log_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	log_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.10, 0.09, 0.08, 0.84), UITheme.BORDER_MUTED, 1, 4, 8.0, 6.0))
-	log_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	log_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	log_panel.tooltip_text = "点击展开 / 收起战报日志"
+	log_panel.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			_log_expanded = not _log_expanded
+			if _last_campaign != null:
+				_refresh_event_log(_last_campaign)
+	)
 	dock_vb.add_child(log_panel)
 
 	_event_vbox = VBoxContainer.new()
