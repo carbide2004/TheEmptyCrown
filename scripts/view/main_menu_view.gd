@@ -8,6 +8,7 @@ extends Node3D
 
 const CAMPAIGN_SCENE_PATH: String = "res://scenes/campaign.tscn"
 const BATTLE_SCENE_PATH: String = "res://scenes/battle.tscn"
+const INTRO_SCENE_PATH: String = "res://scenes/campaign_intro.tscn"
 
 var _preview_campaign: CampaignWorld
 var _map_mesh: CampaignMapMesh
@@ -23,6 +24,7 @@ var _menu_card: PanelContainer
 var _new_campaign_card: PanelContainer
 var _tutorial_card: PanelContainer
 var _chk_new_campaign_tutorial: CheckBox
+var _chk_new_campaign_intro: CheckBox
 var _btn_continue: Button
 var _lbl_feedback: Label
 
@@ -163,6 +165,11 @@ func _build_menu_ui() -> void:
 	_btn_continue.pressed.connect(_on_continue_campaign)
 	vb.add_child(_btn_continue)
 
+	var btn_intro: Button = UITheme.make_button("观看序章 · 空冕", Vector2(420.0, 40.0), 15)
+	btn_intro.add_theme_color_override("font_color", Color(0.90, 0.80, 0.58))
+	btn_intro.pressed.connect(_on_watch_intro)
+	vb.add_child(btn_intro)
+
 	var btn_skirmish: Button = UITheme.make_button("自定义会战 / 云梯攻城战", Vector2(420.0, 46.0), 16)
 	btn_skirmish.pressed.connect(_on_custom_skirmish)
 	vb.add_child(btn_skirmish)
@@ -247,6 +254,17 @@ func _build_new_campaign_card(parent: Control) -> void:
 	_chk_new_campaign_tutorial.add_theme_font_size_override("font_size", 13)
 	_chk_new_campaign_tutorial.add_theme_color_override("font_color", Color(0.78, 0.84, 0.66))
 	opt_row.add_child(_chk_new_campaign_tutorial)
+
+	var intro_row: HBoxContainer = HBoxContainer.new()
+	intro_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(intro_row)
+	_chk_new_campaign_intro = CheckBox.new()
+	_chk_new_campaign_intro.text = "启程前播放序章动画《空冕》（约 2 分钟，按住 Esc 可跳过）"
+	_chk_new_campaign_intro.button_pressed = true
+	_chk_new_campaign_intro.focus_mode = Control.FOCUS_NONE
+	_chk_new_campaign_intro.add_theme_font_size_override("font_size", 13)
+	_chk_new_campaign_intro.add_theme_color_override("font_color", Color(0.88, 0.78, 0.56))
+	intro_row.add_child(_chk_new_campaign_intro)
 
 	var footer: HBoxContainer = HBoxContainer.new()
 	footer.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -415,7 +433,14 @@ func _on_launch_new_campaign() -> void:
 	else:
 		GameSession.tutorial.stop_tutorial(false)
 	GameSession.start_campaign_mode(cw)
-	get_tree().change_scene_to_file(CAMPAIGN_SCENE_PATH)
+	var play_intro: bool = _chk_new_campaign_intro == null or _chk_new_campaign_intro.button_pressed
+	GameSession.intro_replay = false
+	get_tree().change_scene_to_file(INTRO_SCENE_PATH if play_intro else CAMPAIGN_SCENE_PATH)
+
+
+func _on_watch_intro() -> void:
+	GameSession.intro_replay = true
+	get_tree().change_scene_to_file(INTRO_SCENE_PATH)
 
 
 func _on_continue_campaign() -> void:

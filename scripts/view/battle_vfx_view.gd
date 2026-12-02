@@ -10,14 +10,8 @@ var _vfx_root: Node3D
 var _projectile_nodes: Dictionary = {} # projectile_id -> MeshInstance3D
 var _vfx_items: Array[Dictionary] = []
 
-var _bolt_mesh: CylinderMesh
-var _bolt_mat: StandardMaterial3D
-var _arrow_mesh: CylinderMesh
-var _arrow_mat: StandardMaterial3D
-var _axe_mesh: BoxMesh
-var _axe_mat: StandardMaterial3D
-var _javelin_mesh: CylinderMesh
-var _javelin_mat: StandardMaterial3D
+var _proj_meshes: Dictionary = {} # kind -> {"flight": ArrayMesh, "stuck": ArrayMesh}
+var _proj_stuck: Dictionary = {} # projectile_id -> bool (mesh variant currently shown)
 
 var _slash_mesh: QuadMesh
 var _thrust_mesh: ArrayMesh
@@ -32,6 +26,8 @@ var _spark_tex: ImageTexture
 var _streak_tex: ImageTexture
 var _dust_tex: ImageTexture
 var _initialized: bool = false
+## Cinematics: drop gameplay-readability flourishes (block-spark rings).
+var cinematic: bool = false
 
 
 func _ready() -> void:
@@ -51,49 +47,9 @@ func ensure_initialized() -> void:
 	_vfx_root.name = "VFXRoot"
 	add_child(_vfx_root)
 
-	# Projectile meshes & materials (crossbow bolt, bow arrow, spinning throwing axe, desert javelin)
-	_bolt_mesh = CylinderMesh.new()
-	_bolt_mesh.top_radius = 0.025
-	_bolt_mesh.bottom_radius = 0.04
-	_bolt_mesh.height = 0.95
-	_bolt_mesh.radial_segments = 5
-	_bolt_mat = StandardMaterial3D.new()
-	_bolt_mat.albedo_color = Color(0.92, 0.85, 0.66)
-	_bolt_mat.emission_enabled = true
-	_bolt_mat.emission = Color(0.75, 0.62, 0.35)
-	_bolt_mat.emission_energy_multiplier = 0.6
-
-	_arrow_mesh = CylinderMesh.new()
-	_arrow_mesh.top_radius = 0.020
-	_arrow_mesh.bottom_radius = 0.032
-	_arrow_mesh.height = 1.10
-	_arrow_mesh.radial_segments = 5
-	_arrow_mat = StandardMaterial3D.new()
-	_arrow_mat.albedo_color = Color(0.96, 0.92, 0.80)
-	_arrow_mat.emission_enabled = true
-	_arrow_mat.emission = Color(0.78, 0.72, 0.54)
-	_arrow_mat.emission_energy_multiplier = 0.55
-
-	_axe_mesh = BoxMesh.new()
-	_axe_mesh.size = Vector3(0.10, 0.56, 0.34)
-	_axe_mat = StandardMaterial3D.new()
-	_axe_mat.albedo_color = Color(0.78, 0.84, 0.90)
-	_axe_mat.metallic = 0.75
-	_axe_mat.roughness = 0.35
-	_axe_mat.emission_enabled = true
-	_axe_mat.emission = Color(0.55, 0.68, 0.80)
-	_axe_mat.emission_energy_multiplier = 0.65
-
-	_javelin_mesh = CylinderMesh.new()
-	_javelin_mesh.top_radius = 0.024
-	_javelin_mesh.bottom_radius = 0.042
-	_javelin_mesh.height = 1.75
-	_javelin_mesh.radial_segments = 6
-	_javelin_mat = StandardMaterial3D.new()
-	_javelin_mat.albedo_color = Color(0.94, 0.74, 0.42)
-	_javelin_mat.emission_enabled = true
-	_javelin_mat.emission = Color(0.86, 0.62, 0.28)
-	_javelin_mat.emission_energy_multiplier = 0.65
+	# Multi-part projectile models (shaft, fletching, iron heads, axe blade) with a faint flight trail
+	for kind in ["arrow", "bolt", "javelin", "throwing_axe"]:
+		_proj_meshes[kind] = ProjectileMeshes.build(kind)
 
 	# Procedural melee/charge textures (zero external disk assets, painterly high-contrast edges)
 	_slash_arc_tex = _build_slash_arc_texture()
@@ -135,6 +91,7 @@ func clear_all() -> void:
 		for ch in root_n.get_children():
 			ch.queue_free()
 	_projectile_nodes.clear()
+	_proj_stuck.clear()
 	_vfx_items.clear()
 
 
@@ -148,23 +105,15 @@ func sync_projectiles(world: BattleWorld) -> void:
 			mesh_inst = _projectile_nodes[p.id] as MeshInstance3D
 		else:
 			mesh_inst = MeshInstance3D.new()
-			match p.kind:
-				"throwing_axe":
-					mesh_inst.mesh = _axe_mesh
-					mesh_inst.material_override = _axe_mat
-				"javelin":
-					mesh_inst.mesh = _javelin_mesh
-					mesh_inst.material_override = _javelin_mat
-				"arrow":
-					mesh_inst.mesh = _arrow_mesh
-					mesh_inst.material_override = _arrow_mat
-				_:
-					mesh_inst.mesh = _bolt_mesh
-					mesh_inst.material_override = _bolt_mat
+			mesh_inst.mesh = _projectile_mesh(p.kind, p.stuck)
+			_proj_stuck[p.id] = p.stuck
 			mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_projectiles_root.add_child(mesh_inst)
 			_projectile_nodes[p.id] = mesh_inst
 
+		if bool(_proj_stuck.get(p.id, false)) != p.stuck:
+			_proj_stuck[p.id] = p.stuck
+			mesh_inst.mesh = _projectile_mesh(p.kind, p.stuck)
 		mesh_inst.position = p.pos
 		if p.vel.length_squared() > 0.1:
 			var dir: Vector3 = p.vel.normalized()
@@ -184,6 +133,12 @@ func sync_projectiles(world: BattleWorld) -> void:
 			to_remove.append(pid)
 	for pid in to_remove:
 		_projectile_nodes.erase(pid)
+		_proj_stuck.erase(pid)
+
+
+func _projectile_mesh(kind: String, stuck: bool) -> Mesh:
+	var set_d: Dictionary = (_proj_meshes.get(kind, _proj_meshes["bolt"])) as Dictionary
+	return set_d["stuck" if stuck else "flight"] as Mesh
 
 
 func spawn_slash(
@@ -200,6 +155,8 @@ func spawn_slash(
 	var yaw: float = atan2(dir_n.x, dir_n.y)
 
 	if style == "block":
+		if cinematic:
+			return
 		var mi_b: MeshInstance3D = MeshInstance3D.new()
 		mi_b.mesh = _spark_mesh
 		var mat_b: StandardMaterial3D = _make_vfx_mat(_spark_tex, color, 2.2, true)

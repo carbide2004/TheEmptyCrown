@@ -27,6 +27,11 @@ var _sun_light: DirectionalLight3D
 
 var paused: bool = false
 var time_scale: float = 1.0
+## Cinematic mode (campaign prologue): no HUD, banners, rings, input or result modal. Both armies are AI-driven,
+## the camera is owned by the director and battles are started with start_cinematic_battle().
+var cinematic_mode: bool = false
+## Count of cavalry charge impacts seen so far (cinematic director uses it to trigger slow motion).
+var cinematic_impacts: int = 0
 var _sim_accumulator: float = 0.0
 var _hud_refresh_timer: float = 0.0
 var _hud_dirty: bool = true
@@ -92,6 +97,11 @@ func _ready() -> void:
 
 	_preload_unit_textures()
 	hud.init_pre_battle(registry)
+	if cinematic_mode:
+		hud.visible = false
+		_banners_root.visible = false
+		rts_camera.input_enabled = false
+		return
 	if GameSession.is_campaign_battle():
 		_is_campaign_battle = true
 		_campaign_setup = GameSession.pending_battle_setup
@@ -249,6 +259,7 @@ func _setup_scene_roots() -> void:
 
 	vfx_view = BattleVfxView.new()
 	vfx_view.name = "BattleVfxView"
+	vfx_view.cinematic = cinematic_mode
 	add_child(vfx_view)
 
 	gizmo_view = FormationGizmoView.new()
@@ -337,6 +348,71 @@ func _on_custom_battle_configured(
 	_start_battle_with_params(p_params)
 
 
+## Starts a director-driven battle for cinematics (see cinematic_mode). Returns false on failure.
+func start_cinematic_battle(setup: BattleSetup) -> bool:
+	cinematic_mode = true
+	_is_campaign_battle = true
+	_campaign_setup = setup
+	_is_tutorial_skirmish = false
+	_suppress_start_horn = true
+	cinematic_impacts = 0
+	visible = true
+	if vfx_view != null:
+		vfx_view.cinematic = true
+	_start_battle_with_params(setup.scene_params)
+	_suppress_start_horn = false
+	paused = false
+	if rts_camera != null:
+		rts_camera.set_process(false)
+		rts_camera.set_process_unhandled_input(false)
+	hud.visible = false
+	_banners_root.visible = false
+	selected_squad_ids.clear()
+	return world != null
+
+
+## Advances the simulation without rendering (cinematic pre-roll), consuming visual events.
+func prewarm_simulation(seconds: float) -> void:
+	if world == null:
+		return
+	var steps: int = int(seconds / FIXED_SIM_DT)
+	for _i in range(steps):
+		world.step(FIXED_SIM_DT)
+		world.clear_visual_events()
+		if world.battle_over:
+			break
+	_sync_soldier_visuals(0.0)
+
+
+## Shows/hides the whole battlefield (terrain, armies, sun) and pauses it while hidden.
+func set_cinematic_active(active: bool) -> void:
+	visible = active
+	paused = not active
+	if not active and audio_view != null:
+		_stop_audio_recursive(audio_view)
+
+
+static func _stop_audio_recursive(n: Node) -> void:
+	for ch in n.get_children():
+		if ch is AudioStreamPlayer:
+			(ch as AudioStreamPlayer).stop()
+		elif ch is AudioStreamPlayer3D:
+			(ch as AudioStreamPlayer3D).stop()
+		_stop_audio_recursive(ch)
+
+
+func get_world_environment() -> Environment:
+	return _world_env.environment if _world_env != null else null
+
+
+func get_sun_light() -> DirectionalLight3D:
+	return _sun_light
+
+
+func get_sky_material() -> ProceduralSkyMaterial:
+	return _sky_mat
+
+
 func _start_new_battle() -> void:
 	_start_battle_with_params(current_params)
 
@@ -400,6 +476,7 @@ func _start_battle_with_params(p_params: BattleSceneParams) -> void:
 	if world.siege_layout != null:
 		siege_castle_view = SiegeCastleView.new()
 		siege_castle_view.name = "SiegeCastleView"
+		siege_castle_view.labels_hidden = cinematic_mode
 		add_child(siege_castle_view)
 		siege_castle_view.build_castle(world.siege_layout, world.terrain, c0_pri, c0_sec, c1_pri, c1_sec)
 
@@ -524,7 +601,7 @@ func spawn_squad_visuals(sq: SquadSim) -> void:
 	_spawn_squad_banner(sq, f_primary, f_secondary)
 
 	# Spawn selection ring under player-controllable squads
-	if sq.team == 0 and not sq.is_allied_ai:
+	if sq.team == 0 and not sq.is_allied_ai and not cinematic_mode:
 		# Terrain-hugging brushed ring, rebuilt each frame while selected (see _sync_squad_banners).
 		if _sel_ring_mat == null:
 			_sel_ring_mat = GroundMarkerKit.make_material(GroundMarkerKit.TEX_STROKE, GroundMarkerKit.COLOR_SELECT, 1)
@@ -579,7 +656,7 @@ func _spawn_soldier_visual(
 	root.add_child(sprite)
 
 	# Commander / Hero halo crown disc beneath feet
-	if s.is_commander or s.is_hero:
+	if (s.is_commander or s.is_hero) and not cinematic_mode:
 		var cmd_ring: MeshInstance3D = MeshInstance3D.new()
 		cmd_ring.mesh = GroundMarkerKit.flat_ring_mesh()
 		var cr: float = 1.15 if s.is_commander else 0.95
@@ -718,7 +795,7 @@ func _process(delta: float) -> void:
 	if world == null:
 		return
 
-	if rts_camera != null and hud != null:
+	if rts_camera != null and hud != null and not cinematic_mode:
 		rts_camera.input_enabled = not (hud.is_pre_battle_open() or hud.is_result_modal_open())
 		if rts_camera.input_enabled:
 			_poll_tutorial_camera_action()
@@ -763,6 +840,8 @@ func _process(delta: float) -> void:
 		_hud_dirty = false
 		hud.refresh_state(world, selected_squad_ids, paused, time_scale)
 
+	if world.battle_over and not _result_shown and cinematic_mode:
+		_result_shown = true
 	if world.battle_over and not _result_shown:
 		_result_shown = true
 		var res: BattleResult = world.build_result()
@@ -773,7 +852,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if world == null:
+	if world == null or cinematic_mode:
 		return
 	if hud != null and hud.is_pre_battle_open():
 		if event is InputEventKey:
@@ -1660,7 +1739,12 @@ func _consume_sim_events() -> void:
 		var pos: Vector3 = ch["pos"] as Vector3
 		var cdir: Vector2 = ch.get("dir", Vector2.RIGHT) as Vector2
 		var countered: bool = bool(ch.get("countered", false))
-		if countered:
+		if cinematic_mode:
+			cinematic_impacts += 1
+			vfx_view.spawn_dust_puff(pos, 1.6)
+			vfx_view.spawn_dust_puff(pos + Vector3(0.75, 0.12, -0.55), 1.3)
+			vfx_view.spawn_dust_puff(pos + Vector3(-0.65, 0.10, 0.50), 1.2)
+		elif countered:
 			vfx_view.spawn_ground_ring(Vector3(pos.x, pos.y - 0.85, pos.z), Color(0.38, 0.92, 0.56), 3.9, 0.52)
 			vfx_view.spawn_slash(pos, Color(0.84, 1.0, 0.72, 0.98), 1.85, cdir, "thrust")
 			vfx_view.spawn_slash(pos, Color(1.0, 0.92, 0.48, 0.95), 1.35, cdir, "block")
@@ -1683,6 +1767,12 @@ func _consume_sim_events() -> void:
 			"ladder_pushed":
 				vfx_view.spawn_ground_ring(Vector3(pos.x, pos.y + 0.18, pos.z), Color(1.0, 0.48, 0.26), 4.6, 0.78)
 				hud.show_callout("⚠ 守军推倒了一架云梯！", Color(1.0, 0.52, 0.28), 3.0)
+
+	if cinematic_mode:
+		if audio_view != null:
+			audio_view.consume_world_events(world)
+		world.clear_visual_events()
+		return
 
 	for rev in world.recent_rally_events:
 		var r_team: int = int(rev.get("team", 0))

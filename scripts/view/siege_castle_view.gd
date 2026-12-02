@@ -56,6 +56,8 @@ var _engines_root: Node3D
 var _engine_visuals: Dictionary = {} # engine_id -> Dictionary
 
 var _anim_time: float = 0.0
+## Cinematics: hide gameplay read-outs (capture label/ring, ladder labels).
+var labels_hidden: bool = false
 
 
 func build_castle(
@@ -683,6 +685,8 @@ func _build_keep_capture_objective(siege: SiegeLayout, court_y: float) -> void:
 	_keep_label.text = "主堡旗帜 0%"
 	_last_keep_text = _keep_label.text
 	add_child(_keep_label)
+	_keep_label.visible = not labels_hidden
+	_keep_ring_mesh.visible = not labels_hidden
 
 
 func _build_courtyard_houses(court_y: float) -> void:
@@ -806,6 +810,7 @@ func _spawn_ladder_visual(eng: SiegeEngineSim, terrain: TerrainHeightField) -> v
 	lbl.pixel_size = 0.0115
 	lbl.position = Vector3(0.0, 2.8, 1.8)
 	root.add_child(lbl)
+	lbl.visible = not labels_hidden
 
 	_engine_visuals[eng.id] = {
 		"root": root,

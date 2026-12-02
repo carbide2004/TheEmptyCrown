@@ -19,6 +19,8 @@ static var saved_camera_yaw: float = 0.0
 static var saved_camera_pitch: float = 0.0
 static var has_saved_camera: bool = false
 static var is_tutorial_skirmish: bool = false
+## True when the prologue cinematic is replayed from the main menu (returns to the menu afterwards).
+static var intro_replay: bool = false
 static var tutorial: TutorialState = TutorialState.new()
 
 
