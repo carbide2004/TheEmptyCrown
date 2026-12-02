@@ -41,6 +41,11 @@ var _ridge_shoulder_offset: Vector2 = Vector2(30.0, -2.0)
 ## so neither deployment side gets the high ground systematically.
 var sides_flipped: bool = false
 var _height_grid: PackedFloat32Array = PackedFloat32Array()
+## Cached biome/feature fast flags for hot simulation loops (updated in init_seed / forest mutations).
+var has_river_flag: bool = false
+var has_forest_flag: bool = false
+var is_snow_biome: bool = false
+var is_desert_biome: bool = false
 ## Deterministic tactical forest copses (pure simulation source of truth, rendered 1:1 by TerrainMeshView).
 ## Each entry: {"center": Vector2, "radius": float, "density": float}
 var forest_zones: Array[Dictionary] = []
@@ -94,6 +99,9 @@ func init_seed(seed_value: int) -> void:
 	var rug: float = clampf(params.ruggedness, 0.0, 1.0) if params != null else 0.65
 	var biome: String = params.biome if params != null else "temperate"
 	var has_riv: bool = params != null and params.has_river
+	has_river_flag = has_riv
+	is_snow_biome = (biome == "snow")
+	is_desert_biome = (biome == "desert")
 	archetype = _pick_archetype(seed_value, rug, biome, has_riv)
 	_build_archetype_hills(rng, archetype)
 
@@ -316,15 +324,15 @@ func _bake_height_grid() -> void:
 func get_baked_height(x: float, z: float) -> float:
 	if _height_grid.is_empty():
 		return _eval_height_exact(x, z)
-	var u: float = clampf((x + HALF_SIZE) / SIZE * float(GRID_RES), 0.0, float(GRID_RES) - 0.0001)
-	var v: float = clampf((z + HALF_SIZE) / SIZE * float(GRID_RES), 0.0, float(GRID_RES) - 0.0001)
+	# GRID_RES == int(SIZE) == 150, so world meters map 1:1 to grid cells.
+	var u: float = clampf(x + HALF_SIZE, 0.0, 149.9999)
+	var v: float = clampf(z + HALF_SIZE, 0.0, 149.9999)
 	var ix: int = int(u)
 	var iz: int = int(v)
 	var fx: float = u - float(ix)
 	var fz: float = v - float(iz)
-	var stride: int = GRID_RES + 1
-	var row0: int = iz * stride + ix
-	var row1: int = row0 + stride
+	var row0: int = iz * 151 + ix
+	var row1: int = row0 + 151
 	var h00: float = _height_grid[row0]
 	var h10: float = _height_grid[row0 + 1]
 	var h01: float = _height_grid[row1]
@@ -428,10 +436,12 @@ func add_forest_zone(center: Vector2, radius: float, density_val: float = 1.0) -
 		"radius": maxf(1.5, radius),
 		"density": clampf(density_val, 0.25, 1.0),
 	})
+	has_forest_flag = true
 
 
 func clear_forest_zones() -> void:
 	forest_zones.clear()
+	has_forest_flag = false
 
 
 func get_forest_zones() -> Array[Dictionary]:
@@ -440,6 +450,7 @@ func get_forest_zones() -> Array[Dictionary]:
 
 func _generate_forest_zones() -> void:
 	forest_zones.clear()
+	has_forest_flag = false
 	if params == null:
 		return
 	var density: float = clampf(params.forest_density, 0.0, 1.0)
@@ -487,6 +498,7 @@ func _generate_forest_zones() -> void:
 			"radius": rad,
 			"density": zone_dens,
 		})
+	has_forest_flag = not forest_zones.is_empty()
 
 
 func _is_blocked_for_forest_zone(x: float, z: float, is_siege: bool) -> bool:
@@ -630,6 +642,14 @@ func get_directional_slope(x: float, z: float, move_dir_2d: Vector2) -> float:
 	var h0: float = get_height(x, z)
 	var h1: float = get_height(x + dir.x * STEP, z + dir.y * STEP)
 	return (h1 - h0) / STEP
+
+
+func get_directional_slope_unit(x: float, z: float, unit_dir_2d: Vector2) -> float:
+	## Fast variant when unit_dir_2d is already normalized (avoids redundant length_squared + normalized).
+	const STEP: float = 0.6
+	var h0: float = get_height(x, z)
+	var h1: float = get_height(x + unit_dir_2d.x * STEP, z + unit_dir_2d.y * STEP)
+	return (h1 - h0) * (1.0 / STEP)
 
 
 func clamp_position(pos: Vector2, margin: float = 3.5) -> Vector2:
