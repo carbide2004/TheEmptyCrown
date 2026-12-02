@@ -21,6 +21,7 @@ func _init() -> void:
 	_test_10_adversarial_edge_cases_and_deep_hooks()
 	_test_11_anti_arbitrage_morale_cap_perks_vision_and_captain_xp()
 	_test_12_legacy_item_cost_and_market_migration()
+	_test_13_commander_tactics_ai_takeover_unlocks()
 
 	print("\n=========================================================================")
 	print("  SUMMARY: %d / %d PASSED (%d FAILED)" % [_passed, _passed + _failed, _failed])
@@ -747,3 +748,56 @@ func _test_11_anti_arbitrage_morale_cap_perks_vision_and_captain_xp() -> void:
 	ok = _assert_true(ph.get_skill("tactics") > 15 or ph.get_skill_xp("tactics") > 0.0, "Orderly retreat with enemy casualties should grant Tactics XP") and ok
 
 	_record("Test 11 (Anti-Arbitrage, Morale Cap, Perks, Vision & Captain XP)", ok, "max_flip=%d, mcap=%.1f, siege_m=%.1f->%.1f" % [max_flip_delta, mcap, base_u0_m, siege_u0_m])
+
+
+func _test_13_commander_tactics_ai_takeover_unlocks() -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("aurelia", "战术接管测试团", 10013)
+	var ok: bool = true
+
+	# 1. Data-driven threshold curve from data/skills.json: <25 locked, 25->T2, 50->T3, 75->T4, 90->T5
+	var i0: Dictionary = SkillSystem.get_ai_takeover_unlock_info(0, cw.skill_rules)
+	var i24: Dictionary = SkillSystem.get_ai_takeover_unlock_info(24, cw.skill_rules)
+	var i25: Dictionary = SkillSystem.get_ai_takeover_unlock_info(25, cw.skill_rules)
+	var i49: Dictionary = SkillSystem.get_ai_takeover_unlock_info(49, cw.skill_rules)
+	var i50: Dictionary = SkillSystem.get_ai_takeover_unlock_info(50, cw.skill_rules)
+	var i75: Dictionary = SkillSystem.get_ai_takeover_unlock_info(75, cw.skill_rules)
+	var i90: Dictionary = SkillSystem.get_ai_takeover_unlock_info(90, cw.skill_rules)
+	ok = _assert_true(int(i0["tier"]) == 0 and int(i24["tier"]) == 0 and int(i24["next_req_level"]) == 25, "tactics < 25 must be locked") and ok
+	ok = _assert_true(int(i25["tier"]) == 2 and int(i49["tier"]) == 2 and int(i25["next_req_level"]) == 50, "tactics 25..49 must unlock T2") and ok
+	ok = _assert_true(int(i50["tier"]) == 3 and int(i50["next_req_level"]) == 75, "tactics 50..74 must unlock T3") and ok
+	ok = _assert_true(int(i75["tier"]) == 4 and int(i75["next_req_level"]) == 90, "tactics 75..89 must unlock T4") and ok
+	ok = _assert_true(int(i90["tier"]) == 5 and int(i90["next_tier"]) == 0, "tactics 90+ must unlock T5 max") and ok
+
+	# 2. Campaign encounter uses appointed battle commander's tactics level
+	var ph: CampaignHero = cw.player.get_player_hero()
+	ph.skills["tactics"] = 10
+	var comp: CampaignHero = CampaignHero.create_from_template({
+		"id": "comp_tactician_probe",
+		"name_zh": "军师测试员",
+		"faction_id": "aurelia",
+		"role": "heavy_infantry",
+		"skills": {"tactics": 55, "prowess": 15},
+	}, false)
+	cw.player.heroes.append(comp)
+	var b: CampaignParty = cw.bandits[0]
+	var groups: Array[Dictionary] = cw.player.build_default_battle_groups(cw.registry, 6)
+
+	var setup_locked: BattleSetup = cw.prepare_encounter_battle(b.id, groups, [ph.id], ph.id, true)
+	ok = _assert_true(setup_locked != null and setup_locked.scene_params.team0_ai_takeover_tier == 0 and not setup_locked.scene_params.team0_ai_lock_reason_zh.is_empty(), "Low-tactics commander should lock AI takeover") and ok
+
+	var setup_comp: BattleSetup = cw.prepare_encounter_battle(b.id, groups, [ph.id, comp.id], comp.id, true)
+	ok = _assert_true(setup_comp != null and setup_comp.scene_params.team0_ai_takeover_tier == 3 and setup_comp.scene_params.team0_ai_lock_reason_zh.is_empty(), "High-tactics companion commander (Lv.55) should unlock T3 AI takeover") and ok
+
+	var setup_no_hero: BattleSetup = cw.prepare_encounter_battle(b.id, groups, [], "", true)
+	ok = _assert_true(setup_no_hero != null and setup_no_hero.scene_params.team0_ai_takeover_tier == 0, "Deploying 0 heroes must lock AI takeover") and ok
+
+	# 3. Tutorial campaign grants temporary T2 override so Step 6 AI toggle never deadlocks
+	var cw_tut: CampaignWorld = CampaignWorld.new()
+	cw_tut.start_tutorial_campaign(cw.registry)
+	var tb: CampaignParty = cw_tut.get_bandit("tutorial_bandits")
+	var t_groups: Array[Dictionary] = cw_tut.player.build_default_battle_groups(cw_tut.registry, 6)
+	var setup_tut: BattleSetup = cw_tut.prepare_encounter_battle(tb.id, t_groups)
+	ok = _assert_true(setup_tut != null and setup_tut.scene_params.team0_ai_takeover_tier == 2, "Tutorial campaign should grant temporary T2 AI takeover") and ok
+
+	_record("Test 13 (Commander Tactics -> Battle AI Takeover Unlocks)", ok, "0/24->lock, 25->T2, 50->T3, 75->T4, 90->T5, comp=T3, tut=T2")

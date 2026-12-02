@@ -134,6 +134,11 @@ func _test_scene_load_and_lifecycle() -> void:
 		_check("Party sprite flip_h adapts to 360-deg sandbox rotation", (not flip_0) and flip_pi, "flip_0=%s flip_pi=%s" % [str(flip_0), str(flip_pi)])
 
 		var groups: Array[Dictionary] = cv.campaign.get_initial_battle_groups_for_player()
+		var setup_locked_check: BattleSetup = cv.campaign.prepare_encounter_battle(b0.id, groups)
+		_check("Lv.1 commander locks campaign battle AI takeover (<25 tactics)", setup_locked_check != null and setup_locked_check.scene_params.team0_ai_takeover_tier == 0, "expected tier 0")
+		var ph_smoke: CampaignHero = cv.campaign.player.get_player_hero()
+		if ph_smoke != null:
+			ph_smoke.skills["tactics"] = 25
 		setup_for_battle = cv.campaign.prepare_encounter_battle(b0.id, groups)
 		GameSession.enter_campaign_battle(cv.campaign, setup_for_battle, b0.name_zh, "烟测战斗", Vector2.ZERO, 50.0, 0.35, 9.5)
 		cv.queue_free()
@@ -156,8 +161,8 @@ func _test_scene_load_and_lifecycle() -> void:
 		bv.hud.refresh_state(bv.world, bv.selected_squad_ids, bv.paused, bv.time_scale)
 		var btn_txt_off: String = bv.hud._btn_ai_takeover.text
 		_check(
-			"Live battle AI takeover toggles on/off cleanly",
-			ai_init == 0 and ai_on > 0 and ai_off == 0 and btn_txt_on.find("取消接管") >= 0 and btn_txt_off.find("AI接管") >= 0,
+			"Live battle AI takeover toggles on/off cleanly at commander tier (T2)",
+			ai_init == 0 and ai_on == 2 and ai_off == 0 and btn_txt_on.find("取消接管") >= 0 and btn_txt_off.find("AI接管·T2") >= 0,
 			"init=%d on=%d off=%d txt=(%s, %s)" % [ai_init, ai_on, ai_off, btn_txt_on, btn_txt_off]
 		)
 		var res: BattleResult = bv.world.build_result()
@@ -319,12 +324,25 @@ func _test_scene_load_and_lifecycle() -> void:
 		_check("Warband upgrade modifiers (Click=1, Shift=5, Ctrl=All)", mod_ok, "modifier batch count mismatch")
 		cv_ret.queue_free()
 
-	# 5. Battle scene in default custom skirmish mode
+	# 5. Battle scene in default custom skirmish mode + Tactics AI takeover lock/tier gate
 	GameSession.start_skirmish_mode()
 	if battle_packed != null:
 		var bv_skirm: BattleView = battle_packed.instantiate() as BattleView
 		root.add_child(bv_skirm)
 		_check("BattleView skirmish mode preserved", not bv_skirm._is_campaign_battle and bv_skirm.world != null, "skirmish init failed")
+		# Locked campaign takeover must refuse toggle; unlocked T3 takeover must activate T3
+		bv_skirm.current_params.team0_ai_tier = 0
+		bv_skirm.current_params.team0_ai_takeover_tier = 0
+		bv_skirm.current_params.team0_ai_lock_reason_zh = "主帅战术 Lv.10，需达到 Lv.25 解锁"
+		bv_skirm._toggle_ai_takeover()
+		var locked_ok: bool = (bv_skirm.world.get_ai_difficulty(0) == 0)
+		bv_skirm.current_params.team0_ai_takeover_tier = 3
+		bv_skirm.current_params.team0_ai_lock_reason_zh = ""
+		bv_skirm._toggle_ai_takeover()
+		var t3_ok: bool = (bv_skirm.world.get_ai_difficulty(0) == 3)
+		bv_skirm._toggle_ai_takeover()
+		var off_ok: bool = (bv_skirm.world.get_ai_difficulty(0) == 0)
+		_check("BattleView AI takeover enforces lock and commander tier", locked_ok and t3_ok and off_ok, "locked=%s t3=%s off=%s" % [str(locked_ok), str(t3_ok), str(off_ok)])
 		bv_skirm.queue_free()
 
 	# 6. Global UIAudio autoload hooks buttons across scenes & respects silent opt-out

@@ -52,10 +52,10 @@ func _test_tutorial_state_machine() -> void:
 	var r_wrong: Dictionary = ts.report_action("camp_march")
 	_check("Out-of-order camp_march does not complete camp_camera", not bool(r_wrong["matched"]) and not ts.is_current_step_completed())
 
-	# Correct action completes camp_camera
+	# Correct action completes camp_camera without premature auto-advance
 	var r_cam: Dictionary = ts.report_action("camp_camera")
-	_check("camp_camera action completes step 0", bool(r_cam["completed_step"]) and bool(r_cam["auto_advance"]) and ts.is_current_step_completed())
-	_check("next_step advances to camp_march", ts.next_step() and ts.get_current_step_id() == "camp_march")
+	_check("camp_camera action completes step 0 without auto-advancing", bool(r_cam["completed_step"]) and (not bool(r_cam["auto_advance"])) and ts.is_current_step_completed())
+	_check("next_step advances to camp_march when player clicks Next", ts.next_step() and ts.get_current_step_id() == "camp_march")
 
 	# Early encounter fast-forwards cleanly to camp_prebattle_group (index 5)
 	var r_int: Dictionary = ts.report_action("camp_intercept")
@@ -168,6 +168,22 @@ func _test_tutorial_state_machine() -> void:
 	pre_ready_panel.refresh()
 	pre_ready_panel.free()
 	_check("TutorialGuidePanel.refresh() before _ready() is null-safe", true)
+
+	# Completing a step must NOT auto-advance after waiting in TutorialGuidePanel
+	var ts_hold: TutorialState = TutorialState.new()
+	ts_hold.start_campaign_tutorial()
+	var hold_panel: TutorialGuidePanel = TutorialGuidePanel.new()
+	root.add_child(hold_panel)
+	hold_panel.bind_state(ts_hold)
+	var r_hold: Dictionary = ts_hold.report_action("camp_camera")
+	hold_panel.notify_action_result(r_hold)
+	hold_panel._process(3.0)
+	_check(
+		"TutorialGuidePanel waits for player Next click instead of auto-advancing",
+		ts_hold.step_index == 0 and ts_hold.is_current_step_completed() and hold_panel._btn_next.text == "下一步 ▶",
+		"idx=%d btn=%s" % [ts_hold.step_index, hold_panel._btn_next.text]
+	)
+	hold_panel.free()
 
 
 func _test_tutorial_campaign_and_battle_presets() -> void:

@@ -21,7 +21,14 @@
     "learning_rate_base": 0.65,
     "learning_rate_per_attr": 0.45,
     "learning_rate_per_focus": 1.15,
-    "perk_tiers": [25, 50, 75]
+    "perk_tiers": [25, 50, 75],
+    "ai_takeover_skill_id": "tactics",
+    "ai_takeover_tactics_thresholds": {
+      "2": 25,
+      "3": 50,
+      "4": 75,
+      "5": 90
+    }
   },
   "party_roles": [
     {
@@ -423,7 +430,7 @@
       "name_zh": "战术",
       "attribute": "cunning",
       "scope": "party_leader",
-      "desc_zh": "提升坐镇自动结算胜率与减损、大幅降低撤退/战败时的被俘与逃散率；高阶解锁额外战前战术编组位。",
+      "desc_zh": "提升坐镇自动结算胜率与减损、降低撤退/战败时的被俘与逃散率；本场主帅战术达 25/50/75/90 级解锁战场 AI 接管（普通/困难/极难/传奇），高阶解锁额外战前战术编组位。",
       "train_hint_zh": "赢得战斗、坐镇指挥结算、以少胜多或有序撤退提升经验。",
       "perks": {
         "25": [

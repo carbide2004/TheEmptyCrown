@@ -447,9 +447,28 @@ func _refresh_top_bar(world: BattleWorld, paused: bool, time_scale: float) -> vo
 	if t0_ai_tier != _last_ai_takeover_tier:
 		_last_ai_takeover_tier = t0_ai_tier
 		var ai_on: bool = t0_ai_tier > 0
+		var sp: BattleSceneParams = world.setup.scene_params if world.setup != null else null
+		var avail_tier: int = 4
+		if sp != null:
+			avail_tier = sp.team0_ai_tier if sp.team0_ai_tier > 0 else sp.team0_ai_takeover_tier
 		if _btn_ai_takeover != null:
-			_btn_ai_takeover.text = "取消接管 (G)" if ai_on else "AI接管 (G)"
-			_btn_ai_takeover.add_theme_color_override("font_color", COLOR_BORDER_GOLD if ai_on else COLOR_TEXT_MAIN)
+			if ai_on:
+				_btn_ai_takeover.text = "取消接管 (G)"
+				_btn_ai_takeover.add_theme_color_override("font_color", COLOR_BORDER_GOLD)
+			elif avail_tier <= 0:
+				_btn_ai_takeover.text = "AI接管 (未解锁)"
+				_btn_ai_takeover.add_theme_color_override("font_color", COLOR_TEXT_DIM)
+			else:
+				_btn_ai_takeover.text = "AI接管·T%d (G)" % avail_tier
+				_btn_ai_takeover.add_theme_color_override("font_color", COLOR_TEXT_MAIN)
+			var lock_r: String = sp.team0_ai_lock_reason_zh if sp != null else ""
+			var cmd_h: String = sp.team0_ai_commander_hint_zh if sp != null else ""
+			if avail_tier <= 0 and not lock_r.is_empty():
+				_btn_ai_takeover.tooltip_text = "战场 AI 接管未解锁：%s" % lock_r
+			elif not cmd_h.is_empty():
+				_btn_ai_takeover.tooltip_text = "快捷键 G：%s" % cmd_h
+			else:
+				_btn_ai_takeover.tooltip_text = "快捷键 G：随时切换我方全军由战术 AI 托管接管，或收回手动指挥权"
 		_lbl_team0_name.text = ("%s [AI接管·%s]" % [_team0_base_name, world.get_ai_difficulty_label(0)]) if ai_on else _team0_base_name
 
 
@@ -786,7 +805,7 @@ func _build_top_bar() -> void:
 	_btn_speed.pressed.connect(func() -> void: speed_toggled.emit())
 	ctrl_row.add_child(_btn_speed)
 
-	_btn_ai_takeover = _make_button("AI接管 (G)", Vector2(112.0, 28.0), 14)
+	_btn_ai_takeover = _make_button("AI接管 (G)", Vector2(132.0, 28.0), 13)
 	_btn_ai_takeover.tooltip_text = "快捷键 G：随时切换我方全军由战术 AI 托管接管，或收回手动指挥权"
 	_btn_ai_takeover.pressed.connect(func() -> void: ai_takeover_toggled.emit())
 	ctrl_row.add_child(_btn_ai_takeover)

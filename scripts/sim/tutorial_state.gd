@@ -418,7 +418,9 @@ func report_action(action_id: String) -> Dictionary:
 			current_sub_hint = ""
 			out["matched"] = true
 			out["completed_step"] = true
-			out["auto_advance"] = not is_last_step()
+			# Never auto-skip after a single keypress; let players read and test all controls
+			# in the current step and click "下一步" when ready.
+			out["auto_advance"] = false
 		return out
 
 	return out

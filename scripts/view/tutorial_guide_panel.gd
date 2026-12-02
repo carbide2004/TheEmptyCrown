@@ -47,6 +47,8 @@ var _btn_compact_next: Button
 # Cached styles
 var _style_obj_pending: StyleBox
 var _style_obj_done: StyleBox
+var _style_next_default: StyleBox
+var _style_next_ready: StyleBox
 
 
 func _ready() -> void:
@@ -58,8 +60,10 @@ func _ready() -> void:
 	(_style_obj_pending as PaintedPanelStyle).bg_color = Color(0.86, 0.78, 0.64, 1.0)
 	_style_obj_done = UITheme.make_parchment_style(12.0, 8.0, OBJ_DONE_INK, 2)
 	(_style_obj_done as PaintedPanelStyle).bg_color = Color(0.94, 1.0, 0.82, 1.0)
+	_style_next_ready = UITheme.make_panel_style(Color(0.32, 0.24, 0.10, 0.98), UITheme.GOLD, 2, 4, 10.0, 4.0)
 
 	_build_ui()
+	_style_next_default = _btn_next.get_theme_stylebox("normal")
 	_apply_layout_positions()
 	if _state != null:
 		refresh()
@@ -133,10 +137,11 @@ func refresh() -> void:
 	if _compact_mode:
 		var compact_msg: String = ""
 		if not _state.current_sub_hint.is_empty() and not step_done:
-			compact_msg = "" + _state.current_sub_hint
+			compact_msg = _state.current_sub_hint
+		elif step_done and not is_last:
+			compact_msg = "✓ 已达成！浏览完毕后点击右侧「下一步 ▶」"
 		else:
-			var status_prefix: String = "" if step_done else ""
-			compact_msg = "%s%s" % [status_prefix, String(step.get("objective", ""))]
+			compact_msg = String(step.get("objective", ""))
 		_lbl_compact_text.text = "[%s %d/%d] %s — %s" % [
 			track_label,
 			idx1,
@@ -145,7 +150,12 @@ func refresh() -> void:
 			compact_msg,
 		]
 		_lbl_compact_text.add_theme_color_override("font_color", UITheme.ACCENT_GOOD if step_done else UITheme.GOLD)
-		_btn_compact_next.text = "完成教程" if is_last else "下一步"
+		_btn_compact_next.text = "完成教程" if is_last else ("下一步 ▶" if step_done else "跳过 ▶")
+		_btn_compact_next.add_theme_color_override("font_color", UITheme.GOLD if step_done else UITheme.TEXT_MAIN)
+		if step_done and _style_next_ready != null:
+			_btn_compact_next.add_theme_stylebox_override("normal", _style_next_ready)
+		elif _style_next_default != null:
+			_btn_compact_next.add_theme_stylebox_override("normal", _style_next_default)
 		return
 
 	if _state.collapsed:
@@ -164,8 +174,10 @@ func refresh() -> void:
 
 	if step_done:
 		_obj_panel.add_theme_stylebox_override("panel", _style_obj_done)
-		var suffix: String = "（即将进入下一步…）" if _auto_advance_timer > 0.0 else ""
-		_lbl_objective.text = "目标达成！%s%s" % [String(step.get("objective", "")), suffix]
+		if is_last:
+			_lbl_objective.text = "✓ 目标达成！%s" % String(step.get("objective", ""))
+		else:
+			_lbl_objective.text = "✓ 目标达成！可继续试按本步其余按键，准备好后点下方「下一步 ▶」"
 		_lbl_objective.add_theme_color_override("font_color", OBJ_DONE_INK)
 	else:
 		_obj_panel.add_theme_stylebox_override("panel", _style_obj_pending)
@@ -187,12 +199,18 @@ func refresh() -> void:
 	if is_last:
 		_btn_next.text = "✓ 完成教程"
 		_btn_next.add_theme_color_override("font_color", UITheme.ACCENT_GOOD)
+		if _style_next_ready != null:
+			_btn_next.add_theme_stylebox_override("normal", _style_next_ready)
 	elif step_done:
 		_btn_next.text = "下一步 ▶"
 		_btn_next.add_theme_color_override("font_color", UITheme.GOLD)
+		if _style_next_ready != null:
+			_btn_next.add_theme_stylebox_override("normal", _style_next_ready)
 	else:
 		_btn_next.text = "跳过此步 ▶"
 		_btn_next.add_theme_color_override("font_color", UITheme.TEXT_MAIN)
+		if _style_next_default != null:
+			_btn_next.add_theme_stylebox_override("normal", _style_next_default)
 
 	var layout_key: String = "%s|%d|%s|%s" % [_state.track, _state.step_index, str(step_done), sub_h]
 	if layout_key != _last_card_layout_key:

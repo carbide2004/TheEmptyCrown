@@ -340,8 +340,10 @@ func _refresh() -> void:
 
 	# Populate Hero Deployment Strip
 	if _lbl_heroes_header != null:
-		_lbl_heroes_header.text = "★ 演义英雄出战位（已选 %d / %d 人 · 快捷键 [1]~[%d] · 不占常规 %d 队上限）" % [
-			_deployed_hero_ids.size(), _max_heroes, maxi(1, _deployed_hero_ids.size()), _max_squads
+		var ai_info: Dictionary = _campaign.get_commander_ai_takeover_info(_commander_hero_id, true)
+		var ai_summary: String = String(ai_info.get("summary_zh", ""))
+		_lbl_heroes_header.text = "★ 演义英雄出战位（%d/%d 人 · [1]~[%d]）  |  %s" % [
+			_deployed_hero_ids.size(), _max_heroes, maxi(1, _deployed_hero_ids.size()), ai_summary
 		]
 	if _heroes_hbox != null:
 		for ch in _heroes_hbox.get_children():
@@ -667,7 +669,7 @@ func _add_hero_deploy_card(h: CampaignHero) -> void:
 	var status_txt: String = h.get_status_label_zh()
 	if not h.resilient and not h.is_player:
 		status_txt = "⚠无韧性(再倒有战死风险!)"
-	vb.add_child(UITheme.make_label("%s · %s" % ["骑乘" if h.mounted else "步战", status_txt], 10, status_col))
+	vb.add_child(UITheme.make_label("%s · 战术 Lv.%d · %s" % ["骑乘" if h.mounted else "步战", h.get_skill("tactics"), status_txt], 10, status_col))
 
 	var btn_vb: VBoxContainer = VBoxContainer.new()
 	btn_vb.add_theme_constant_override("separation", 3)

@@ -2409,6 +2409,7 @@ func prepare_encounter_battle(
 		return null
 
 	var params: BattleSceneParams = terrain.build_battle_scene_params(player.pos, b.ai_tier)
+	_apply_commander_ai_takeover_to_params(params, cmd_hero_id)
 	var setup: BattleSetup = BattleSetup.create_campaign_battle(
 		registry,
 		params,
@@ -2436,6 +2437,86 @@ func prepare_encounter_battle(
 		"biome": params.biome,
 	}
 	return setup
+
+
+func get_commander_ai_takeover_info(commander_hero_id: String = "", strict_deployed: bool = false) -> Dictionary:
+	## Computes the Battle AI takeover unlock tier for the chosen battle commander's Tactics skill.
+	## Data-driven thresholds live in data/skills.json (default: 25->T2, 50->T3, 75->T4, 90->T5).
+	var cmd_hero: CampaignHero = null
+	if player != null:
+		if not commander_hero_id.is_empty():
+			var h_req: CampaignHero = player.get_hero(commander_hero_id)
+			if h_req != null and h_req.alive:
+				cmd_hero = h_req
+		elif not strict_deployed:
+			if not player.battle_commander_hero_id.is_empty():
+				var h_pref: CampaignHero = player.get_hero(player.battle_commander_hero_id)
+				if h_pref != null and h_pref.alive:
+					cmd_hero = h_pref
+			if cmd_hero == null:
+				var h_pl: CampaignHero = player.get_player_hero()
+				if h_pl != null and h_pl.alive:
+					cmd_hero = h_pl
+
+	var tactics_lv: int = cmd_hero.get_skill("tactics") if cmd_hero != null else 0
+	var info: Dictionary = SkillSystem.get_ai_takeover_unlock_info(tactics_lv, skill_rules)
+	var tier: int = int(info.get("tier", 0))
+	var min_req: int = int(info.get("min_unlock_level", 25))
+	var next_tier: int = int(info.get("next_tier", 0))
+	var next_req: int = int(info.get("next_req_level", 0))
+	var tutorial_override: bool = false
+	if is_tutorial_campaign and tier == 0:
+		tier = 2
+		tutorial_override = true
+		info["tier"] = tier
+		info["unlocked"] = true
+
+	var tier_label: String = ""
+	if tier > 0 and registry != null:
+		var prof: Dictionary = registry.get_ai_profile_by_tier(tier)
+		tier_label = String(prof.get("name_zh", "T%d" % tier))
+	elif tier > 0:
+		tier_label = "T%d" % tier
+
+	var next_tier_label: String = ""
+	if next_tier > 0 and registry != null:
+		var nprof: Dictionary = registry.get_ai_profile_by_tier(next_tier)
+		next_tier_label = String(nprof.get("name_zh", "T%d" % next_tier))
+	elif next_tier > 0:
+		next_tier_label = "T%d" % next_tier
+
+	var cmd_name: String = cmd_hero.name_zh if cmd_hero != null else ""
+	var lock_reason: String = ""
+	var summary: String = ""
+	if tier <= 0:
+		if cmd_hero == null:
+			lock_reason = "本场未派出战场主帅（需派出战术 ≥ Lv.%d 的主帅解锁）" % min_req
+			summary = "未派主帅 · AI接管：未解锁（需战术 Lv.%d）" % min_req
+		else:
+			lock_reason = "主帅「%s」战术 Lv.%d，需达到 Lv.%d 解锁战场 AI 接管" % [cmd_name, tactics_lv, min_req]
+			summary = "主帅「%s」战术 Lv.%d · AI接管：未解锁（需 Lv.%d）" % [cmd_name, tactics_lv, min_req]
+	elif tutorial_override:
+		summary = "新手演练临时开放 AI接管：%s（正式战役需主帅战术 Lv.%d 解锁）" % [tier_label, min_req]
+	else:
+		var next_s: String = ("（Lv.%d 升至 %s）" % [next_req, next_tier_label]) if next_tier > 0 else "（已满级）"
+		summary = "主帅「%s」战术 Lv.%d · AI接管：%s%s" % [cmd_name, tactics_lv, tier_label, next_s]
+
+	info["commander_name_zh"] = cmd_name
+	info["tier_label_zh"] = tier_label
+	info["next_tier_label_zh"] = next_tier_label
+	info["lock_reason_zh"] = lock_reason
+	info["summary_zh"] = summary
+	info["tutorial_override"] = tutorial_override
+	return info
+
+
+func _apply_commander_ai_takeover_to_params(params: BattleSceneParams, cmd_hero_id: String) -> void:
+	if params == null:
+		return
+	var info: Dictionary = get_commander_ai_takeover_info(cmd_hero_id, true)
+	params.team0_ai_takeover_tier = clampi(int(info.get("tier", 0)), 0, 5)
+	params.team0_ai_lock_reason_zh = String(info.get("lock_reason_zh", ""))
+	params.team0_ai_commander_hint_zh = String(info.get("summary_zh", ""))
 
 
 func prepare_join_battle(
@@ -2573,6 +2654,7 @@ func prepare_join_battle(
 		return null
 
 	var params: BattleSceneParams = terrain.build_battle_scene_params(ob.pos, max_enemy_ai_tier)
+	_apply_commander_ai_takeover_to_params(params, cmd_hero_id)
 	var setup: BattleSetup = BattleSetup.create_campaign_battle(
 		registry,
 		params,

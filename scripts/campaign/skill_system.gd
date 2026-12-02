@@ -586,6 +586,56 @@ static func compute_party_modifiers(party: Variant, skill_data: Dictionary = {})
 	}
 
 
+static func get_ai_takeover_unlock_info(tactics_level: int, skill_rules: Dictionary = {}) -> Dictionary:
+	## Data-driven commander Tactics -> Battle AI takeover tier mapping (25->T2, 50->T3, 75->T4, 90->T5).
+	var raw_tbl: Variant = skill_rules.get("ai_takeover_tactics_thresholds", {})
+	var pairs: Array[Dictionary] = []
+	if raw_tbl is Dictionary and not (raw_tbl as Dictionary).is_empty():
+		var tbl: Dictionary = raw_tbl as Dictionary
+		for tk_var in tbl.keys():
+			var tier_v: int = clampi(int(String(tk_var)), 1, 5)
+			var req_v: int = maxi(0, int(tbl[tk_var]))
+			pairs.append({"tier": tier_v, "req": req_v})
+	else:
+		pairs = [
+			{"tier": 2, "req": 25},
+			{"tier": 3, "req": 50},
+			{"tier": 4, "req": 75},
+			{"tier": 5, "req": 90},
+		]
+	pairs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ra: int = int(a["req"])
+		var rb: int = int(b["req"])
+		if ra != rb:
+			return ra < rb
+		return int(a["tier"]) < int(b["tier"])
+	)
+
+	var lv: int = maxi(0, tactics_level)
+	var min_unlock_lv: int = int(pairs[0]["req"]) if not pairs.is_empty() else 25
+	var unlocked_tier: int = 0
+	var next_tier: int = 0
+	var next_req_lv: int = 0
+	for pair in pairs:
+		var t_i: int = int(pair["tier"])
+		var r_i: int = int(pair["req"])
+		if lv >= r_i:
+			unlocked_tier = maxi(unlocked_tier, t_i)
+		elif next_tier == 0:
+			next_tier = t_i
+			next_req_lv = r_i
+
+	return {
+		"skill_id": String(skill_rules.get("ai_takeover_skill_id", "tactics")),
+		"skill_level": lv,
+		"tier": unlocked_tier,
+		"unlocked": unlocked_tier > 0,
+		"min_unlock_level": min_unlock_lv,
+		"next_tier": next_tier,
+		"next_req_level": next_req_lv,
+	}
+
+
 static func _h_has(h: CampaignHero, perk_id: String) -> bool:
 	return h != null and h.alive and h.has_perk(perk_id)
 

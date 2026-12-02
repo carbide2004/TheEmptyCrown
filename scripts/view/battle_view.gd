@@ -1020,14 +1020,26 @@ func _toggle_ai_takeover() -> void:
 	if world.get_ai_difficulty(0) > 0:
 		world.enable_ai_for_team(0, false)
 		hud.show_callout("已收回指挥权 — 恢复玩家手动指挥！", Color(0.95, 0.84, 0.38), 2.4)
+		_report_tutorial_action("battle_minimap_ai")
 	else:
-		var tier: int = current_params.team0_ai_tier if (current_params != null and current_params.team0_ai_tier > 0) else 4
+		var tier: int = 4
+		if current_params != null:
+			if current_params.team0_ai_tier > 0:
+				tier = current_params.team0_ai_tier
+			else:
+				tier = current_params.team0_ai_takeover_tier
+		if tier <= 0:
+			var reason: String = String(current_params.team0_ai_lock_reason_zh) if current_params != null else ""
+			if reason.is_empty():
+				reason = "需主帅战术达到 25 级解锁"
+			hud.show_callout("战场 AI 接管未解锁：%s" % reason, Color(0.98, 0.72, 0.36), 3.0)
+			return
 		world.enable_ai_for_team(0, true, clampi(tier, 1, 5))
 		_rmb_down = false
 		_rmb_dragging = false
 		gizmo_view.clear_preview(hud)
 		hud.show_callout("我方全军已由战术 AI 接管（%s · 按 G 随时收回指挥）" % world.get_ai_difficulty_label(0), Color(0.76, 0.88, 0.98), 2.8)
-	_report_tutorial_action("battle_minimap_ai")
+		_report_tutorial_action("battle_minimap_ai")
 
 
 func _toggle_mute() -> void:
