@@ -52,6 +52,10 @@ func configure_bounds(terrain: CampaignTerrain) -> void:
 
 
 func reset_to(start_xz: Vector2, start_dist: float = 54.0, start_yaw: float = 0.0, start_pitch_offset: float = 0.0) -> void:
+	_is_rotating = false
+	_lmb_held = false
+	_mmb_held = false
+	_rotate_drag_dist = 0.0
 	focus_xz = _clamp_xz(start_xz)
 	target_focus_xz = focus_xz
 	distance = clampf(start_dist, MIN_DISTANCE, MAX_DISTANCE)

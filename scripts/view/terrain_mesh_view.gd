@@ -21,7 +21,20 @@ var river_mesh_instance: MeshInstance3D
 var props_root: Node3D
 
 
-func build_from_heightfield(terrain: TerrainHeightField) -> void:
+class TerrainBake extends RefCounted:
+	var surface: Array
+	var noise: Image
+
+
+## CPU-only; the cinematic lookahead can run this before entering the next shot.
+static func bake_terrain(terrain: TerrainHeightField) -> TerrainBake:
+	var bake: TerrainBake = TerrainBake.new()
+	bake.surface = _bake_terrain_surface(terrain)
+	bake.noise = _bake_terrain_noise(terrain.terrain_seed)
+	return bake
+
+
+func build_from_heightfield(terrain: TerrainHeightField, bake: TerrainBake = null) -> void:
 	# Clean previous children if rebuilding on restart / scene regeneration
 	for child in get_children():
 		child.queue_free()
@@ -32,7 +45,9 @@ func build_from_heightfield(terrain: TerrainHeightField) -> void:
 
 	terrain_mesh_instance = MeshInstance3D.new()
 	terrain_mesh_instance.name = "TerrainMesh"
-	terrain_mesh_instance.mesh = _generate_terrain_mesh(terrain)
+	var mesh: ArrayMesh = ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, bake.surface if bake != null else _bake_terrain_surface(terrain))
+	terrain_mesh_instance.mesh = mesh
 	terrain_mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	var mat: ShaderMaterial = ShaderMaterial.new()
@@ -40,7 +55,8 @@ func build_from_heightfield(terrain: TerrainHeightField) -> void:
 	if shader != null:
 		mat.shader = shader
 		mat.set_shader_parameter("arena_half_size", TerrainHeightField.HALF_SIZE)
-		mat.set_shader_parameter("noise_tex", _build_terrain_noise_texture(terrain.terrain_seed))
+		var noise: Image = bake.noise if bake != null else _bake_terrain_noise(terrain.terrain_seed)
+		mat.set_shader_parameter("noise_tex", ImageTexture.create_from_image(noise))
 		mat.set_shader_parameter("biome_id", _biome_to_id(params.biome))
 		mat.set_shader_parameter("has_river", 1.0 if params.has_river else 0.0)
 		mat.set_shader_parameter("water_level", terrain.get_water_level())
@@ -90,7 +106,7 @@ func _biome_to_id(biome: String) -> int:
 			return 0
 
 
-func _generate_terrain_mesh(terrain: TerrainHeightField) -> ArrayMesh:
+static func _bake_terrain_surface(terrain: TerrainHeightField) -> Array:
 	var verts_per_side: int = SUBDIVISIONS + 1
 	var half: float = TerrainHeightField.HALF_SIZE
 	var step_size: float = TerrainHeightField.SIZE / float(SUBDIVISIONS)
@@ -140,9 +156,7 @@ func _generate_terrain_mesh(terrain: TerrainHeightField) -> ArrayMesh:
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
 
-	var mesh: ArrayMesh = ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
+	return arrays
 
 
 func _build_river_water_mesh(terrain: TerrainHeightField, biome: String) -> MeshInstance3D:
@@ -559,7 +573,7 @@ func _add_prop_shadows_multimesh(transforms: Array[Transform3D]) -> void:
 	props_root.add_child(mmi)
 
 
-func _build_terrain_noise_texture(seed_value: int) -> ImageTexture:
+static func _bake_terrain_noise(seed_value: int) -> Image:
 	## Pre-bakes seamless C++ FastNoiseLite channels into a 256x256 RGB texture so the
 	## terrain fragment shader runs fast mipmapped lookups instead of per-pixel FBM loops.
 	var n_macro: FastNoiseLite = FastNoiseLite.new()
@@ -583,4 +597,4 @@ func _build_terrain_noise_texture(seed_value: int) -> ImageTexture:
 			var g: float = img_g.get_pixel(x, y).r
 			packed.set_pixel(x, y, Color(r, g, 0.5 * (r + g)))
 	packed.generate_mipmaps()
-	return ImageTexture.create_from_image(packed)
+	return packed

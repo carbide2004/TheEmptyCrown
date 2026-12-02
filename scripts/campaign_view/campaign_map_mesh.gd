@@ -16,6 +16,7 @@ extends Node3D
 const GRID_X: int = 448
 const GRID_Z: int = 328
 const SEA_Y: float = 0.16
+const VEGETATION_EXCLUSION_CELL: float = 12.0
 
 const TERRAIN_SHADER_PATH: String = "res://assets/shaders/campaign_terrain.gdshader"
 const WATER_SHADER_PATH: String = "res://assets/shaders/campaign_water.gdshader"
@@ -713,6 +714,13 @@ func _build_vegetation(campaign: CampaignWorld) -> void:
 	var sets: Dictionary = {
 		"pine": [], "snowpine": [], "broadleaf": [], "palm": [], "rock": [], "crag": [],
 	}
+	# Index each exclusion circle in the cells it overlaps, then check exact distance.
+	var exclusions: Dictionary[Vector2i, Array] = {}
+	for s in campaign.settlements:
+		var radius: float = 7.2 if s.kind == "town" else (5.6 if s.kind == "castle" else 4.9)
+		_add_vegetation_exclusion(exclusions, s.pos, radius)
+	for f in _field_plots:
+		_add_vegetation_exclusion(exclusions, Vector2(f.x, f.y), f.z)
 	var hx: float = terrain.half_x - 12.0
 	var hz: float = terrain.half_z - 12.0
 	var oases: Array[Vector2] = []
@@ -729,7 +737,7 @@ func _build_vegetation(campaign: CampaignWorld) -> void:
 		var y: float = terrain.get_height(x, z)
 		if y < 0.95 or terrain.get_river_distance(x, z) < 3.0 or terrain.get_road_distance(x, z) < 2.0:
 			continue
-		if _near_settlement_or_field(campaign, x, z):
+		if _near_vegetation_exclusion(exclusions, Vector2(x, z)):
 			continue
 		var biome: String = terrain.get_biome(x, z)
 		var slope: float = terrain.get_slope(x, z)
@@ -769,7 +777,7 @@ func _build_vegetation(campaign: CampaignWorld) -> void:
 			continue
 		(sets[kind] as Array).append([Vector3(x, y - 0.05, z), yaw, Vector3(ts, ts * rng.randf_range(0.9, 1.15), ts), _tree_tint(kind, biome, rng)])
 
-	_add_mountain_crags(campaign, rng, sets["crag"] as Array)
+	_add_mountain_crags(terrain, rng, sets["crag"] as Array, exclusions)
 
 	var meshes: Dictionary = {
 		"pine": MapMiniatures.tree_pine(false),
@@ -785,9 +793,9 @@ func _build_vegetation(campaign: CampaignWorld) -> void:
 		_spawn_multimesh(kind_s, meshes[kind_s] as Mesh, sets[kind_s] as Array, 0.0 if is_rock else 0.035, not is_rock)
 
 
-func _add_mountain_crags(campaign: CampaignWorld, rng: RandomNumberGenerator, out: Array) -> void:
+func _add_mountain_crags(terrain: CampaignTerrain, rng: RandomNumberGenerator, out: Array,
+		exclusions: Dictionary[Vector2i, Array]) -> void:
 	## Jagged crag clusters along every mountain range spine for strong silhouettes.
-	var terrain: CampaignTerrain = campaign.terrain
 	for m_var in terrain.mountains:
 		var md: Dictionary = m_var as Dictionary
 		var raw: Array = md.get("points", []) as Array
@@ -800,20 +808,30 @@ func _add_mountain_crags(campaign: CampaignWorld, rng: RandomNumberGenerator, ou
 				var p: Vector2 = a.lerp(b, (float(k) + rng.randf()) / float(maxi(n, 1)))
 				p += Vector2(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0)) * hw * 0.55
 				var y: float = terrain.get_height(p.x, p.y)
-				if y < 4.0 or terrain.is_in_sea(p.x, p.y) or _near_settlement_or_field(campaign, p.x, p.y):
+				if y < 4.0 or terrain.is_in_sea(p.x, p.y) or _near_vegetation_exclusion(exclusions, p):
 					continue
 				var s: float = rng.randf_range(2.6, 4.6) * clampf(y / 7.0, 0.6, 1.25)
 				out.append([Vector3(p.x, y - 0.35, p.y), rng.randf() * TAU, Vector3(s * 1.2, s * rng.randf_range(0.75, 1.15), s * 1.2), _rock_tint(terrain.get_biome(p.x, p.y), rng)])
 
 
-func _near_settlement_or_field(campaign: CampaignWorld, x: float, z: float) -> bool:
-	var p: Vector2 = Vector2(x, z)
-	for s in campaign.settlements:
-		var r: float = 7.2 if s.kind == "town" else (5.6 if s.kind == "castle" else 4.9)
-		if p.distance_squared_to(s.pos) < r * r:
-			return true
-	for f in _field_plots:
-		if p.distance_squared_to(Vector2(f.x, f.y)) < f.z * f.z:
+static func _add_vegetation_exclusion(cells: Dictionary[Vector2i, Array], center: Vector2, radius: float) -> void:
+	var low: Vector2i = Vector2i(((center - Vector2.ONE * radius) / VEGETATION_EXCLUSION_CELL).floor())
+	var high: Vector2i = Vector2i(((center + Vector2.ONE * radius) / VEGETATION_EXCLUSION_CELL).floor())
+	var circle: Vector3 = Vector3(center.x, center.y, radius * radius)
+	for z in range(low.y, high.y + 1):
+		for x in range(low.x, high.x + 1):
+			var cell: Vector2i = Vector2i(x, z)
+			if not cells.has(cell):
+				cells[cell] = []
+			cells[cell].append(circle)
+
+
+static func _near_vegetation_exclusion(cells: Dictionary[Vector2i, Array], p: Vector2) -> bool:
+	var cell: Vector2i = Vector2i((p / VEGETATION_EXCLUSION_CELL).floor())
+	if not cells.has(cell):
+		return false
+	for circle: Vector3 in cells[cell]:
+		if p.distance_squared_to(Vector2(circle.x, circle.y)) < circle.z:
 			return true
 	return false
 

@@ -5,6 +5,7 @@ extends Node3D
 ## animated party tokens, Warband time flow, and seamless transitions into/out of 3D BattleView.
 
 const HUD_REFRESH_INTERVAL: float = 0.14
+const ROUTE_REFRESH_INTERVAL: float = 1.0 / 30.0
 const BATTLE_SCENE_PATH: String = "res://scenes/battle.tscn"
 const MAIN_MENU_SCENE_PATH: String = "res://scenes/main_menu.tscn"
 
@@ -28,9 +29,14 @@ var _waypoint_ring: MeshInstance3D
 var _path_line_mi: MeshInstance3D
 var _path_line_mesh: ImmediateMesh
 var _path_mat: StandardMaterial3D
+var _route_timer: float = 0.0
+var _route_start: Vector2
+var _route_end: Vector2
+var _route_waypoints: Array[Vector2] = []
 
 var _hud_timer: float = 0.0
 var _anim_clock: float = 0.0
+var _last_lighting_hour: float = -1.0
 var _space_camp_held: bool = false
 var _tut_cam_init_focus: Vector2 = Vector2.ZERO
 var _tut_cam_init_yaw: float = 0.0
@@ -41,10 +47,8 @@ func _ready() -> void:
 	_setup_environment()
 	_setup_scene_nodes()
 
-	var is_return_from_battle: bool = false
 	if GameSession.active_campaign != null and GameSession.active_campaign is CampaignWorld:
 		campaign = GameSession.active_campaign as CampaignWorld
-		is_return_from_battle = (GameSession.mode == "campaign_return")
 	else:
 		campaign = CampaignWorld.new()
 		if not campaign.start_new_campaign("aurelia", "穹下自由佣兵团"):
@@ -67,35 +71,47 @@ func _ready() -> void:
 		cam_rig.reset_to(campaign.player.pos, 54.0, 0.0)
 
 	_spawn_player_token()
+
+	if GameSession.mode == "campaign_return":
+		_apply_battle_return()
+		return
 	_sync_all_overworld_tokens(0.0)
 	_reset_tutorial_camera_baseline()
-
-	if is_return_from_battle:
-		var battle_return: Dictionary = GameSession.consume_battle_return()
-		var battle_result: BattleResult = battle_return.get("result") as BattleResult
-		var battle_retreated: bool = bool(battle_return.get("retreated", false))
-		var battle_won: bool = (not battle_retreated) and battle_result != null and battle_result.winner_team == 0
-		GameSession.tutorial.on_return_to_campaign_from_battle(battle_won, battle_retreated)
-		var pos_before: Vector2 = campaign.player.pos
-		var debrief: Dictionary = campaign.apply_battle_result(battle_result, battle_retreated)
-		if bool(debrief.get("regrouped", false)) or campaign.player.pos.distance_to(pos_before) > 8.0:
-			cam_rig.snap_focus_to(campaign.player.pos)
-		_sync_all_overworld_tokens(0.0)
-		map_mesh.refresh_settlement_badges(campaign)
-		if not campaign.is_tutorial_campaign:
-			campaign.save_to_file()
-		hud.tutorial_panel.bind_state(GameSession.tutorial)
-		hud.refresh_hud(campaign, cam_rig.focus_xz)
-		if not debrief.is_empty():
-			hud.show_post_battle_debrief(debrief)
-		hud.sync_tutorial_overlay()
+	hud.tutorial_panel.bind_state(GameSession.tutorial)
+	hud.refresh_hud(campaign, cam_rig.focus_xz)
+	if GameSession.tutorial.active and GameSession.tutorial.track == "campaign":
+		hud.show_callout("新手引导已开启！跟随右上角目标一步步熟悉大世界战役操作。", Color(0.66, 0.96, 0.68), 4.0)
 	else:
-		hud.tutorial_panel.bind_state(GameSession.tutorial)
-		hud.refresh_hud(campaign, cam_rig.focus_xz)
-		if GameSession.tutorial.active and GameSession.tutorial.track == "campaign":
-			hud.show_callout("新手引导已开启！跟随右上角目标一步步熟悉大世界战役操作。", Color(0.66, 0.96, 0.68), 4.0)
-		else:
-			hud.show_callout("欢迎来到《空冕》六国沙盘！右键行军/访城/追击，左键拖拽或 Q/E 旋转地图。", UITheme.GOLD, 4.2)
+		hud.show_callout("欢迎来到《空冕》六国沙盘！右键行军/访城/追击，左键拖拽或 Q/E 旋转地图。", UITheme.GOLD, 4.2)
+
+
+func _notification(what: int) -> void:
+	# Only a reused scene has a campaign before its first _ready() on this tree entry.
+	if what == NOTIFICATION_POST_ENTER_TREE and campaign != null and GameSession.mode == "campaign_return":
+		_apply_battle_return()
+
+
+func _apply_battle_return() -> void:
+	var battle_return: Dictionary = GameSession.consume_battle_return()
+	var battle_result: BattleResult = battle_return.get("result") as BattleResult
+	var battle_retreated: bool = bool(battle_return.get("retreated", false))
+	var battle_won: bool = (not battle_retreated) and battle_result != null and battle_result.winner_team == 0
+	GameSession.tutorial.on_return_to_campaign_from_battle(battle_won, battle_retreated)
+	var pos_before: Vector2 = campaign.player.pos
+	var debrief: Dictionary = campaign.apply_battle_result(battle_result, battle_retreated)
+	if bool(debrief.get("regrouped", false)) or campaign.player.pos.distance_to(pos_before) > 8.0:
+		cam_rig.snap_focus_to(campaign.player.pos)
+	_sync_all_overworld_tokens(0.0)
+	_sync_path_visuals()
+	_reset_tutorial_camera_baseline()
+	map_mesh.refresh_settlement_badges(campaign)
+	if not campaign.is_tutorial_campaign:
+		campaign.save_to_file()
+	hud.tutorial_panel.bind_state(GameSession.tutorial)
+	hud.refresh_hud(campaign, cam_rig.focus_xz)
+	if not debrief.is_empty():
+		hud.show_post_battle_debrief(debrief)
+	hud.sync_tutorial_overlay()
 
 
 func _setup_environment() -> void:
@@ -225,7 +241,7 @@ func _process(delta: float) -> void:
 	_anim_clock += delta * (campaign.time_speed if campaign.is_time_flowing() else 0.35)
 	_update_day_night_lighting()
 	_sync_all_overworld_tokens(delta)
-	_sync_path_visuals()
+	_sync_path_visuals(delta)
 
 	_hud_timer += delta
 	if _hud_timer >= HUD_REFRESH_INTERVAL:
@@ -870,35 +886,50 @@ func _create_overworld_battle_marker(ob: OverworldBattle) -> Dictionary:
 	return {"root": root, "ring": ring, "label": lbl}
 
 
-func _sync_path_visuals() -> void:
+func _sync_path_visuals(delta: float = 0.0) -> void:
 	var p: CampaignParty = campaign.player
 	if not p.is_moving:
+		if _waypoint_ring.visible:
+			_path_line_mesh.clear_surfaces()
 		_waypoint_ring.visible = false
-		_path_line_mesh.clear_surfaces()
 		return
 
-	var route: Array[Vector2] = [p.pos]
-	if not p.nav_path.is_empty():
-		for wp in p.nav_path:
-			route.append(wp)
-	else:
-		route.append(p.target_pos)
-	var tgt: Vector2 = route[route.size() - 1]
-	var ty: float = campaign.terrain.get_height(tgt.x, tgt.y)
+	var tgt: Vector2 = p.nav_path.back() if not p.nav_path.is_empty() else p.target_pos
+	var new_target: bool = not _waypoint_ring.visible or tgt != _route_end
+	if new_target:
+		var ty: float = campaign.terrain.get_height(tgt.x, tgt.y)
+		_waypoint_ring.position = Vector3(tgt.x, ty + 0.28, tgt.y)
 	_waypoint_ring.visible = true
-	_waypoint_ring.position = Vector3(tgt.x, ty + 0.28, tgt.y)
 	var pulse: float = 1.0 + sin(_anim_clock * 5.0) * 0.14
 	_waypoint_ring.scale = Vector3(1.2 * pulse, 1.0, 1.2 * pulse)
+	_path_mat.uv1_offset.x = fposmod(-_anim_clock * 0.8, 1.0)
 
+	_route_timer -= delta
+	if not new_target and delta > 0.0 and _route_timer > 0.0:
+		return
+	_route_timer = ROUTE_REFRESH_INTERVAL
+	if not new_target and _route_start == p.pos and _route_waypoints == p.nav_path:
+		return
+	_route_end = tgt
+	_route_start = p.pos
+	_route_waypoints.assign(p.nav_path)
+	var route: Array[Vector2] = [p.pos]
+	if p.nav_path.is_empty():
+		route.append(tgt)
+	else:
+		route.append_array(p.nav_path)
 	_path_line_mesh.clear_surfaces()
 	# Painted chevron route along the actual A* waypoints (curves around mountain ridges & over bridges).
-	GroundMarkerKit.add_ribbon(_path_line_mesh, _path_mat, route, 1.3, 1.5, campaign.terrain.get_height, 0.3, 1.0, -_anim_clock * 0.8)
+	GroundMarkerKit.add_ribbon(_path_line_mesh, _path_mat, route, 1.3, 1.5, campaign.terrain.get_height, 0.3, 1.0)
 
 
 func _update_day_night_lighting() -> void:
 	if _sun_light == null or _world_env == null or _world_env.environment == null:
 		return
 	var h: float = campaign.get_current_hour_of_day()
+	if h == _last_lighting_hour:
+		return
+	_last_lighting_hour = h
 	# Smooth daylight factor: bright midday (12h), warm dusk/dawn (6h/18h), readable moonlight night (0h)
 	var day_t: float = clampf(sin((h - 5.0) / 14.0 * PI), 0.0, 1.0) if (h >= 5.0 and h <= 19.0) else 0.0
 	var twilight: float = exp(-pow((h - 6.5) / 2.2, 2.0)) + exp(-pow((h - 18.0) / 2.2, 2.0))
@@ -1011,7 +1042,7 @@ func _on_encounter_fight(
 		cam_rig.yaw_rad,
 		cam_rig.pitch_offset_deg
 	)
-	get_tree().change_scene_to_file(BATTLE_SCENE_PATH)
+	_enter_tactical_battle()
 
 
 func _on_encounter_auto_resolve(
@@ -1063,7 +1094,17 @@ func _on_join_battle_fight(
 		cam_rig.yaw_rad,
 		cam_rig.pitch_offset_deg
 	)
-	get_tree().change_scene_to_file(BATTLE_SCENE_PATH)
+	_enter_tactical_battle()
+
+
+func _enter_tactical_battle() -> void:
+	if _space_camp_held:
+		_space_camp_held = false
+		campaign.set_waiting_in_camp(false)
+	# Clear held drag input and snap interpolation targets to the camera pose stored in GameSession.
+	cam_rig.reset_to(GameSession.saved_camera_focus, GameSession.saved_camera_distance,
+		GameSession.saved_camera_yaw, GameSession.saved_camera_pitch)
+	CampaignSceneFlow.enter_battle(self)
 
 
 func _finish_auto_resolve(debrief: Dictionary, pos_before: Vector2, tutorial_action: String = "") -> void:

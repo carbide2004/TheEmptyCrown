@@ -96,12 +96,12 @@ func _ready() -> void:
 		return
 
 	_preload_unit_textures()
-	hud.init_pre_battle(registry)
 	if cinematic_mode:
-		hud.visible = false
-		_banners_root.visible = false
 		rts_camera.input_enabled = false
+		rts_camera.set_process(false)
+		rts_camera.set_process_unhandled_input(false)
 		return
+	hud.init_pre_battle(registry)
 	if GameSession.is_campaign_battle():
 		_is_campaign_battle = true
 		_campaign_setup = GameSession.pending_battle_setup
@@ -262,6 +262,12 @@ func _setup_scene_roots() -> void:
 	vfx_view.cinematic = cinematic_mode
 	add_child(vfx_view)
 
+	audio_view = BattleAudioView.new()
+	audio_view.name = "BattleAudioView"
+	add_child(audio_view)
+	if cinematic_mode:
+		return
+
 	gizmo_view = FormationGizmoView.new()
 	gizmo_view.name = "FormationGizmoView"
 	add_child(gizmo_view)
@@ -271,10 +277,6 @@ func _setup_scene_roots() -> void:
 	add_child(tutorial_director)
 	tutorial_director.squad_spawned.connect(spawn_squad_visuals)
 	tutorial_director.camera_repositioned.connect(_reset_tutorial_camera_baseline)
-
-	audio_view = BattleAudioView.new()
-	audio_view.name = "BattleAudioView"
-	add_child(audio_view)
 
 	hud = BattleHUD.new()
 	hud.name = "BattleHUD"
@@ -313,7 +315,7 @@ func _on_pre_battle_cancelled() -> void:
 func _on_return_to_campaign() -> void:
 	if world != null:
 		GameSession.complete_campaign_battle(world.build_result(), false)
-	get_tree().change_scene_to_file("res://scenes/campaign.tscn")
+	CampaignSceneFlow.return_to_map(get_tree())
 
 
 func _on_retreat_to_campaign() -> void:
@@ -322,7 +324,7 @@ func _on_retreat_to_campaign() -> void:
 			_on_return_to_campaign()
 			return
 		GameSession.complete_campaign_battle(world.build_result(), true)
-	get_tree().change_scene_to_file("res://scenes/campaign.tscn")
+	CampaignSceneFlow.return_to_map(get_tree())
 
 
 func _on_main_menu_requested() -> void:
@@ -348,45 +350,21 @@ func _on_custom_battle_configured(
 	_start_battle_with_params(p_params)
 
 
-## Starts a director-driven battle for cinematics (see cinematic_mode). Returns false on failure.
-func start_cinematic_battle(setup: BattleSetup) -> bool:
-	cinematic_mode = true
-	_is_campaign_battle = true
-	_campaign_setup = setup
-	_is_tutorial_skirmish = false
-	_suppress_start_horn = true
+## Installs a director-prepared battlefield, including any simulation pre-roll.
+func start_cinematic_battle(prepared_world: BattleWorld, terrain_bake: TerrainMeshView.TerrainBake) -> void:
 	cinematic_impacts = 0
-	visible = true
-	if vfx_view != null:
-		vfx_view.cinematic = true
-	_start_battle_with_params(setup.scene_params)
-	_suppress_start_horn = false
+	_start_battle_with_params(prepared_world.scene_params, prepared_world, terrain_bake)
 	paused = false
-	if rts_camera != null:
-		rts_camera.set_process(false)
-		rts_camera.set_process_unhandled_input(false)
-	hud.visible = false
-	_banners_root.visible = false
-	selected_squad_ids.clear()
-	return world != null
 
 
-## Advances the simulation without rendering (cinematic pre-roll), consuming visual events.
-func prewarm_simulation(seconds: float) -> void:
-	if world == null:
-		return
-	var steps: int = int(seconds / FIXED_SIM_DT)
-	for _i in range(steps):
-		world.step(FIXED_SIM_DT)
-		world.clear_visual_events()
-		if world.battle_over:
-			break
+func sync_cinematic_soldiers() -> void:
 	_sync_soldier_visuals(0.0)
 
 
 ## Shows/hides the whole battlefield (terrain, armies, sun) and pauses it while hidden.
 func set_cinematic_active(active: bool) -> void:
 	visible = active
+	set_process(active)
 	paused = not active
 	if not active and audio_view != null:
 		_stop_audio_recursive(audio_view)
@@ -417,7 +395,8 @@ func _start_new_battle() -> void:
 	_start_battle_with_params(current_params)
 
 
-func _start_battle_with_params(p_params: BattleSceneParams) -> void:
+func _start_battle_with_params(p_params: BattleSceneParams, prepared_world: BattleWorld = null,
+		terrain_bake: TerrainMeshView.TerrainBake = null) -> void:
 	if p_params != null:
 		current_params = p_params.duplicate_params()
 	else:
@@ -429,7 +408,8 @@ func _start_battle_with_params(p_params: BattleSceneParams) -> void:
 	_sim_accumulator = 0.0
 	_result_shown = false
 	selected_squad_ids.clear()
-	gizmo_view.clear_preview(hud)
+	if gizmo_view != null:
+		gizmo_view.clear_preview(hud)
 
 	# Clear dynamic visual nodes & previous siege fortress
 	for root_n in [_soldiers_root, _banners_root]:
@@ -449,22 +429,26 @@ func _start_battle_with_params(p_params: BattleSceneParams) -> void:
 	_hud_refresh_timer = 0.0
 
 	var setup: BattleSetup
-	if _is_campaign_battle and _campaign_setup != null:
-		setup = _campaign_setup
-	elif _is_tutorial_skirmish:
-		_tutorial_setup = BattleSetup.create_tutorial_battle(registry)
-		setup = _tutorial_setup
-	elif _has_custom_roster:
-		setup = BattleSetup.create_custom_battle(registry, current_params, _team0_faction, _team0_roster, _team1_faction, _team1_roster)
+	if prepared_world != null:
+		world = prepared_world
+		setup = world.setup
 	else:
-		setup = BattleSetup.create_from_params(current_params)
-	world = BattleWorld.new()
-	if not world.initialize(setup, registry, true):
-		push_error("BattleView: BattleWorld failed to initialize.")
-		return
+		if _is_campaign_battle and _campaign_setup != null:
+			setup = _campaign_setup
+		elif _is_tutorial_skirmish:
+			_tutorial_setup = BattleSetup.create_tutorial_battle(registry)
+			setup = _tutorial_setup
+		elif _has_custom_roster:
+			setup = BattleSetup.create_custom_battle(registry, current_params, _team0_faction, _team0_roster, _team1_faction, _team1_roster)
+		else:
+			setup = BattleSetup.create_from_params(current_params)
+		world = BattleWorld.new()
+		if not world.initialize(setup, registry, true):
+			push_error("BattleView: BattleWorld failed to initialize.")
+			return
 
 	_apply_biome_atmosphere(current_params.biome)
-	terrain_view.build_from_heightfield(world.terrain)
+	terrain_view.build_from_heightfield(world.terrain, terrain_bake)
 
 	var f0_def: Dictionary = registry.get_faction(String(setup.team_factions.get(0, "aurelia")))
 	var f1_def: Dictionary = registry.get_faction(String(setup.team_factions.get(1, "greystone")))
@@ -485,6 +469,10 @@ func _start_battle_with_params(p_params: BattleSceneParams) -> void:
 		rts_camera.reset_to_overview(Vector2(0.0, 2.0), 46.0, 0.0)
 	else:
 		rts_camera.reset_to_overview(Vector2(0.0, 22.0), 42.0, 0.0)
+	if cinematic_mode:
+		_spawn_all_visuals()
+		audio_view.start_battle(current_params.biome, false)
+		return
 	_reset_tutorial_camera_baseline()
 
 	_spawn_all_visuals()
@@ -597,8 +585,9 @@ func spawn_squad_visuals(sq: SquadSim) -> void:
 			_shadows_mm.visible_instance_count = _next_shadow_idx
 		_spawn_soldier_visual(s, tex, world_h, is_fallback, f_secondary, shadow_idx)
 
-	# Spawn floating 3D Squad Banner
-	_spawn_squad_banner(sq, f_primary, f_secondary)
+	# The cinematic camera never shows the tactical banners.
+	if not cinematic_mode:
+		_spawn_squad_banner(sq, f_primary, f_secondary)
 
 	# Spawn selection ring under player-controllable squads
 	if sq.team == 0 and not sq.is_allied_ai and not cinematic_mode:
@@ -812,7 +801,8 @@ func _process(delta: float) -> void:
 
 	_consume_sim_events()
 	_sync_soldier_visuals(delta)
-	_sync_squad_banners()
+	if not cinematic_mode:
+		_sync_squad_banners()
 	vfx_view.sync_projectiles(world)
 	if siege_castle_view != null and world.siege_layout != null:
 		siege_castle_view.sync_from_layout(world.siege_layout, delta)
@@ -820,6 +810,9 @@ func _process(delta: float) -> void:
 	vfx_view.update_vfx(delta)
 	if audio_view != null:
 		audio_view.update_continuous(world, rts_camera.distance, paused, delta)
+
+	if cinematic_mode:
+		return
 
 	if _rmb_dragging:
 		gizmo_view.update_drag_preview(
@@ -840,8 +833,6 @@ func _process(delta: float) -> void:
 		_hud_dirty = false
 		hud.refresh_state(world, selected_squad_ids, paused, time_scale)
 
-	if world.battle_over and not _result_shown and cinematic_mode:
-		_result_shown = true
 	if world.battle_over and not _result_shown:
 		_result_shown = true
 		var res: BattleResult = world.build_result()
@@ -1763,10 +1754,12 @@ func _consume_sim_events() -> void:
 		match ev_type:
 			"ladder_raised":
 				vfx_view.spawn_ground_ring(Vector3(pos.x, pos.y + 0.18, pos.z), Color(1.0, 0.84, 0.32), 4.6, 0.78)
-				hud.show_callout("云梯已搭上城墙！步兵开始登城！", Color(1.0, 0.86, 0.36), 3.0)
+				if hud != null:
+					hud.show_callout("云梯已搭上城墙！步兵开始登城！", Color(1.0, 0.86, 0.36), 3.0)
 			"ladder_pushed":
 				vfx_view.spawn_ground_ring(Vector3(pos.x, pos.y + 0.18, pos.z), Color(1.0, 0.48, 0.26), 4.6, 0.78)
-				hud.show_callout("⚠ 守军推倒了一架云梯！", Color(1.0, 0.52, 0.28), 3.0)
+				if hud != null:
+					hud.show_callout("⚠ 守军推倒了一架云梯！", Color(1.0, 0.52, 0.28), 3.0)
 
 	if cinematic_mode:
 		if audio_view != null:

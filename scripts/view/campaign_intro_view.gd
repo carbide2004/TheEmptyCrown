@@ -50,6 +50,9 @@ var _skip_hold: float = 0.0
 var _ending: bool = false
 var _end_time: float = 0.0
 var _done: bool = false
+var _preparation: CutPreparation
+var _prepare_thread: Thread
+var _prepare_index: int = -1
 
 # 3D
 var _cam_attr: CameraAttributesPractical
@@ -101,12 +104,66 @@ var _vo_fired: Dictionary = {}
 var _streams: Dictionary = {}
 
 
+## Owns the next cut's simulation and CPU-side terrain until the main thread joins.
+## The registry is read-only here; no scene nodes or GPU resources are touched.
+class CutPreparation extends RefCounted:
+	var setup: BattleSetup
+	var registry: DataRegistry
+	var orders: Array[Dictionary] = []
+	var prewarm_seconds: float
+	var world: BattleWorld
+	var terrain_bake: TerrainMeshView.TerrainBake
+	var _cancelled: bool = false
+	var _mutex: Mutex = Mutex.new()
+
+	func prepare() -> void:
+		if is_cancelled():
+			return
+		world = BattleWorld.new()
+		if not world.initialize(setup, registry, true):
+			world = null
+			return
+		orders = issue_due_orders(world, orders, 0.0)
+		preroll(world, prewarm_seconds, is_cancelled)
+		if not is_cancelled():
+			terrain_bake = TerrainMeshView.bake_terrain(world.terrain)
+
+	func cancel() -> void:
+		_mutex.lock()
+		_cancelled = true
+		_mutex.unlock()
+
+	func is_cancelled() -> bool:
+		_mutex.lock()
+		var cancelled: bool = _cancelled
+		_mutex.unlock()
+		return cancelled
+
+	static func preroll(battle: BattleWorld, seconds: float, cancelled: Callable = Callable()) -> void:
+		for i in range(int(seconds / BattleView.FIXED_SIM_DT)):
+			if i % 4 == 0 and cancelled.is_valid() and bool(cancelled.call()):
+				break
+			battle.step(BattleView.FIXED_SIM_DT)
+			battle.clear_visual_events()
+			if battle.battle_over:
+				break
+
+	static func issue_due_orders(battle: BattleWorld, pending: Array[Dictionary], now: float) -> Array[Dictionary]:
+		var keep: Array[Dictionary] = []
+		for order in pending:
+			if float(order.get("at", 0.0)) > now:
+				keep.append(order)
+				continue
+			var si: int = int(order.get("squad", 0))
+			var ti: int = int(order.get("attack", -1))
+			if si >= 0 and si < battle.squads.size() and ti >= 0 and ti < battle.squads.size():
+				battle.squads[si].issue_attack(battle.squads[ti].id, bool(order.get("charge", false)))
+		return keep
+
+
 func _ready() -> void:
 	_is_replay = GameSession.intro_replay or not (GameSession.active_campaign is CampaignWorld)
-	if _is_replay:
-		campaign = CampaignWorld.new()
-		campaign.start_new_campaign("aurelia", "穹下自由佣兵团", 420619)
-	else:
+	if not _is_replay:
 		campaign = GameSession.active_campaign as CampaignWorld
 	_data = load_intro_data()
 	_moods = _data.get("moods", {}) as Dictionary
@@ -152,6 +209,10 @@ func _ready() -> void:
 	_apply_frame(0.0)
 
 
+func _exit_tree() -> void:
+	_cancel_preparation()
+
+
 static func load_intro_data() -> Dictionary:
 	var f: FileAccess = FileAccess.open(DATA_PATH, FileAccess.READ)
 	if f == null:
@@ -170,8 +231,9 @@ static func load_intro_data() -> Dictionary:
 
 func build_cuts() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var company: String = campaign.player.name_zh if campaign.player != null else ""
-	var town: String = _nearest_town_name(campaign.player.pos) if campaign.player != null else ""
+	var player: CampaignParty = campaign.player if campaign != null else null
+	var company: String = player.name_zh if player != null else ""
+	var town: String = _nearest_town_name(player.pos) if player != null else ""
 	for shot_var in _data.get("shots", []) as Array:
 		var shot: Dictionary = shot_var as Dictionary
 		var kind: String = String(shot.get("type", "battle"))
@@ -193,8 +255,8 @@ func build_cuts() -> Array[Dictionary]:
 		cut["duration"] = maxf(float(shot.get("min_duration", 10.0)), _schedule_end(cut["schedule"] as Array) + 1.6)
 		cut["fade_in"] = SHOT_FADE
 		cut["fade_out"] = SHOT_FADE
-		if kind == "company" and campaign.player != null:
-			var fdef: Dictionary = _registry.get_faction(campaign.player.faction_id)
+		if kind == "company" and player != null:
+			var fdef: Dictionary = _registry.get_faction(player.faction_id)
 			cut["sub"] = "自%s · %s启程" % [String(fdef.get("name_zh", "")), town]
 		out.append(cut)
 	if not out.is_empty():
@@ -311,7 +373,8 @@ func _begin_cut(index: int) -> void:
 		view.set_cinematic_active(false)
 		_collect_flicker(_hall)
 	else:
-		_start_battle_for(cut)
+		_start_battle_for(cut, _take_preparation(index))
+	_queue_next_battle(index)
 	_apply_mood(_mood(String(cut.get("mood", "temperate_day"))), is_hall)
 	_set_bed(String(cut.get("bed", "")))
 	_set_ambience(String(cut.get("ambience", "")))
@@ -329,19 +392,14 @@ func _begin_cut(index: int) -> void:
 	_sub_en.text = ""
 
 
-func _start_battle_for(cut: Dictionary) -> void:
-	var b: Dictionary = cut.get("battle", {}) as Dictionary
-	var setup: BattleSetup = _make_setup(cut, b)
-	if setup == null or not view.start_cinematic_battle(setup):
+func _start_battle_for(cut: Dictionary, prep: CutPreparation) -> void:
+	if prep == null or prep.world == null:
 		view.set_cinematic_active(false)
 		return
+	var b: Dictionary = cut.get("battle", {}) as Dictionary
+	view.start_cinematic_battle(prep.world, prep.terrain_bake)
 	view.set_cinematic_active(true)
-	for o_var in b.get("orders", []) as Array:
-		_pending_orders.append((o_var as Dictionary).duplicate())
-	_issue_due_orders(0.0)
-	var pre: float = float(b.get("prewarm", 0.0))
-	if pre > 0.0:
-		view.prewarm_simulation(pre)
+	_pending_orders = prep.orders
 	view.paused = bool(b.get("paused", false))
 	_impacts_seen = view.cinematic_impacts
 	if String(cut.get("set", "")) == "coronation":
@@ -362,6 +420,67 @@ func _start_battle_for(cut: Dictionary) -> void:
 	_collect_flicker(_shot_root)
 
 
+func _make_preparation(index: int) -> CutPreparation:
+	var cut: Dictionary = cuts[index]
+	var b: Dictionary = cut.get("battle", {}) as Dictionary
+	var setup: BattleSetup = _make_setup(cut, b)
+	if setup == null:
+		return null
+	var prep: CutPreparation = CutPreparation.new()
+	prep.setup = setup
+	prep.registry = _registry
+	prep.prewarm_seconds = float(b.get("prewarm", 0.0))
+	for order in b.get("orders", []) as Array:
+		prep.orders.append((order as Dictionary).duplicate())
+	return prep
+
+
+func _queue_next_battle(index: int) -> void:
+	for i in range(index + 1, cuts.size()):
+		var kind: String = String(cuts[i].get("type", "battle"))
+		if kind == "hall" or kind == "title":
+			continue
+		if _prepare_index == i:
+			return
+		_cancel_preparation()
+		var prep: CutPreparation = _make_preparation(i)
+		if prep != null:
+			var worker: Thread = Thread.new()
+			if worker.start(prep.prepare) == OK:
+				_preparation = prep
+				_prepare_thread = worker
+				_prepare_index = i
+		return
+	_cancel_preparation()
+
+
+func _take_preparation(index: int) -> CutPreparation:
+	if _prepare_index == index:
+		_prepare_thread.wait_to_finish()
+		var prep: CutPreparation = _preparation
+		_clear_preparation()
+		return prep
+	_cancel_preparation()
+	var prep: CutPreparation = _make_preparation(index)
+	if prep != null:
+		prep.prepare()
+	return prep
+
+
+func _cancel_preparation() -> void:
+	if _prepare_thread == null:
+		return
+	_preparation.cancel()
+	_prepare_thread.wait_to_finish()
+	_clear_preparation()
+
+
+func _clear_preparation() -> void:
+	_preparation = null
+	_prepare_thread = null
+	_prepare_index = -1
+
+
 func _make_setup(cut: Dictionary, b: Dictionary) -> BattleSetup:
 	var seed_v: int = int(b.get("seed", 61200))
 	var siege: bool = bool(b.get("siege", false))
@@ -370,9 +489,10 @@ func _make_setup(cut: Dictionary, b: Dictionary) -> BattleSetup:
 	var kind: String = String(cut.get("type", "battle"))
 	var biome: String = String(b.get("biome", ""))
 	var factions: Array = b.get("factions", ["aurelia", "greystone"]) as Array
-	if kind == "company" and campaign.player != null:
-		factions = [campaign.player.faction_id, "outlaws"]
-		biome = _faction_biome(campaign.player.faction_id)
+	var player: CampaignParty = campaign.player if kind == "company" and campaign != null else null
+	if player != null:
+		factions = [player.faction_id, "outlaws"]
+		biome = _faction_biome(player.faction_id)
 	params.biome = biome if not biome.is_empty() else "temperate"
 	params.ruggedness = float(b.get("ruggedness", params.ruggedness))
 	params.forest_density = float(b.get("forest", params.forest_density))
@@ -397,9 +517,9 @@ func _make_setup(cut: Dictionary, b: Dictionary) -> BattleSetup:
 
 	var r0: Array[Dictionary] = _roster_from(b.get("roster0", []) as Array)
 	var r1: Array[Dictionary] = _roster_from(b.get("roster1", []) as Array)
-	if kind == "company" and campaign.player != null:
+	if player != null:
 		r0.clear()
-		for st_var in campaign.player.troops:
+		for st_var in player.troops:
 			var st: Dictionary = st_var as Dictionary
 			r0.append({"unit_id": String(st.get("unit_id", "")), "count": maxi(6, int(st.get("count", 6))), "is_commander": r0.is_empty()})
 		r1 = _roster_from([["outlaw_looter", 8, true]])
@@ -432,18 +552,8 @@ static func _faction_biome(fid: String) -> String:
 
 
 func _issue_due_orders(now: float) -> void:
-	if view.world == null:
-		return
-	var keep: Array[Dictionary] = []
-	for o in _pending_orders:
-		if float(o.get("at", 0.0)) > now:
-			keep.append(o)
-			continue
-		var si: int = int(o.get("squad", 0))
-		var ti: int = int(o.get("attack", -1))
-		if si < view.world.squads.size() and ti >= 0 and ti < view.world.squads.size():
-			view.world.squads[si].issue_attack(view.world.squads[ti].id, bool(o.get("charge", false)))
-	_pending_orders = keep
+	if not _pending_orders.is_empty() and view.world != null:
+		_pending_orders = CutPreparation.issue_due_orders(view.world, _pending_orders, now)
 
 
 func _collect_flicker(n: Node) -> void:
@@ -466,7 +576,7 @@ func _process(delta: float) -> void:
 			skip_all()
 	else:
 		_skip_hold = maxf(0.0, _skip_hold - delta * 2.5)
-	advance_time(delta)
+	advance_time(delta, true)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -509,7 +619,7 @@ func seek(index: int, time: float) -> void:
 	_begin_cut(clampi(index, 0, cuts.size() - 1))
 	_issue_due_orders(time)
 	if view.world != null and view.visible and not view.paused and time > 0.0:
-		view.prewarm_simulation(time)
+		CutPreparation.preroll(view.world, time)
 	_cut_time = maxf(0.0, time)
 	var sched: Array = cuts[_cut_index].get("schedule", []) as Array
 	for i in range(sched.size()):
@@ -518,7 +628,7 @@ func seek(index: int, time: float) -> void:
 	_apply_frame(0.0)
 
 
-func advance_time(delta: float) -> void:
+func advance_time(delta: float, keep_responsive: bool = false) -> void:
 	if _done:
 		return
 	_clock += delta
@@ -529,10 +639,18 @@ func advance_time(delta: float) -> void:
 			_finish_now()
 		return
 	_cut_time += delta
-	if _cut_time >= float(cuts[_cut_index].get("duration", 1.0)):
+	var duration: float = float(cuts[_cut_index].get("duration", 1.0))
+	if _cut_time >= duration:
 		if _cut_index + 1 >= cuts.size():
 			_start_ending()
 			_apply_frame(delta)
+			return
+		if keep_responsive and _prepare_index == _cut_index + 1 and _prepare_thread.is_alive():
+			# A rapid skip can get here before pre-roll completes. Hold on black and keep input live.
+			_cut_time = duration
+			view.set_process(false)
+			_vo.stop()
+			_update_overlay(cuts[_cut_index], delta)
 			return
 		_begin_cut(_cut_index + 1)
 	_apply_frame(delta)
@@ -556,6 +674,7 @@ func _finish_now() -> void:
 	if _done:
 		return
 	_done = true
+	_cancel_preparation()
 	for p in _bed:
 		p.stop()
 	for p in _amb:
@@ -583,6 +702,8 @@ func _apply_frame(delta: float) -> void:
 		_issue_due_orders(_cut_time)
 		_update_slowmo(cut, delta)
 	_update_camera(cut, t, delta)
+	if view.visible and view.world != null and (_cut_time == 0.0 or delta == 0.0):
+		view.sync_cinematic_soldiers()
 	for i in range(_flicker_lights.size()):
 		var l: OmniLight3D = _flicker_lights[i]
 		if is_instance_valid(l):
@@ -1078,7 +1199,7 @@ func _load_stream(id: String, looped: bool) -> AudioStream:
 				break
 		if stream != null:
 			break
-	if stream is AudioStreamMP3:
+	if stream is AudioStreamMP3 and (stream as AudioStreamMP3).loop != looped:
 		var mp3: AudioStreamMP3 = (stream as AudioStreamMP3).duplicate() as AudioStreamMP3
 		mp3.loop = looped
 		stream = mp3

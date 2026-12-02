@@ -133,6 +133,23 @@ func _test_scene_load_and_lifecycle() -> void:
 		var flip_pi: bool = (cv._player_token["sprite"] as Sprite3D).flip_h
 		_check("Party sprite flip_h adapts to 360-deg sandbox rotation", (not flip_0) and flip_pi, "flip_0=%s flip_pi=%s" % [str(flip_0), str(flip_pi)])
 
+		# A new order must update the route immediately, even inside the geometry refresh interval.
+		var player_pos: Vector2 = cv.campaign.player.pos
+		var first_target: Vector2 = player_pos + Vector2(5.0, 2.0)
+		var second_target: Vector2 = player_pos + Vector2(2.0, 6.0)
+		cv.campaign.player.is_moving = true
+		cv.campaign.player.nav_path.assign([first_target])
+		cv._sync_path_visuals(0.001)
+		var first_shown: bool = cv._path_line_mesh.get_surface_count() == 1 and cv._waypoint_ring.visible
+		cv.campaign.player.nav_path.assign([second_target])
+		cv._sync_path_visuals(0.001)
+		var marker_pos: Vector3 = cv._waypoint_ring.position
+		var retargeted: bool = Vector2(marker_pos.x, marker_pos.z).is_equal_approx(second_target)
+		cv.campaign.stop_player()
+		cv._sync_path_visuals(0.001)
+		_check("Route appears, follows a new order immediately, and clears when stopped",
+			first_shown and retargeted and not cv._waypoint_ring.visible and cv._path_line_mesh.get_surface_count() == 0)
+
 		var groups: Array[Dictionary] = cv.campaign.get_initial_battle_groups_for_player()
 		var setup_locked_check: BattleSetup = cv.campaign.prepare_encounter_battle(b0.id, groups)
 		_check("Lv.1 commander locks campaign battle AI takeover (<25 tactics)", setup_locked_check != null and setup_locked_check.scene_params.team0_ai_takeover_tier == 0, "expected tier 0")
