@@ -18,12 +18,19 @@ func _initialize() -> void:
 			args[s.substr(0, eq)] = s.substr(eq + 1)
 	var seeds: int = int(args.get("seeds", "3"))
 	var actions: int = int(args.get("actions", "400"))
+	var seed_index: int = int(args.get("seed-index", "-1"))
 	var factions: Array[String] = ["aurelia", "greystone", "valgard", "frostmarch", "ashland", "solari"]
 	var t0: int = Time.get_ticks_msec()
-	for si in range(seeds):
-		_run_seed(1000 + si * 7919, factions[si % factions.size()], actions)
+	var ran_seeds: int = 0
+	if seed_index >= 0:
+		_run_seed(1000 + seed_index * 7919, factions[seed_index % factions.size()], actions)
+		ran_seeds = 1
+	else:
+		for si in range(seeds):
+			_run_seed(1000 + si * 7919, factions[si % factions.size()], actions)
+		ran_seeds = seeds
 	print("[fuzz] stats ", _stats)
-	print("[fuzz] %d seeds x %d actions in %.1fs, %d invariant failures" % [seeds, actions, (Time.get_ticks_msec() - t0) / 1000.0, _fails.size()])
+	print("[fuzz] %d seeds x %d actions in %.1fs, %d invariant failures" % [ran_seeds, actions, (Time.get_ticks_msec() - t0) / 1000.0, _fails.size()])
 	for f in _fails.slice(0, 40):
 		print("  FAIL ", f)
 	quit(0 if _fails.is_empty() else 1)

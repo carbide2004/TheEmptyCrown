@@ -15,8 +15,14 @@ var _failed: int = 0
 
 
 func _init() -> void:
+	var suite: String = "all"
+	for arg in OS.get_cmdline_user_args():
+		var s: String = String(arg).trim_prefix("--")
+		if s.begins_with("suite="):
+			suite = s.substr(6)
+
 	print("=========================================================================")
-	print("  CALARDIA 5-TIER TACTICAL AI TEST & LADDER BENCHMARK SUITE (v0.8.0)")
+	print("  CALARDIA 5-TIER TACTICAL AI TEST & LADDER BENCHMARK SUITE (%s)" % suite)
 	print("=========================================================================")
 
 	_registry = DataRegistry.new()
@@ -25,13 +31,29 @@ func _init() -> void:
 		quit(1)
 		return
 
-	_test_1_profiles_and_zero_cheat()
-	_test_2_determinism()
-	_test_3_tactical_capabilities()
-	_test_4_five_tier_mirror_ladder()
-	_test_5_siege_ai_progression()
-	_test_6_spectator_mode_contract()
-	_test_7_all_6_factions_t5_vs_t1()
+	match suite:
+		"core":
+			_test_1_profiles_and_zero_cheat()
+			_test_2_determinism()
+			_test_3_tactical_capabilities()
+			_test_5_siege_ai_progression()
+			_test_6_spectator_mode_contract()
+		"ladder_a":
+			_test_4_five_tier_mirror_ladder(["5v1", "5v2"])
+		"ladder_b":
+			_test_4_five_tier_mirror_ladder(["4v1", "3v1"])
+		"ladder_c":
+			_test_4_five_tier_mirror_ladder(["5v3"])
+		"factions":
+			_test_7_all_6_factions_t5_vs_t1()
+		_:
+			_test_1_profiles_and_zero_cheat()
+			_test_2_determinism()
+			_test_3_tactical_capabilities()
+			_test_4_five_tier_mirror_ladder()
+			_test_5_siege_ai_progression()
+			_test_6_spectator_mode_contract()
+			_test_7_all_6_factions_t5_vs_t1()
 
 	print("=========================================================================")
 	print("  SUMMARY: %d / %d PASSED (%d FAILED)" % [_passed, _passed + _failed, _failed])
@@ -242,33 +264,35 @@ func _run_matchup_series(high_tier: int, low_tier: int, seeds: Array[int]) -> Di
 	}
 
 
-func _test_4_five_tier_mirror_ladder() -> void:
+func _test_4_five_tier_mirror_ladder(only_pairs: Array[String] = []) -> void:
 	print("\n--- Test 4: 5-Tier Fair Mirror AI-vs-AI Ladder (Zero Cheating, Side-Swapped) ---")
 	var seeds: Array[int] = [1011, 2022, 3033, 4044]
-	var m_5v1: Dictionary = _run_matchup_series(5, 1, seeds)
-	print("  T5 vs T1: %d/%d wins (avg surv %.1f vs %.1f)" % [m_5v1["wins"], m_5v1["total"], m_5v1["high_avg_surv"], m_5v1["low_avg_surv"]])
-	var m_5v2: Dictionary = _run_matchup_series(5, 2, seeds)
-	print("  T5 vs T2: %d/%d wins (avg surv %.1f vs %.1f)" % [m_5v2["wins"], m_5v2["total"], m_5v2["high_avg_surv"], m_5v2["low_avg_surv"]])
-	var m_4v1: Dictionary = _run_matchup_series(4, 1, seeds)
-	print("  T4 vs T1: %d/%d wins (avg surv %.1f vs %.1f)" % [m_4v1["wins"], m_4v1["total"], m_4v1["high_avg_surv"], m_4v1["low_avg_surv"]])
-	var m_3v1: Dictionary = _run_matchup_series(3, 1, seeds)
-	print("  T3 vs T1: %d/%d wins (avg surv %.1f vs %.1f)" % [m_3v1["wins"], m_3v1["total"], m_3v1["high_avg_surv"], m_3v1["low_avg_surv"]])
-	var m_5v3: Dictionary = _run_matchup_series(5, 3, seeds)
-	print("  T5 vs T3: %d/%d wins (avg surv %.1f vs %.1f)" % [m_5v3["wins"], m_5v3["total"], m_5v3["high_avg_surv"], m_5v3["low_avg_surv"]])
+	var pairs: Array[Array] = [
+		["5v1", 5, 1, false],
+		["5v2", 5, 2, false],
+		["4v1", 4, 1, false],
+		["3v1", 3, 1, false],
+		["5v3", 5, 3, true],
+	]
+	var ok: bool = true
+	var summary_parts: PackedStringArray = PackedStringArray()
+	for p in pairs:
+		var label: String = String(p[0])
+		if not only_pairs.is_empty() and not (label in only_pairs):
+			continue
+		var hi: int = int(p[1])
+		var lo: int = int(p[2])
+		var allow_surv_tiebreak: bool = bool(p[3])
+		var m: Dictionary = _run_matchup_series(hi, lo, seeds)
+		print("  T%d vs T%d: %d/%d wins (avg surv %.1f vs %.1f)" % [hi, lo, m["wins"], m["total"], m["high_avg_surv"], m["low_avg_surv"]])
+		var pair_ok: bool = int(m["wins"]) >= 3 or (allow_surv_tiebreak and float(m["high_avg_surv"]) > float(m["low_avg_surv"]) + 5.0)
+		ok = ok and pair_ok
+		summary_parts.append("%s=%d/4" % [label, m["wins"]])
 
-	var ok: bool = (
-		int(m_5v1["wins"]) >= 3
-		and int(m_5v2["wins"]) >= 3
-		and int(m_4v1["wins"]) >= 3
-		and int(m_3v1["wins"]) >= 3
-		and (int(m_5v3["wins"]) >= 3 or float(m_5v3["high_avg_surv"]) > float(m_5v3["low_avg_surv"]) + 5.0)
-	)
 	_record(
 		ok,
 		"Test 4 (5-Tier Mirror Ladder)",
-		"5v1=%d/4 | 5v2=%d/4 | 4v1=%d/4 | 3v1=%d/4 | 5v3=%d/4" % [
-			m_5v1["wins"], m_5v2["wins"], m_4v1["wins"], m_3v1["wins"], m_5v3["wins"]
-		]
+		" | ".join(summary_parts)
 	)
 
 
