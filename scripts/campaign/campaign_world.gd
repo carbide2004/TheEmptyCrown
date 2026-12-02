@@ -62,6 +62,7 @@ var active_bounty: Dictionary = {}
 
 # Pending UI triggers (consumed by CampaignView)
 var pending_encounter_bandit_id: String = ""
+var retreat_failed_bandit_id: String = "" # transient: the enemy already caught us in this encounter
 var pending_join_battle_id: String = ""
 var pending_settlement_id: String = ""
 var active_battle_context: Dictionary = {}
@@ -169,6 +170,7 @@ func start_new_campaign(
 	_rest_hours_accum = 0.0
 	_scout_travel_accum = 0.0
 	pending_encounter_bandit_id = ""
+	retreat_failed_bandit_id = ""
 	pending_join_battle_id = ""
 	pending_settlement_id = ""
 	active_battle_context.clear()
@@ -435,6 +437,11 @@ func change_faction_relation(faction_id: String, delta: int) -> int:
 func get_player_morale_cap(mods: Dictionary = {}) -> float:
 	var m: Dictionary = mods if not mods.is_empty() else get_player_modifiers()
 	return clampf(96.0 + float(m.get("morale_cap_bonus", 0.0)), 96.0, 115.0)
+
+
+func _morale_after_penalty(amount: float, floor_value: float) -> float:
+	## Applies a morale penalty that stops at floor_value, without ever RAISING morale that is already below it.
+	return maxf(player.morale - amount, minf(player.morale, floor_value))
 
 
 func get_current_day() -> int:
@@ -1664,7 +1671,7 @@ func _process_daily_tick(day_idx: int) -> void:
 		if player.morale >= 68.0 and player.get_total_troops() >= 8:
 			_grant_skill_xp_with_log(player.get_player_hero(), "leadership", 2.8)
 	else:
-		player.morale = maxf(5.0, player.morale - 11.0)
+		player.morale = _morale_after_penalty(11.0, 5.0)
 		_log_event("⚠ 战团断粮！士气大跌，请尽快前往城镇市场购置军粮！", "danger")
 		if player.morale <= 22.0 and player.get_total_troops() > 3:
 			var deserted: String = _desert_one_troop()
@@ -1781,7 +1788,7 @@ func _process_weekly_payroll() -> void:
 		var paid: int = player.gold
 		var shortfall: int = wage - paid
 		player.gold = 0
-		player.morale = maxf(5.0, player.morale - 15.0)
+		player.morale = _morale_after_penalty(15.0, 5.0)
 		_log_event("⚠ 军饷拖欠！仅支付 %d / %d 第纳尔（欠 %d），全军士气骤降！" % [paid, wage, shortfall], "danger")
 		if player.morale <= 30.0 and player.get_total_troops() > 4:
 			var deserted: String = _desert_one_troop()
@@ -2104,7 +2111,9 @@ func recruit_prisoner_troop(unit_id: String, requested_count: int = 1) -> Dictio
 		player.prisoners[stack_idx]["count"] = rem
 	player.add_troops(unit_id, actual)
 	var morale_hit: float = 2.0 * float(actual)
-	player.morale = clampf(player.morale - morale_hit, 10.0, 100.0)
+	# Recruiting never pushes morale below 10, but must not RAISE already-low morale either,
+	# and respects the skill-boosted morale cap instead of a flat 100.
+	player.morale = minf(_morale_after_penalty(morale_hit, 10.0), get_player_morale_cap(mods))
 	var udef: Dictionary = registry.get_unit(unit_id)
 	var uname: String = String(udef.get("name_zh", unit_id))
 	_log_event("招降了 %d 名俘虏 %s 加入战团（士气 -%.0f）。" % [actual, uname, morale_hit], "info")
@@ -2283,34 +2292,138 @@ func get_initial_battle_heroes_for_player() -> Dictionary:
 	return player.build_default_deployed_heroes(max_h)
 
 
-func attempt_retreat_from_encounter(bandit_id: String) -> Dictionary:
+func get_retreat_preview(bandit_id: String) -> Dictionary:
+	## What a retreat from this encounter would look like (UI preview + the roll in attempt_retreat_from_encounter).
+	## Keys: pursuit (enemy gives chase), chance (0..1), faster (we out-run them), caught (already failed once),
+	## helpless (nothing fit to fight), rearguard_n / can_rearguard (troops a rearguard would cost).
 	var b: CampaignParty = get_bandit(bandit_id)
-	pending_encounter_bandit_id = ""
-	if b == null:
-		return {"ok": true, "cost_gold": 0}
-
+	if b == null or player == null:
+		return {"pursuit": false, "chance": 1.0, "faster": true, "caught": false, "helpless": false, "rearguard_n": 0, "can_rearguard": false}
+	var rr: Dictionary = rules.get("retreat", {}) as Dictionary
 	var mods: Dictionary = get_player_modifiers()
 	var feat: Dictionary = terrain.get_terrain_features(player.pos.x, player.pos.y)
 	var p_spd: float = player.get_map_speed(registry, float(feat["move_speed_mult"]), item_catalog, mods, feat) + float(mods.get("retreat_escape_bonus", 0.0))
-	var b_spd: float = b.get_map_speed(registry, float(feat["move_speed_mult"]))
+	var b_spd: float = maxf(0.1, b.get_map_speed(registry, float(feat["move_speed_mult"])))
+	var p_str: float = player.get_combat_strength(registry, hero_rules)
+	var b_str: float = b.get_combat_strength(registry, hero_rules)
+	var pursuit: bool = b_str >= p_str * float(rr.get("no_pursuit_strength_ratio", 0.7))
+	var men: int = player.get_ready_troops() + player.get_living_heroes().size()
+	var chance: float = float(rr.get("base_chance", 0.5)) 		+ (p_spd / b_spd - 1.0) * float(rr.get("speed_weight", 1.6)) 		+ float(feat.get("forest_density", 0.0)) * float(rr.get("forest_bonus", 0.25)) 		- float(men) / 10.0 * float(rr.get("size_penalty_per_10", 0.03))
+	chance = clampf(chance, float(rr.get("min_chance", 0.12)), float(rr.get("max_chance", 0.95)))
+	if not pursuit:
+		chance = 1.0
+	var enemy_men: int = b.get_total_troops() + b.get_living_heroes().size()
+	var rg_n: int = maxi(int(rr.get("rearguard_min", 2)), int(ceil(float(enemy_men) * float(rr.get("rearguard_ratio", 0.25)))))
+	var ready: int = player.get_ready_troops()
+	# No healthy soldiers: heroes alone cannot hold a line, so the warband scatters instead of being caught.
+	var helpless: bool = ready <= 0
+	return {
+		"pursuit": pursuit,
+		"chance": chance,
+		"faster": p_spd >= b_spd,
+		"caught": retreat_failed_bandit_id == bandit_id,
+		"helpless": helpless,
+		"rearguard_n": mini(rg_n, ready),
+		"can_rearguard": ready > 0,
+	}
+
+
+func attempt_retreat_from_encounter(bandit_id: String) -> Dictionary:
+	## One retreat attempt per encounter. On failure the encounter stays pending (the enemy caught up):
+	## the player must fight or leave a rearguard (retreat_with_rearguard).
+	var b: CampaignParty = get_bandit(bandit_id)
+	if b == null:
+		pending_encounter_bandit_id = ""
+		retreat_failed_bandit_id = ""
+		return {"ok": true, "cost_gold": 0}
+	var pv: Dictionary = get_retreat_preview(bandit_id)
+	if bool(pv["caught"]):
+		pending_encounter_bandit_id = bandit_id
+		return {"ok": false, "caught": true, "reason": "已被敌军咬住，无法再次撤退"}
+	var rr: Dictionary = rules.get("retreat", {}) as Dictionary
+
+	if bool(pv["helpless"]):
+		# Nothing fit to fight: scatter and abandon baggage rather than surrender.
+		var g_loss: int = int(round(float(player.gold) * float(rr.get("helpless_gold_loss_ratio", 0.2))))
+		player.gold -= g_loss
+		var lost: Array[Dictionary] = _loot_party_inventory(b, player, float(rr.get("helpless_item_loss_prob", 0.35)), 1, true)
+		player.morale = _morale_after_penalty(6.0, 10.0)
+		_break_away_from(b)
+		_log_event("战团无力迎战，丢下辎重四散突围（-%d 第纳尔%s）。" % [g_loss, ("，失落 %s" % _format_captured_items_zh(lost, 3)) if not lost.is_empty() else ""], "danger")
+		return {"ok": true, "cost_gold": g_loss, "helpless": true}
+
+	if bool(pv["pursuit"]) and rng.randf() >= float(pv["chance"]):
+		retreat_failed_bandit_id = bandit_id
+		pending_encounter_bandit_id = bandit_id
+		player.morale = _morale_after_penalty(2.0, 10.0)
+		_log_event("撤退失败！%s 紧追不舍，已咬住我军后队。" % b.name_zh, "danger")
+		return {"ok": false, "caught": true, "chance": float(pv["chance"]), "reason": "撤退失败，被敌军追上"}
+
+	var toll: int = 0
+	if not bool(pv["pursuit"]):
+		_log_event("%s 自知不敌，未敢追击，战团从容离开。" % b.name_zh, "info")
+	elif not bool(pv["faster"]):
+		toll = mini(player.gold, int(rr.get("slower_toll_gold", 35)))
+		player.gold -= toll
+		player.morale = _morale_after_penalty(4.0, 10.0)
+		_log_event("舍弃部分辎重（-%d 第纳尔）摆脱了 %s 的追击。" % [toll, b.name_zh], "warn")
+	else:
+		player.morale = _morale_after_penalty(1.5, 10.0)
+		_grant_skill_xp_with_log(player.get_role_holder("scout"), "scouting", 4.0)
+		_log_event("凭借更高机动成功甩开了 %s。" % b.name_zh, "info")
+	_break_away_from(b)
+	return {"ok": true, "cost_gold": toll}
+
+
+func retreat_with_rearguard(bandit_id: String) -> Dictionary:
+	## Leave the cheapest ready troops behind to hold the enemy (they are captured) so the rest escape for sure.
+	var b: CampaignParty = get_bandit(bandit_id)
+	if b == null:
+		pending_encounter_bandit_id = ""
+		retreat_failed_bandit_id = ""
+		return {"ok": true, "lost": 0}
+	var pv: Dictionary = get_retreat_preview(bandit_id)
+	if not bool(pv["can_rearguard"]):
+		return {"ok": false, "reason": "没有可以断后的健康士兵"}
+	var need: int = int(pv["rearguard_n"])
+	# Cheapest first: lowest tier, then lowest wage
+	var order: Array[Dictionary] = []
+	for st in player.troops:
+		var uid: String = String(st.get("unit_id", ""))
+		var ready_n: int = player.get_ready_count_for(uid)
+		if ready_n <= 0:
+			continue
+		var udef: Dictionary = registry.get_unit(uid)
+		order.append({"uid": uid, "ready": ready_n, "key": int(udef.get("tier", 1)) * 1000 + CampaignParty.get_unit_weekly_wage(udef, rules)})
+	order.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return int(x["key"]) < int(y["key"]))
+	var lost: int = 0
+	var parts: PackedStringArray = PackedStringArray()
+	for o in order:
+		if lost >= need:
+			break
+		var uid2: String = String(o["uid"])
+		var take: int = mini(int(o["ready"]), need - lost)
+		var removed: int = player.remove_troops(uid2, take, true)
+		if removed > 0:
+			b.add_prisoners(uid2, removed, 40)
+			lost += removed
+			parts.append("%s ×%d" % [String(registry.get_unit(uid2).get("name_zh", uid2)), removed])
+	var rr: Dictionary = rules.get("retreat", {}) as Dictionary
+	player.morale = _morale_after_penalty(float(rr.get("rearguard_morale_penalty", 6.0)), 5.0)
+	_break_away_from(b)
+	_log_event("留下 %s 断后，主力脱离了 %s 的追击（断后者被俘）。" % ["、".join(parts), b.name_zh], "warn")
+	return {"ok": true, "lost": lost}
+
+
+func _break_away_from(b: CampaignParty) -> void:
+	pending_encounter_bandit_id = ""
+	retreat_failed_bandit_id = ""
 	var away: Vector2 = (player.pos - b.pos).normalized() if player.pos.distance_to(b.pos) > 0.05 else Vector2(0.0, 1.0)
 	player.pos = terrain.clamp_to_passable(player.pos + away * 3.8)
 	b.pos = terrain.clamp_to_passable(b.pos - away * 2.5)
 	player.encounter_cooldown = 3.8
 	b.encounter_cooldown = 4.2
 	stop_player()
-
-	var toll: int = 0
-	if b_spd > p_spd:
-		toll = mini(player.gold, 35)
-		player.gold -= toll
-		player.morale = maxf(10.0, player.morale - 4.0)
-		_log_event("舍弃部分辎重（-%d 第纳尔）摆脱了 %s 的追击。" % [toll, b.name_zh], "warn")
-	else:
-		player.morale = maxf(10.0, player.morale - 1.5)
-		_grant_skill_xp_with_log(player.get_role_holder("scout"), "scouting", 4.0)
-		_log_event("凭借更高机动成功甩开了 %s。" % b.name_zh, "info")
-	return {"ok": true, "cost_gold": toll}
 
 
 func _prepare_player_battle_entries(
@@ -2744,6 +2857,7 @@ func apply_battle_result(result: BattleResult, player_retreated: bool = false) -
 	active_battle_context.clear()
 	pending_encounter_bandit_id = ""
 	pending_join_battle_id = ""
+	retreat_failed_bandit_id = ""
 	stop_player()
 	if result == null:
 		return {}
@@ -3153,7 +3267,9 @@ func _apply_troop_battle_results(
 	var troop_xp_mult: float = float(mods.get("battle_troop_xp_mult", 1.0))
 	var cav_xp_mult: float = float(mods.get("battle_cavalry_xp_mult", 1.0))
 	var defeated_flag: bool = (not player_won and not player_retreated)
-	var deployed_by_unit: Dictionary = {}
+	## Troops left in camp (never deployed), measured BEFORE any battle losses are applied, so the
+	## camp-overrun roll on defeat never re-rolls battle-wounded survivors nor miscounts breakout losses.
+	var camp_by_unit: Dictionary = {}
 
 	for uid_var in p_by_unit.keys():
 		var uid: String = String(uid_var)
@@ -3164,7 +3280,7 @@ func _apply_troop_battle_results(
 		var routed_n: int = int(rec["routed"])
 		var kills_u: int = int(rec["kills"])
 		var tier_u: int = int(udef.get("tier", 1))
-		deployed_by_unit[uid] = dep_n
+		camp_by_unit[uid] = maxi(0, int(player.get_troop_stack(uid).get("count", 0)) - dep_n)
 
 		var xp_gain: int = int(rec["xp"])
 		if player_retreated:
@@ -3262,8 +3378,7 @@ func _apply_troop_battle_results(
 		for st in snapshot_troops:
 			var r_uid: String = String(st.get("unit_id", ""))
 			var cur_cnt: int = int(st.get("count", 0))
-			var dep_cnt: int = int(deployed_by_unit.get(r_uid, 0))
-			var camp_cnt: int = maxi(0, cur_cnt - maxi(0, dep_cnt - int(p_by_unit.get(r_uid, {}).get("casualties", 0))))
+			var camp_cnt: int = mini(cur_cnt, int(camp_by_unit.get(r_uid, cur_cnt)))
 			if camp_cnt <= 0:
 				continue
 			var camp_cap: int = 0
@@ -3461,7 +3576,7 @@ func _apply_enemy_battle_results(
 				bandit_party.encounter_cooldown = 5.0
 
 		player.encounter_cooldown = 4.8
-		player.morale = maxf(8.0, player.morale - (4.5 if player_retreated else 11.0))
+		player.morale = _morale_after_penalty((4.5 if player_retreated else 11.0), 8.0)
 
 		# On full defeat (not orderly retreat), victorious bandit loots a portion of baggage food/trade goods
 		if not player_retreated and bandit_party != null:
@@ -3758,6 +3873,7 @@ func load_from_dict(d: Dictionary, p_registry: DataRegistry = null) -> bool:
 	resting_settlement_id = ""
 	_scout_travel_accum = 0.0
 	pending_encounter_bandit_id = ""
+	retreat_failed_bandit_id = ""
 	pending_join_battle_id = ""
 	pending_settlement_id = ""
 	active_battle_context.clear()

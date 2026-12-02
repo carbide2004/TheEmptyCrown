@@ -648,6 +648,7 @@ func consume_food(amount: float, catalog: ItemCatalog) -> bool:
 		var remain_total: float = maxf(0.0, cur_total * (1.0 - ratio))
 		if remain_total < 0.05:
 			inventory.erase(fid)
+			inventory_avg_cost.erase(fid)
 			food_partial_rations.erase(fid)
 		else:
 			var whole_packs: int = int(floor(remain_total / pack_r))
@@ -656,6 +657,7 @@ func consume_food(amount: float, catalog: ItemCatalog) -> bool:
 				inventory[fid] = whole_packs
 			else:
 				inventory.erase(fid)
+				inventory_avg_cost.erase(fid)
 			if rem_partial >= 0.05:
 				food_partial_rations[fid] = rem_partial
 			else:

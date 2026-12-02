@@ -1,0 +1,304 @@
+extends SceneTree
+## Randomized campaign play-test: drives the real CampaignWorld API (travel, encounters, auto-battles,
+## retreats, settlement trade/recruit/upgrade, rest, save/load) and checks state invariants after
+## every action. Headless:
+##   godot --headless --path . -s tests/fuzz_campaign_invariants.gd -- [--seeds=3] [--actions=400]
+
+var _fails: Array[String] = []
+var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _stats: Dictionary = {}
+
+
+func _initialize() -> void:
+	var args: Dictionary = {}
+	for a in OS.get_cmdline_user_args():
+		var s: String = String(a).trim_prefix("--")
+		var eq: int = s.find("=")
+		if eq > 0:
+			args[s.substr(0, eq)] = s.substr(eq + 1)
+	var seeds: int = int(args.get("seeds", "3"))
+	var actions: int = int(args.get("actions", "400"))
+	var factions: Array[String] = ["aurelia", "greystone", "valgard", "frostmarch", "ashland", "solari"]
+	var t0: int = Time.get_ticks_msec()
+	for si in range(seeds):
+		_run_seed(1000 + si * 7919, factions[si % factions.size()], actions)
+	print("[fuzz] stats ", _stats)
+	print("[fuzz] %d seeds x %d actions in %.1fs, %d invariant failures" % [seeds, actions, (Time.get_ticks_msec() - t0) / 1000.0, _fails.size()])
+	for f in _fails.slice(0, 40):
+		print("  FAIL ", f)
+	quit(0 if _fails.is_empty() else 1)
+
+
+func _bump(k: String) -> void:
+	_stats[k] = int(_stats.get(k, 0)) + 1
+
+
+func _run_seed(seed: int, faction: String, n_actions: int) -> void:
+	_rng.seed = seed
+	var cw: CampaignWorld = CampaignWorld.new()
+	if not cw.start_new_campaign(faction, "测试团", seed):
+		_fails.append("seed %d: start_new_campaign failed" % seed)
+		return
+	cw.player.gold += 4000 # enough to exercise trade / recruit / upgrade paths
+	for i in range(n_actions):
+		var tag: String = "seed %d act %d" % [seed, i]
+		var act: String = _do_random_action(cw)
+		_check(cw, "%s [%s]" % [tag, act])
+		if i % 50 == 49:
+			_check_roundtrip(cw, tag)
+		if cw.player.troops.is_empty() and cw.player.gold < 100:
+			cw.player.gold += 1500 # keep the run alive after a wipe
+
+
+func _do_random_action(cw: CampaignWorld) -> String:
+	# Resolve any pending prompt first, exactly as the view would.
+	if cw.pending_encounter_bandit_id != "":
+		var bid: String = cw.pending_encounter_bandit_id
+		if _rng.randf() < 0.25:
+			var r: Dictionary = cw.attempt_retreat_from_encounter(bid)
+			_bump("retreat_" + str(bool(r.get("ok", false))))
+			if cw.pending_encounter_bandit_id == bid and not bool(r.get("ok", false)):
+				if _rng.randf() < 0.5 and bool(cw.retreat_with_rearguard(bid).get("ok", false)):
+					_bump("rearguard")
+				else:
+					cw.resolve_auto_battle(bid, [] as Array[Dictionary])
+					_bump("fight_after_failed_retreat")
+			return "retreat"
+		var res: Dictionary = cw.resolve_auto_battle(bid, cw.get_initial_battle_groups_for_player())
+		_bump("auto_battle")
+		if cw.pending_encounter_bandit_id == bid:
+			cw.pending_encounter_bandit_id = ""
+			_bump("auto_battle_left_pending")
+		return "auto_battle " + str(res.get("outcome", res.get("winner", "?")))
+	if cw.pending_join_battle_id != "":
+		var obid: String = cw.pending_join_battle_id
+		if _rng.randf() < 0.5:
+			cw.decline_join_overworld_battle(obid)
+			_bump("join_declined")
+		else:
+			cw.resolve_auto_join_battle(obid, cw.get_initial_battle_groups_for_player())
+			_bump("join_fought")
+		if cw.pending_join_battle_id == obid:
+			cw.pending_join_battle_id = ""
+		return "join"
+	if cw.pending_settlement_id != "":
+		var sid: String = cw.pending_settlement_id
+		cw.pending_settlement_id = ""
+		return _settlement_actions(cw, cw.get_settlement(sid))
+
+	var roll: float = _rng.randf()
+	if roll < 0.35:
+		var s: CampaignSettlement = cw.settlements[_rng.randi_range(0, cw.settlements.size() - 1)]
+		cw.order_interact_settlement(s.id)
+		_advance(cw, 60.0)
+		return "travel_settlement"
+	elif roll < 0.55:
+		var b: CampaignParty = cw.find_nearest_weak_bandit(cw.player.pos)
+		if b != null:
+			cw.order_intercept_bandit(b.id)
+			_advance(cw, 40.0)
+			return "hunt_bandit"
+		return "no_bandit"
+	elif roll < 0.7:
+		var p: Vector2 = cw.player.pos + Vector2(_rng.randf_range(-60, 60), _rng.randf_range(-60, 60))
+		cw.order_move_to(p)
+		_advance(cw, 20.0)
+		return "wander"
+	elif roll < 0.8:
+		cw.set_waiting_in_camp(true)
+		_advance(cw, 15.0)
+		cw.set_waiting_in_camp(false)
+		return "camp"
+	elif roll < 0.92:
+		return _upgrade_some(cw)
+	else:
+		# Prisoner recruitment from the field
+		if not cw.player.prisoners.is_empty():
+			var pr: Dictionary = cw.player.prisoners[_rng.randi_range(0, cw.player.prisoners.size() - 1)]
+			var r: Dictionary = cw.recruit_prisoner_troop(String(pr.get("unit_id", "")), _rng.randi_range(1, 6))
+			_bump("prisoner_recruit_" + str(bool(r.get("ok", false))))
+		return "prisoner_recruit"
+
+
+func _advance(cw: CampaignWorld, max_real_s: float) -> void:
+	var t: float = 0.0
+	while t < max_real_s:
+		if not cw.is_time_flowing():
+			break
+		cw.step(0.1)
+		t += 0.1
+		if cw.pending_encounter_bandit_id != "" or cw.pending_join_battle_id != "" or cw.pending_settlement_id != "":
+			break
+		if not cw.player.is_moving and not cw.waiting_in_camp and cw.resting_settlement_id == "":
+			break
+
+
+func _upgrade_some(cw: CampaignWorld) -> String:
+	for st in cw.player.troops.duplicate():
+		var uid: String = String(st.get("unit_id", ""))
+		var ups: Array = cw.registry.get_unit(uid).get("upgrade_to", []) as Array
+		if ups.is_empty():
+			continue
+		var r: Dictionary = cw.upgrade_player_troop(uid, String(ups[_rng.randi_range(0, ups.size() - 1)]), _rng.randi_range(1, 10))
+		if bool(r.get("ok", false)):
+			_bump("upgrade_ok")
+			return "upgrade"
+	return "upgrade_none"
+
+
+func _settlement_actions(cw: CampaignWorld, s: CampaignSettlement) -> String:
+	if s == null:
+		return "settlement_null"
+	_bump("visit_" + s.kind)
+	var p: CampaignParty = cw.player
+	for _k in range(_rng.randi_range(1, 4)):
+		var r: float = _rng.randf()
+		if s.kind == "village" and r < 0.5:
+			cw.recruit_from_village(s.id, _rng.randi_range(1, 8))
+			_bump("recruit_village")
+		elif s.kind == "town" and r < 0.3 and not s.market_stock.is_empty():
+			var keys: Array = s.market_stock.keys()
+			cw.buy_item_from_town(s.id, String(keys[_rng.randi_range(0, keys.size() - 1)]), _rng.randi_range(1, 5))
+			_bump("buy")
+		elif s.kind == "town" and r < 0.5 and not p.inventory.is_empty():
+			var ik: Array = p.inventory.keys()
+			cw.sell_item_to_town(s.id, String(ik[_rng.randi_range(0, ik.size() - 1)]), _rng.randi_range(1, 5))
+			_bump("sell")
+		elif s.kind == "town" and r < 0.6 and not s.tavern_mercenaries.is_empty():
+			cw.hire_tavern_mercenary(s.id, _rng.randi_range(0, s.tavern_mercenaries.size() - 1), _rng.randi_range(1, 10))
+			_bump("merc")
+		elif s.kind == "town" and r < 0.68 and not s.tavern_companions.is_empty():
+			var h: CampaignHero = s.tavern_companions[0]
+			if bool(cw.hire_tavern_companion(s.id, h.id).get("ok", false)):
+				_bump("companion_hired")
+		elif s.kind == "town" and r < 0.76:
+			cw.ransom_all_prisoners_at_town(s.id)
+			_bump("ransom")
+		elif s.kind == "town" and r < 0.84:
+			if cw.active_bounty.is_empty():
+				cw.accept_town_bounty(s.id)
+			else:
+				cw.turn_in_bounty(s.id)
+			_bump("bounty")
+		elif s.kind == "town" and r < 0.9:
+			if bool(cw.start_resting_in_town(s.id).get("ok", false)):
+				_bump("rest")
+				_advance(cw, 10.0)
+				cw.stop_resting()
+		elif r < 0.95 and p.heroes.size() > 1 and _rng.randf() < 0.3:
+			var hh: CampaignHero = p.heroes[p.heroes.size() - 1]
+			if not hh.is_player:
+				cw.dismiss_companion(hh.id)
+				_bump("dismiss")
+	return "settlement_" + s.kind
+
+
+func _check(cw: CampaignWorld, tag: String) -> void:
+	var p: CampaignParty = cw.player
+	if p.gold < 0:
+		_fails.append("%s gold<0 (%d)" % [tag, p.gold])
+	var cap: float = cw.get_player_morale_cap()
+	if p.morale < -0.001 or p.morale > cap + 0.001:
+		_fails.append("%s morale %.2f outside [0,%.1f]" % [tag, p.morale, cap])
+	var seen: Dictionary = {}
+	var total: int = 0
+	for st in p.troops:
+		var uid: String = String(st.get("unit_id", ""))
+		var c: int = int(st.get("count", 0))
+		var w: int = int(st.get("wounded", 0))
+		total += c
+		if c <= 0 or w < 0 or w > c or int(st.get("xp", 0)) < 0:
+			_fails.append("%s bad stack %s" % [tag, str(st)])
+		if cw.registry.get_unit(uid).is_empty():
+			_fails.append("%s unknown unit %s" % [tag, uid])
+		if seen.has(uid):
+			_fails.append("%s duplicate stack %s" % [tag, uid])
+		seen[uid] = true
+	var limit: int = p.get_party_limit(cw.rules, cw.get_player_modifiers())
+	if total + p.heroes.size() > limit + 1 and total > limit:
+		_fails.append("%s party %d (+%d heroes) over limit %d" % [tag, total, p.heroes.size(), limit])
+	for pr in p.prisoners:
+		if int(pr.get("count", 0)) <= 0:
+			_fails.append("%s bad prisoner %s" % [tag, str(pr)])
+	for k in p.inventory.keys():
+		if int(p.inventory[k]) <= 0:
+			_fails.append("%s inventory %s=%s" % [tag, str(k), str(p.inventory[k])])
+	var hero_ids: Dictionary = {}
+	for h in p.heroes:
+		hero_ids[h.id] = true
+	if p.heroes.is_empty() or not p.heroes[0].is_player:
+		_fails.append("%s player hero missing / not first" % tag)
+	for role in p.party_roles.keys():
+		var hid: String = String(p.party_roles[role])
+		if hid != "" and not hero_ids.has(hid):
+			_fails.append("%s role %s -> missing hero %s" % [tag, role, hid])
+	for hid2 in p.battle_heroes_pref:
+		if not hero_ids.has(hid2):
+			_fails.append("%s battle_heroes_pref has missing hero %s" % [tag, hid2])
+	if p.battle_commander_hero_id != "" and not hero_ids.has(p.battle_commander_hero_id):
+		_fails.append("%s commander missing hero %s" % [tag, p.battle_commander_hero_id])
+	for g in p.battle_groups_pref:
+		for gu in (g.get("units", []) as Array) if g.has("units") else []:
+			pass
+	for s in cw.settlements:
+		if s.recruits_available < 0:
+			_fails.append("%s %s recruits %d" % [tag, s.id, s.recruits_available])
+		for mk in s.market_stock.keys():
+			if int(s.market_stock[mk]) < 0:
+				_fails.append("%s %s stock %s=%d" % [tag, s.id, str(mk), int(s.market_stock[mk])])
+	for party in cw.bandits + cw.lords + cw.caravans:
+		for st2 in party.troops:
+			var c2: int = int(st2.get("count", 0))
+			var w2: int = int(st2.get("wounded", 0))
+			if c2 <= 0 or w2 < 0 or w2 > c2:
+				_fails.append("%s NPC %s bad stack %s" % [tag, party.id, str(st2)])
+				break
+		if party.gold < 0:
+			_fails.append("%s NPC %s gold %d" % [tag, party.id, party.gold])
+	if not is_finite(p.pos.x) or not is_finite(p.pos.y):
+		_fails.append("%s player pos NaN" % tag)
+	elif not cw.terrain.is_passable(p.pos.x, p.pos.y):
+		_bump("player_on_impassable")
+
+
+func _check_roundtrip(cw: CampaignWorld, tag: String) -> void:
+	var d1: Variant = JSON.parse_string(JSON.stringify(cw.to_dict()))
+	var cw2: CampaignWorld = CampaignWorld.new()
+	if not cw2.load_from_dict(d1 as Dictionary, cw.registry):
+		_fails.append("%s load_from_dict failed" % tag)
+		return
+	var d2: Variant = JSON.parse_string(JSON.stringify(cw2.to_dict()))
+	var diffs: Array[String] = []
+	_diff(d1, d2, "", diffs)
+	for df in diffs.slice(0, 6):
+		_fails.append("%s roundtrip %s" % [tag, df])
+	_bump("roundtrip")
+
+
+func _diff(a: Variant, b: Variant, path: String, out: Array[String]) -> void:
+	if out.size() >= 12:
+		return
+	if a is Dictionary and b is Dictionary:
+		var da: Dictionary = a
+		var db: Dictionary = b
+		for k in da.keys():
+			if not db.has(k):
+				out.append("%s/%s missing after load (was %s)" % [path, str(k), str(da[k]).left(80)])
+			else:
+				_diff(da[k], db[k], "%s/%s" % [path, str(k)], out)
+		for k2 in db.keys():
+			if not da.has(k2):
+				out.append("%s/%s added after load" % [path, str(k2)])
+	elif a is Array and b is Array:
+		var aa: Array = a
+		var ab: Array = b
+		if aa.size() != ab.size():
+			out.append("%s size %d -> %d" % [path, aa.size(), ab.size()])
+			return
+		for i in range(aa.size()):
+			_diff(aa[i], ab[i], "%s[%d]" % [path, i], out)
+	elif (a is float or a is int) and (b is float or b is int):
+		if absf(float(a) - float(b)) > 0.001 * maxf(1.0, absf(float(a))):
+			out.append("%s %s -> %s" % [path, str(a), str(b)])
+	elif str(a) != str(b):
+		out.append("%s %s -> %s" % [path, str(a).left(80), str(b).left(80)])

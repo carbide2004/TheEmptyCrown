@@ -334,10 +334,25 @@ func _test_6_bandit_ai_chase_flee_and_encounter() -> void:
 	cw.step(0.05)
 	ok = _assert_true(cw.pending_encounter_bandit_id == b_weak.id, "Encounter did not trigger!") and ok
 
-	# Retreat clears encounter and sets cooldown
+	# Retreat can fail against a pursuing enemy: then the encounter stays pending, a second attempt is
+	# refused, and leaving a rearguard always breaks away (rearguard captured by the enemy).
+	var pv: Dictionary = cw.get_retreat_preview(b_weak.id)
+	ok = _assert_true(bool(pv["pursuit"]) and float(pv["chance"]) > 0.0 and float(pv["chance"]) < 1.0, "Strong chaser should pursue with a partial escape chance: %s" % str(pv)) and ok
 	var ret: Dictionary = cw.attempt_retreat_from_encounter(b_weak.id)
-	ok = _assert_true(bool(ret.get("ok", false)) and cw.pending_encounter_bandit_id.is_empty(), "Retreat failed") and ok
+	if not bool(ret.get("ok", false)):
+		ok = _assert_true(bool(ret.get("caught", false)) and cw.pending_encounter_bandit_id == b_weak.id, "Failed retreat must keep the encounter pending") and ok
+		var again: Dictionary = cw.attempt_retreat_from_encounter(b_weak.id)
+		ok = _assert_true(not bool(again.get("ok", true)), "Second retreat attempt must be refused once caught") and ok
+		var troops_before: int = cw.player.get_total_troops()
+		var pris_before: int = b_weak.get_total_prisoners()
+		var rg: Dictionary = cw.retreat_with_rearguard(b_weak.id)
+		ok = _assert_true(bool(rg.get("ok", false)) and int(rg["lost"]) > 0 and cw.player.get_total_troops() == troops_before - int(rg["lost"]), "Rearguard should cost troops: %s" % str(rg)) and ok
+		ok = _assert_true(b_weak.get_total_prisoners() == pris_before + int(rg["lost"]), "Rearguard should be captured by the enemy") and ok
+	ok = _assert_true(cw.pending_encounter_bandit_id.is_empty() and cw.retreat_failed_bandit_id.is_empty(), "Escape should clear the encounter") and ok
 	ok = _assert_true(cw.player.encounter_cooldown > 1.0, "Retreat should apply encounter cooldown") and ok
+	# A much weaker enemy never pursues: free escape
+	b_weak.troops = [{"unit_id": "outlaw_looter", "count": 1, "wounded": 0, "xp": 0}]
+	ok = _assert_true(not bool(cw.get_retreat_preview(b_weak.id)["pursuit"]), "A hopeless enemy should not pursue") and ok
 	_record("Test 6 (Bandit AI Chase/Flee & Encounter)", ok, "flee=ok, chase=ok, encounter+retreat=ok")
 
 
