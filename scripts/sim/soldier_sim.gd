@@ -38,6 +38,7 @@ var knockback: Vector2 = Vector2.ZERO
 var hit_flash: float = 0.0
 var attack_lunge: float = 0.0
 var attack_dir: Vector2 = Vector2.RIGHT
+var last_attack_kind: int = 0 # 0 = melee/charge, 1 = bow/crossbow, 2 = thrown
 var anim_phase: float = 0.0
 var death_time: float = 0.0
 

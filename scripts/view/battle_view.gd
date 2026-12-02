@@ -553,11 +553,12 @@ func _spawn_soldier_visual(
 	if _shadows_mm != null and shadow_idx >= 0 and shadow_idx < _shadows_mm.instance_count:
 		_shadows_mm.set_instance_transform(shadow_idx, Transform3D(sh_basis, Vector3(s.pos.x, y + 0.04, s.pos.y)))
 
-	# Paper-soldier Sprite3D anchored cleanly at feet (single-pass ALPHA_CUT_DISCARD + contact shadow = 5x faster GPU)
+	# Paper-soldier Sprite3D anchored cleanly at feet (manual Y-billboard in _sync_soldier_visuals
+	# so local Z roll/tilt animations — gallop rock, charge lean, melee chop, hit recoil — actually render!)
 	var sprite: Sprite3D = Sprite3D.new()
 	sprite.texture = tex
 	sprite.centered = true
-	sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	sprite.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	sprite.alpha_scissor_threshold = 0.42
 	sprite.shaded = true
@@ -599,6 +600,7 @@ func _spawn_soldier_visual(
 		"dead_switched": false,
 		"dead_settled": false,
 		"dust_timer": 0.0,
+		"streak_timer": 0.0,
 		"base_modulate": Color(1.06, 1.02, 0.94, 1.0) if s.is_commander else Color.WHITE,
 	}
 
@@ -1255,6 +1257,17 @@ func _pick_squad_near_world(world_xz: Vector2, team: int, max_dist: float) -> Sq
 
 func _sync_soldier_visuals(delta: float) -> void:
 	var cam_right_2d: Vector2 = rts_camera.get_camera_right_2d()
+	var cam_yaw_y: float = 0.0
+	if rts_camera != null and rts_camera.camera != null:
+		var cbz: Vector3 = rts_camera.camera.global_basis.z
+		cam_yaw_y = atan2(cbz.x, cbz.z)
+	var braced_pike_squads: Dictionary = {}
+	var ranged_squads: Dictionary = {}
+	for sq in world.squads:
+		if sq.is_braced() and float(sq.unit_def.get("anti_cavalry_mult", 1.0)) >= 1.65:
+			braced_pike_squads[sq.id] = true
+		if sq.is_ranged() and sq.has_ammo():
+			ranged_squads[sq.id] = true
 	var hidden_shadow_xf: Transform3D = Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -50.0, 0.0))
 
 	for s in world.all_soldiers:
@@ -1337,35 +1350,125 @@ func _sync_soldier_visuals(delta: float) -> void:
 		var breath: float = sin(s.anim_phase * 0.9) * 0.024
 		var bob_y: float = 0.0
 		var tilt_z: float = 0.0
+		var sx_mult: float = 1.0 - breath * 0.5
+		var sy_mult: float = 1.0 + breath
 
 		if s.mounted:
-			# Cavalry gallop bounce & aggressive charge lean
+			# Cavalry gallop bounce (natural ~2.2 strides/s, subtle saddle rock + steady forward charge lean)
 			if speed > 0.4:
-				bob_y = absf(sin(s.anim_phase * 2.3)) * clampf(speed * 0.055, 0.0, 0.36)
-				tilt_z = sin(s.anim_phase * 2.3) * 0.06 - safe_flip * clampf(s.charge_momentum * 0.18, 0.0, 0.18)
-			# Spawn hoof dust (snow puffs in snow, golden sand in desert) while galloping/charging fast
+				var cav_cyc: float = s.anim_phase * 0.62
+				bob_y = absf(sin(cav_cyc)) * clampf(speed * 0.040, 0.0, 0.34)
+				tilt_z = sin(cav_cyc) * clampf(speed * 0.0055, 0.0, 0.045)
+			if s.charge_momentum > 0.18:
+				var cm: float = clampf(s.charge_momentum, 0.0, 1.0)
+				tilt_z -= safe_flip * cm * 0.24
+				sx_mult *= (1.0 + cm * 0.07)
+				sy_mult *= (1.0 - cm * 0.04)
+			# Spawn hoof dust (snow puffs in snow, golden sand in desert) while galloping/charging
 			var dtimer: float = float(v["dust_timer"]) - delta
-			if (s.charge_momentum > 0.48 or speed > 7.8) and dtimer <= 0.0:
-				dtimer = 0.14
-				var puff_col: Color = Color(0.68, 0.62, 0.50, 0.55)
+			if (s.charge_momentum > 0.25 or speed > 5.8) and dtimer <= 0.0:
+				dtimer = 0.10 if s.charge_momentum > 0.55 else 0.15
+				var puff_col: Color = Color(0.68, 0.62, 0.50, 0.58)
 				if world.terrain.is_in_snow(s.pos.x, s.pos.y):
-					puff_col = Color(0.86, 0.91, 0.96, 0.62)
+					puff_col = Color(0.86, 0.91, 0.96, 0.64)
 				elif world.terrain.is_in_desert(s.pos.x, s.pos.y):
-					puff_col = Color(0.88, 0.74, 0.46, 0.58)
-				vfx_view.spawn_dust_puff(Vector3(s.pos.x, ground_y + 0.25, s.pos.y), 0.55, puff_col)
+					puff_col = Color(0.88, 0.74, 0.46, 0.60)
+				vfx_view.spawn_dust_puff(Vector3(s.pos.x, ground_y + 0.26, s.pos.y), 0.68 if s.charge_momentum > 0.55 else 0.52, puff_col)
 			v["dust_timer"] = dtimer
+			# Periodic couched-lance charge speed streaks behind fast-charging horsemen
+			var stimer: float = float(v.get("streak_timer", 0.0)) - delta
+			if s.charge_momentum > 0.55 and speed > 6.0 and stimer <= 0.0:
+				stimer = 0.22
+				var vdir: Vector2 = s.vel.normalized()
+				var trail_pos: Vector3 = Vector3(s.pos.x - vdir.x * 0.7, ground_y + 1.25, s.pos.y - vdir.y * 0.7)
+				var streak_col: Color = Color(0.96, 0.90, 0.72, 0.72) if s.team == 0 else Color(0.96, 0.78, 0.62, 0.68)
+				vfx_view.spawn_charge_streak(trail_pos, vdir, streak_col, 0.92)
+			v["streak_timer"] = stimer
 		else:
-			# Infantry marching bob + playful side-tilt wobble
+			# Infantry grounded marching stride (~1.9 footsteps/s) + subtle weighty shoulder sway
 			if speed > 0.35:
-				bob_y = absf(sin(s.anim_phase * 2.15)) * clampf(speed * 0.052, 0.0, 0.22)
-				tilt_z = sin(s.anim_phase * 2.15) * clampf(speed * 0.030, 0.0, 0.12)
+				var inf_cyc: float = s.anim_phase * 0.62
+				bob_y = absf(sin(inf_cyc)) * clampf(speed * 0.036, 0.0, 0.16)
+				tilt_z = sin(inf_cyc) * clampf(speed * 0.015, 0.0, 0.065)
+			elif braced_pike_squads.has(s.squad_id):
+				# Braced anti-cavalry pike wall hunkers down with forward pike set
+				sy_mult *= 0.93
+				sx_mult *= 1.05
+				tilt_z -= safe_flip * 0.11
 
-		# Melee attack lunge offset + snap lean
+		# Attack animations separated cleanly by weapon class:
+		# 0 = melee/charge chop & thrust, 1 = bow/crossbow draw-release recoil, 2 = thrown axe/javelin hurl
 		var lunge_offset: Vector3 = Vector3.ZERO
 		if s.attack_lunge > 0.01:
-			var l_amt: float = sin(s.attack_lunge * PI) * (0.48 if s.mounted else 0.34)
-			lunge_offset = Vector3(s.attack_dir.x * l_amt, 0.0, s.attack_dir.y * l_amt)
-			tilt_z -= safe_flip * s.attack_lunge * 0.20
+			var hero_m: float = 1.22 if (s.is_hero or s.is_commander) else 1.0
+			if s.last_attack_kind == 1:
+				# Bow / Crossbow / Horse Archer crisp loose + upward-back recoil kick
+				if s.attack_lunge > 0.30:
+					var rt: float = (s.attack_lunge - 0.30) / 0.70
+					var kick: float = sin(rt * PI)
+					var kick_d: float = -0.32 * kick * hero_m
+					lunge_offset = Vector3(s.attack_dir.x * kick_d, 0.0, s.attack_dir.y * kick_d)
+					tilt_z += safe_flip * kick * 0.25
+					bob_y += kick * 0.13 * hero_m
+					sy_mult *= (1.0 + kick * 0.09)
+					sx_mult *= (1.0 - kick * 0.06)
+				else:
+					var settle_r: float = s.attack_lunge / 0.30
+					tilt_z += safe_flip * settle_r * 0.06
+			elif s.last_attack_kind == 2:
+				# Throwing axe / javelin: quick coil-back -> forward hurl lunge
+				if s.attack_lunge > 0.74:
+					var tw: float = sin(((1.0 - s.attack_lunge) / 0.26) * PI)
+					tilt_z += safe_flip * tw * 0.24
+					lunge_offset = Vector3(-s.attack_dir.x * 0.16 * tw, 0.0, -s.attack_dir.y * 0.16 * tw)
+				elif s.attack_lunge > 0.18:
+					var tp: float = sin(((s.attack_lunge - 0.18) / 0.56) * PI)
+					var throw_d: float = tp * 0.58 * hero_m
+					lunge_offset = Vector3(s.attack_dir.x * throw_d, 0.0, s.attack_dir.y * throw_d)
+					tilt_z -= safe_flip * tp * 0.32
+					bob_y += tp * 0.16 * hero_m
+					sx_mult *= (1.0 + tp * 0.08)
+					sy_mult *= (1.0 - tp * 0.05)
+			else:
+				# Melee & Mounted Strike: snappy Wind-Up -> Forward Chop/Thrust -> Settle
+				if s.attack_lunge > 0.76:
+					# Crisp pull-back / horse rear-up wind-up
+					var wu: float = (1.0 - s.attack_lunge) / 0.24
+					var wu_arc: float = sin(wu * PI)
+					var pull_d: float = -0.18 * wu_arc * hero_m
+					lunge_offset = Vector3(s.attack_dir.x * pull_d, 0.0, s.attack_dir.y * pull_d)
+					tilt_z += safe_flip * wu_arc * (0.28 if s.mounted else 0.24)
+					bob_y += wu_arc * (0.32 if s.mounted else 0.08) * hero_m
+					sy_mult *= (1.0 + wu_arc * 0.07)
+				elif s.attack_lunge > 0.16:
+					# Explosive forward strike lunge + chop/lance lean + squash-stretch
+					var st_t: float = (s.attack_lunge - 0.16) / 0.60
+					var peak: float = sin(st_t * PI)
+					var l_amt: float = peak * (1.08 if s.mounted else 0.72) * hero_m
+					lunge_offset = Vector3(s.attack_dir.x * l_amt, 0.0, s.attack_dir.y * l_amt)
+					tilt_z -= safe_flip * peak * (0.42 if s.mounted else 0.38)
+					bob_y += peak * (0.28 if s.mounted else 0.16) * hero_m
+					sx_mult *= (1.0 + peak * 0.11)
+					sy_mult *= (1.0 - peak * 0.07)
+				else:
+					# Smooth settle back into guard stance
+					var set_t: float = s.attack_lunge / 0.16
+					var l_res: float = set_t * 0.14
+					lunge_offset = Vector3(s.attack_dir.x * l_res, 0.0, s.attack_dir.y * l_res)
+					tilt_z -= safe_flip * set_t * 0.08
+		elif ranged_squads.has(s.squad_id) and s.recent_fire_timer > 0.0 and (not s.in_melee) and speed < 0.5 and s.attack_timer > 0.0 and s.attack_timer < 0.45:
+			# Subtle bow-draw / crossbow-aim tension lean just before loosing the next volley
+			var draw_t: float = clampf(1.0 - s.attack_timer / 0.45, 0.0, 1.0)
+			tilt_z -= safe_flip * draw_t * 0.09
+			sx_mult *= (1.0 + draw_t * 0.04)
+			sy_mult *= (1.0 - draw_t * 0.03)
+
+		# Hit Recoil Flinch (visible backward stagger + brief squash on taking damage)
+		if s.hit_flash > 0.05:
+			var hf: float = clampf(s.hit_flash, 0.0, 1.0)
+			tilt_z += safe_flip * hf * 0.24
+			sx_mult *= (1.0 + hf * 0.10)
+			sy_mult *= (1.0 - hf * 0.10)
 
 		# Stunned (Breach Shock / Boulder Knockback) fast dizzy side-wobble + amber daze tint
 		var base_mod: Color = v["base_modulate"] as Color
@@ -1376,8 +1479,8 @@ func _sync_soldier_visuals(delta: float) -> void:
 			base_mod = base_mod.lerp(Color(1.42, 1.04, 0.42, 1.0), 0.65)
 
 		sprite.position = Vector3(lunge_offset.x, bob_y, lunge_offset.z)
-		sprite.scale = Vector3(absf(safe_flip) * (1.0 - breath * 0.5), 1.0 + breath, 1.0)
-		sprite.rotation = Vector3(0.0, 0.0, tilt_z)
+		sprite.scale = Vector3(absf(safe_flip) * sx_mult, sy_mult, 1.0)
+		sprite.rotation = Vector3(0.0, cam_yaw_y, tilt_z)
 
 		# Hit flash modulate (bright warm flash on taking damage)
 		if s.hit_flash > 0.01:
@@ -1534,22 +1637,40 @@ func _format_squad_banner_text(sq: SquadSim, alive_n: int, c: Vector2, gy: float
 func _consume_sim_events() -> void:
 	for hit in world.recent_melee_hits:
 		var pos: Vector3 = hit["pos"] as Vector3
+		var hit_dir: Vector2 = hit.get("dir", Vector2.RIGHT) as Vector2
 		var blocked: bool = bool(hit.get("blocked", false))
 		var canopy_blocked: bool = bool(hit.get("canopy_blocked", false))
 		var heavy: bool = bool(hit.get("heavy", false))
-		var col: Color = Color(0.45, 0.78, 0.36, 0.92) if canopy_blocked else (Color(1.0, 0.85, 0.35, 0.95) if blocked else (Color(1.0, 0.45, 0.30, 0.95) if heavy else Color(0.95, 0.94, 0.86, 0.85)))
-		vfx_view.spawn_slash(pos, col, 1.35 if heavy else 0.95)
+		var style: String = String(hit.get("style", "slash"))
+		if canopy_blocked:
+			vfx_view.spawn_slash(pos, Color(0.45, 0.78, 0.36, 0.92), 0.88, hit_dir, "block")
+		elif blocked:
+			vfx_view.spawn_slash(pos, Color(1.0, 0.88, 0.38, 0.96), 1.20 if heavy else 1.02, hit_dir, "block")
+		elif style == "cleave":
+			vfx_view.spawn_slash(pos, Color(1.0, 0.56, 0.28, 0.96), 1.55, hit_dir, "cleave")
+			vfx_view.spawn_slash(pos + Vector3(0.0, 0.15, 0.0), Color(1.0, 0.88, 0.48, 0.88), 1.05, hit_dir, "block")
+		elif style == "thrust":
+			var t_col: Color = Color(1.0, 0.74, 0.38, 0.96) if heavy else Color(0.95, 0.95, 0.88, 0.92)
+			vfx_view.spawn_slash(pos, t_col, 1.38 if heavy else 1.12, hit_dir, "thrust")
+		else:
+			var s_col: Color = Color(1.0, 0.50, 0.32, 0.95) if heavy else Color(0.96, 0.94, 0.86, 0.90)
+			vfx_view.spawn_slash(pos, s_col, 1.38 if heavy else 1.08, hit_dir, "slash")
 
 	for ch in world.recent_charge_impacts:
 		var pos: Vector3 = ch["pos"] as Vector3
+		var cdir: Vector2 = ch.get("dir", Vector2.RIGHT) as Vector2
 		var countered: bool = bool(ch.get("countered", false))
 		if countered:
-			vfx_view.spawn_ground_ring(Vector3(pos.x, pos.y - 0.85, pos.z), Color(0.38, 0.90, 0.55), 3.6, 0.5)
-			vfx_view.spawn_slash(pos, Color(0.85, 1.0, 0.72), 1.8)
+			vfx_view.spawn_ground_ring(Vector3(pos.x, pos.y - 0.85, pos.z), Color(0.38, 0.92, 0.56), 3.9, 0.52)
+			vfx_view.spawn_slash(pos, Color(0.84, 1.0, 0.72, 0.98), 1.85, cdir, "thrust")
+			vfx_view.spawn_slash(pos, Color(1.0, 0.92, 0.48, 0.95), 1.35, cdir, "block")
 		else:
-			vfx_view.spawn_ground_ring(Vector3(pos.x, pos.y - 0.85, pos.z), Color(1.0, 0.65, 0.24), 4.2, 0.55)
-			vfx_view.spawn_dust_puff(pos, 1.15)
-			vfx_view.spawn_dust_puff(pos + Vector3(0.7, 0.1, -0.5), 0.9)
+			vfx_view.spawn_ground_ring(Vector3(pos.x, pos.y - 0.85, pos.z), Color(1.0, 0.65, 0.24), 4.6, 0.58)
+			vfx_view.spawn_slash(pos + Vector3(0.0, 0.15, 0.0), Color(1.0, 0.76, 0.34, 0.98), 1.95, cdir, "thrust")
+			vfx_view.spawn_charge_streak(pos + Vector3(0.0, 0.25, 0.0), cdir, Color(1.0, 0.86, 0.48, 0.90), 1.45)
+			vfx_view.spawn_dust_puff(pos, 1.25)
+			vfx_view.spawn_dust_puff(pos + Vector3(0.75, 0.12, -0.55), 0.98)
+			vfx_view.spawn_dust_puff(pos + Vector3(-0.65, 0.10, 0.50), 0.88)
 
 	# Consume Assault Ladder siege events
 	for sev in world.recent_siege_events:

@@ -43,6 +43,7 @@ func resolve_cavalry_charge_impact(world: Variant, attacker: SoldierSim, atk_sq:
 		attacker.stamina = maxf(0.0, attacker.stamina - 4.0)
 		defender.attack_lunge = 1.0
 		defender.attack_dir = to_attacker
+		defender.last_attack_kind = 0
 
 		# Morale shock to the impaled cavalry squad
 		var counter_shock: float = 5.0
@@ -101,6 +102,7 @@ func resolve_cavalry_charge_impact(world: Variant, attacker: SoldierSim, atk_sq:
 
 	attacker.attack_lunge = 1.0
 	attacker.attack_dir = push_dir
+	attacker.last_attack_kind = 0
 	attacker.charge_momentum *= 0.32
 	attacker.impact_cooldown = 1.2
 	attacker.stamina = maxf(0.0, attacker.stamina - 3.5)
@@ -204,6 +206,7 @@ func resolve_melee_attack(world: Variant, attacker: SoldierSim, atk_sq: SquadSim
 
 	attacker.attack_lunge = 1.0
 	attacker.attack_dir = (defender.pos - attacker.pos).normalized()
+	attacker.last_attack_kind = 0
 	attacker.stamina = maxf(0.0, attacker.stamina - 1.1)
 
 	# Track flank/rear morale pressure
@@ -215,11 +218,14 @@ func resolve_melee_attack(world: Variant, attacker: SoldierSim, atk_sq: SquadSim
 		def_sq.shock_penalty = minf(42.0, def_sq.shock_penalty + 1.1)
 
 	var mid_pos: Vector2 = attacker.pos.lerp(defender.pos, 0.65)
+	var is_pike_or_lance: bool = attacker.mounted or float(atk_sq.unit_def.get("anti_cavalry_mult", 1.0)) >= 1.65
+	var hit_style: String = "cleave" if (atk_sq.is_hero_squad and not atk_sq.is_ranged()) else ("thrust" if is_pike_or_lance else "slash")
 	world.push_event(world.recent_melee_hits, {
-		"pos": Vector3(mid_pos.x, terrain.get_height(mid_pos.x, mid_pos.y) + (1.3 if attacker.mounted else 1.0), mid_pos.y),
+		"pos": Vector3(mid_pos.x, terrain.get_height(mid_pos.x, mid_pos.y) + (1.35 if attacker.mounted else 1.05), mid_pos.y),
 		"dir": attacker.attack_dir,
 		"blocked": blocked,
-		"heavy": dir_mult >= 1.5 or attacker.mounted,
+		"heavy": dir_mult >= 1.5 or attacker.mounted or atk_sq.is_hero_squad,
+		"style": hit_style,
 		"team": attacker.team,
 	})
 
@@ -361,7 +367,8 @@ func try_launch_projectile(
 		shooter.thrown_ammo = maxi(0, shooter.thrown_ammo - 1)
 		shooter.stamina = maxf(0.0, shooter.stamina - 2.2)
 		shooter.recent_fire_timer = 1.1
-		shooter.attack_lunge = 0.65
+		shooter.attack_lunge = 1.0
+		shooter.last_attack_kind = 2
 	else:
 		var role_str: String = String(udef.get("role", ""))
 		p.damage = float(udef.get("attack_damage", 20.0)) * elev_mult
@@ -370,7 +377,8 @@ func try_launch_projectile(
 		shooter.ammo = maxi(0, shooter.ammo - 1)
 		shooter.stamina = maxf(0.0, shooter.stamina - 2.0)
 		shooter.recent_fire_timer = 1.6
-		shooter.attack_lunge = 0.45
+		shooter.attack_lunge = 1.0
+		shooter.last_attack_kind = 1
 
 	world.projectiles.append(p)
 	world.push_event(world.recent_ranged_shots, {"pos": start_pos, "kind": p.kind})

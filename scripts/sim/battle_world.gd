@@ -558,8 +558,8 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 		if s.exited_map:
 			continue
 
-		s.hit_flash = maxf(0.0, s.hit_flash - dt * 5.0)
-		s.attack_lunge = maxf(0.0, s.attack_lunge - dt * 5.5)
+		s.hit_flash = maxf(0.0, s.hit_flash - dt * 4.5)
+		s.attack_lunge = maxf(0.0, s.attack_lunge - dt * 3.4)
 		s.attack_timer = maxf(0.0, s.attack_timer - dt)
 		s.thrown_timer = maxf(0.0, s.thrown_timer - dt)
 		s.recent_fire_timer = maxf(0.0, s.recent_fire_timer - dt)
