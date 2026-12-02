@@ -111,13 +111,21 @@ func _setup_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.78
+	env.ambient_light_energy = 0.62
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.05
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.70, 0.72, 0.68)
-	env.fog_density = 0.00075
+	env.fog_light_color = Color(0.72, 0.72, 0.66)
+	env.fog_density = 0.0009
 	env.fog_sky_affect = 0.35
+	# Diorama depth: contact shadows under miniatures + a gritty, slightly warm illustration grade
+	env.ssao_enabled = true
+	env.ssao_radius = 1.6
+	env.ssao_intensity = 1.8
+	env.ssao_power = 1.4
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 0.94
+	env.adjustment_contrast = 1.08
 
 	_world_env = WorldEnvironment.new()
 	_world_env.name = "CampaignWorldEnv"
@@ -127,11 +135,11 @@ func _setup_environment() -> void:
 	_sun_light = DirectionalLight3D.new()
 	_sun_light.name = "SunLight"
 	_sun_light.light_color = Color(1.0, 0.92, 0.78)
-	_sun_light.light_energy = 1.50
+	_sun_light.light_energy = 1.75
 	_sun_light.shadow_enabled = true
 	_sun_light.shadow_bias = 0.06
 	_sun_light.directional_shadow_max_distance = 380.0
-	_sun_light.rotation_degrees = Vector3(-42.0, -35.0, 0.0)
+	_sun_light.rotation_degrees = Vector3(-36.0, -35.0, 0.0)
 	add_child(_sun_light)
 
 
