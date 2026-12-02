@@ -7,6 +7,7 @@ var finished: bool = false
 var winner_team: int = -1
 var elapsed_time: float = 0.0
 var team_factions: Dictionary = {}
+var team_display_names: Dictionary = {}
 ## Per-team aggregates: {team_id: {initial, survivors, casualties, routed, kills, xp}}
 var team_totals: Dictionary = {}
 ## Per-squad detailed stats
@@ -19,6 +20,7 @@ func to_dict() -> Dictionary:
 		"winner_team": winner_team,
 		"elapsed_time": elapsed_time,
 		"team_factions": team_factions.duplicate(true),
+		"team_display_names": team_display_names.duplicate(true),
 		"team_totals": team_totals.duplicate(true),
 		"squad_results": squad_results.duplicate(true),
 	}

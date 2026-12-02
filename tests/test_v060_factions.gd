@@ -315,8 +315,8 @@ func _test_4_throwing_axes_and_javelins() -> void:
 	var s_jav: BattleSetup = BattleSetup.new()
 	s_jav.scene_params = _make_flat_params(104729, "desert")
 	s_jav.team_factions = {0: "solari", 1: "aurelia"}
-	s_jav.add_squad(0, "solari_guard", 20, Vector2(-8.0, 20.0), Vector2(0.0, -1.0), false, "shield_wall")
-	s_jav.add_squad(0, "solari_skirmisher", 16, Vector2(8.0, 20.0), Vector2(0.0, -1.0), false, "loose")
+	s_jav.add_squad(0, "solari_guard", 20, Vector2(-7.0, 17.5), Vector2(0.0, -1.0), false, "shield_wall")
+	s_jav.add_squad(0, "solari_skirmisher", 16, Vector2(7.0, 18.5), Vector2(0.0, -1.0), false, "loose")
 	s_jav.add_squad(1, "aurelia_knight", 12, Vector2(0.0, 0.0), Vector2(0.0, 1.0), false, "wedge")
 
 	var w_jav: BattleWorld = BattleWorld.new()

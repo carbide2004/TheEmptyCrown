@@ -364,8 +364,12 @@ func setup_for_battle(world: BattleWorld, unit_textures: Dictionary) -> void:
 	var c0_sec: Color = Color.from_string(String(f0.get("secondary_color", "#D4A338")), COLOR_BORDER_GOLD)
 	var c1_sec: Color = Color.from_string(String(f1.get("secondary_color", "#C8D1D9")), Color(0.75, 0.82, 0.78))
 
-	var t0_name: String = String(f0.get("name_zh", "奥瑞恩王国"))
-	var t1_name: String = String(f1.get("name_zh", "格雷石共和国"))
+	var t0_name: String = String(world.setup.team_display_names.get(0, "")).strip_edges()
+	if t0_name.is_empty():
+		t0_name = String(f0.get("name_zh", "奥瑞恩王国"))
+	var t1_name: String = String(world.setup.team_display_names.get(1, "")).strip_edges()
+	if t1_name.is_empty():
+		t1_name = String(f1.get("name_zh", "格雷石共和国"))
 	_team0_base_name = t0_name
 	_last_ai_takeover_tier = -1
 	if world.get_ai_difficulty(0) > 0:
@@ -587,8 +591,12 @@ func show_result_modal(result: BattleResult, registry: DataRegistry) -> void:
 
 	var f0_id: String = String(result.team_factions.get(0, "aurelia"))
 	var f1_id: String = String(result.team_factions.get(1, "greystone"))
-	var f0_name: String = String(registry.get_faction(f0_id).get("name_zh", "奥瑞恩王国"))
-	var f1_name: String = String(registry.get_faction(f1_id).get("name_zh", "格雷石共和国"))
+	var f0_name: String = String(result.team_display_names.get(0, "")).strip_edges()
+	if f0_name.is_empty():
+		f0_name = String(registry.get_faction(f0_id).get("name_zh", "奥瑞恩王国"))
+	var f1_name: String = String(result.team_display_names.get(1, "")).strip_edges()
+	if f1_name.is_empty():
+		f1_name = String(registry.get_faction(f1_id).get("name_zh", "格雷石共和国"))
 
 	if result.winner_team == 0:
 		_result_title.text = "大获全胜 — %s 凯旋" % f0_name

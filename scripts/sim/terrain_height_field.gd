@@ -11,23 +11,34 @@ const GRID_RES: int = 150 # 1.0m cell resolution -> 151x151 baked height LUT
 const WATER_LEVEL: float = -1.6
 const RIVER_HALF_WIDTH: float = 4.0
 
+const ARCHETYPE_OPEN_PLAINS: String = "open_plains"
+const ARCHETYPE_CENTRAL_HILL: String = "central_hill"
+const ARCHETYPE_FLANK_RIDGES: String = "flank_ridges"
+const ARCHETYPE_SINGLE_SLOPE: String = "single_slope"
+const ARCHETYPE_TWIN_RIDGES: String = "twin_ridges"
+const ARCHETYPE_TUTORIAL_RIDGE: String = "tutorial_ridge"
+
 var terrain_seed: int = 104729
 var params: BattleSceneParams = null
 var siege_layout: SiegeLayout = null
+## Selected tactical battlefield topology archetype for this seed.
+var archetype: String = ARCHETYPE_CENTRAL_HILL
 
-# Deterministic seeded phase offsets & ridge tweaks
+# Deterministic seeded phase offsets & procedural hill descriptors
 var _phase_a: float = 0.0
 var _phase_b: float = 0.0
 var _phase_c: float = 0.0
 var _river_z_offset: float = 0.0
+## Each hill: {"center": Vector2, "sx": float, "sz": float, "amp": float, "crest": float}
+var _hills: Array[Dictionary] = []
+var _valley_amp: float = 0.0
 var _north_ridge_center: Vector2 = Vector2(-12.0, -34.0)
 var _south_ridge_center: Vector2 = Vector2(24.0, 30.0)
 var _west_knoll_center: Vector2 = Vector2(-42.0, 4.0)
 var _east_knoll_center: Vector2 = Vector2(44.0, -14.0)
 var _ridge_shoulder_offset: Vector2 = Vector2(30.0, -2.0)
-## Field battles only: when true the whole hill layout is point-reflected through the map centre,
-## so the commanding main ridge sits behind team 0 instead of team 1. Picked per seed (50/50) so
-## neither deployment side gets the high ground systematically.
+## Field battles only: when true asymmetric hill layouts are point-reflected through the map centre,
+## so neither deployment side gets the high ground systematically.
 var sides_flipped: bool = false
 var _height_grid: PackedFloat32Array = PackedFloat32Array()
 ## Deterministic tactical forest copses (pure simulation source of truth, rendered 1:1 by TerrainMeshView).
@@ -72,37 +83,221 @@ func init_seed(seed_value: int) -> void:
 	_phase_c = rng.randf_range(0.0, TAU)
 	_river_z_offset = rng.randf_range(-2.5, 2.5) if siege_layout == null else rng.randf_range(8.5, 11.5)
 
-	# Keep tactical hills near iconic positions while varying naturally per seed
-	_north_ridge_center = Vector2(
-		rng.randf_range(-18.0, -4.0),
-		rng.randf_range(-38.0, -31.0)
-	)
-	_south_ridge_center = Vector2(
-		rng.randf_range(16.0, 30.0),
-		rng.randf_range(26.0, 35.0)
-	)
-	_west_knoll_center = Vector2(
-		rng.randf_range(-48.0, -36.0),
-		rng.randf_range(-6.0, 12.0)
-	)
-	_east_knoll_center = Vector2(
-		rng.randf_range(38.0, 49.0),
-		rng.randf_range(-20.0, -6.0)
-	)
-	_ridge_shoulder_offset = Vector2(30.0, -2.0)
 	sides_flipped = false
 	if siege_layout == null:
 		var side_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 		side_rng.seed = seed_value * 53 + 11
 		sides_flipped = side_rng.randf() < 0.5
-	if sides_flipped:
+
+	_hills.clear()
+	_valley_amp = 0.0
+	var rug: float = clampf(params.ruggedness, 0.0, 1.0) if params != null else 0.65
+	var biome: String = params.biome if params != null else "temperate"
+	var has_riv: bool = params != null and params.has_river
+	archetype = _pick_archetype(seed_value, rug, biome, has_riv)
+	_build_archetype_hills(rng, archetype)
+
+	if sides_flipped and archetype != ARCHETYPE_TUTORIAL_RIDGE:
+		for h in _hills:
+			h["center"] = -(h["center"] as Vector2)
+	if archetype == ARCHETYPE_TUTORIAL_RIDGE and sides_flipped:
 		_north_ridge_center = -_north_ridge_center
 		_south_ridge_center = -_south_ridge_center
 		_west_knoll_center = -_west_knoll_center
 		_east_knoll_center = -_east_knoll_center
 		_ridge_shoulder_offset = -_ridge_shoulder_offset
+
 	_bake_height_grid()
 	_generate_forest_zones()
+
+
+func get_archetype_label_zh() -> String:
+	match archetype:
+		ARCHETYPE_OPEN_PLAINS:
+			return "开阔缓原"
+		ARCHETYPE_CENTRAL_HILL:
+			return "中央争山"
+		ARCHETYPE_FLANK_RIDGES:
+			return "两翼高地"
+		ARCHETYPE_SINGLE_SLOPE:
+			return "单坡对阵"
+		ARCHETYPE_TWIN_RIDGES, ARCHETYPE_TUTORIAL_RIDGE:
+			return "双岭夹谷"
+		_:
+			return "野战丘陵"
+
+
+func _pick_archetype(seed_value: int, rug: float, biome: String, has_riv: bool) -> String:
+	if siege_layout != null:
+		return ARCHETYPE_TUTORIAL_RIDGE
+	# Preserve exact staged tutorial battle ridge at [2.0, 31.0] (data/tutorial_battle.json)
+	if seed_value == 202601:
+		return ARCHETYPE_TUTORIAL_RIDGE
+
+	var arng: RandomNumberGenerator = RandomNumberGenerator.new()
+	arng.seed = seed_value * 7919 + 137
+	var r: float = arng.randf()
+
+	# Low-ruggedness plains / steppes / deserts strongly favor open flat ground & gentle flank rises
+	if rug < 0.32 or ((biome == "steppe" or biome == "desert") and rug < 0.48):
+		if r < 0.56:
+			return ARCHETYPE_OPEN_PLAINS
+		if r < 0.78:
+			return ARCHETYPE_FLANK_RIDGES
+		if (not has_riv) and r < 0.92:
+			return ARCHETYPE_CENTRAL_HILL
+		return ARCHETYPE_SINGLE_SLOPE
+
+	# Medium-ruggedness (0.32..0.52): balanced mix including open plains, central hill, flank ridges, single slope
+	if rug < 0.52:
+		if r < 0.28:
+			return ARCHETYPE_OPEN_PLAINS
+		if (not has_riv) and r < 0.56:
+			return ARCHETYPE_CENTRAL_HILL
+		if r < 0.78:
+			return ARCHETYPE_FLANK_RIDGES
+		if r < 0.92:
+			return ARCHETYPE_SINGLE_SLOPE
+		return ARCHETYPE_TWIN_RIDGES
+
+	# Hilly / Highland terrain (rug >= 0.52): commanding tactical hills, rarely placing BOTH spawns on summits
+	if (not has_riv) and r < 0.34:
+		return ARCHETYPE_CENTRAL_HILL
+	if r < 0.66:
+		return ARCHETYPE_FLANK_RIDGES
+	if r < 0.86:
+		return ARCHETYPE_SINGLE_SLOPE
+	return ARCHETYPE_TWIN_RIDGES
+
+
+func _build_archetype_hills(rng: RandomNumberGenerator, arch: String) -> void:
+	if arch == ARCHETYPE_TUTORIAL_RIDGE:
+		# Exact legacy geometry for siege exterior & tutorial seed 202601
+		_north_ridge_center = Vector2(
+			rng.randf_range(-18.0, -4.0),
+			rng.randf_range(-38.0, -31.0)
+		)
+		_south_ridge_center = Vector2(
+			rng.randf_range(16.0, 30.0),
+			rng.randf_range(26.0, 35.0)
+		)
+		_west_knoll_center = Vector2(
+			rng.randf_range(-48.0, -36.0),
+			rng.randf_range(-6.0, 12.0)
+		)
+		_east_knoll_center = Vector2(
+			rng.randf_range(38.0, 49.0),
+			rng.randf_range(-20.0, -6.0)
+		)
+		_ridge_shoulder_offset = Vector2(30.0, -2.0)
+		_valley_amp = -1.7
+		return
+
+	var x_sign: float = -1.0 if rng.randf() < 0.5 else 1.0
+	match arch:
+		ARCHETYPE_OPEN_PLAINS:
+			# Broad, gentle medieval pasture swells (never spawns armies atop a steep hill)
+			_hills.append({
+				"center": Vector2(x_sign * rng.randf_range(28.0, 50.0), rng.randf_range(-18.0, 18.0)),
+				"sx": rng.randf_range(24.0, 32.0),
+				"sz": rng.randf_range(20.0, 28.0),
+				"amp": rng.randf_range(3.2, 4.4),
+				"crest": 0.15,
+			})
+			_hills.append({
+				"center": Vector2(-x_sign * rng.randf_range(30.0, 52.0), rng.randf_range(-34.0, 34.0)),
+				"sx": rng.randf_range(22.0, 30.0),
+				"sz": rng.randf_range(18.0, 26.0),
+				"amp": rng.randf_range(2.4, 3.6),
+				"crest": 0.1,
+			})
+			_valley_amp = 0.0
+
+		ARCHETYPE_CENTRAL_HILL:
+			# Iconic Total War King-of-the-Hill: both armies spawn on flat low ground (z=+-30)
+			# and contest a commanding central crest near the midfield
+			var cx: float = x_sign * rng.randf_range(4.0, 18.0)
+			var cz: float = rng.randf_range(-7.0, 7.0)
+			_hills.append({
+				"center": Vector2(cx, cz),
+				"sx": rng.randf_range(21.0, 27.0),
+				"sz": rng.randf_range(12.5, 15.5),
+				"amp": rng.randf_range(10.0, 11.2),
+				"crest": 1.05,
+			})
+			# Secondary lower spur offset to the far wing so the hill has an organic silhouette
+			_hills.append({
+				"center": Vector2(-x_sign * rng.randf_range(40.0, 52.0), rng.randf_range(-14.0, 14.0)),
+				"sx": rng.randf_range(16.0, 21.0),
+				"sz": rng.randf_range(16.0, 22.0),
+				"amp": rng.randf_range(4.6, 6.2),
+				"crest": 0.35,
+			})
+			_valley_amp = 0.0
+
+		ARCHETYPE_FLANK_RIDGES:
+			# Flat central clash corridor; commanding ridges rise on the east/west wings
+			_hills.append({
+				"center": Vector2(x_sign * rng.randf_range(40.0, 50.0), rng.randf_range(-14.0, 14.0)),
+				"sx": rng.randf_range(17.5, 21.5),
+				"sz": rng.randf_range(23.0, 30.0),
+				"amp": rng.randf_range(9.8, 11.0),
+				"crest": 0.95,
+			})
+			_hills.append({
+				"center": Vector2(-x_sign * rng.randf_range(42.0, 52.0), rng.randf_range(-20.0, 20.0)),
+				"sx": rng.randf_range(16.0, 20.0),
+				"sz": rng.randf_range(19.0, 26.0),
+				"amp": rng.randf_range(6.8, 8.2),
+				"crest": 0.55,
+			})
+			_valley_amp = -0.55
+
+		ARCHETYPE_SINGLE_SLOPE:
+			# True asymmetric hill battle: ONE side has a commanding rear-flank ridge (50/50 flipped),
+			# while the opposite deployment zone sits on open flat ground
+			var main_x: float = x_sign * rng.randf_range(10.0, 26.0)
+			var main_z: float = rng.randf_range(-44.0, -34.0)
+			_hills.append({
+				"center": Vector2(main_x, main_z),
+				"sx": rng.randf_range(24.0, 30.0),
+				"sz": rng.randf_range(14.5, 17.5),
+				"amp": rng.randf_range(10.0, 11.2),
+				"crest": 0.95,
+			})
+			# Gentle forward shoulder + minor opposite flank knoll (kept away from opposite spawn center)
+			_hills.append({
+				"center": Vector2(-x_sign * rng.randf_range(38.0, 50.0), rng.randf_range(-8.0, 16.0)),
+				"sx": rng.randf_range(15.0, 19.0),
+				"sz": rng.randf_range(15.0, 20.0),
+				"amp": rng.randf_range(4.4, 5.8),
+				"crest": 0.30,
+			})
+			_valley_amp = -0.75
+
+		_: # ARCHETYPE_TWIN_RIDGES (classic opposing ridges, offset toward rear-flanks so armies aren't glued to summits)
+			_hills.append({
+				"center": Vector2(x_sign * rng.randf_range(14.0, 28.0), rng.randf_range(-45.0, -37.0)),
+				"sx": rng.randf_range(24.0, 29.0),
+				"sz": rng.randf_range(14.0, 16.5),
+				"amp": rng.randf_range(9.8, 11.0),
+				"crest": 0.95,
+			})
+			_hills.append({
+				"center": Vector2(-x_sign * rng.randf_range(18.0, 32.0), rng.randf_range(35.0, 44.0)),
+				"sx": rng.randf_range(22.0, 27.0),
+				"sz": rng.randf_range(14.0, 16.5),
+				"amp": rng.randf_range(7.8, 9.2),
+				"crest": 0.70,
+			})
+			_hills.append({
+				"center": Vector2(-x_sign * rng.randf_range(42.0, 52.0), rng.randf_range(-10.0, 10.0)),
+				"sx": 16.5,
+				"sz": 18.5,
+				"amp": 5.4,
+				"crest": 0.35,
+			})
+			_valley_amp = -1.35
 
 
 func _bake_height_grid() -> void:
@@ -313,7 +508,8 @@ func _is_blocked_for_forest_zone(x: float, z: float, is_siege: bool) -> bool:
 func _eval_height_exact(x: float, z: float) -> float:
 	var rug: float = clampf(params.ruggedness, 0.0, 1.0) if params != null else 0.65
 	var biome: String = params.biome if params != null else "temperate"
-	var rug_scale: float = 0.35 + rug * 1.15
+	var is_legacy_layout: bool = (archetype == ARCHETYPE_TUTORIAL_RIDGE)
+	var rug_scale: float = (0.35 + rug * 1.15) if is_legacy_layout else (0.14 + rug * 1.26)
 	if biome == "highland":
 		rug_scale *= 1.12
 	elif biome == "steppe":
@@ -323,27 +519,39 @@ func _eval_height_exact(x: float, z: float) -> float:
 	elif biome == "snow":
 		rug_scale *= 1.05
 
-	# 1. Tactical Northern Ridge (commanding high-ground crossbow crest: ~12-13m at rug=0.65, ~16m at rug=1.0)
-	var h_north: float = _gaussian_ridge(x, z, _north_ridge_center, 27.0, 14.5, 9.6)
-	# Secondary eastern shoulder of northern ridge (smooth-blended to avoid double-stacking peak)
-	var h_north_east: float = _gaussian_ridge(
-		x, z,
-		_north_ridge_center + _ridge_shoulder_offset,
-		18.0, 13.5, 7.0
-	)
-	var h_north_combined: float = maxf(h_north, h_north_east) + minf(h_north, h_north_east) * 0.25
-	# Sharpened ridge spine crest
-	var north_crest: float = pow(clampf(h_north / 9.6, 0.0, 1.0), 1.85) * 0.9
-
-	# 2. Tactical Southern-East Hill (high-ground option for attacker)
-	var h_south: float = _gaussian_ridge(x, z, _south_ridge_center, 23.0, 15.5, 7.6)
-	var south_crest: float = pow(clampf(h_south / 7.6, 0.0, 1.0), 1.9) * 0.65
-
-	# 3. Flanking knolls framing the valley
-	var h_west: float = _gaussian_ridge(x, z, _west_knoll_center, 16.5, 20.0, 6.4)
-	var h_east: float = _gaussian_ridge(x, z, _east_knoll_center, 16.0, 17.5, 5.8)
-
-	var h_hills: float = (h_north_combined + north_crest + h_south + south_crest + h_west + h_east) * rug_scale
+	var h_hills: float = 0.0
+	if is_legacy_layout:
+		# Legacy ridge layout preserved for siege exteriors & staged tutorial (seed=202601)
+		var h_north: float = _gaussian_ridge(x, z, _north_ridge_center, 27.0, 14.5, 9.6)
+		var h_north_east: float = _gaussian_ridge(
+			x, z,
+			_north_ridge_center + _ridge_shoulder_offset,
+			18.0, 13.5, 7.0
+		)
+		var h_north_combined: float = maxf(h_north, h_north_east) + minf(h_north, h_north_east) * 0.25
+		var north_crest: float = pow(clampf(h_north / 9.6, 0.0, 1.0), 1.85) * 0.9
+		var h_south: float = _gaussian_ridge(x, z, _south_ridge_center, 23.0, 15.5, 7.6)
+		var south_crest: float = pow(clampf(h_south / 7.6, 0.0, 1.0), 1.9) * 0.65
+		var h_west: float = _gaussian_ridge(x, z, _west_knoll_center, 16.5, 20.0, 6.4)
+		var h_east: float = _gaussian_ridge(x, z, _east_knoll_center, 16.0, 17.5, 5.8)
+		h_hills = (h_north_combined + north_crest + h_south + south_crest + h_west + h_east) * rug_scale
+	else:
+		# Multi-archetype procedural hills (smooth-blended to prevent unnatural peak double-stacking)
+		var best_h: float = 0.0
+		var sum_extra: float = 0.0
+		for hill in _hills:
+			var hc: Vector2 = hill["center"] as Vector2
+			var amp: float = float(hill["amp"])
+			var gh: float = _gaussian_ridge(x, z, hc, float(hill["sx"]), float(hill["sz"]), amp)
+			var crest_amp: float = float(hill.get("crest", 0.0))
+			if crest_amp > 0.01 and amp > 0.01:
+				gh += pow(clampf(gh / amp, 0.0, 1.0), 1.85) * crest_amp
+			if gh > best_h:
+				sum_extra += best_h * 0.35
+				best_h = gh
+			else:
+				sum_extra += gh * 0.35
+		h_hills = (best_h + sum_extra) * rug_scale
 
 	# Subtle monotonic terraced rocky strata on steeper elevated slopes
 	var terrace_strength: float = 0.14 + rug * 0.18 + (0.08 if biome == "highland" else 0.0)
@@ -353,12 +561,14 @@ func _eval_height_exact(x: float, z: float) -> float:
 		var terrace_wave: float = sin(phase * TAU) * (step_h / TAU)
 		h_hills -= terrace_wave * terrace_strength
 
-	# 4. Central valley depression running roughly east-west around z = 0
-	var valley_z: float = z - 4.0 * sin(x * 0.045 + _phase_a)
-	var h_valley: float = -1.7 * clampf(0.75 + rug * 0.35, 0.75, 1.15) * exp(-(valley_z * valley_z) / (2.0 * 13.5 * 13.5))
+	# 4. Optional valley depression (only on valley/slope archetypes, zero on open plains / central hill!)
+	var h_valley: float = 0.0
+	if absf(_valley_amp) > 0.01:
+		var valley_z: float = z - 4.0 * sin(x * 0.045 + _phase_a)
+		h_valley = _valley_amp * clampf(0.75 + rug * 0.35, 0.75, 1.15) * exp(-(valley_z * valley_z) / (2.0 * 13.5 * 13.5))
 
 	# 5. Rolling medieval pasture undulations (or wind-sculpted sand dunes in desert biome)
-	var undul_scale: float = 0.65 + rug * 0.55
+	var undul_scale: float = (0.65 + rug * 0.55) if is_legacy_layout else (0.42 + rug * 0.68)
 	var undul_1: float = 0.72 * undul_scale * sin(x * 0.055 + _phase_a) * cos(z * 0.05 + _phase_b)
 	var undul_2: float = 0.42 * undul_scale * sin((x * 0.09 - z * 0.08) + _phase_c)
 	var undul_3: float = 0.22 * undul_scale * cos(x * 0.17 + z * 0.15 + _phase_a * 1.7)

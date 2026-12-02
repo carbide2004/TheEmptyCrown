@@ -240,8 +240,16 @@ func _run_scenario_2_cavalry_rear_charge_vs_shield_infantry() -> void:
 func _run_scenario_3_high_ground_crossbows_vs_shield_infantry() -> void:
 	print("\n--- Scenario 3: High-Ground Crossbowmen vs Low-Ground Shield Infantry ---")
 	var probe_terrain: TerrainHeightField = TerrainHeightField.new(104729)
-	var crest_pos: Vector2 = probe_terrain.find_high_ground_near(Vector2(-12.0, -34.0), 16.0, -52.0, -10.0)
-	var valley_pos: Vector2 = Vector2(crest_pos.x, crest_pos.y + 32.0)
+	var crest_pos: Vector2 = probe_terrain.find_high_ground_near(Vector2(0.0, 0.0), 48.0, -52.0, 52.0)
+	var valley_pos: Vector2 = probe_terrain.clamp_position(crest_pos + Vector2(0.0, 32.0), 10.0)
+	var best_low_h: float = INF
+	for a_i in range(16):
+		var ang: float = TAU * float(a_i) / 16.0
+		var cand: Vector2 = probe_terrain.clamp_position(crest_pos + Vector2(cos(ang), sin(ang)) * 32.0, 10.0)
+		var ch: float = probe_terrain.get_height(cand.x, cand.y)
+		if ch < best_low_h:
+			best_low_h = ch
+			valley_pos = cand
 	var h_crest: float = probe_terrain.get_height(crest_pos.x, crest_pos.y)
 	var h_valley: float = probe_terrain.get_height(valley_pos.x, valley_pos.y)
 	var elev_diff: float = h_crest - h_valley

@@ -440,6 +440,7 @@ func build_result() -> BattleResult:
 	res.winner_team = winner_team
 	res.elapsed_time = elapsed_time
 	res.team_factions = setup.team_factions.duplicate(true)
+	res.team_display_names = setup.team_display_names.duplicate(true)
 	res.team_totals = {
 		0: {"initial": 0, "survivors": 0, "casualties": 0, "routed": 0, "kills": 0, "xp": 0},
 		1: {"initial": 0, "survivors": 0, "casualties": 0, "routed": 0, "kills": 0, "xp": 0},

@@ -150,6 +150,13 @@ func _test_scene_load_and_lifecycle() -> void:
 		var bv: BattleView = battle_packed.instantiate() as BattleView
 		root.add_child(bv)
 		_check("BattleView entered campaign battle mode", bv._is_campaign_battle and bv.world != null and bv.world.squads.size() >= 2, "campaign battle init failed")
+		var disp_t0: String = String(setup_for_battle.team_display_names.get(0, ""))
+		var disp_t1: String = String(setup_for_battle.team_display_names.get(1, ""))
+		_check(
+			"BattleHUD top bar shows party names instead of kingdom names",
+			(not disp_t0.is_empty()) and (not disp_t1.is_empty()) and bv.hud._lbl_team0_name.text.find(disp_t0) >= 0 and bv.hud._lbl_team1_name.text.find(disp_t1) >= 0,
+			"t0=(%s vs %s) t1=(%s vs %s)" % [bv.hud._lbl_team0_name.text, disp_t0, bv.hud._lbl_team1_name.text, disp_t1]
+		)
 		var ai_init: int = bv.world.get_ai_difficulty(0)
 		bv._toggle_ai_takeover()
 		var ai_on: int = bv.world.get_ai_difficulty(0)

@@ -13,6 +13,8 @@ var team_factions: Dictionary = {
 	0: "aurelia",
 	1: "greystone",
 }
+## Optional party/army display names shown on BattleHUD top bar & result modal (falls back to faction name when empty)
+var team_display_names: Dictionary = {}
 ## Array of Dictionaries with keys:
 ## team: int (0 = player, 1 = AI/enemy)
 ## unit_id: String
@@ -784,6 +786,10 @@ static func create_tutorial_battle(registry: DataRegistry = null) -> BattleSetup
 	setup.team_factions = {
 		0: String(cfg.get("player_faction", "aurelia")),
 		1: String(cfg.get("enemy_faction", "ashland")),
+	}
+	setup.team_display_names = {
+		0: String(cfg.get("player_name_zh", "新手演练队")),
+		1: String(cfg.get("enemy_name_zh", "阿什兰劫掠队")),
 	}
 
 	var probe_terrain: TerrainHeightField = TerrainHeightField.new(params.seed, params)

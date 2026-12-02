@@ -27,6 +27,7 @@ func _init() -> void:
 	_test_4_sealed_walls_and_ladder_access()
 	_test_5_ladder_raise_climb_and_pushdown()
 	_test_6_full_ladder_siege_and_keep_capture()
+	_test_7_archetype_diversity_and_spawn_elevation()
 
 	print("=========================================================================")
 	print("  SUMMARY: %d / %d PASSED (%d FAILED)" % [_passed, _passed + _failed, _failed])
@@ -312,5 +313,54 @@ func _test_6_full_ladder_siege_and_keep_capture() -> void:
 		"siege_done=%s (%.1fs, winner=T%d, raised=%d, courtyard_att=%d) | keep_cap=%.2f (%.1fs, winner=T%d)" % [
 			str(world.battle_over), world.elapsed_time, world.winner_team, raised_events, peak_courtyard_att,
 			cap_world.siege_layout.capture_progress, cap_world.elapsed_time, cap_world.winner_team
+		]
+	)
+
+
+func _test_7_archetype_diversity_and_spawn_elevation() -> void:
+	print("\n--- Test 7: Multi-Archetype Diversity & Non-Forced Spawn High Ground ---")
+	# 7A: Standard rug=0.65 across 24 seeds yields >=4 distinct archetypes & >=65% flat/non-high-ground spawns
+	var arch_counts: Dictionary = {}
+	var flat_spawns_std: int = 0
+	for i in range(24):
+		var p: BattleSceneParams = BattleSceneParams.create_field_default(100001 + i * 9973)
+		p.ruggedness = 0.65
+		var tf: TerrainHeightField = TerrainHeightField.new(p.seed, p)
+		arch_counts[tf.archetype] = int(arch_counts.get(tf.archetype, 0)) + 1
+		if tf.get_height(0.0, 30.0) < 6.5:
+			flat_spawns_std += 1
+
+	# 7B: Plains rug=0.25 across 16 seeds produces open_plains frequently & ZERO spawns on high ground (>=6.5m)
+	var plains_cnt: int = 0
+	var plains_high_spawns: int = 0
+	for i in range(16):
+		var pp: BattleSceneParams = BattleSceneParams.create_field_default(300007 + i * 7919)
+		pp.ruggedness = 0.25
+		var tfp: TerrainHeightField = TerrainHeightField.new(pp.seed, pp)
+		if tfp.archetype == TerrainHeightField.ARCHETYPE_OPEN_PLAINS:
+			plains_cnt += 1
+		if tfp.get_height(0.0, 30.0) >= 6.5 or tfp.get_height(0.0, -30.0) >= 6.5:
+			plains_high_spawns += 1
+
+	# 7C: Tutorial seed 202601 preserves south ridge at (2, 31) elevated above (-26, 46)
+	var p_tut: BattleSceneParams = BattleSceneParams.create_field_default(202601)
+	p_tut.ruggedness = 0.55
+	var tf_tut: TerrainHeightField = TerrainHeightField.new(202601, p_tut)
+	var tut_ridge_h: float = tf_tut.get_height(2.0, 31.0)
+	var tut_dip_h: float = tf_tut.get_height(-26.0, 46.0)
+
+	var ok: bool = (
+		arch_counts.size() >= 4
+		and flat_spawns_std >= 16
+		and plains_cnt >= 4
+		and plains_high_spawns == 0
+		and tf_tut.archetype == TerrainHeightField.ARCHETYPE_TUTORIAL_RIDGE
+		and tut_ridge_h > tut_dip_h + 2.0
+	)
+	_record(
+		"Test 7 (Multi-Archetype Diversity & Flat Spawn Variety)",
+		ok,
+		"archs=%s flat_std=%d/24 plains=%d/16 high_on_plains=%d tut=%.1fm>%.1fm" % [
+			str(arch_counts), flat_spawns_std, plains_cnt, plains_high_spawns, tut_ridge_h, tut_dip_h
 		]
 	)

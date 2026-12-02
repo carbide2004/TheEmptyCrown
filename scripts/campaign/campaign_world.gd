@@ -2420,6 +2420,10 @@ func prepare_encounter_battle(
 		false
 	)
 	setup.team_modifiers[0] = battle_bonuses.duplicate(true)
+	setup.team_display_names = {
+		0: player.name_zh,
+		1: b.name_zh,
+	}
 
 	active_battle_context = {
 		"mode": "encounter",
@@ -2665,6 +2669,16 @@ func prepare_join_battle(
 		false
 	)
 	setup.team_modifiers[0] = battle_bonuses.duplicate(true)
+	var t0_disp: String = player.name_zh
+	if ally_names.size() == 1:
+		t0_disp = "%s · %s" % [player.name_zh, ally_names[0]]
+	elif ally_names.size() > 1:
+		t0_disp = "%s 等联军" % player.name_zh
+	var t1_disp: String = primary_enemy.name_zh if enemy_names.size() <= 1 else ("%s 等%d部" % [enemy_names[0], enemy_names.size()])
+	setup.team_display_names = {
+		0: t0_disp,
+		1: t1_disp,
+	}
 
 	active_battle_context = {
 		"mode": "join_battle",
