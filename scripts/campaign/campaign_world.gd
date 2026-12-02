@@ -501,7 +501,7 @@ func order_interact_settlement(settlement_id: String) -> void:
 	waiting_in_camp = false
 	resting_settlement_id = ""
 	var interact_r: float = float(rules.get("settlement_interact_radius", 4.2))
-	if player.pos.distance_to(s.pos) <= interact_r:
+	if _is_directly_reachable(player.pos, s.pos, interact_r):
 		stop_player()
 		pending_settlement_id = s.id
 		return
@@ -545,7 +545,7 @@ func order_join_overworld_battle(battle_id: String) -> void:
 	resting_settlement_id = ""
 	pending_settlement_id = ""
 	var join_r: float = float(rules.get("ai_battle_join_radius", 4.4))
-	if player.pos.distance_to(ob.pos) <= join_r:
+	if _is_directly_reachable(player.pos, ob.pos, join_r):
 		stop_player()
 		pending_join_battle_id = ob.id
 		return
@@ -666,7 +666,7 @@ func _step_player_movement(dh: float) -> void:
 			return
 		player.target_pos = tgt_ob.pos
 		var join_r: float = float(rules.get("ai_battle_join_radius", 4.4))
-		if player.pos.distance_to(tgt_ob.pos) <= join_r:
+		if _is_directly_reachable(player.pos, tgt_ob.pos, join_r):
 			stop_player()
 			pending_join_battle_id = tgt_ob.id
 			return
@@ -687,22 +687,18 @@ func _step_player_movement(dh: float) -> void:
 	var mods: Dictionary = get_player_modifiers()
 	var spd: float = player.get_map_speed(registry, float(feat["move_speed_mult"]), item_catalog, mods, feat)
 	var move_dist: float = spd * dh
-	var to_tgt: Vector2 = player.target_pos - player.pos
-	var dist: float = to_tgt.length()
-
 	if not player.target_settlement_id.is_empty():
 		var interact_r: float = float(rules.get("settlement_interact_radius", 4.2))
-		if dist <= interact_r:
+		if _is_directly_reachable(player.pos, player.target_pos, interact_r):
 			var sid: String = player.target_settlement_id
 			stop_player()
 			pending_settlement_id = sid
 			return
 
 	var moved_dist: float = 0.0
-	if dist <= maxf(0.45, move_dist) and terrain.is_segment_clear(player.pos, player.target_pos):
-		if terrain.is_passable(player.target_pos.x, player.target_pos.y):
-			moved_dist = player.pos.distance_to(player.target_pos)
-			player.pos = player.target_pos
+	if _is_directly_reachable(player.pos, player.target_pos, maxf(0.45, move_dist)):
+		moved_dist = player.pos.distance_to(player.target_pos)
+		player.pos = player.target_pos
 		if player.target_party_id.is_empty() and player.target_battle_id.is_empty():
 			stop_player()
 	else:
@@ -728,13 +724,13 @@ func _step_player_movement(dh: float) -> void:
 	# Post-step arrival check so reaching an ordered battle or settlement triggers on this exact tick
 	if not player.target_battle_id.is_empty():
 		var arr_ob: OverworldBattle = get_overworld_battle(player.target_battle_id)
-		if arr_ob != null and player.pos.distance_to(arr_ob.pos) <= float(rules.get("ai_battle_join_radius", 4.4)):
+		if arr_ob != null and _is_directly_reachable(player.pos, arr_ob.pos, float(rules.get("ai_battle_join_radius", 4.4))):
 			stop_player()
 			pending_join_battle_id = arr_ob.id
 			return
 	if not player.target_settlement_id.is_empty():
 		var arr_s: CampaignSettlement = get_settlement(player.target_settlement_id)
-		if arr_s != null and player.pos.distance_to(arr_s.pos) <= float(rules.get("settlement_interact_radius", 4.2)):
+		if arr_s != null and _is_directly_reachable(player.pos, arr_s.pos, float(rules.get("settlement_interact_radius", 4.2))):
 			var arr_sid: String = arr_s.id
 			stop_player()
 			pending_settlement_id = arr_sid
@@ -795,6 +791,27 @@ func _lord_needs_replenish(lord: CampaignParty) -> bool:
 	)
 
 
+func _set_lord_navigation_intent(lord: CampaignParty, state: String, settlement_id: String = "", party_id: String = "") -> bool:
+	if lord.ai_state == state and lord.target_settlement_id == settlement_id and lord.target_party_id == party_id:
+		return false
+	lord.ai_state = state
+	lord.target_settlement_id = settlement_id
+	lord.target_party_id = party_id
+	lord.nav_path.clear()
+	lord.nav_repath_timer = 0.0
+	return true
+
+
+func _set_lord_replenish_target(lord: CampaignParty) -> CampaignSettlement:
+	var town: CampaignSettlement = get_settlement(lord.target_settlement_id)
+	if town == null or town.faction_id != lord.faction_id or town.kind == "village":
+		town = _find_nearest_faction_settlement(lord.faction_id, lord.pos, lord.home_settlement_id)
+	if town != null:
+		_set_lord_navigation_intent(lord, "replenish", town.id)
+		lord.target_pos = town.pos
+	return town
+
+
 func _step_lords(dh: float) -> void:
 	var vision_r: float = float(rules.get("lord_vision_radius", 20.0))
 	var vision_r2: float = vision_r * vision_r
@@ -809,31 +826,27 @@ func _step_lords(dh: float) -> void:
 			continue
 
 		if l.is_in_overworld_battle():
-			l.ai_state = "battle"
+			_set_lord_navigation_intent(l, "battle")
 			l.is_moving = false
 			continue
 
 		# Resting & recruiting at own faction settlement
 		if l.rest_timer_hours > 0.0:
 			l.rest_timer_hours = maxf(0.0, l.rest_timer_hours - dh)
-			l.ai_state = "replenish"
+			_set_lord_navigation_intent(l, "replenish", l.target_settlement_id)
 			l.is_moving = false
 			if l.rest_timer_hours <= 0.0:
 				_replenish_lord_troops(l)
 			continue
 
 		if _lord_needs_replenish(l):
-			var home_s: CampaignSettlement = _find_nearest_faction_settlement(l.faction_id, l.pos, l.home_settlement_id)
-			if home_s != null:
-				l.ai_state = "replenish"
-				l.target_settlement_id = home_s.id
-				l.target_party_id = ""
-				l.target_pos = home_s.pos
-				if l.pos.distance_to(home_s.pos) <= float(rules.get("settlement_interact_radius", 4.2)):
-					l.rest_timer_hours = 10.0
-					l.is_moving = false
-					l.nav_path.clear()
-					continue
+			var home_s: CampaignSettlement = _set_lord_replenish_target(l)
+			if home_s != null and _is_directly_reachable(l.pos, home_s.pos, float(rules.get("settlement_interact_radius", 4.2))):
+				l.rest_timer_hours = 10.0
+				l.is_moving = false
+				l.nav_path.clear()
+				l.nav_repath_timer = 0.0
+				continue
 		else:
 			# Hunt nearby bandits (respecting home-realm guard for Crownlands Halberdiers!)
 			var l_str: float = -1.0
@@ -877,11 +890,9 @@ func _step_lords(dh: float) -> void:
 					best_b = b
 
 			if best_b != null and l.encounter_cooldown <= 0.0:
-				l.ai_state = "hunt"
-				l.target_party_id = best_b.id
-				l.target_settlement_id = ""
+				_set_lord_navigation_intent(l, "hunt", "", best_b.id)
 				l.target_pos = best_b.pos
-				if l.pos.distance_to(best_b.pos) <= enc_r:
+				if _is_directly_reachable(l.pos, best_b.pos, enc_r):
 					if best_b.is_in_overworld_battle():
 						var existing_ob: OverworldBattle = get_overworld_battle(best_b.active_battle_id)
 						if existing_ob != null:
@@ -890,13 +901,13 @@ func _step_lords(dh: float) -> void:
 						start_overworld_battle(l, best_b)
 					continue
 			else:
-				l.ai_state = "patrol"
-				l.target_party_id = ""
+				var changed: bool = _set_lord_navigation_intent(l, "patrol")
 				l.ai_rethink_timer -= dh
-				if l.ai_rethink_timer <= 0.0 or l.pos.distance_to(l.target_pos) < 2.2:
+				if changed or l.ai_rethink_timer <= 0.0 or l.pos.distance_to(l.target_pos) < 2.2:
 					l.ai_rethink_timer = rng.randf_range(6.0, 14.0)
 					l.target_pos = _pick_lord_patrol_target(l)
 					l.nav_path.clear()
+					l.nav_repath_timer = 0.0
 
 		var l_feat: Dictionary = terrain.get_terrain_features(l.pos.x, l.pos.y)
 		var l_spd: float = l.get_map_speed(registry, float(l_feat["move_speed_mult"]))
@@ -955,7 +966,7 @@ func _step_caravans(dh: float) -> void:
 			continue
 
 		# Check for arriving at destination town
-		if c.pos.distance_to(dest_town.pos) <= interact_r:
+		if _is_directly_reachable(c.pos, dest_town.pos, interact_r):
 			caravan_sell_cargo_at_town(c, dest_town)
 			c.caravan_origin_id = dest_town.id
 			c.caravan_dest_id = ""
@@ -1187,7 +1198,7 @@ func _step_bandits(dh: float) -> void:
 		var to_player: Vector2 = player.pos - b.pos
 		var d_player: float = to_player.length()
 
-		if not player_safe and d_player <= enc_r and player.encounter_cooldown <= 0.0 and b.encounter_cooldown <= 0.0:
+		if not player_safe and player.encounter_cooldown <= 0.0 and b.encounter_cooldown <= 0.0 and _is_directly_reachable(b.pos, player.pos, enc_r):
 			stop_player()
 			waiting_in_camp = false
 			pending_encounter_bandit_id = b.id
@@ -1253,7 +1264,7 @@ func _step_bandits(dh: float) -> void:
 				if prey_c != null:
 					b.ai_state = "chase"
 					b.target_pos = prey_c.pos
-					if prey_d <= enc_r:
+					if _is_directly_reachable(b.pos, prey_c.pos, enc_r):
 						start_overworld_battle(prey_c, b)
 						continue
 
@@ -1301,7 +1312,10 @@ func start_overworld_battle(side_a_party: CampaignParty, side_b_party: CampaignP
 	ob.label_zh = "%s vs %s" % [side_a_party.name_zh, side_b_party.name_zh]
 
 	side_a_party.active_battle_id = ob.id
-	side_a_party.ai_state = "battle"
+	if side_a_party.kind == "lord":
+		_set_lord_navigation_intent(side_a_party, "battle")
+	else:
+		side_a_party.ai_state = "battle"
 	side_a_party.is_moving = false
 	side_a_party.pos = terrain.clamp_to_passable(ob.pos + Vector2(-0.9, 0.0))
 
@@ -1321,7 +1335,10 @@ func _join_party_to_overworld_battle(ob: OverworldBattle, party: CampaignParty, 
 		return
 	ob.add_party(party.id, side)
 	party.active_battle_id = ob.id
-	party.ai_state = "battle"
+	if party.kind == "lord":
+		_set_lord_navigation_intent(party, "battle")
+	else:
+		party.ai_state = "battle"
 	party.is_moving = false
 	party.pos = terrain.clamp_to_passable(ob.pos + Vector2(-1.2 if side == "a" else 1.2, 0.7))
 	if side == "a":
@@ -1348,7 +1365,7 @@ func _step_overworld_battles(dh: float) -> void:
 			var is_ordered_ob: bool = (player.target_battle_id == ob.id)
 			if is_ordered_ob or player.encounter_cooldown <= 0.0:
 				var trigger_r: float = float(rules.get("ai_battle_join_radius", 4.4)) if is_ordered_ob else 2.5
-				if player.pos.distance_to(ob.pos) <= trigger_r:
+				if _is_directly_reachable(player.pos, ob.pos, trigger_r):
 					stop_player()
 					waiting_in_camp = false
 					pending_join_battle_id = ob.id
@@ -1510,7 +1527,8 @@ func _finish_npc_battle_victory(party: CampaignParty, bandit_cooldown: float = 5
 	match party.kind:
 		"lord":
 			party.encounter_cooldown = 12.0
-			party.ai_state = "patrol"
+			_set_lord_navigation_intent(party, "patrol")
+			party.ai_rethink_timer = 0.0
 		"caravan":
 			party.encounter_cooldown = 5.0
 			_ensure_surviving_caravan_escort(party)
@@ -1553,7 +1571,7 @@ func _defeat_lord(lord: CampaignParty, hero_already_ko: bool = false) -> void:
 	lord.troops.clear()
 	lord.prisoners.clear()
 	lord.is_moving = false
-	lord.ai_state = "replenish"
+	_set_lord_navigation_intent(lord, "replenish")
 	lord.respawn_timer_hours = float(rules.get("lord_respawn_hours", 60.0))
 	var lh: CampaignHero = lord.get_primary_lord_hero()
 	if lh != null and not hero_already_ko:
@@ -1717,12 +1735,7 @@ func _process_daily_tick(day_idx: int) -> void:
 		if l.respawn_timer_hours <= 0.0 and not l.is_in_overworld_battle():
 			l.consume_food(l.get_daily_food_need(rules), item_catalog)
 			if _lord_needs_replenish(l):
-				var resupply_s: CampaignSettlement = _find_nearest_faction_settlement(l.faction_id, l.pos, l.home_settlement_id)
-				if resupply_s != null:
-					l.ai_state = "replenish"
-					l.target_settlement_id = resupply_s.id
-					l.target_party_id = ""
-					l.target_pos = resupply_s.pos
+				_set_lord_replenish_target(l)
 			if l.get_wounded_troops() > 0:
 				l.heal_wounded(maxi(1, int(ceil(float(l.get_wounded_troops()) * 0.35))))
 			for lh in l.heroes:
@@ -4222,6 +4235,10 @@ func _migrate_caravans_v011(relocate: bool) -> void:
 # Internal Helpers
 # =========================================================================
 
+func _is_directly_reachable(a: Vector2, b: Vector2, radius: float) -> bool:
+	return a.distance_to(b) <= radius and terrain.is_segment_clear(a, b)
+
+
 func _move_party_along_path(
 	party: CampaignParty,
 	dest: Vector2,
@@ -4233,6 +4250,15 @@ func _move_party_along_path(
 	if party == null or max_step <= 0.0001:
 		return 0.0
 	var start_pos: Vector2 = party.pos
+	# A saved position can start just inside a blocked cell. Recover it before following a route.
+	if not terrain.is_passable(start_pos.x, start_pos.y):
+		var recovered: Vector2 = terrain.clamp_to_passable(start_pos)
+		if not terrain.is_passable(recovered.x, recovered.y):
+			return 0.0
+		party.pos = recovered
+		party.nav_path.clear()
+		party.nav_repath_timer = 0.0
+		return start_pos.distance_to(recovered)
 	var direct_dist: float = start_pos.distance_to(dest)
 	if direct_dist <= 0.35:
 		party.nav_path.clear()
@@ -4288,7 +4314,7 @@ func _move_party_along_path(
 		var dir_w: Vector2 = to_wp / d_wp
 		party.facing = dir_w
 		var cand: Vector2 = party.pos + dir_w * step_d
-		if terrain.is_passable(cand.x, cand.y):
+		if terrain.is_segment_clear(party.pos, cand):
 			party.pos = cand
 			remaining -= step_d
 			if step_d >= d_wp - 0.05:
@@ -4315,12 +4341,12 @@ func _move_party_along_path(
 
 func _move_with_terrain_slide(pos: Vector2, dir: Vector2, step_dist: float) -> Vector2:
 	var cand: Vector2 = pos + dir * step_dist
-	if terrain.is_passable(cand.x, cand.y):
+	if terrain.is_segment_clear(pos, cand):
 		return cand
 	for deg in [25.0, -25.0, 52.0, -52.0, 82.0, -82.0]:
 		var rot_dir: Vector2 = dir.rotated(deg_to_rad(deg))
 		var alt: Vector2 = pos + rot_dir * (step_dist * 0.85)
-		if terrain.is_passable(alt.x, alt.y):
+		if terrain.is_segment_clear(pos, alt):
 			return alt
 	return pos
 
@@ -4452,8 +4478,7 @@ func _replenish_lord_troops(lord: CampaignParty) -> void:
 		var recruit_n: int = mini(need, maxi(6, int(ceil(float(need) * 0.70))))
 		_add_weighted_troops_from_pool(lord, lord.lord_retinue_pool, recruit_n)
 	_seed_npc_party_supplies(lord)
-	lord.ai_state = "patrol"
-	lord.target_settlement_id = ""
+	_set_lord_navigation_intent(lord, "patrol")
 	lord.target_pos = _pick_lord_patrol_target(lord)
 
 
@@ -4478,7 +4503,7 @@ func _respawn_lord_at_home(lord: CampaignParty) -> void:
 	var start_n: int = maxi(18, int(round(float(lord.target_troop_count) * 0.78)))
 	_add_weighted_troops_from_pool(lord, lord.lord_retinue_pool, start_n)
 	_seed_npc_party_supplies(lord)
-	lord.ai_state = "patrol"
+	_set_lord_navigation_intent(lord, "patrol")
 	lord.target_pos = _pick_lord_patrol_target(lord)
 	_log_event("领主动态：%s 重整旗鼓，率 %d 人重新出征巡防！" % [lord.name_zh, lord.get_total_troops()], "info")
 

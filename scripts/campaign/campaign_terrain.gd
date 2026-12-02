@@ -45,6 +45,7 @@ var _bays: Array[Dictionary] = []
 var _bulges: Array[Dictionary] = []
 var _skerries: Array[Dictionary] = []
 var _settlement_pads: Array[Vector2] = []
+var _geo_signature: String = ""
 
 # Pre-baked grids (shared read-only across campaigns with identical geography & settlement pads)
 var _heights: PackedFloat32Array = PackedFloat32Array()
@@ -74,13 +75,15 @@ func load_geography_data(path: String = GEO_DATA_PATH) -> bool:
 		push_error("CampaignTerrain: Invalid JSON in %s" % path)
 		return false
 	geo_data = parsed as Dictionary
-	_parse_geo_tables()
+	_refresh_geo_tables()
 	return true
 
 
 func configure(bounds_dict: Dictionary, settlement_positions: Array[Vector2]) -> void:
 	if geo_data.is_empty():
 		load_geography_data()
+	else:
+		_refresh_geo_tables()
 
 	var geo_bounds: Dictionary = geo_data.get("map_bounds", {}) as Dictionary
 	half_x = float(bounds_dict.get("half_x", geo_bounds.get("half_x", 240.0)))
@@ -528,6 +531,14 @@ func get_river_splines() -> Array[Dictionary]:
 # Geography Parsing & Grid Baking
 # =========================================================================
 
+func _refresh_geo_tables() -> void:
+	# Sort dictionary keys, preserve array order, and keep full numeric precision.
+	var signature: String = JSON.stringify(geo_data, "", true, true).sha256_text()
+	if signature != _geo_signature:
+		_parse_geo_tables()
+		_geo_signature = signature
+
+
 func _parse_geo_tables() -> void:
 	mountains.clear()
 	rivers.clear()
@@ -601,10 +612,8 @@ func _parse_geo_tables() -> void:
 
 
 func _make_cache_key() -> String:
-	var h: int = hash([half_x, half_z, continent_rx, continent_rz, cell_size, _settlement_pads.size()])
-	for p in _settlement_pads:
-		h = hash([h, int(round(p.x * 10.0)), int(round(p.y * 10.0))])
-	return "%d_%d_%d" % [nav_w, nav_h, h]
+	var bake_inputs: Array = [half_x, half_z, continent_rx, continent_rz, sea_level, cell_size, _settlement_pads]
+	return "%s:%s" % [_geo_signature, var_to_bytes(bake_inputs).hex_encode().sha256_text()]
 
 
 func _bake_terrain_and_nav(nav_cfg: Dictionary) -> void:

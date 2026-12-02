@@ -21,6 +21,9 @@ func _init() -> void:
 	_test_world_data_counts_and_integrity(reg)
 	_test_all_settlements_passable_and_connected(reg)
 	_test_mountain_and_river_blocking_and_astar_detours(reg)
+	_test_river_contact_and_movement(reg)
+	_test_lord_replenishment_route(reg)
+	_test_navigation_cache_config(reg)
 	_test_crownlands_and_whitegull_neutral_rules(reg)
 	_test_companion_relationships_and_save_load(reg)
 	_test_twenty_day_continent_ecology_and_perf(reg)
@@ -346,6 +349,117 @@ func _verify_path_segments_clear(ter: CampaignTerrain, start_pos: Vector2, path:
 			return false
 		prev = wp
 	return true
+
+
+func _test_river_contact_and_movement(reg: DataRegistry) -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("aurelia", "隔河测试", 4242, reg)
+	var near_bank: Vector2 = Vector2(86.25, -97.75)
+	var far_bank: Vector2 = Vector2(86.25, -94.75)
+	var gap: float = near_bank.distance_to(far_bank)
+	var route: Array[Vector2] = cw.terrain.find_path(near_bank, far_bank)
+	var fixture_ok: bool = gap <= 3.0 and cw.terrain.is_blocked_by_major_river(86.25, -96.25) and not cw.terrain.is_segment_clear(near_bank, far_bank) and route.size() > 1 and _verify_path_segments_clear(cw.terrain, near_bank, route)
+	_check(fixture_ok, "Opposite banks are within 3m and require an A* crossing")
+	if not fixture_ok:
+		return
+
+	var bandit: CampaignParty = cw.bandits[0]
+	cw.bandits = [bandit]
+	cw.player.pos = near_bank
+	cw.player.encounter_cooldown = 0.0
+	bandit.pos = far_bank
+	bandit.encounter_cooldown = 0.0
+	cw._step_bandits(0.0)
+	_check(cw.pending_encounter_bandit_id.is_empty(), "Bandit contact does not trigger across a blocked river cell")
+
+	var lord: CampaignParty = cw.lords[0]
+	lord.pos = far_bank
+	var battle: OverworldBattle = cw.start_overworld_battle(lord, bandit)
+	cw.order_join_overworld_battle(battle.id)
+	var join_clear: bool = cw.pending_join_battle_id.is_empty() and cw.player.is_moving
+	cw._step_overworld_battles(0.0)
+	join_clear = join_clear and cw.pending_join_battle_id.is_empty()
+	cw._step_player_movement(0.01)
+	join_clear = join_clear and cw.pending_join_battle_id.is_empty()
+	for _tick in range(80):
+		if not cw.player.is_moving or not cw.pending_join_battle_id.is_empty():
+			break
+		cw._step_player_movement(0.1)
+	_check(join_clear and cw.pending_join_battle_id == battle.id,
+		"Assist stays pending until the player actually marches around the river", "final_pos=%s" % str(cw.player.pos))
+
+	var slid: Vector2 = cw._move_with_terrain_slide(near_bank, near_bank.direction_to(far_bank), gap)
+	var probe: CampaignParty = CampaignParty.new()
+	probe.pos = near_bank
+	probe.nav_path = [far_bank]
+	probe.nav_repath_timer = 7.0
+	cw._move_party_along_path(probe, far_bank, gap, 1.0, 0.1)
+	_check(cw.terrain.is_segment_clear(near_bank, slid) and probe.pos.distance_to(far_bank) > 0.45,
+		"A long step and its slide fallback cannot skip a blocked river cell", "slide=%s, route_step=%s" % [str(slid), str(probe.pos)])
+	probe.pos = near_bank.lerp(far_bank, 0.5)
+	cw._move_party_along_path(probe, far_bank, 0.25, 1.0, 0.1)
+	_check(cw.terrain.is_passable(probe.pos.x, probe.pos.y) and probe.nav_path.is_empty() and is_zero_approx(probe.nav_repath_timer),
+		"Party starting inside a blocked edge cell recovers and discards its old route")
+
+
+func _test_lord_replenishment_route(reg: DataRegistry) -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("aurelia", "补给路线测试", 4242, reg)
+	var lord: CampaignParty = cw.get_lord("lord_aurelia_1")
+	var home: CampaignSettlement = cw.get_settlement(lord.home_settlement_id)
+	var other: CampaignSettlement = cw.get_settlement("aurelia_town_2")
+	cw.lords = [lord]
+	cw.bandits.clear()
+	cw.bandit_templates = []
+	cw.caravans.clear()
+	lord.troops = [{"unit_id": "aurelia_levy", "count": 20, "wounded": 0, "xp": 0}]
+	lord.target_troop_count = 20
+	lord.inventory.clear()
+	lord.food_partial_rations.clear()
+	var origin: Vector2 = home.pos + Vector2(12.0, 0.0)
+	var old_waypoint: Vector2 = origin + Vector2(19.0, 0.0)
+	var turned_home: bool = true
+	for state: String in ["patrol", "hunt"]:
+		lord.pos = origin
+		lord.ai_state = state
+		lord.target_party_id = "former_bandit" if state == "hunt" else ""
+		lord.target_settlement_id = ""
+		lord.target_pos = old_waypoint
+		lord.nav_path = [old_waypoint]
+		lord.nav_repath_timer = 7.0
+		cw._step_lords(0.25)
+		turned_home = turned_home and lord.ai_state == "replenish" and lord.target_settlement_id == home.id and lord.target_party_id.is_empty() and not lord.nav_path.has(old_waypoint) and is_zero_approx(lord.nav_repath_timer) and lord.pos.distance_to(home.pos) < origin.distance_to(home.pos)
+	_check(turned_home, "Out-of-food lord discards patrol and chase paths and walks toward the supply town immediately")
+
+	# Being moved nearer to another valid town must not cancel an ongoing resupply trip.
+	lord.pos = other.pos
+	cw._process_daily_tick(1)
+	for _tick in range(5):
+		cw._step_lords(0.1)
+	_check(lord.ai_state == "replenish" and lord.target_settlement_id == home.id and lord.target_pos == home.pos and is_zero_approx(lord.rest_timer_hours),
+		"Daily maintenance and AI retain the supply town even when another town is closer", "target=%s" % lord.target_settlement_id)
+
+
+func _test_navigation_cache_config(reg: DataRegistry) -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("aurelia", "地形缓存测试", 4242, reg)
+	var pads: Array[Vector2] = []
+	for s in cw.settlements:
+		pads.append(s.pos)
+	var bounds: Dictionary = cw.campaign_data.get("map_bounds", {}) as Dictionary
+	var terrain: CampaignTerrain = CampaignTerrain.new()
+	terrain.configure(bounds, pads)
+	var mountain: Vector2 = Vector2(66.25, -133.75)
+	var was_blocked: bool = terrain.is_blocked_by_mountain(mountain.x, mountain.y)
+	var nav_cfg: Dictionary = terrain.geo_data["navigation"] as Dictionary
+	var old_threshold: float = float(nav_cfg["mountain_block_env"])
+	nav_cfg["mountain_block_env"] = 10000.0
+	terrain.configure(bounds, pads)
+	var now_open: bool = terrain.is_passable(mountain.x, mountain.y)
+	nav_cfg["mountain_block_env"] = old_threshold
+	terrain.configure(bounds, pads)
+	_check(was_blocked and now_open and terrain.is_blocked_by_mountain(mountain.x, mountain.y),
+		"Reconfiguring with a new mountain threshold invalidates the terrain cache and restoring it restores the blocker")
 
 
 func _test_crownlands_and_whitegull_neutral_rules(reg: DataRegistry) -> void:
