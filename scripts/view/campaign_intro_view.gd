@@ -102,6 +102,7 @@ var _sfx: Array[AudioStreamPlayer] = []
 var _sfx_fired: Dictionary = {}
 var _vo_fired: Dictionary = {}
 var _streams: Dictionary = {}
+var _audio_tweens: Dictionary = {} # AudioStreamPlayer -> Tween
 
 
 ## Owns the next cut's simulation and CPU-side terrain until the main thread joins.
@@ -361,6 +362,7 @@ func _begin_cut(index: int) -> void:
 	_slowmo_t = -1.0
 	_slowmo_used = false
 	for ch in _shot_root.get_children():
+		_shot_root.remove_child(ch)
 		ch.queue_free()
 	_set_crown = null
 	_flicker_lights.clear()
@@ -603,8 +605,16 @@ func next_shot() -> void:
 	if _cut_index == cuts.size() - 1:
 		_start_ending()
 	elif _cut_time < dur - fo:
+		var sched: Array = cut.get("schedule", []) as Array
+		for i in range(sched.size()):
+			_vo_fired[i] = true
+		var sfx_list: Array = cut.get("sfx", []) as Array
+		for i in range(sfx_list.size()):
+			_sfx_fired[i] = true
 		_cut_time = dur - fo
 		_vo.stop()
+		for p in _sfx:
+			p.stop()
 
 
 func skip_all() -> void:
@@ -668,6 +678,11 @@ func _start_ending() -> void:
 	if not _ending:
 		_ending = true
 		_end_time = 0.0
+		_kill_all_audio_tweens()
+		if _vo != null:
+			_vo.stop()
+		for p in _sfx:
+			p.stop()
 
 
 func _finish_now() -> void:
@@ -758,7 +773,7 @@ func _resolve_target(target: String, cam: Dictionary) -> Vector3:
 	var n: int = 0
 	if target.begins_with("squad:"):
 		var idx: int = int(target.substr(6))
-		if idx < w.squads.size():
+		if idx >= 0 and idx < w.squads.size():
 			acc = w.squads[idx].get_centroid()
 			n = 1
 	elif target == "team0" or target == "team1":
@@ -875,10 +890,11 @@ func _apply_mood(m: Dictionary, interior: bool) -> void:
 			env.ambient_light_color = _col(m, "ambient_color", white)
 		var top: Color = _col(m, "sky_top", Color(0.4, 0.55, 0.7))
 		var hor: Color = _col(m, "sky_horizon", Color(0.8, 0.75, 0.65))
-		sky.sky_top_color = top
-		sky.sky_horizon_color = hor
-		sky.ground_horizon_color = hor.darkened(0.45)
-		sky.ground_bottom_color = top.darkened(0.7)
+		if sky != null:
+			sky.sky_top_color = top
+			sky.sky_horizon_color = hor
+			sky.ground_horizon_color = hor.darkened(0.45)
+			sky.ground_bottom_color = top.darkened(0.7)
 	env.ambient_light_energy = float(m.get("ambient", 0.7))
 	env.fog_enabled = float(m.get("fog_density", 0.0)) > 0.0
 	env.fog_light_color = _col(m, "fog_color", white)
@@ -1088,8 +1104,10 @@ func _build_ui() -> void:
 
 	_sub_zh = _label(_settings(_spaced(_font_body, 1), 25, parchment, 0, false), _ui_root)
 	_sub_zh.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sub_zh.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_sub_en = _label(_settings(_spaced(_font_body, 1), 16, Color(0.78, 0.73, 0.64), 0, false), _ui_root)
 	_sub_en.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sub_en.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 	_title_box = VBoxContainer.new()
 	_title_box.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1115,14 +1133,14 @@ func _build_ui() -> void:
 	_title_rule_r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	en_row.add_child(_title_rule_r)
 
-	_skip_label = _label(_settings(_font_body, 13, Color(0.72, 0.66, 0.56), 0, false), _ui_root)
-	_skip_label.text = "按住 Esc 跳过序章　·　空格 / 左键  下一幕"
-	_skip_bar = _rect(gold)
 	_fade_rect = ColorRect.new()
 	_fade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fade_rect.color = Color(0.0, 0.0, 0.0, 1.0)
 	_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui_root.add_child(_fade_rect)
+	_skip_label = _label(_settings(_font_body, 13, Color(0.72, 0.66, 0.56), 0, false), _ui_root)
+	_skip_label.text = "按住 Esc 跳过序章　·　空格 / 左键  下一幕"
+	_skip_bar = _rect(gold)
 	get_viewport().size_changed.connect(_layout_ui)
 	_layout_ui()
 
@@ -1207,14 +1225,33 @@ func _load_stream(id: String, looped: bool) -> AudioStream:
 	return stream
 
 
+func _kill_audio_tween(p: AudioStreamPlayer) -> void:
+	if _audio_tweens.has(p):
+		var old_tw: Tween = _audio_tweens[p] as Tween
+		if old_tw != null and old_tw.is_valid():
+			old_tw.kill()
+		_audio_tweens.erase(p)
+
+
+func _kill_all_audio_tweens() -> void:
+	for k in _audio_tweens.keys():
+		var tw: Tween = _audio_tweens[k] as Tween
+		if tw != null and tw.is_valid():
+			tw.kill()
+	_audio_tweens.clear()
+
+
 func _crossfade(players: Array[AudioStreamPlayer], active: int, id: String, target_db: float) -> int:
 	var old: AudioStreamPlayer = players[active]
 	var nxt_i: int = 1 - active
 	var nxt: AudioStreamPlayer = players[nxt_i]
+	_kill_audio_tween(old)
+	_kill_audio_tween(nxt)
 	if is_inside_tree():
 		var tw: Tween = create_tween()
 		tw.tween_property(old, "volume_db", -60.0, 1.8)
 		tw.tween_callback(old.stop)
+		_audio_tweens[old] = tw
 	else:
 		old.stop()
 	var st: AudioStream = _load_stream(id, true)
@@ -1225,8 +1262,11 @@ func _crossfade(players: Array[AudioStreamPlayer], active: int, id: String, targ
 		if is_inside_tree():
 			var tw2: Tween = create_tween()
 			tw2.tween_property(nxt, "volume_db", target_db, 2.2)
+			_audio_tweens[nxt] = tw2
 		else:
 			nxt.volume_db = target_db
+	else:
+		nxt.stop()
 	return nxt_i
 
 

@@ -78,9 +78,11 @@ var _lmb_dragging: bool = false
 var _lmb_start_screen: Vector2 = Vector2.ZERO
 var _rmb_down: bool = false
 var _rmb_dragging: bool = false
+var _rmb_has_ground: bool = false
 var _rmb_start_screen: Vector2 = Vector2.ZERO
 var _rmb_start_ground: Vector2 = Vector2.ZERO
 var _rmb_current_ground: Vector2 = Vector2.ZERO
+var _visual_time: float = 0.0
 const SHADOW_SPARE_CAPACITY: int = 240
 var _next_shadow_idx: int = 0
 var _selection_rings: Dictionary = {} # squad_id -> MeshInstance3D (ImmediateMesh ring)
@@ -510,6 +512,8 @@ func _start_battle_with_params(p_params: BattleSceneParams, prepared_world: Batt
 	tutorial_director.begin(self, world, hud, rts_camera, _is_tutorial_skirmish)
 	if audio_view != null:
 		audio_view.start_battle(current_params.biome, not _suppress_start_horn)
+		if hud != null:
+			hud.set_muted(audio_view.muted)
 
 	# Select all player squads initially so player can command right away
 	for sq in world.squads:
@@ -673,8 +677,9 @@ func _spawn_soldier_visual(
 	root.add_child(sprite)
 
 	# Commander / Hero halo crown disc beneath feet
+	var cmd_ring: MeshInstance3D = null
 	if (s.is_commander or s.is_hero) and not cinematic_mode:
-		var cmd_ring: MeshInstance3D = MeshInstance3D.new()
+		cmd_ring = MeshInstance3D.new()
 		cmd_ring.mesh = GroundMarkerKit.flat_ring_mesh()
 		var cr: float = 1.15 if s.is_commander else 0.95
 		cmd_ring.scale = Vector3(cr, 1.0, cr)
@@ -687,12 +692,14 @@ func _spawn_soldier_visual(
 	_soldier_visuals[s.id] = {
 		"root": root,
 		"sprite": sprite,
+		"cmd_ring": cmd_ring,
 		"shadow_idx": shadow_idx,
 		"shadow_basis": sh_basis,
 		"flip_x": 1.0,
 		"target_flip": 1.0,
 		"dead_switched": false,
 		"dead_settled": false,
+		"dead_yaw": 0.0,
 		"dust_timer": 0.0,
 		"streak_timer": 0.0,
 		"base_modulate": Color(1.06, 1.02, 0.94, 1.0) if s.is_commander else Color.WHITE,
@@ -819,8 +826,9 @@ func _process(delta: float) -> void:
 
 	# Step simulation at fixed 30Hz substeps respecting pause & time_scale
 	if not paused:
-		_sim_accumulator += delta * time_scale
 		var max_steps: int = 3
+		_sim_accumulator = minf(_sim_accumulator + delta * time_scale, FIXED_SIM_DT * float(max_steps))
+		_visual_time += delta * time_scale
 		var steps_done: int = 0
 		while _sim_accumulator >= FIXED_SIM_DT and steps_done < max_steps:
 			world.step(FIXED_SIM_DT)
@@ -889,7 +897,7 @@ func _input(event: InputEvent) -> void:
 				var min_p: Vector2 = Vector2(minf(_lmb_start_screen.x, mm.position.x), minf(_lmb_start_screen.y, mm.position.y))
 				var size_p: Vector2 = Vector2(absf(mm.position.x - _lmb_start_screen.x), absf(mm.position.y - _lmb_start_screen.y))
 				hud.set_box_select(true, Rect2(min_p, size_p))
-		if _rmb_down and not selected_squad_ids.is_empty():
+		if _rmb_down and _rmb_has_ground and not selected_squad_ids.is_empty() and world.get_ai_difficulty(0) == 0:
 			var pick: Dictionary = rts_camera.screen_to_ground(mm.position)
 			if bool(pick["hit"]):
 				var gp: Vector3 = pick["pos"] as Vector3
@@ -899,6 +907,15 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
+		# LMB press cancels an active RMB formation drag cleanly (Total War RTS standard)
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and _rmb_dragging:
+			_rmb_down = false
+			_rmb_dragging = false
+			_rmb_has_ground = false
+			if gizmo_view != null:
+				gizmo_view.clear_preview(hud)
+			get_viewport().set_input_as_handled()
+			return
 		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed and _lmb_down:
 			if _lmb_dragging:
 				_finish_box_select(_lmb_start_screen, mb.position, mb.shift_pressed)
@@ -978,21 +995,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
 			if mb.pressed:
 				var pick: Dictionary = rts_camera.screen_to_ground(mb.position)
-				if bool(pick["hit"]):
+				_rmb_down = true
+				_rmb_dragging = false
+				_rmb_has_ground = bool(pick["hit"])
+				_rmb_start_screen = mb.position
+				if _rmb_has_ground:
 					var gp: Vector3 = pick["pos"] as Vector3
-					_rmb_down = true
-					_rmb_dragging = false
-					_rmb_start_screen = mb.position
 					_rmb_start_ground = Vector2(gp.x, gp.z)
 					_rmb_current_ground = _rmb_start_ground
 			else:
 				if _rmb_down:
-					if _rmb_dragging:
+					if _rmb_dragging and _rmb_has_ground:
 						_commit_formation_drag_order(mb.shift_pressed)
 					else:
 						_handle_right_click(mb.position, mb.shift_pressed)
 				_rmb_down = false
 				_rmb_dragging = false
+				_rmb_has_ground = false
 				gizmo_view.clear_preview(hud)
 
 
@@ -1054,6 +1073,49 @@ func _handle_key_press(keycode: int, shift_held: bool) -> void:
 		KEY_R:
 			if not _is_campaign_battle:
 				_start_new_battle()
+		KEY_X:
+			_issue_hold_to_selected()
+		KEY_F:
+			_focus_camera_on_selected()
+		KEY_ESCAPE:
+			if _lmb_down or _rmb_down:
+				_cancel_mouse_drags()
+			elif hud != null and hud.is_help_open():
+				hud.toggle_help()
+			elif not selected_squad_ids.is_empty():
+				selected_squad_ids.clear()
+				_hud_dirty = true
+
+
+func _issue_hold_to_selected() -> void:
+	if world == null:
+		return
+	if world.get_ai_difficulty(0) > 0:
+		hud.show_callout("当前为 AI 接管模式（按 G 或点顶部「取消接管」随时收回指挥）", Color(0.76, 0.86, 0.96), 2.0)
+		return
+	var active_selected: Array[SquadSim] = _get_active_selected_squads()
+	if active_selected.is_empty():
+		return
+	for sq in active_selected:
+		sq.issue_hold()
+	_hud_dirty = true
+	if audio_view != null:
+		audio_view.play_command("formation")
+	hud.show_callout("命令：原地停驻坚守", Color(0.92, 0.84, 0.50), 1.3)
+
+
+func _focus_camera_on_selected() -> void:
+	if world == null or rts_camera == null:
+		return
+	var acc: Vector2 = Vector2.ZERO
+	var cnt: int = 0
+	for sq_id in selected_squad_ids:
+		var sq: SquadSim = world.get_squad(sq_id)
+		if sq != null and sq.get_alive_count() > 0:
+			acc += sq.get_centroid()
+			cnt += 1
+	if cnt > 0:
+		rts_camera.focus_on(acc / float(cnt))
 
 
 func _get_player_squads() -> Array[SquadSim]:
@@ -1248,12 +1310,23 @@ func _finish_box_select(p0: Vector2, p1: Vector2, shift_held: bool) -> void:
 	for sq in world.squads:
 		if sq.team != 0 or sq.is_allied_ai or sq.get_alive_count() <= 0:
 			continue
+		var matched: bool = false
 		var c2: Vector2 = sq.get_centroid()
 		var c3: Vector3 = Vector3(c2.x, world.terrain.get_height(c2.x, c2.y) + 1.2, c2.y)
-		if rts_camera.camera.is_position_behind(c3):
-			continue
-		var sp: Vector2 = rts_camera.camera.unproject_position(c3)
-		if box.has_point(sp):
+		if not rts_camera.camera.is_position_behind(c3) and box.has_point(rts_camera.camera.unproject_position(c3)):
+			matched = true
+		else:
+			# Also test living soldiers so wide/stretched lines get selected even when centroid falls outside
+			var stride: int = 2 if sq.soldiers.size() > 10 else 1
+			for si in range(0, sq.soldiers.size(), stride):
+				var s: SoldierSim = sq.soldiers[si]
+				if not s.alive or s.exited_map:
+					continue
+				var s3: Vector3 = Vector3(s.pos.x, world.terrain.get_height(s.pos.x, s.pos.y) + 1.0, s.pos.y)
+				if not rts_camera.camera.is_position_behind(s3) and box.has_point(rts_camera.camera.unproject_position(s3)):
+					matched = true
+					break
+		if matched:
 			if not selected_squad_ids.has(sq.id):
 				selected_squad_ids.append(sq.id)
 	if not selected_squad_ids.is_empty():
@@ -1371,20 +1444,41 @@ func _get_active_selected_squads() -> Array[SquadSim]:
 
 func _pick_squad_near_screen(screen_pos: Vector2, team: int, max_px: float) -> SquadSim:
 	var best: SquadSim = null
-	var best_d: float = max_px
+	var best_score: float = INF
+	var cam_pos: Vector3 = rts_camera.camera.global_position
 	for sq in world.squads:
 		if sq.team != team or sq.get_alive_count() <= 0:
 			continue
 		if team == 0 and sq.is_allied_ai:
 			continue
 		var c2: Vector2 = sq.get_centroid()
-		var c3: Vector3 = Vector3(c2.x, world.terrain.get_height(c2.x, c2.y) + 2.2, c2.y)
-		if rts_camera.camera.is_position_behind(c3):
-			continue
-		var sp: Vector2 = rts_camera.camera.unproject_position(c3)
-		var d: float = sp.distance_to(screen_pos)
-		if d < best_d:
-			best_d = d
+		var gy: float = world.terrain.get_height(c2.x, c2.y)
+		var body_3d: Vector3 = Vector3(c2.x, gy + 1.8, c2.y)
+		var hover_h: float = 4.4 if sq.is_mounted() else 3.6
+		var banner_3d: Vector3 = Vector3(c2.x, gy + hover_h + 0.72, c2.y)
+		if _squad_banners.has(sq.id):
+			var b_root: Node3D = (_squad_banners[sq.id] as Dictionary)["root"] as Node3D
+			if b_root != null:
+				banner_3d = b_root.global_position + Vector3(0.0, 0.72, 0.0)
+		var dist_cam: float = maxf(10.0, cam_pos.distance_to(banner_3d))
+		var scale_px: float = clampf(36.0 / dist_cam, 0.85, 2.25)
+		var body_lim: float = max_px * scale_px
+		var banner_half_w: float = maxf(44.0, 52.0 * scale_px)
+		var banner_half_h: float = maxf(30.0, 38.0 * scale_px)
+
+		var hit_score: float = INF
+		if not rts_camera.camera.is_position_behind(body_3d):
+			var d_body: float = rts_camera.camera.unproject_position(body_3d).distance_to(screen_pos)
+			if d_body < body_lim:
+				hit_score = minf(hit_score, d_body / scale_px)
+		if not rts_camera.camera.is_position_behind(banner_3d):
+			var sp_b: Vector2 = rts_camera.camera.unproject_position(banner_3d)
+			var dx: float = absf(screen_pos.x - sp_b.x)
+			var dy: float = absf(screen_pos.y - sp_b.y)
+			if dx <= banner_half_w and dy <= banner_half_h:
+				hit_score = minf(hit_score, Vector2(dx / banner_half_w, dy / banner_half_h).length() * max_px * 0.7)
+		if hit_score < best_score:
+			best_score = hit_score
 			best = sq
 	return best
 
@@ -1442,10 +1536,14 @@ func _sync_soldier_visuals(delta: float) -> void:
 		root.position = Vector3(s.pos.x, ground_y, s.pos.y)
 
 		if not s.alive:
-			# Death flop: switch off billboard and flatten onto terrain slope!
+			# Death flop: switch off billboard, hide commander halo, preserve facing yaw, and flatten onto slope!
 			if not bool(v["dead_switched"]):
 				v["dead_switched"] = true
+				v["dead_yaw"] = cam_yaw_y
 				sprite.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+				var cmd_r: MeshInstance3D = v.get("cmd_ring", null) as MeshInstance3D
+				if cmd_r != null:
+					cmd_r.visible = false
 				if _shadows_mm != null and sh_idx >= 0:
 					_shadows_mm.set_instance_transform(sh_idx, hidden_shadow_xf)
 
@@ -1458,7 +1556,7 @@ func _sync_soldier_visuals(delta: float) -> void:
 			sprite.position = Vector3(0.0, lerpf(0.0, 0.07, ease_fall), 0.0)
 			sprite.rotation = Vector3(
 				lerpf(0.0, -PI * 0.48 + slope_pitch, ease_fall),
-				s.death_fall_dir * 0.35,
+				float(v.get("dead_yaw", 0.0)) + s.death_fall_dir * 0.35,
 				lerpf(0.0, slope_roll, ease_fall)
 			)
 			var flip_last: float = float(v["flip_x"])
@@ -1514,25 +1612,26 @@ func _sync_soldier_visuals(delta: float) -> void:
 				sx_mult *= (1.0 + cm * 0.07)
 				sy_mult *= (1.0 - cm * 0.04)
 			# Spawn hoof dust (snow puffs in snow, golden sand in desert) while galloping/charging
-			var dtimer: float = float(v["dust_timer"]) - delta
-			if (s.charge_momentum > 0.25 or speed > 5.8) and dtimer <= 0.0:
-				dtimer = 0.10 if s.charge_momentum > 0.55 else 0.15
-				var puff_col: Color = Color(0.68, 0.62, 0.50, 0.58)
-				if world.terrain.is_in_snow(s.pos.x, s.pos.y):
-					puff_col = Color(0.86, 0.91, 0.96, 0.64)
-				elif world.terrain.is_in_desert(s.pos.x, s.pos.y):
-					puff_col = Color(0.88, 0.74, 0.46, 0.60)
-				vfx_view.spawn_dust_puff(Vector3(s.pos.x, ground_y + 0.26, s.pos.y), 0.68 if s.charge_momentum > 0.55 else 0.52, puff_col)
-			v["dust_timer"] = dtimer
-			# Periodic couched-lance charge speed streaks behind fast-charging horsemen
-			var stimer: float = float(v.get("streak_timer", 0.0)) - delta
-			if s.charge_momentum > 0.55 and speed > 6.0 and stimer <= 0.0:
-				stimer = 0.22
-				var vdir: Vector2 = s.vel.normalized()
-				var trail_pos: Vector3 = Vector3(s.pos.x - vdir.x * 0.7, ground_y + 1.25, s.pos.y - vdir.y * 0.7)
-				var streak_col: Color = Color(0.96, 0.90, 0.72, 0.72) if s.team == 0 else Color(0.96, 0.78, 0.62, 0.68)
-				vfx_view.spawn_charge_streak(trail_pos, vdir, streak_col, 0.92)
-			v["streak_timer"] = stimer
+			if not paused:
+				var dtimer: float = float(v["dust_timer"]) - delta
+				if (s.charge_momentum > 0.25 or speed > 5.8) and dtimer <= 0.0:
+					dtimer = 0.10 if s.charge_momentum > 0.55 else 0.15
+					var puff_col: Color = Color(0.68, 0.62, 0.50, 0.58)
+					if world.terrain.is_in_snow(s.pos.x, s.pos.y):
+						puff_col = Color(0.86, 0.91, 0.96, 0.64)
+					elif world.terrain.is_in_desert(s.pos.x, s.pos.y):
+						puff_col = Color(0.88, 0.74, 0.46, 0.60)
+					vfx_view.spawn_dust_puff(Vector3(s.pos.x, ground_y + 0.26, s.pos.y), 0.68 if s.charge_momentum > 0.55 else 0.52, puff_col)
+				v["dust_timer"] = dtimer
+				# Periodic couched-lance charge speed streaks behind fast-charging horsemen
+				var stimer: float = float(v.get("streak_timer", 0.0)) - delta
+				if s.charge_momentum > 0.55 and speed > 6.0 and stimer <= 0.0:
+					stimer = 0.22
+					var vdir: Vector2 = s.vel.normalized()
+					var trail_pos: Vector3 = Vector3(s.pos.x - vdir.x * 0.7, ground_y + 1.25, s.pos.y - vdir.y * 0.7)
+					var streak_col: Color = Color(0.96, 0.90, 0.72, 0.72) if s.team == 0 else Color(0.96, 0.78, 0.62, 0.68)
+					vfx_view.spawn_charge_streak(trail_pos, vdir, streak_col, 0.92)
+				v["streak_timer"] = stimer
 		else:
 			# Infantry grounded marching stride (~1.9 footsteps/s) + subtle weighty shoulder sway
 			if speed > 0.35:
@@ -1622,7 +1721,7 @@ func _sync_soldier_visuals(delta: float) -> void:
 		# Stunned (Breach Shock / Boulder Knockback) fast dizzy side-wobble + amber daze tint
 		var base_mod: Color = v["base_modulate"] as Color
 		if s.stun_timer > 0.01:
-			var stun_t: float = Time.get_ticks_msec() * 0.028 + float(s.id) * 1.7
+			var stun_t: float = _visual_time * 28.0 + float(s.id) * 1.7
 			tilt_z += sin(stun_t) * 0.26
 			bob_y += absf(cos(stun_t)) * 0.08
 			base_mod = base_mod.lerp(Color(1.42, 1.04, 0.42, 1.0), 0.65)
@@ -1640,6 +1739,7 @@ func _sync_soldier_visuals(delta: float) -> void:
 
 func _sync_squad_banners() -> void:
 	var pulse: float = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
+	var cam_right: Vector3 = rts_camera.camera.global_basis.x if (rts_camera != null and rts_camera.camera != null) else Vector3.RIGHT
 
 	for sq in world.squads:
 		if not _squad_banners.has(sq.id):
@@ -1696,9 +1796,13 @@ func _sync_squad_banners() -> void:
 
 		var hp_ratio: float = clampf(sq.get_hero_hp_ratio(), 0.02, 1.0) if sq.is_hero_squad else clampf(float(alive_n) / float(maxi(1, sq.initial_count)), 0.02, 1.0)
 		strength_fg.scale = Vector3(hp_ratio, 1.0, 1.0)
+		var hp_shift: Vector3 = cam_right * (-(1.0 - hp_ratio) * 1.26)
+		strength_fg.position = Vector3(hp_shift.x, strength_fg.position.y, hp_shift.z)
 
 		var m_ratio: float = clampf(sq.morale / 100.0, 0.02, 1.0)
 		morale_fg.scale = Vector3(m_ratio, 1.0, 1.0)
+		var m_shift: Vector3 = cam_right * (-(1.0 - m_ratio) * 1.26)
+		morale_fg.position = Vector3(m_shift.x, morale_fg.position.y, m_shift.z)
 		if sq.morale > 55.0:
 			morale_fg_mat.albedo_color = Color(0.80, 0.64, 0.30)
 		elif sq.morale > 28.0:
@@ -1710,6 +1814,8 @@ func _sync_squad_banners() -> void:
 		stamina_fg.visible = s_ratio > 0.015
 		if stamina_fg.visible:
 			stamina_fg.scale = Vector3(s_ratio, 1.0, 1.0)
+			var s_shift: Vector3 = cam_right * (-(1.0 - s_ratio) * 1.26)
+			stamina_fg.position = Vector3(s_shift.x, stamina_fg.position.y, s_shift.z)
 			var f_tier: int = sq.get_fatigue_tier()
 			if f_tier >= SoldierSim.FatigueTier.VERY_TIRED:
 				stamina_fg_mat.albedo_color = Color(0.66, 0.24, 0.18)
@@ -1726,6 +1832,8 @@ func _sync_squad_banners() -> void:
 			ammo_fg.visible = a_ratio > 0.015
 			if ammo_fg.visible:
 				ammo_fg.scale = Vector3(a_ratio, 1.0, 1.0)
+				var a_shift: Vector3 = cam_right * (-(1.0 - a_ratio) * 1.26)
+				ammo_fg.position = Vector3(a_shift.x, ammo_fg.position.y, a_shift.z)
 				if a_ratio <= 0.25:
 					ammo_fg_mat.albedo_color = Color(0.76, 0.48, 0.22)
 				elif thrown_only:

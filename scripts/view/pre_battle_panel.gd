@@ -632,7 +632,10 @@ func _create_roster_row(team: int, idx: int, entry: Dictionary, udef: Dictionary
 	btn_del.pressed.connect(func() -> void:
 		var roster: Array[Dictionary] = _team_roster[team] as Array[Dictionary]
 		if idx >= 0 and idx < roster.size():
+			var was_cmd: bool = bool(roster[idx].get("is_commander", false))
 			roster.remove_at(idx)
+			if was_cmd and not roster.is_empty():
+				roster[0]["is_commander"] = true
 		_refresh_team_column(team)
 	)
 	hb.add_child(btn_del)

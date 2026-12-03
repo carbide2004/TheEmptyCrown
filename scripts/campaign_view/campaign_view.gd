@@ -220,6 +220,7 @@ func _setup_scene_nodes() -> void:
 	hud.tutorial_toggle_requested.connect(_on_tutorial_toggle)
 	hud.tutorial_helper_requested.connect(_on_tutorial_helper)
 	hud.tutorial_finished.connect(_on_tutorial_finished)
+	hud.bounty_abandon_requested.connect(_on_bounty_abandon_requested)
 
 
 func _preload_unit_textures() -> void:
@@ -237,6 +238,9 @@ func _process(delta: float) -> void:
 		return
 	var modal_open: bool = hud.is_any_modal_open()
 	cam_rig.input_enabled = not modal_open
+	if _space_camp_held and not Input.is_physical_key_pressed(KEY_SPACE):
+		_space_camp_held = false
+		campaign.set_waiting_in_camp(false)
 
 	if not modal_open:
 		campaign.step(delta)
@@ -328,8 +332,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
 			_handle_order_click(mb.position)
 		elif mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
-			# Short left-click (without rotating drag) stops the warband cleanly
-			if not cam_rig.was_lmb_rotate_drag():
+			# Short left-click that began on the map (not HUD) without rotating drag stops the warband cleanly
+			if cam_rig.consume_lmb_map_click():
 				campaign.stop_player()
 				campaign.set_waiting_in_camp(false)
 				campaign.stop_resting()
@@ -998,8 +1002,18 @@ func _on_speed_toggled() -> void:
 
 
 func _on_camp_toggled() -> void:
-	campaign.set_waiting_in_camp(not campaign.waiting_in_camp)
+	var next_camp: bool = not campaign.waiting_in_camp
+	campaign.set_waiting_in_camp(next_camp)
+	if next_camp:
+		campaign.time_paused = false
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
+
+
+func _on_bounty_abandon_requested() -> void:
+	var res: Dictionary = campaign.abandon_bounty()
+	if bool(res.get("ok", false)):
+		hud.show_callout(String(res.get("msg", "已放弃悬赏")), Color(0.95, 0.78, 0.42), 2.4)
+		hud.refresh_hud(campaign, cam_rig.focus_xz)
 
 
 func _on_stop_rest_requested() -> void:
@@ -1090,6 +1104,7 @@ func _on_modal_state_changed() -> void:
 
 
 func _on_settlement_rest_started(_settlement_id: String) -> void:
+	campaign.time_paused = false
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
 	hud.show_callout("战团正在城镇旅店休养伤员（点击顶部「结束休养」可随时启程）", UITheme.GOLD, 3.0)
 
@@ -1105,8 +1120,12 @@ func _on_encounter_fight(
 	var use_explicit: bool = (not hero_ids.is_empty() or not commander_hero_id.is_empty() or not groups.is_empty())
 	var setup: BattleSetup = campaign.prepare_encounter_battle(bandit_id, groups, hero_ids, commander_hero_id, use_explicit)
 	if setup == null:
-		hud.show_callout("⚠ 无法发起战斗（请确保至少编入 1 名英雄或 1 支健康部队）", Color(0.98, 0.48, 0.38), 2.6)
+		if b == null:
+			campaign.pending_encounter_bandit_id = ""
+			hud.battle_group_modal.close_modal()
+		hud.show_callout("⚠ 无法发起战斗（请确保敌军有效且至少编入 1 名英雄或 1 支健康部队）", Color(0.98, 0.48, 0.38), 2.6)
 		return
+	hud.battle_group_modal.close_modal()
 	var title: String = "%s vs %s" % [campaign.player.name_zh, enemy_name]
 	GameSession.tutorial.on_enter_battle_from_campaign()
 	GameSession.enter_campaign_battle(
@@ -1134,9 +1153,13 @@ func _on_encounter_auto_resolve(
 	var use_explicit: bool = (not hero_ids.is_empty() or not commander_hero_id.is_empty() or not groups.is_empty())
 	var debrief: Dictionary = campaign.resolve_auto_battle(bandit_id, groups, hero_ids, commander_hero_id, use_explicit)
 	if debrief.is_empty():
+		if campaign.get_bandit(bandit_id) == null:
+			campaign.pending_encounter_bandit_id = ""
+			hud.battle_group_modal.close_modal()
 		hud.show_callout("⚠ 无法自动结算（请确保敌军有效且至少编入 1 名英雄或 1 支健康部队）", Color(0.98, 0.48, 0.38), 2.6)
 		hud.refresh_hud(campaign, cam_rig.focus_xz)
 		return
+	hud.battle_group_modal.close_modal()
 	_finish_auto_resolve(debrief, pos_before, "camp_auto_resolved")
 
 
@@ -1154,7 +1177,13 @@ func _on_encounter_retreat(bandit_id: String) -> void:
 func _on_encounter_rearguard(bandit_id: String) -> void:
 	var res: Dictionary = campaign.retreat_with_rearguard(bandit_id)
 	if bool(res.get("ok", false)):
+		hud.battle_group_modal.close_modal()
 		hud.show_callout("留下 %d 人断后，主力已脱离追击" % int(res.get("lost", 0)), Color(0.98, 0.70, 0.42), 2.6)
+	else:
+		if campaign.get_bandit(bandit_id) == null:
+			campaign.pending_encounter_bandit_id = ""
+			hud.battle_group_modal.close_modal()
+		hud.show_callout("⚠ %s" % String(res.get("msg", "无法留下断后")), Color(0.98, 0.48, 0.38), 2.6)
 	_sync_all_overworld_tokens(0.0)
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
 
@@ -1170,10 +1199,14 @@ func _on_join_battle_fight(
 	var use_explicit: bool = (not hero_ids.is_empty() or not commander_hero_id.is_empty() or not groups.is_empty())
 	var setup: BattleSetup = campaign.prepare_join_battle(battle_id, groups, hero_ids, commander_hero_id, use_explicit)
 	if setup == null:
+		if ob == null:
+			campaign.pending_join_battle_id = ""
+			hud.battle_group_modal.close_modal()
 		hud.show_callout("⚠ 无法介入战斗（前方战事可能已结束或我方无健康战力）", Color(0.98, 0.48, 0.38), 2.6)
-		campaign.pending_join_battle_id = ""
 		return
+	hud.battle_group_modal.close_modal()
 	var title: String = "驰援助战 · %s" % battle_label
+	GameSession.tutorial.on_enter_battle_from_campaign()
 	GameSession.enter_campaign_battle(
 		campaign,
 		setup,
@@ -1223,11 +1256,14 @@ func _on_join_battle_auto_resolve(
 	var use_explicit: bool = (not hero_ids.is_empty() or not commander_hero_id.is_empty() or not groups.is_empty())
 	var debrief: Dictionary = campaign.resolve_auto_join_battle(battle_id, groups, hero_ids, commander_hero_id, use_explicit)
 	if debrief.is_empty():
+		if campaign.get_overworld_battle(battle_id) == null:
+			campaign.pending_join_battle_id = ""
+			hud.battle_group_modal.close_modal()
 		hud.show_callout("⚠ 无法自动助战结算（前方战事可能已结束或我方无健康战力）", Color(0.98, 0.48, 0.38), 2.6)
-		campaign.pending_join_battle_id = ""
 		hud.refresh_hud(campaign, cam_rig.focus_xz)
 		return
-	_finish_auto_resolve(debrief, pos_before)
+	hud.battle_group_modal.close_modal()
+	_finish_auto_resolve(debrief, pos_before, "camp_auto_resolved")
 
 
 func _on_join_battle_decline(battle_id: String) -> void:

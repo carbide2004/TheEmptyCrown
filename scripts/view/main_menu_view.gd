@@ -471,6 +471,8 @@ func _on_launch_full_tutorial() -> void:
 	var cw: CampaignWorld = CampaignWorld.new()
 	if not cw.start_tutorial_campaign(_registry):
 		_lbl_feedback.text = "新手战役初始化失败！"
+		_tutorial_card.visible = false
+		_menu_card.visible = true
 		return
 	_launching = true
 	GameSession.tutorial.start_full_tutorial()
@@ -494,6 +496,9 @@ func _on_continue_tutorial_campaign() -> void:
 
 
 func _on_launch_battle_tutorial() -> void:
+	if _launching:
+		return
+	_launching = true
 	GameSession.start_tutorial_skirmish_mode()
 	get_tree().change_scene_to_file(BATTLE_SCENE_PATH)
 
@@ -572,6 +577,9 @@ func _show_new_campaign_error(msg: String) -> void:
 
 
 func _on_watch_intro() -> void:
+	if _launching:
+		return
+	_launching = true
 	GameSession.intro_replay = true
 	get_tree().change_scene_to_file(INTRO_SCENE_PATH)
 
@@ -589,14 +597,24 @@ func _on_continue_campaign() -> void:
 			get_tree().change_scene_to_file(CAMPAIGN_SCENE_PATH)
 			return
 	if GameSession.active_campaign is CampaignWorld and not (GameSession.active_campaign as CampaignWorld).is_tutorial_campaign:
+		var mem_cw: CampaignWorld = GameSession.active_campaign as CampaignWorld
+		# Sanitize any interrupted battle context left behind by an abrupt exit to Main Menu
+		mem_cw.active_battle_context.clear()
+		mem_cw.pending_encounter_bandit_id = ""
+		mem_cw.pending_join_battle_id = ""
+		mem_cw.retreat_failed_bandit_id = ""
+		mem_cw.stop_player()
 		_launching = true
-		GameSession.start_campaign_mode(GameSession.active_campaign as CampaignWorld)
+		GameSession.start_campaign_mode(mem_cw)
 		get_tree().change_scene_to_file(CAMPAIGN_SCENE_PATH)
 		return
 	_lbl_feedback.text = "正式战役存档及备份均已损坏，无法读取。" if has_disk_save else "未找到可用战役存档。"
 
 
 func _on_custom_skirmish() -> void:
+	if _launching:
+		return
+	_launching = true
 	GameSession.tutorial.stop_tutorial(false)
 	GameSession.start_skirmish_mode()
 	get_tree().change_scene_to_file(BATTLE_SCENE_PATH)

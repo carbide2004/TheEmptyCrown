@@ -72,6 +72,8 @@ func begin(_view: Node, world: BattleWorld, hud: BattleHUD, cam: RTSCamera, stag
 func _process(delta: float) -> void:
 	if _world == null or _hud == null:
 		return
+	if _hud.is_pre_battle_open():
+		return
 	var ts: TutorialState = GameSession.tutorial
 	var on: bool = ts.active and ts.track == "battle"
 	if not on:

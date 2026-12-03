@@ -254,8 +254,14 @@ func sync_tutorial_overlay() -> void:
 		else:
 			tutorial_panel.set_compact_mode(is_result_modal_open())
 			tutorial_panel.refresh()
+	if _tut_highlight != null:
+		_tut_highlight.visible = not (is_pre_battle_open() or is_result_modal_open())
 	if _btn_tutorial != null:
 		_btn_tutorial.add_theme_color_override("font_color", UITheme.ACCENT_GOOD if tut_on else COLOR_TEXT_MAIN)
+
+
+func is_help_open() -> bool:
+	return _help_panel != null and _help_panel.visible
 
 
 func toggle_minimap() -> void:
@@ -498,10 +504,11 @@ func _refresh_siege_bar(world: BattleWorld) -> void:
 
 func _refresh_action_bar(world: BattleWorld, selected_ids: Array[int]) -> void:
 	var active_form: String = ""
-	if not selected_ids.is_empty():
-		var first_sq: SquadSim = world.get_squad(selected_ids[0])
-		if first_sq != null and first_sq.team == 0 and not first_sq.is_allied_ai:
-			active_form = first_sq.formation_id
+	for sid in selected_ids:
+		var sq: SquadSim = world.get_squad(sid)
+		if sq != null and sq.team == 0 and not sq.is_allied_ai and sq.get_fighting_count() > 0:
+			active_form = sq.formation_id
+			break
 
 	if active_form != _last_active_form:
 		_last_active_form = active_form
@@ -716,28 +723,28 @@ func _build_top_bar() -> void:
 	_root.add_child(top_anchor)
 
 	var bar_panel: PanelContainer = PanelContainer.new()
-	bar_panel.custom_minimum_size = Vector2(820.0, 66.0)
+	bar_panel.custom_minimum_size = Vector2(710.0, 64.0)
 	bar_panel.add_theme_stylebox_override("panel", _make_panel_style(COLOR_BG_DARK, COLOR_BORDER_GOLD, 3))
 	top_anchor.add_child(bar_panel)
 
 	var hbox: HBoxContainer = HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 14)
+	hbox.add_theme_constant_override("separation", 10)
 	bar_panel.add_child(hbox)
 
 	# Team 0 Info
 	var t0_box: VBoxContainer = VBoxContainer.new()
-	t0_box.custom_minimum_size = Vector2(200.0, 0.0)
+	t0_box.custom_minimum_size = Vector2(174.0, 0.0)
 	t0_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	hbox.add_child(t0_box)
 
 	var t0_top: HBoxContainer = HBoxContainer.new()
 	t0_box.add_child(t0_top)
-	_lbl_team0_name = _make_label("奥瑞恩王国", 16, COLOR_BORDER_GOLD)
+	_lbl_team0_name = _make_label("奥瑞恩王国", 15, COLOR_BORDER_GOLD)
 	_lbl_team0_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_lbl_team0_name.clip_text = true
 	_lbl_team0_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	t0_top.add_child(_lbl_team0_name)
-	_lbl_team0_count = _make_label("112 / 112", 14, COLOR_TEXT_MAIN)
+	_lbl_team0_count = _make_label("112 / 112", 13, COLOR_TEXT_MAIN)
 	t0_top.add_child(_lbl_team0_count)
 
 	_bar_team0_morale = _make_morale_bar(Color(0.70, 0.55, 0.27))
@@ -751,7 +758,7 @@ func _build_top_bar() -> void:
 	hbox.add_child(center_box)
 
 	var power_track: HBoxContainer = HBoxContainer.new()
-	power_track.custom_minimum_size = Vector2(340.0, 10.0)
+	power_track.custom_minimum_size = Vector2(260.0, 10.0)
 	power_track.add_theme_constant_override("separation", 2)
 	center_box.add_child(power_track)
 
@@ -863,15 +870,15 @@ func _build_top_bar() -> void:
 
 	# Team 1 Info
 	var t1_box: VBoxContainer = VBoxContainer.new()
-	t1_box.custom_minimum_size = Vector2(200.0, 0.0)
+	t1_box.custom_minimum_size = Vector2(174.0, 0.0)
 	t1_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	hbox.add_child(t1_box)
 
 	var t1_top: HBoxContainer = HBoxContainer.new()
 	t1_box.add_child(t1_top)
-	_lbl_team1_count = _make_label("112 / 112", 14, COLOR_TEXT_MAIN)
+	_lbl_team1_count = _make_label("112 / 112", 13, COLOR_TEXT_MAIN)
 	t1_top.add_child(_lbl_team1_count)
-	_lbl_team1_name = _make_label("格雷石共和国", 16, Color(0.66, 0.76, 0.62))
+	_lbl_team1_name = _make_label("格雷石共和国", 15, Color(0.66, 0.76, 0.62))
 	_lbl_team1_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_lbl_team1_name.clip_text = true
 	_lbl_team1_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -1082,9 +1089,13 @@ func _create_squad_card(
 			var mb: InputEventMouseButton = ev as InputEventMouseButton
 			if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
 				var now: float = Time.get_ticks_msec() * 0.001
-				var is_double: bool = (_last_card_click_id == sq_id and (now - _last_card_click_time) < 0.35)
-				_last_card_click_id = sq_id
-				_last_card_click_time = now
+				var is_double: bool = (not mb.shift_pressed) and (_last_card_click_id == sq_id and (now - _last_card_click_time) < 0.35)
+				if is_double:
+					_last_card_click_id = -1
+					_last_card_click_time = 0.0
+				else:
+					_last_card_click_id = sq_id
+					_last_card_click_time = now
 				squad_card_clicked.emit(sq_id, mb.shift_pressed, is_double)
 	)
 
@@ -1104,7 +1115,7 @@ func _create_squad_card(
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ribbon.add_child(badge)
 
-	var hk_lbl: Label = _make_label("%d" % hotkey, 13, trim_color)
+	var hk_lbl: Label = _make_label(("%d" % hotkey) if hotkey <= 9 else ("#%d" % hotkey), 13, trim_color if hotkey <= 9 else COLOR_TEXT_DIM)
 	hk_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ribbon.add_child(hk_lbl)
 

@@ -28,7 +28,8 @@ var input_enabled: bool = true
 var _clamp_x: float = 228.0
 var _clamp_z: float = 163.0
 var _is_rotating: bool = false
-var _rotate_drag_dist: float = 0.0
+var _lmb_drag_dist: float = 0.0
+var _lmb_pressed_on_map: bool = false
 var _lmb_held: bool = false
 var _mmb_held: bool = false
 
@@ -55,7 +56,8 @@ func reset_to(start_xz: Vector2, start_dist: float = 54.0, start_yaw: float = 0.
 	_is_rotating = false
 	_lmb_held = false
 	_mmb_held = false
-	_rotate_drag_dist = 0.0
+	_lmb_pressed_on_map = false
+	_lmb_drag_dist = 0.0
 	focus_xz = _clamp_xz(start_xz)
 	target_focus_xz = focus_xz
 	distance = clampf(start_dist, MIN_DISTANCE, MAX_DISTANCE)
@@ -78,7 +80,14 @@ func focus_on(world_xz: Vector2) -> void:
 
 
 func was_lmb_rotate_drag() -> bool:
-	return _rotate_drag_dist >= 8.0
+	return _lmb_drag_dist >= 8.0
+
+
+func consume_lmb_map_click() -> bool:
+	## Returns true only if the LMB press began on the 3D map (not a HUD control) and stayed below drag threshold.
+	var ok: bool = _lmb_pressed_on_map and _lmb_drag_dist < 8.0
+	_lmb_pressed_on_map = false
+	return ok
 
 
 func _input(event: InputEvent) -> void:
@@ -100,6 +109,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_is_rotating = false
 		_lmb_held = false
 		_mmb_held = false
+		_lmb_pressed_on_map = false
 		return
 
 	if event is InputEventMouseButton:
@@ -110,15 +120,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			target_distance = clampf(target_distance * 1.14, MIN_DISTANCE, MAX_DISTANCE)
 		elif mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
 			_lmb_held = true
-			_rotate_drag_dist = 0.0
+			_lmb_pressed_on_map = true
+			_lmb_drag_dist = 0.0
 			_is_rotating = true
 		elif mb.button_index == MOUSE_BUTTON_MIDDLE and mb.pressed:
 			_mmb_held = true
-			_rotate_drag_dist = 0.0
 			_is_rotating = true
 	elif event is InputEventMouseMotion and _is_rotating:
 		var mm: InputEventMouseMotion = event as InputEventMouseMotion
-		_rotate_drag_dist += mm.relative.length()
+		if _lmb_held:
+			_lmb_drag_dist += mm.relative.length()
 		target_yaw_rad -= mm.relative.x * 0.0058
 		target_pitch_offset_deg = clampf(target_pitch_offset_deg + mm.relative.y * 0.12, MIN_PITCH_OFFSET, MAX_PITCH_OFFSET)
 

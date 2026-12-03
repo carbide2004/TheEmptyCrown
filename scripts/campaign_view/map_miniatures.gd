@@ -374,7 +374,6 @@ static func build_town(faction_roof: Color, biome: String, seed_v: int) -> Array
 	m.box(gmid, Vector3(0.95, 1.15, 0.55), gang)
 	m.color = Color(0.18, 0.14, 0.10)
 	m.box(gmid + Vector3(0.0, 0.0, 0.2), Vector3(0.34, 0.56, 0.24), gang)
-	m.tower(g1, 0.36, 1.25, stone, faction_roof, not flat)
 	# Houses packed inside the walls
 	var placed: Array[Vector3] = []
 	var tries: int = 0

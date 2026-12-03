@@ -20,6 +20,7 @@ var target_distance: float = 38.0
 var input_enabled: bool = true
 
 var _is_rotating_mmb: bool = false
+var _focus_y: float = 0.0
 
 
 func _ready() -> void:
@@ -130,7 +131,8 @@ func _apply_camera_transform(weight: float) -> void:
 	yaw_rad = lerpf(yaw_rad, target_yaw_rad, weight)
 
 	var ground_y: float = terrain_ref.get_height(focus_xz.x, focus_xz.y) if terrain_ref != null else 0.0
-	var focus_3d: Vector3 = Vector3(focus_xz.x, ground_y, focus_xz.y)
+	_focus_y = ground_y if weight >= 0.99 else lerpf(_focus_y, ground_y, weight)
+	var focus_3d: Vector3 = Vector3(focus_xz.x, _focus_y, focus_xz.y)
 
 	# Pitch gets dramatically lower (32 deg) close up for 2.5D hero shots, steeper (54 deg) zoomed out
 	var zoom_t: float = clampf((distance - MIN_DISTANCE) / (MAX_DISTANCE - MIN_DISTANCE), 0.0, 1.0)

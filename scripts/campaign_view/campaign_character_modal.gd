@@ -12,6 +12,7 @@ var _unit_textures: Dictionary = {}
 var _selected_hero_id: String = ""
 var _selected_skill_id: String = "prowess"
 
+var _modal_panel: PanelContainer
 var _lbl_summary: Label
 var _lbl_feedback: Label
 var _hero_list_vbox: VBoxContainer
@@ -36,6 +37,9 @@ func open_modal(campaign: CampaignWorld, unit_textures: Dictionary, focus_hero_i
 	elif _selected_hero_id.is_empty() and campaign != null and campaign.player != null:
 		var ph: CampaignHero = campaign.player.get_player_hero()
 		_selected_hero_id = ph.id if ph != null else ""
+	if _modal_panel != null and is_inside_tree():
+		var vp: Vector2 = get_viewport().get_visible_rect().size
+		_modal_panel.custom_minimum_size = Vector2(minf(1320.0, maxf(920.0, vp.x - 32.0)), minf(740.0, maxf(580.0, vp.y - 32.0)))
 	_refresh()
 	visible = true
 
@@ -56,6 +60,7 @@ func _build_ui() -> void:
 	add_child(center)
 
 	var modal: PanelContainer = PanelContainer.new()
+	_modal_panel = modal
 	modal.custom_minimum_size = Vector2(1320.0, 740.0)
 	modal.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 3, 6, 14.0, 12.0))
 	center.add_child(modal)
@@ -176,12 +181,16 @@ func _refresh() -> void:
 		_selected_hero_id = sel_hero.id if sel_hero != null else ""
 
 	for ch in _hero_list_vbox.get_children():
+		_hero_list_vbox.remove_child(ch)
 		ch.queue_free()
 	for ch in _roles_vbox.get_children():
+		_roles_vbox.remove_child(ch)
 		ch.queue_free()
 	for ch in _skills_vbox.get_children():
+		_skills_vbox.remove_child(ch)
 		ch.queue_free()
 	for ch in _detail_vbox.get_children():
+		_detail_vbox.remove_child(ch)
 		ch.queue_free()
 
 	if sel_hero == null:

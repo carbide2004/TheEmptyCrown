@@ -80,8 +80,14 @@ func _draw(to_canvas_item: RID, rect: Rect2) -> void:
 	# 1. Textured fill. UVs map the panel into the 512px surface; panels larger than it stretch slightly.
 	var tex: Texture2D = _surface(parchment)
 	var span: Vector2 = Vector2(maxf(512.0, rect.size.x), maxf(512.0, rect.size.y))
-	# Offset the sample window by the panel's position so neighbouring panels don't look stamped.
-	var off: Vector2 = Vector2(fposmod(rect.position.x * 0.37, 512.0 - minf(rect.size.x, 511.0)), fposmod(rect.position.y * 0.61, 512.0 - minf(rect.size.y, 511.0)))
+	# Offset the sample window by panel identity & position so neighbouring panels at (0,0) don't look stamped.
+	var id_hash: int = int(to_canvas_item.get_id())
+	var hx: float = float((id_hash * 73) & 511)
+	var hy: float = float((id_hash * 151) & 511)
+	var off: Vector2 = Vector2(
+		fposmod(rect.position.x * 0.37 + hx, maxf(1.0, 512.0 - minf(rect.size.x, 511.0))),
+		fposmod(rect.position.y * 0.61 + hy, maxf(1.0, 512.0 - minf(rect.size.y, 511.0)))
+	)
 	if rect.size.x >= 512.0:
 		off.x = 0.0
 	if rect.size.y >= 512.0:

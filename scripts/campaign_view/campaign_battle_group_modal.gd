@@ -219,9 +219,15 @@ func _build_ui() -> void:
 	_lbl_heroes_header = UITheme.make_label("★ 演义英雄出战位（最多 %d 人，不占常规编组上限 · 从出战英雄中指定主帅）" % _max_heroes, 13, UITheme.GOLD)
 	hero_vb.add_child(_lbl_heroes_header)
 
+	var heroes_scroll: ScrollContainer = ScrollContainer.new()
+	heroes_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	heroes_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	heroes_scroll.custom_minimum_size = Vector2(0.0, 72.0)
+	hero_vb.add_child(heroes_scroll)
+
 	_heroes_hbox = HBoxContainer.new()
 	_heroes_hbox.add_theme_constant_override("separation", 8)
-	hero_vb.add_child(_heroes_hbox)
+	heroes_scroll.add_child(_heroes_hbox)
 
 	# Quick toolbar
 	var tool_hb: HBoxContainer = HBoxContainer.new()
@@ -314,7 +320,6 @@ func _build_ui() -> void:
 	_btn_rearguard.visible = false
 	_btn_rearguard.pressed.connect(func() -> void:
 		if _bandit != null:
-			visible = false
 			rearguard_requested.emit(_bandit.id)
 	)
 	footer.add_child(_btn_rearguard)
@@ -323,10 +328,8 @@ func _build_ui() -> void:
 	_btn_auto.pressed.connect(func() -> void:
 		if not _groups.is_empty() or not _deployed_hero_ids.is_empty():
 			if _overworld_battle != null:
-				visible = false
 				join_auto_requested.emit(_overworld_battle.id, _groups.duplicate(true), _deployed_hero_ids.duplicate(), _commander_hero_id)
 			elif _bandit != null:
-				visible = false
 				auto_resolve_requested.emit(_bandit.id, _groups.duplicate(true), _deployed_hero_ids.duplicate(), _commander_hero_id)
 	)
 	footer.add_child(_btn_auto)
@@ -337,10 +340,8 @@ func _build_ui() -> void:
 	_btn_fight.pressed.connect(func() -> void:
 		if not _groups.is_empty() or not _deployed_hero_ids.is_empty():
 			if _overworld_battle != null:
-				visible = false
 				join_fight_requested.emit(_overworld_battle.id, _groups.duplicate(true), _deployed_hero_ids.duplicate(), _commander_hero_id)
 			elif _bandit != null:
-				visible = false
 				fight_requested.emit(_bandit.id, _groups.duplicate(true), _deployed_hero_ids.duplicate(), _commander_hero_id)
 	)
 	footer.add_child(_btn_fight)
@@ -620,8 +621,10 @@ func _add_group_row(idx: int, g: Dictionary, free_for_unit: int) -> void:
 	row.add_child(hb)
 
 	var hk_num: int = _deployed_hero_ids.size() + idx + 1
-	var hk_lbl: Label = UITheme.make_label("[%d]" % hk_num, 14, UITheme.GOLD)
-	hk_lbl.custom_minimum_size = Vector2(28.0, 0.0)
+	var hk_lbl: Label = UITheme.make_label(("[%d]" % hk_num) if hk_num <= 9 else ("#%d" % hk_num), 14, UITheme.GOLD if hk_num <= 9 else UITheme.TEXT_DIM)
+	hk_lbl.custom_minimum_size = Vector2(30.0, 0.0)
+	if hk_num > 9:
+		hk_lbl.tooltip_text = "第 %d 队（超出 1-9 数字快捷键，战场内请用鼠标点击兵牌或框选）" % hk_num
 	hb.add_child(hk_lbl)
 
 	var thumb: TextureRect = TextureRect.new()

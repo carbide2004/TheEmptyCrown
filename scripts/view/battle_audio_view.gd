@@ -86,6 +86,7 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
 func _ready() -> void:
+	muted = AudioServer.is_bus_mute(0)
 	_rng.randomize()
 	_preload_all_streams()
 	_build_pools()
@@ -308,8 +309,17 @@ func play_3d(category: String, world_pos: Vector3, base_db: float = -6.0, pitch_
 	var stream: AudioStream = _pick_variant_stream(category)
 	if stream == null or _pool_3d.is_empty():
 		return
-	var p: AudioStreamPlayer3D = _pool_3d[_next_3d]
-	_next_3d = (_next_3d + 1) % _pool_3d.size()
+	var p: AudioStreamPlayer3D = null
+	var n3: int = _pool_3d.size()
+	for i in range(n3):
+		var cand: AudioStreamPlayer3D = _pool_3d[(_next_3d + i) % n3]
+		if not cand.playing:
+			p = cand
+			_next_3d = (_next_3d + i + 1) % n3
+			break
+	if p == null:
+		p = _pool_3d[_next_3d]
+		_next_3d = (_next_3d + 1) % n3
 	p.global_position = world_pos
 	p.stream = stream
 	p.volume_db = base_db + _rng.randf_range(-1.5, 1.0)
@@ -323,8 +333,17 @@ func play_2d(category: String, base_db: float = -8.0, pitch_jitter: float = 0.04
 	var stream: AudioStream = _pick_variant_stream(category)
 	if stream == null or _pool_2d.is_empty():
 		return
-	var p: AudioStreamPlayer = _pool_2d[_next_2d]
-	_next_2d = (_next_2d + 1) % _pool_2d.size()
+	var p: AudioStreamPlayer = null
+	var n2: int = _pool_2d.size()
+	for i in range(n2):
+		var cand: AudioStreamPlayer = _pool_2d[(_next_2d + i) % n2]
+		if not cand.playing:
+			p = cand
+			_next_2d = (_next_2d + i + 1) % n2
+			break
+	if p == null:
+		p = _pool_2d[_next_2d]
+		_next_2d = (_next_2d + 1) % n2
 	p.stream = stream
 	p.volume_db = base_db + _rng.randf_range(-0.8, 0.8)
 	p.pitch_scale = 1.0 + _rng.randf_range(-pitch_jitter, pitch_jitter)

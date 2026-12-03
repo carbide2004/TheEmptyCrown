@@ -32,6 +32,12 @@ class MinimapCanvas extends Control:
 	var owner_map: BattleMinimap = null
 	var _lmb_dragging: bool = false
 
+	func _input(event: InputEvent) -> void:
+		if _lmb_dragging and event is InputEventMouseButton:
+			var mb: InputEventMouseButton = event as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+				_lmb_dragging = false
+
 	func _gui_input(event: InputEvent) -> void:
 		if owner_map == null or owner_map._world == null:
 			return
@@ -103,6 +109,7 @@ func toggle_collapsed() -> void:
 func set_collapsed(collapsed: bool) -> void:
 	_collapsed = collapsed
 	if _canvas != null:
+		_canvas._lmb_dragging = false
 		_canvas.visible = not _collapsed
 	if _lbl_hint != null:
 		_lbl_hint.visible = not _collapsed
@@ -118,6 +125,8 @@ func is_collapsed() -> bool:
 func setup_for_battle(world: BattleWorld) -> void:
 	_world = world
 	_team_colors.clear()
+	if _canvas != null:
+		_canvas._lmb_dragging = false
 	if world == null:
 		_terrain_tex = null
 		if _canvas != null:
@@ -390,7 +399,13 @@ func _draw_selected_orders(c: Control, sz: Vector2) -> void:
 				c.draw_line(cur_p, ep, GroundMarkerKit.COLOR_ATTACK, 1.4, true)
 		# Shift waypoint chain preview
 		if not sq.order_queue.is_empty():
-			var prev_p: Vector2 = world_to_map(sq.target_pos, sz) if sq.order == SquadSim.Order.MOVE else cur_p
+			var prev_p: Vector2 = cur_p
+			if sq.order == SquadSim.Order.MOVE:
+				prev_p = world_to_map(sq.target_pos, sz)
+			elif sq.order == SquadSim.Order.ATTACK_SQUAD or sq.order == SquadSim.Order.CHARGE:
+				var cur_tgt: SquadSim = _world.get_squad(sq.target_squad_id)
+				if cur_tgt != null and cur_tgt.get_alive_count() > 0:
+					prev_p = world_to_map(cur_tgt.get_centroid(), sz)
 			for wp_var in sq.order_queue:
 				var wp: Dictionary = wp_var as Dictionary
 				var kind: String = String(wp.get("type", "move"))
@@ -518,7 +533,9 @@ func _draw_camera_frustum(c: Control, sz: Vector2) -> void:
 	var poly: PackedVector2Array = PackedVector2Array()
 	for sc in screen_corners:
 		var pt_xz: Vector2 = _project_corner_to_plane(sc, ground_y)
-		poly.append(world_to_map(pt_xz, sz))
+		var u_raw: float = (pt_xz.x + WORLD_HALF) / (WORLD_HALF * 2.0)
+		var v_raw: float = (pt_xz.y + WORLD_HALF) / (WORLD_HALF * 2.0)
+		poly.append(Vector2(u_raw * sz.x, v_raw * sz.y))
 
 	if poly.size() == 4:
 		var loop: PackedVector2Array = PackedVector2Array([poly[0], poly[1], poly[2], poly[3], poly[0]])

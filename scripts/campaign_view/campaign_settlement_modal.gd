@@ -20,6 +20,10 @@ var _lbl_subtitle: Label
 var _lbl_feedback: Label
 var _body_container: VBoxContainer
 var _modal_panel: PanelContainer
+var _buy_scroll: ScrollContainer = null
+var _sell_scroll: ScrollContainer = null
+var _saved_buy_scroll_v: int = 0
+var _saved_sell_scroll_v: int = 0
 
 
 func _ready() -> void:
@@ -36,6 +40,8 @@ func open_for_settlement(campaign: CampaignWorld, settlement: CampaignSettlement
 	_set_feedback("")
 	_town_tab = "market"
 	_market_cat = "all"
+	_saved_buy_scroll_v = 0
+	_saved_sell_scroll_v = 0
 	_refresh()
 	visible = true
 
@@ -119,7 +125,15 @@ func _refresh() -> void:
 		p.get_food_variety_count(cat),
 	]
 
+	if _buy_scroll != null and is_instance_valid(_buy_scroll):
+		_saved_buy_scroll_v = _buy_scroll.scroll_vertical
+	if _sell_scroll != null and is_instance_valid(_sell_scroll):
+		_saved_sell_scroll_v = _sell_scroll.scroll_vertical
+	_buy_scroll = null
+	_sell_scroll = null
+
 	for ch in _body_container.get_children():
+		_body_container.remove_child(ch)
 		ch.queue_free()
 
 	if s.kind == "village":
@@ -128,9 +142,22 @@ func _refresh() -> void:
 		_build_town_body(mods)
 	else:
 		_build_castle_body()
-	# Towns hold markets/taverns (tall lists); villages & castles are a single card, so size to content.
-	_modal_panel.custom_minimum_size = Vector2(1240.0, 710.0) if s.kind == "town" else Vector2(1000.0, 0.0)
+	# Towns hold markets/taverns (tall lists); clamp cleanly to viewport so 720p never overflows.
+	var vp: Vector2 = get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280.0, 720.0)
+	if s.kind == "town":
+		_modal_panel.custom_minimum_size = Vector2(minf(1240.0, maxf(880.0, vp.x - 36.0)), minf(710.0, maxf(560.0, vp.y - 36.0)))
+	else:
+		_modal_panel.custom_minimum_size = Vector2(minf(1000.0, maxf(760.0, vp.x - 36.0)), 0.0)
 	_modal_panel.reset_size()
+	if _buy_scroll != null or _sell_scroll != null:
+		call_deferred("_restore_market_scrolls", _saved_buy_scroll_v, _saved_sell_scroll_v)
+
+
+func _restore_market_scrolls(buy_v: int, sell_v: int) -> void:
+	if _buy_scroll != null and is_instance_valid(_buy_scroll):
+		_buy_scroll.scroll_vertical = buy_v
+	if _sell_scroll != null and is_instance_valid(_sell_scroll):
+		_sell_scroll.scroll_vertical = sell_v
 
 
 func _build_village_body(mods: Dictionary) -> void:
@@ -265,6 +292,12 @@ func _build_town_market_tab(mods: Dictionary) -> void:
 			btn_c.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color(0.26, 0.20, 0.13, 0.96), UITheme.GOLD, 2, 4, 6.0, 3.0))
 		btn_c.pressed.connect(func() -> void:
 			_market_cat = cid
+			_saved_buy_scroll_v = 0
+			_saved_sell_scroll_v = 0
+			if _buy_scroll != null and is_instance_valid(_buy_scroll):
+				_buy_scroll.scroll_vertical = 0
+			if _sell_scroll != null and is_instance_valid(_sell_scroll):
+				_sell_scroll.scroll_vertical = 0
 			_refresh()
 		)
 		filter_hb.add_child(btn_c)
@@ -297,6 +330,7 @@ func _build_town_market_tab(mods: Dictionary) -> void:
 	var buy_scroll: ScrollContainer = ScrollContainer.new()
 	buy_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	buy_vb.add_child(buy_scroll)
+	_buy_scroll = buy_scroll
 	var buy_list: VBoxContainer = VBoxContainer.new()
 	buy_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	buy_list.add_theme_constant_override("separation", 4)
@@ -323,6 +357,7 @@ func _build_town_market_tab(mods: Dictionary) -> void:
 	var sell_scroll: ScrollContainer = ScrollContainer.new()
 	sell_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sell_vb.add_child(sell_scroll)
+	_sell_scroll = sell_scroll
 	var sell_list: VBoxContainer = VBoxContainer.new()
 	sell_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sell_list.add_theme_constant_override("separation", 4)

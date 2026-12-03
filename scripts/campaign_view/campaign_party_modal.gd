@@ -10,7 +10,9 @@ signal open_character_requested(hero_id: String)
 var _campaign: CampaignWorld = null
 var _unit_textures: Dictionary = {}
 var _inv_filter_cat: String = "all" # "all" | "food" | "trade" | "mount"
+var _dismiss_armed_hero_id: String = ""
 
+var _modal_panel: PanelContainer
 var _lbl_summary: Label
 var _lbl_feedback: Label
 var _heroes_vbox: VBoxContainer
@@ -30,7 +32,11 @@ func _ready() -> void:
 func open_modal(campaign: CampaignWorld, unit_textures: Dictionary) -> void:
 	_campaign = campaign
 	_unit_textures = unit_textures
+	_dismiss_armed_hero_id = ""
 	_lbl_feedback.text = ""
+	if _modal_panel != null and is_inside_tree():
+		var vp: Vector2 = get_viewport().get_visible_rect().size
+		_modal_panel.custom_minimum_size = Vector2(minf(1240.0, maxf(880.0, vp.x - 36.0)), minf(710.0, maxf(560.0, vp.y - 36.0)))
 	_refresh()
 	visible = true
 
@@ -51,6 +57,7 @@ func _build_ui() -> void:
 	add_child(center)
 
 	var modal: PanelContainer = PanelContainer.new()
+	_modal_panel = modal
 	modal.custom_minimum_size = Vector2(1240.0, 710.0)
 	modal.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 3, 6, 14.0, 12.0))
 	center.add_child(modal)
@@ -179,14 +186,19 @@ func _refresh() -> void:
 	]
 
 	for ch in _heroes_vbox.get_children():
+		_heroes_vbox.remove_child(ch)
 		ch.queue_free()
 	for ch in _troops_vbox.get_children():
+		_troops_vbox.remove_child(ch)
 		ch.queue_free()
 	for ch in _inv_tabs_hbox.get_children():
+		_inv_tabs_hbox.remove_child(ch)
 		ch.queue_free()
 	for ch in _supplies_vbox.get_children():
+		_supplies_vbox.remove_child(ch)
 		ch.queue_free()
 	for ch in _prisoners_vbox.get_children():
+		_prisoners_vbox.remove_child(ch)
 		ch.queue_free()
 
 	# Hero rows
@@ -314,7 +326,7 @@ func _populate_inventory_panel(
 			sub_info = "负重 +%.0f/头 · %s · 均价 %d 金" % [
 				float(spec.get("carry_bonus", 0.0)), ride_s, int(spec.get("base_price", 100))
 			]
-		left_vb.add_child(UITheme.make_label(sub_info, 10, UITheme.TEXT_DIM))
+		left_vb.add_child(UITheme.make_label(sub_info, 11, Color(0.76, 0.72, 0.64)))
 
 	if shown == 0:
 		_supplies_vbox.add_child(UITheme.make_label("此分类下行囊为空，可在六国城镇市场采购军粮、特产与坐骑。", 12, UITheme.TEXT_DIM))
@@ -430,7 +442,7 @@ func _add_hero_row(h: CampaignHero) -> void:
 			h.get_computed_max_hp(hr), h.get_computed_armor(hr), h.get_computed_attack(hr),
 			h.get_top_skills_summary(_campaign.skill_data, 3), h.total_kills, wage_s,
 		],
-		11, UITheme.TEXT_DIM
+		12, Color(0.78, 0.74, 0.66)
 	))
 
 	var hid_cap: String = h.id
@@ -438,14 +450,25 @@ func _add_hero_row(h: CampaignHero) -> void:
 	if pending:
 		btn_sk.add_theme_color_override("font_color", Color(0.58, 0.96, 0.56))
 	btn_sk.pressed.connect(func() -> void:
+		_dismiss_armed_hero_id = ""
 		visible = false
 		open_character_requested.emit(hid_cap)
 	)
 	top_hb.add_child(btn_sk)
 
 	if not h.is_player:
-		var btn_dis: Button = UITheme.make_button("离队", Vector2(48.0, 28.0), 11)
+		var is_armed: bool = (_dismiss_armed_hero_id == hid_cap)
+		var btn_dis: Button = UITheme.make_button("确认离队?" if is_armed else "离队", Vector2(72.0 if is_armed else 48.0, 28.0), 11)
+		if is_armed:
+			btn_dis.add_theme_color_override("font_color", Color(0.98, 0.44, 0.38))
+		btn_dis.tooltip_text = "再次点击确认遣散该同伴（将返回其常驻城镇酒馆，需重新雇佣）" if is_armed else "遣散同伴返回酒馆（需二次点击确认）"
 		btn_dis.pressed.connect(func() -> void:
+			if _dismiss_armed_hero_id != hid_cap:
+				_dismiss_armed_hero_id = hid_cap
+				_lbl_feedback.text = "再次点击「确认离队?」将遣散 %s 返回其常驻城镇酒馆。" % h.name_zh
+				_refresh()
+				return
+			_dismiss_armed_hero_id = ""
 			var res: Dictionary = _campaign.dismiss_companion(hid_cap)
 			_lbl_feedback.text = ("已辞别同伴 %s。" % String(res.get("hero_name_zh", ""))) if bool(res.get("ok", false)) else String(res.get("reason", ""))
 			party_changed.emit()

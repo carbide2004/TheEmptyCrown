@@ -28,6 +28,7 @@ signal modal_state_changed()
 signal tutorial_toggle_requested()
 signal tutorial_helper_requested(action_id: String)
 signal tutorial_finished(track: String)
+signal bounty_abandon_requested()
 
 var party_modal: CampaignPartyModal
 var character_modal: CampaignCharacterModal
@@ -53,7 +54,10 @@ var _btn_stop_rest: Button
 var _btn_tutorial: Button
 var _bounty_panel: PanelContainer
 var _lbl_bounty: Label
+var _btn_bounty_abandon: Button
+var _bounty_abandon_armed: bool = false
 var _event_vbox: VBoxContainer
+var _log_scroll: ScrollContainer
 var _minimap: CampaignMinimapWidget
 var _callout_panel: PanelContainer
 var _lbl_callout: Label
@@ -222,19 +226,24 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 	# Bounty tracker badge
 	if campaign.active_bounty.is_empty():
 		_bounty_panel.visible = false
+		_bounty_abandon_armed = false
 	else:
 		_bounty_panel.visible = true
 		var ab: Dictionary = campaign.active_bounty
 		var prog: int = int(ab.get("progress", 0))
 		var req: int = int(ab.get("required", 2))
 		var done: bool = prog >= req
+		var payout_g: int = int(round(float(ab.get("reward_gold", 0)) * float(mods.get("bounty_gold_mult", 1.0))))
 		_lbl_bounty.text = "%s悬赏：%s (%d/%d)%s" % [
 			String(ab.get("issuer_name_zh", "")),
 			String(ab.get("target_label_zh", "盗匪")),
 			prog, req,
-			"\n★ 已完成！回城领 %d 金！" % int(ab.get("reward_gold", 0)) if done else " · 赏%d金" % int(ab.get("reward_gold", 0)),
+			"\n★ 已完成！回城领 %d 金！" % payout_g if done else " · 赏%d金" % payout_g,
 		]
 		_lbl_bounty.add_theme_color_override("font_color", Color(0.98, 0.88, 0.42) if done else UITheme.TEXT_MAIN)
+		if _btn_bounty_abandon != null:
+			_btn_bounty_abandon.visible = not done
+			_btn_bounty_abandon.text = "确认?" if _bounty_abandon_armed else "放弃"
 
 	_refresh_event_log(campaign)
 
@@ -565,26 +574,50 @@ func _build_controls_hint_and_bounty() -> void:
 	_bounty_panel.anchor_left = 1.0
 	_bounty_panel.anchor_right = 1.0
 	_bounty_panel.anchor_top = 0.0
-	_bounty_panel.offset_left = -350.0
+	_bounty_panel.offset_left = -360.0
 	_bounty_panel.offset_right = -14.0
 	_bounty_panel.offset_top = 74.0
 	_bounty_panel.visible = false
 	_bounty_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_PANEL, UITheme.GOLD, 1, 5, 10.0, 6.0))
-	_bounty_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bounty_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_root.add_child(_bounty_panel)
 
+	var bounty_hb: HBoxContainer = HBoxContainer.new()
+	bounty_hb.add_theme_constant_override("separation", 8)
+	bounty_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	_bounty_panel.add_child(bounty_hb)
+
 	_lbl_bounty = UITheme.make_label("", 12, UITheme.TEXT_MAIN)
+	_lbl_bounty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_lbl_bounty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_lbl_bounty.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_bounty_panel.add_child(_lbl_bounty)
+	bounty_hb.add_child(_lbl_bounty)
+
+	_btn_bounty_abandon = UITheme.make_button("放弃", Vector2(46.0, 26.0), 11)
+	_btn_bounty_abandon.tooltip_text = "双击放弃当前城镇悬赏（可重新接取其他城镇任务）"
+	_btn_bounty_abandon.add_theme_color_override("font_color", Color(0.94, 0.64, 0.56))
+	_btn_bounty_abandon.pressed.connect(func() -> void:
+		if not _bounty_abandon_armed:
+			_bounty_abandon_armed = true
+			_btn_bounty_abandon.text = "确认?"
+			return
+		_bounty_abandon_armed = false
+		bounty_abandon_requested.emit()
+	)
+	bounty_hb.add_child(_btn_bounty_abandon)
 
 
 func _build_callout_banner() -> void:
+	var callout_layer: CanvasLayer = CanvasLayer.new()
+	callout_layer.name = "CampaignCalloutLayer"
+	callout_layer.layer = 14
+	add_child(callout_layer)
+
 	var cwrap: CenterContainer = CenterContainer.new()
 	cwrap.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	cwrap.offset_top = 112.0
 	cwrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(cwrap)
+	callout_layer.add_child(cwrap)
 
 	_callout_panel = PanelContainer.new()
 	_callout_panel.visible = false
@@ -602,6 +635,7 @@ func _build_bottom_dock() -> void:
 	dock_vb.anchor_left = 0.0
 	dock_vb.anchor_top = 1.0
 	dock_vb.anchor_bottom = 1.0
+	dock_vb.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	dock_vb.offset_left = 14.0
 	dock_vb.offset_right = 820.0
 	dock_vb.offset_top = -174.0
@@ -611,7 +645,7 @@ func _build_bottom_dock() -> void:
 	dock_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(dock_vb)
 
-	# Event log panel
+	# Event log panel (grows upward with bounded scroll when expanded so action buttons stay anchored)
 	var log_panel: PanelContainer = PanelContainer.new()
 	_log_panel = log_panel
 	log_panel.custom_minimum_size = Vector2(540.0, 0.0)
@@ -622,15 +656,26 @@ func _build_bottom_dock() -> void:
 	log_panel.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 			_log_expanded = not _log_expanded
+			if _log_scroll != null:
+				_log_scroll.custom_minimum_size = Vector2(524.0, 176.0 if _log_expanded else 0.0)
+				_log_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if _log_expanded else ScrollContainer.SCROLL_MODE_DISABLED
 			if _last_campaign != null:
 				_refresh_event_log(_last_campaign)
 	)
 	dock_vb.add_child(log_panel)
 
+	_log_scroll = ScrollContainer.new()
+	_log_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_log_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_log_scroll.custom_minimum_size = Vector2(524.0, 0.0)
+	_log_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
+	log_panel.add_child(_log_scroll)
+
 	_event_vbox = VBoxContainer.new()
+	_event_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_event_vbox.add_theme_constant_override("separation", 2)
 	_event_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	log_panel.add_child(_event_vbox)
+	_log_scroll.add_child(_event_vbox)
 
 	# Action buttons row
 	var btn_hb: HBoxContainer = HBoxContainer.new()

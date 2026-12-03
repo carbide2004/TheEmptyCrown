@@ -651,9 +651,9 @@ static func _build_feast_table(z_start: float, z_end: float) -> Node3D:
 	wine.albedo_color = Color(0.30, 0.02, 0.05)
 	wine.roughness = 0.12
 	wine.metallic_specular = 0.9
-	var spill: MeshInstance3D = cylinder(root, 0.55, 0.55, 0.005, Vector3(0.05, 1.062, head_z + 0.85), wine, 20)
-	spill.scale = Vector3(1.0, 1.0, 1.7)
-	var drip: MeshInstance3D = box(root, Vector3(0.22, 0.4, 0.01), Vector3(0.0, 0.86, head_z + 1.4), wine)
+	var spill: MeshInstance3D = cylinder(root, 0.55, 0.55, 0.005, Vector3(0.05, 1.062, head_z + 0.25), wine, 20)
+	spill.scale = Vector3(1.0, 1.0, 1.55)
+	var drip: MeshInstance3D = box(root, Vector3(0.22, 0.4, 0.015), Vector3(0.05, 0.86, z_end - 0.11), wine)
 	drip.rotation_degrees = Vector3(0.0, 0.0, 0.0)
 	root.set_meta("head", Vector3(0.0, 1.1, head_z))
 	root.set_meta("foot", Vector3(0.0, 1.1, z_start))
