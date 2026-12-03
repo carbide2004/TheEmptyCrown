@@ -179,6 +179,72 @@ static func is_in_structure_footprint(x: float, z: float) -> bool:
 	return false
 
 
+func clamp_order_anchor(pos: Vector2, mounted: bool) -> Vector2:
+	## Projects a tactical move anchor out of solid walls and the sealed gatehouse
+	## into the nearest walkable zone (rampart, courtyard, or outer battlefield).
+	var p: Vector2 = pos
+	if mounted:
+		return _resolve_mounted_movement(p, p)
+	if is_on_rampart(p) or is_inside_courtyard(p) or _is_on_inner_stair(p) or is_climbing_ladder(p):
+		return p
+	# Sealed main gatehouse (x in [-5.0, 5.0], z in [-21.5, -14.8]): snap to front or courtyard side
+	if absf(p.x) < gate_half_width and p.y > -21.5 and p.y < -14.8:
+		return Vector2(p.x, -14.2 if p.y >= wall_center_z else -21.8)
+	# Outer curtain wall wings or side/rear solid wall boxes
+	p = _push_out_of_box(p, p, -46.2, -41.5, -50.2, -14.8)
+	p = _push_out_of_box(p, p, 41.5, 46.2, -50.2, -14.8)
+	p = _push_out_of_box(p, p, -46.2, 46.2, -50.2, -45.8)
+	if absf(p.x) <= 46.2 and p.y > -21.5 and p.y < -14.8 and not is_on_rampart(p):
+		p = _push_out_of_box(p, p, -46.2, 46.2, -21.5, -14.8)
+	return p
+
+
+func project_formation_slot(anchor: Vector2, slot: Vector2, mounted: bool) -> Vector2:
+	## Zone-safe projection of a formation slot relative to a clamped order anchor.
+	## Unlike single-step resolve_movement(), deep formations (e.g. wedge/column) can never
+	## tunnel across the solid curtain wall into the courtyard or spill off a rampart deck.
+	var p: Vector2 = slot
+	if mounted:
+		if is_inside_courtyard(anchor):
+			p.x = clampf(p.x, -41.2, 41.2)
+			p.y = clampf(p.y, -45.6, -21.2)
+			p = _push_out_of_box(anchor, p, west_ramp_x_min - 0.2, west_ramp_x_max + 0.2, -27.2, -20.8)
+			p = _push_out_of_box(anchor, p, east_ramp_x_min - 0.2, east_ramp_x_max + 0.2, -27.2, -20.8)
+			return p
+		return _push_out_of_box(anchor, p, -46.2, 46.2, -50.2, -14.8)
+
+	if is_on_rampart(anchor):
+		var is_west: bool = anchor.x < 0.0
+		p.x = clampf(p.x, -43.2, -5.2) if is_west else clampf(p.x, 5.2, 43.2)
+		p.y = clampf(p.y, -20.8, -15.2)
+		return p
+
+	if is_inside_courtyard(anchor):
+		p.x = clampf(p.x, -41.4, 41.4)
+		p.y = clampf(p.y, -45.8, -21.2)
+		if p.y > -25.8 and p.y < -21.0:
+			p = _push_out_of_box(anchor, p, west_ramp_x_min, west_ramp_x_max, -25.8, -20.8)
+			p = _push_out_of_box(anchor, p, east_ramp_x_min, east_ramp_x_max, -25.8, -20.8)
+		return p
+
+	if _is_on_inner_stair(anchor):
+		var is_west_s: bool = anchor.x < 0.0
+		var s_min: float = west_ramp_x_min if is_west_s else east_ramp_x_min
+		var s_max: float = west_ramp_x_max if is_west_s else east_ramp_x_max
+		p.x = clampf(p.x, s_min + 0.4, s_max - 0.4)
+		p.y = clampf(p.y, ramp_inner_z, wall_back_z)
+		return p
+
+	if is_climbing_ladder(anchor):
+		var lx: float = _find_nearest_ladder_x(anchor.x, true)
+		p.x = clampf(p.x, lx - (ladder_corridor_half_width - 0.1), lx + (ladder_corridor_half_width - 0.1))
+		p.y = clampf(p.y, -15.2, ladder_approach_outer_z)
+		return p
+
+	# Outer battlefield: keep every slot strictly outside the entire castle perimeter box
+	return _push_out_of_box(anchor, p, -46.2, 46.2, -50.2, -14.8)
+
+
 func resolve_movement(prev_pos: Vector2, next_pos: Vector2, mounted: bool) -> Vector2:
 	## Enforces solid stone curtain walls, sealed fortified main gatehouse,
 	## raised Assault Ladder corridors, and symmetric West/East inner courtyard stairs.

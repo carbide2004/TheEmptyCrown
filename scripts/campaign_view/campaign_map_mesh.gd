@@ -36,14 +36,19 @@ var _field_tex: ImageTexture
 var _biome_tex: ImageTexture
 var _mini_mat: ShaderMaterial
 var _field_plots: Array[Vector3] = [] # (x, z, radius) of farmland plots, to keep trees off the fields
+var _field_plot_cells: Dictionary = {} # Vector2i -> Array[Vector3]
+
+static var _menu_diorama_cache: Dictionary = {}
 
 
 func build_world_map(campaign: CampaignWorld) -> void:
 	for ch in get_children():
+		remove_child(ch)
 		ch.queue_free()
 	settlement_nodes.clear()
 	landmark_nodes.clear()
 	_field_plots.clear()
+	_field_plot_cells.clear()
 
 	_init_shared_materials()
 	_bake_map_textures(campaign.terrain)
@@ -84,6 +89,87 @@ func build_world_map(campaign: CampaignWorld) -> void:
 	# 7. Landmarks + cartographic labels
 	_build_outdoor_landmarks(campaign)
 	_build_kingdom_realm_labels(campaign)
+
+
+func build_menu_diorama(registry: DataRegistry) -> void:
+	## Lightweight, statically-cached 3D continent tabletop backdrop for Main Menu.
+	## Avoids instantiating a full CampaignWorld, A* navgrid, 48k trees, or 102 village details.
+	for ch in get_children():
+		remove_child(ch)
+		ch.queue_free()
+	settlement_nodes.clear()
+	landmark_nodes.clear()
+	_field_plots.clear()
+	_field_plot_cells.clear()
+
+	_init_shared_materials()
+
+	var terrain: CampaignTerrain
+	var terrain_mesh: ArrayMesh
+	if _menu_diorama_cache.is_empty():
+		terrain = CampaignTerrain.new()
+		terrain.configure_preview_only(5.0)
+		var baked_tex: Dictionary = _bake_map_texture_buffers(terrain, 241, 176, 161, 118)
+		var baked_mesh: Dictionary = _build_continent_mesh_arrays(terrain, 160, 120)
+		_menu_diorama_cache = {
+			"half_x": terrain.half_x,
+			"half_z": terrain.half_z,
+			"fw": baked_tex["fw"],
+			"fh": baked_tex["fh"],
+			"fbytes": baked_tex["fbytes"],
+			"bw": baked_tex["bw"],
+			"bh": baked_tex["bh"],
+			"bbytes": baked_tex["bbytes"],
+			"positions": baked_mesh["positions"],
+			"normals": baked_mesh["normals"],
+			"indices": baked_mesh["indices"],
+		}
+	else:
+		terrain = CampaignTerrain.new()
+		terrain.configure_preview_only(5.0)
+
+	var fimg_c: Image = Image.create_from_data(
+		int(_menu_diorama_cache["fw"]),
+		int(_menu_diorama_cache["fh"]),
+		false,
+		Image.FORMAT_RGBAF,
+		_menu_diorama_cache["fbytes"] as PackedByteArray
+	)
+	_field_tex = ImageTexture.create_from_image(fimg_c)
+	var bimg_c: Image = Image.create_from_data(
+		int(_menu_diorama_cache["bw"]),
+		int(_menu_diorama_cache["bh"]),
+		false,
+		Image.FORMAT_RGBA8,
+		_menu_diorama_cache["bbytes"] as PackedByteArray
+	)
+	_biome_tex = ImageTexture.create_from_image(bimg_c)
+	terrain_mesh = ArrayMesh.new()
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = _menu_diorama_cache["positions"] as PackedVector3Array
+	arrays[Mesh.ARRAY_NORMAL] = _menu_diorama_cache["normals"] as PackedVector3Array
+	arrays[Mesh.ARRAY_INDEX] = _menu_diorama_cache["indices"] as PackedInt32Array
+	terrain_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+
+	var terrain_mi: MeshInstance3D = MeshInstance3D.new()
+	terrain_mi.name = "ContinentTerrainMesh"
+	terrain_mi.mesh = terrain_mesh
+	var t_mat: ShaderMaterial = ShaderMaterial.new()
+	t_mat.shader = load(TERRAIN_SHADER_PATH) as Shader
+	t_mat.set_shader_parameter("biome_tex", _biome_tex)
+	t_mat.set_shader_parameter("field_tex", _field_tex)
+	t_mat.set_shader_parameter("map_half", Vector2(terrain.half_x, terrain.half_z))
+	t_mat.set_shader_parameter("sea_y", SEA_Y)
+	terrain_mi.material_override = t_mat
+	terrain_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(terrain_mi)
+
+	_build_sea_plane(terrain)
+	_build_lakes(terrain)
+	_build_rivers(terrain)
+	_build_sandbox_table_frame(terrain)
+	_build_kingdom_realm_labels_from_terrain(terrain, registry)
 
 
 func refresh_settlement_badges(campaign: CampaignWorld) -> void:
@@ -137,11 +223,17 @@ func _foliage_material(sway: float, tint: bool, stripes: float) -> ShaderMateria
 # Baked map textures
 # =========================================================================
 
-func _bake_map_textures(terrain: CampaignTerrain) -> void:
-	## field_tex (1 u/px, RGBAF): height, coast mask, river distance / 32, forest density.
-	## biome_tex (2 u/px, RGBA8 sRGB): biome base colour + rock tint selector.
-	var fw: int = int(terrain.half_x * 2.0) + 1
-	var fh: int = int(terrain.half_z * 2.0) + 1
+func _bake_map_texture_buffers(
+	terrain: CampaignTerrain,
+	fw_override: int = -1,
+	fh_override: int = -1,
+	bw_override: int = -1,
+	bh_override: int = -1
+) -> Dictionary:
+	## field_tex (1 u/px default, RGBAF): height, coast mask, river distance / 32, forest density.
+	## biome_tex (2 u/px default, RGBA8 sRGB): biome base colour + rock tint selector.
+	var fw: int = fw_override if fw_override > 1 else (int(terrain.half_x * 2.0) + 1)
+	var fh: int = fh_override if fh_override > 1 else (int(terrain.half_z * 2.0) + 1)
 	var fdata: PackedFloat32Array = PackedFloat32Array()
 	fdata.resize(fw * fh * 4)
 	var i: int = 0
@@ -155,11 +247,9 @@ func _bake_map_textures(terrain: CampaignTerrain) -> void:
 			fdata[i + 2] = clampf(terrain.get_river_distance(x, z) / 32.0, 0.0, 1.0)
 			fdata[i + 3] = 0.0 if coast <= 0.02 else terrain.get_forest_density(x, z)
 			i += 4
-	var fimg: Image = Image.create_from_data(fw, fh, false, Image.FORMAT_RGBAF, fdata.to_byte_array())
-	_field_tex = ImageTexture.create_from_image(fimg)
 
-	var bw: int = int(terrain.half_x) + 1
-	var bh: int = int(terrain.half_z) + 1
+	var bw: int = bw_override if bw_override > 1 else (int(terrain.half_x) + 1)
+	var bh: int = bh_override if bh_override > 1 else (int(terrain.half_z) + 1)
 	var bdata: PackedByteArray = PackedByteArray()
 	bdata.resize(bw * bh * 4)
 	var j: int = 0
@@ -173,7 +263,23 @@ func _bake_map_textures(terrain: CampaignTerrain) -> void:
 			bdata[j + 2] = int(clampf(c.b, 0.0, 1.0) * 255.0)
 			bdata[j + 3] = int(clampf(c.a, 0.0, 1.0) * 255.0)
 			j += 4
-	var bimg: Image = Image.create_from_data(bw, bh, false, Image.FORMAT_RGBA8, bdata)
+	return {
+		"fw": fw, "fh": fh, "fbytes": fdata.to_byte_array(),
+		"bw": bw, "bh": bh, "bbytes": bdata,
+	}
+
+
+func _bake_map_textures(
+	terrain: CampaignTerrain,
+	fw_override: int = -1,
+	fh_override: int = -1,
+	bw_override: int = -1,
+	bh_override: int = -1
+) -> void:
+	var bufs: Dictionary = _bake_map_texture_buffers(terrain, fw_override, fh_override, bw_override, bh_override)
+	var fimg: Image = Image.create_from_data(int(bufs["fw"]), int(bufs["fh"]), false, Image.FORMAT_RGBAF, bufs["fbytes"] as PackedByteArray)
+	_field_tex = ImageTexture.create_from_image(fimg)
+	var bimg: Image = Image.create_from_data(int(bufs["bw"]), int(bufs["bh"]), false, Image.FORMAT_RGBA8, bufs["bbytes"] as PackedByteArray)
 	_biome_tex = ImageTexture.create_from_image(bimg)
 
 
@@ -209,13 +315,13 @@ func _biome_color(terrain: CampaignTerrain, x: float, z: float) -> Color:
 # Terrain mesh
 # =========================================================================
 
-func _build_continent_mesh(terrain: CampaignTerrain) -> ArrayMesh:
-	var vx: int = GRID_X + 1
-	var vz: int = GRID_Z + 1
+func _build_continent_mesh_arrays(terrain: CampaignTerrain, grid_x: int = GRID_X, grid_z: int = GRID_Z) -> Dictionary:
+	var vx: int = grid_x + 1
+	var vz: int = grid_z + 1
 	var hx: float = terrain.half_x
 	var hz: float = terrain.half_z
-	var sx: float = (hx * 2.0) / float(GRID_X)
-	var sz: float = (hz * 2.0) / float(GRID_Z)
+	var sx: float = (hx * 2.0) / float(grid_x)
+	var sz: float = (hz * 2.0) / float(grid_z)
 
 	var heights: PackedFloat32Array = PackedFloat32Array()
 	heights.resize(vx * vz)
@@ -240,10 +346,10 @@ func _build_continent_mesh(terrain: CampaignTerrain) -> ArrayMesh:
 			normals[k] = Vector3(hl - hr, 2.0 * sx, hd - hu).normalized()
 
 	var indices: PackedInt32Array = PackedInt32Array()
-	indices.resize(GRID_X * GRID_Z * 6)
+	indices.resize(grid_x * grid_z * 6)
 	var ti: int = 0
-	for gz in range(GRID_Z):
-		for gx in range(GRID_X):
+	for gz in range(grid_z):
+		for gx in range(grid_x):
 			var i0: int = gz * vx + gx
 			var i1: int = i0 + 1
 			var i2: int = i0 + vx
@@ -255,12 +361,16 @@ func _build_continent_mesh(terrain: CampaignTerrain) -> ArrayMesh:
 			indices[ti + 4] = i3
 			indices[ti + 5] = i2
 			ti += 6
+	return {"positions": positions, "normals": normals, "indices": indices}
 
+
+func _build_continent_mesh(terrain: CampaignTerrain, grid_x: int = GRID_X, grid_z: int = GRID_Z) -> ArrayMesh:
+	var built: Dictionary = _build_continent_mesh_arrays(terrain, grid_x, grid_z)
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = positions
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_INDEX] = indices
+	arrays[Mesh.ARRAY_VERTEX] = built["positions"] as PackedVector3Array
+	arrays[Mesh.ARRAY_NORMAL] = built["normals"] as PackedVector3Array
+	arrays[Mesh.ARRAY_INDEX] = built["indices"] as PackedInt32Array
 	var mesh: ArrayMesh = ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
@@ -650,7 +760,12 @@ func _build_farmland(campaign: CampaignWorld) -> void:
 				var rad: float = Vector2(w, d).length() * 0.5
 				if not _plot_ok(campaign, c, rad, s):
 					continue
-				_field_plots.append(Vector3(c.x, c.y, rad))
+				var plot_v: Vector3 = Vector3(c.x, c.y, rad)
+				_field_plots.append(plot_v)
+				var pcell: Vector2i = Vector2i(int(floor(c.x / 6.0)), int(floor(c.y / 6.0)))
+				if not _field_plot_cells.has(pcell):
+					_field_plot_cells[pcell] = []
+				(_field_plot_cells[pcell] as Array).append(plot_v)
 				_emit_field(st, terrain, c, w, d, grid_ang, crops[rng.randi() % crops.size()].darkened(rng.randf_range(0.0, 0.08)))
 				any = true
 	if not any:
@@ -690,9 +805,20 @@ func _plot_ok(campaign: CampaignWorld, c: Vector2, rad: float, owner: CampaignSe
 		var keep_out: float = 6.8 if s.kind == "town" else 5.2
 		if s.pos.distance_to(c) < keep_out + rad * 0.6 and (s != owner or s.pos.distance_to(c) < keep_out):
 			return false
-	for f in _field_plots:
-		if Vector2(f.x, f.y).distance_to(c) < (f.z + rad) * 0.45:
-			return false
+	var cx_cell: int = int(floor(c.x / 6.0))
+	var cz_cell: int = int(floor(c.y / 6.0))
+	for oz in range(-1, 2):
+		for ox in range(-1, 2):
+			var bucket: Variant = _field_plot_cells.get(Vector2i(cx_cell + ox, cz_cell + oz), null)
+			if bucket == null:
+				continue
+			for f_var in (bucket as Array):
+				var f: Vector3 = f_var as Vector3
+				var min_d: float = (f.z + rad) * 0.45
+				var dx: float = f.x - c.x
+				var dz: float = f.y - c.y
+				if dx * dx + dz * dz < min_d * min_d:
+					return false
 	return true
 
 
@@ -1096,17 +1222,21 @@ func _build_outdoor_landmarks(campaign: CampaignWorld) -> void:
 
 
 func _build_kingdom_realm_labels(campaign: CampaignWorld) -> void:
+	_build_kingdom_realm_labels_from_terrain(campaign.terrain, campaign.registry)
+
+
+func _build_kingdom_realm_labels_from_terrain(terrain: CampaignTerrain, registry: DataRegistry) -> void:
 	## Cartographic map-style watermarks for Realms, Seas, Mountain Ranges & Major Rivers.
-	var labels_cfg: Dictionary = campaign.terrain.map_labels
+	var labels_cfg: Dictionary = terrain.map_labels
 	var realms: Array = labels_cfg.get("realms", []) as Array
 	for r_var in realms:
 		var r: Dictionary = r_var as Dictionary
 		var fid: String = String(r.get("faction_id", ""))
-		var fdef: Dictionary = campaign.registry.get_faction(fid)
+		var fdef: Dictionary = registry.get_faction(fid) if registry != null else {}
 		var lx: float = float(r.get("x", 0.0))
 		var lz: float = float(r.get("z", 0.0))
 		var sc: float = float(r.get("scale", 1.0))
-		var max_gy: float = _sample_label_footprint_height(campaign.terrain, lx, lz, 12.0, 3.5)
+		var max_gy: float = _sample_label_footprint_height(terrain, lx, lz, 12.0, 3.5)
 		var lbl: Label3D = Label3D.new()
 		lbl.text = String(r.get("name_zh", fdef.get("name_zh", fid)))
 		lbl.position = Vector3(lx, max_gy + 1.05, lz)
@@ -1124,7 +1254,7 @@ func _build_kingdom_realm_labels(campaign: CampaignWorld) -> void:
 		var sd: Dictionary = s_var as Dictionary
 		var sx: float = float(sd.get("x", 0.0))
 		var sz: float = float(sd.get("z", 0.0))
-		var gy_s: float = maxf(0.18, campaign.terrain.get_height(sx, sz))
+		var gy_s: float = maxf(0.18, terrain.get_height(sx, sz))
 		var slbl: Label3D = Label3D.new()
 		slbl.text = String(sd.get("name_zh", ""))
 		slbl.position = Vector3(sx, gy_s + 0.85, sz)
@@ -1142,7 +1272,7 @@ func _build_kingdom_realm_labels(campaign: CampaignWorld) -> void:
 		var gx: float = float(gd.get("x", 0.0))
 		var gz: float = float(gd.get("z", 0.0))
 		var gkind: String = String(gd.get("kind", "mountain"))
-		var max_gy_g: float = _sample_label_footprint_height(campaign.terrain, gx, gz, 8.0, 2.5)
+		var max_gy_g: float = _sample_label_footprint_height(terrain, gx, gz, 8.0, 2.5)
 		var glbl: Label3D = Label3D.new()
 		glbl.text = String(gd.get("name_zh", ""))
 		glbl.position = Vector3(gx, max_gy_g + 1.15, gz)

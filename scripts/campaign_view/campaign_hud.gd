@@ -12,6 +12,8 @@ signal party_modal_requested()
 signal character_modal_requested(hero_id: String)
 signal focus_player_requested()
 signal save_requested()
+signal tutorial_save_slot_confirmed()
+signal tutorial_save_formal_confirmed()
 signal main_menu_requested()
 signal minimap_clicked(world_xz: Vector2)
 signal encounter_fight_requested(bandit_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
@@ -70,6 +72,11 @@ var _debrief_rows: VBoxContainer
 var _btn_debrief_upgrade: Button
 var _btn_debrief_character: Button
 
+# Tutorial Save Confirmation Modal (protects formal save from silent F5 overwrite)
+var _save_confirm_backdrop: ColorRect
+var _save_confirm_body: Label
+var _btn_save_formal: Button
+
 
 func _ready() -> void:
 	layer = 10
@@ -97,6 +104,37 @@ func close_debrief() -> void:
 		modal_state_changed.emit()
 
 
+func open_tutorial_save_confirm(has_formal_save: bool) -> void:
+	if _save_confirm_backdrop == null:
+		return
+	if has_formal_save:
+		_save_confirm_body.text = (
+			"当前处于【新手教程战役】，且检测到已存在正式战役存档。\n\n"
+			+ "· 推荐保存至「独立教程存档槽」，不会影响或覆盖你的正式战役档。\n"
+			+ "· 若选择「覆盖正式档并转为正式战役」，原正式档会自动留存一份 .bak 备份。"
+		)
+		_btn_save_formal.text = "覆盖正式档并转为正式战役"
+	else:
+		_save_confirm_body.text = (
+			"当前处于【新手教程战役】。\n\n"
+			+ "· 可保存至「独立教程存档槽」（在主菜单新手教程页继续）。\n"
+			+ "· 或直接「保存为正式战役存档」（后续自动存档也将写入正式档）。"
+		)
+		_btn_save_formal.text = "保存为正式战役存档"
+	_save_confirm_backdrop.visible = true
+	modal_state_changed.emit()
+
+
+func close_tutorial_save_confirm() -> void:
+	if _save_confirm_backdrop != null and _save_confirm_backdrop.visible:
+		_save_confirm_backdrop.visible = false
+		modal_state_changed.emit()
+
+
+func is_save_confirm_open() -> bool:
+	return _save_confirm_backdrop != null and _save_confirm_backdrop.visible
+
+
 func is_any_modal_open() -> bool:
 	return (
 		(party_modal != null and party_modal.visible)
@@ -104,6 +142,7 @@ func is_any_modal_open() -> bool:
 		or (settlement_modal != null and settlement_modal.visible)
 		or (battle_group_modal != null and battle_group_modal.visible)
 		or (_debrief_backdrop != null and _debrief_backdrop.visible)
+		or (_save_confirm_backdrop != null and _save_confirm_backdrop.visible)
 	)
 
 
@@ -371,7 +410,6 @@ func _build_ui() -> void:
 
 	_build_top_bar()
 	_build_controls_hint_and_bounty()
-	_build_callout_banner()
 	_build_bottom_dock()
 	_build_minimap_panel()
 	_build_debrief_modal()
@@ -416,6 +454,10 @@ func _build_ui() -> void:
 	)
 	battle_group_modal.join_decline_requested.connect(func(ob_id: String) -> void: join_decline_requested.emit(ob_id))
 	_root.add_child(battle_group_modal)
+
+	_build_save_confirm_modal()
+	# Keep global callout banner above all modals so save errors and notices are never occluded
+	_build_callout_banner()
 
 	# Tutorial overlay on a higher CanvasLayer so compact guidance stays visible above modals
 	var tut_layer: CanvasLayer = CanvasLayer.new()
@@ -716,6 +758,64 @@ func _build_debrief_modal() -> void:
 		modal_state_changed.emit()
 	)
 	footer.add_child(btn_ok)
+
+
+func _build_save_confirm_modal() -> void:
+	_save_confirm_backdrop = ColorRect.new()
+	_save_confirm_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_save_confirm_backdrop.color = Color(0.03, 0.03, 0.02, 0.66)
+	_save_confirm_backdrop.visible = false
+	_save_confirm_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(_save_confirm_backdrop)
+
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_save_confirm_backdrop.add_child(center)
+
+	var modal: PanelContainer = PanelContainer.new()
+	modal.custom_minimum_size = Vector2(560.0, 260.0)
+	modal.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 2, 7, 22.0, 18.0))
+	center.add_child(modal)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	modal.add_child(vb)
+
+	var title: Label = UITheme.make_label("保存新手教程进度", 20, UITheme.GOLD)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(title)
+
+	_save_confirm_body = UITheme.make_label("", 13, UITheme.TEXT_MAIN)
+	_save_confirm_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(_save_confirm_body)
+
+	var btn_tut: Button = UITheme.make_button("保存到独立教程存档槽（推荐，不覆盖正式档）", Vector2(460.0, 42.0), 14)
+	btn_tut.add_theme_color_override("font_color", Color(0.76, 0.96, 0.72))
+	btn_tut.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color(0.15, 0.22, 0.14, 0.96), Color(0.52, 0.74, 0.44, 0.95), 2, 5, 12.0, 8.0))
+	btn_tut.pressed.connect(func() -> void:
+		_save_confirm_backdrop.visible = false
+		modal_state_changed.emit()
+		tutorial_save_slot_confirmed.emit()
+	)
+	vb.add_child(btn_tut)
+
+	var foot: HBoxContainer = HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	foot.add_theme_constant_override("separation", 12)
+	vb.add_child(foot)
+
+	_btn_save_formal = UITheme.make_button("覆盖正式档并转为正式战役", Vector2(250.0, 38.0), 13)
+	_btn_save_formal.add_theme_color_override("font_color", Color(0.98, 0.78, 0.42))
+	_btn_save_formal.pressed.connect(func() -> void:
+		_save_confirm_backdrop.visible = false
+		modal_state_changed.emit()
+		tutorial_save_formal_confirmed.emit()
+	)
+	foot.add_child(_btn_save_formal)
+
+	var btn_cancel: Button = UITheme.make_button("取消", Vector2(120.0, 38.0), 13)
+	btn_cancel.pressed.connect(close_tutorial_save_confirm)
+	foot.add_child(btn_cancel)
 
 
 class CampaignMinimapWidget extends Control:

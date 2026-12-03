@@ -23,9 +23,14 @@ var target_pos: Vector2 = Vector2.ZERO
 var target_facing: Vector2 = Vector2(0.0, -1.0)
 var target_squad_id: int = -1
 var focus_target_squad_id: int = -1 # Optional ranged/thrown priority target while holding or moving
+var pending_ladder_engine_id: int = -1 # Explicit siege ladder-climb intent; cleared on any stop or re-order
 var pursue_routing: bool = false
 var order_queue: Array[Dictionary] = [] # Shift+RMB Total War waypoint queue (max 10)
 var columns: int = 8
+
+# Pure sim-layer reachability refs bound by BattleWorld so preview and sim share identical slot projection
+var _terrain_ref: TerrainHeightField = null
+var _siege_ref: SiegeLayout = null
 
 var morale: float = 80.0
 var morale_max: float = 100.0
@@ -86,6 +91,7 @@ func setup(
 	target_pos = p_pos
 	target_facing = p_facing.normalized() if p_facing.length_squared() > 0.0001 else Vector2(0.0, -1.0)
 	focus_target_squad_id = -1
+	pending_ladder_engine_id = -1
 	is_commander_squad = p_is_commander
 	is_hero_squad = bool(unit_def.get("is_hero", false))
 	hero_id = String(unit_def.get("hero_id", ""))
@@ -154,11 +160,17 @@ func set_formation(new_form_id: String, new_form_def: Dictionary, preserve_colum
 	assign_slots_to_soldiers()
 
 
+func bind_reachability(terrain: TerrainHeightField, siege: SiegeLayout) -> void:
+	_terrain_ref = terrain
+	_siege_ref = siege
+
+
 func issue_move(pos: Vector2, facing: Vector2, custom_columns: int = -1, clear_queue: bool = true) -> void:
 	if order == Order.ROUTING:
 		return
 	if clear_queue:
 		order_queue.clear()
+	pending_ladder_engine_id = -1
 	target_pos = pos
 	if facing.length_squared() > 0.0001:
 		target_facing = facing.normalized()
@@ -178,6 +190,7 @@ func issue_attack(enemy_squad_id: int, charge: bool = false, allow_pursue_routin
 		return
 	if clear_queue:
 		order_queue.clear()
+	pending_ladder_engine_id = -1
 	target_squad_id = enemy_squad_id
 	pursue_routing = allow_pursue_routing
 	order = Order.CHARGE if charge else Order.ATTACK_SQUAD
@@ -187,6 +200,7 @@ func issue_hold() -> void:
 	if order == Order.ROUTING:
 		return
 	order_queue.clear()
+	pending_ladder_engine_id = -1
 	target_pos = get_centroid()
 	target_squad_id = -1
 	pursue_routing = false
@@ -196,6 +210,7 @@ func issue_hold() -> void:
 
 func clear_order_queue() -> void:
 	order_queue.clear()
+	pending_ladder_engine_id = -1
 
 
 func set_focus_target(enemy_squad_id: int) -> void:
@@ -283,7 +298,75 @@ func compute_formation_slots(
 	var use_cols: int = columns if cols <= 0 else cols
 	var use_form: Dictionary = formation_def if form_def.is_empty() else form_def
 	var use_count: int = get_alive_count() if slot_count < 0 else slot_count
-	return compute_slots_static(use_center, use_facing, use_cols, use_form, use_count, is_mounted())
+	return compute_reachable_slots(use_center, use_facing, use_cols, use_form, use_count, is_mounted(), _terrain_ref, _siege_ref)
+
+
+static func compute_reachable_slots(
+	center: Vector2,
+	facing: Vector2,
+	cols: int,
+	form_def: Dictionary,
+	slot_count: int,
+	mounted: bool,
+	terrain: TerrainHeightField = null,
+	siege_layout: SiegeLayout = null
+) -> Array[Vector2]:
+	## Single-source-of-truth reachable formation slot projection shared between
+	## drag preview (FormationGizmoView) and tactical movement (BattleWorld / SquadSim).
+	var safe_center: Vector2 = center
+	if terrain != null:
+		safe_center = terrain.clamp_position(safe_center, 2.5)
+	if siege_layout != null:
+		safe_center = siege_layout.clamp_order_anchor(safe_center, mounted)
+
+	var slots: Array[Vector2] = compute_slots_static(safe_center, facing, cols, form_def, slot_count, mounted)
+	if slots.is_empty():
+		return slots
+
+	# 1. Shift formation footprint rigidly inside playable map border whenever it overflows an edge,
+	# so outer ranks keep real separation instead of piling onto the exact border line.
+	if terrain != null:
+		var lim: float = maxf(4.0, TerrainHeightField.HALF_SIZE - 2.5)
+		var min_x: float = INF
+		var max_x: float = -INF
+		var min_z: float = INF
+		var max_z: float = -INF
+		for p in slots:
+			min_x = minf(min_x, p.x)
+			max_x = maxf(max_x, p.x)
+			min_z = minf(min_z, p.y)
+			max_z = maxf(max_z, p.y)
+		var shift_x: float = 0.0
+		var shift_z: float = 0.0
+		if (max_x - min_x) <= lim * 2.0:
+			if min_x < -lim:
+				shift_x = -lim - min_x
+			elif max_x > lim:
+				shift_x = lim - max_x
+		if (max_z - min_z) <= lim * 2.0:
+			if min_z < -lim:
+				shift_z = -lim - min_z
+			elif max_z > lim:
+				shift_z = lim - max_z
+		if shift_x != 0.0 or shift_z != 0.0:
+			var delta_v: Vector2 = Vector2(shift_x, shift_z)
+			safe_center = terrain.clamp_position(safe_center + delta_v, 2.5)
+			for i in range(slots.size()):
+				slots[i] = terrain.clamp_position(slots[i] + delta_v, 2.5)
+		else:
+			for i in range(slots.size()):
+				slots[i] = terrain.clamp_position(slots[i], 2.5)
+
+	# 2. Project slots cleanly against solid siege walls/ramps using zone-safe containment
+	if siege_layout != null:
+		var wall_anchor: Vector2 = siege_layout.clamp_order_anchor(safe_center, mounted)
+		for i in range(slots.size()):
+			var projected: Vector2 = siege_layout.project_formation_slot(wall_anchor, slots[i], mounted)
+			if terrain != null:
+				projected = terrain.clamp_position(projected, 2.5)
+			slots[i] = projected
+
+	return slots
 
 
 static func compute_slots_static(

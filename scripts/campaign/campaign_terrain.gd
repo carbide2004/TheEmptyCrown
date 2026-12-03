@@ -13,6 +13,7 @@ const BLOCK_RIVER: int = 3
 const BLOCK_LAKE: int = 4
 
 static var _baked_cache: Dictionary = {} # cache_key -> Dictionary
+static var _preview_cache: Dictionary = {} # cell_size_key -> Dictionary
 
 var half_x: float = 240.0
 var half_z: float = 175.0
@@ -128,6 +129,54 @@ func configure(bounds_dict: Dictionary, settlement_positions: Array[Vector2]) ->
 		"passable_cells": _passable_cells,
 		"block_reason_cells": _block_reason_cells,
 		"astar": _astar,
+	}
+	_is_baked = true
+
+
+func configure_preview_only(preview_cell_size: float = 5.0) -> void:
+	## Lightweight read-only terrain bake for Main Menu 3D diorama backdrop:
+	## skips AStarGrid2D navigation & uses a coarser grid (cached statically).
+	if geo_data.is_empty():
+		load_geography_data()
+	else:
+		_refresh_geo_tables()
+
+	var geo_bounds: Dictionary = geo_data.get("map_bounds", {}) as Dictionary
+	half_x = float(geo_bounds.get("half_x", 240.0))
+	half_z = float(geo_bounds.get("half_z", 175.0))
+	continent_rx = float(geo_bounds.get("continent_rx", 202.0))
+	continent_rz = float(geo_bounds.get("continent_rz", 144.0))
+	sea_level = float(geo_bounds.get("sea_level", 0.0))
+	_settlement_pads.clear()
+
+	cell_size = maxf(2.5, preview_cell_size)
+	nav_w = maxi(16, int(round((half_x * 2.0) / cell_size)))
+	nav_h = maxi(16, int(round((half_z * 2.0) / cell_size)))
+	grid_w = nav_w + 1
+	grid_h = nav_h + 1
+
+	var pkey: String = "%s:%.2f" % [_geo_signature, cell_size]
+	if _preview_cache.has(pkey):
+		var cached: Dictionary = _preview_cache[pkey] as Dictionary
+		_heights = cached["heights"] as PackedFloat32Array
+		_coast = cached["coast"] as PackedFloat32Array
+		_river_dist = cached["river_dist"] as PackedFloat32Array
+		_major_river_dist = cached["major_river_dist"] as PackedFloat32Array
+		_forest_grid = cached["forest_grid"] as PackedFloat32Array
+		_road_dist = cached["road_dist"] as PackedFloat32Array
+		_mtn_env_grid = cached["mtn_env_grid"] as PackedFloat32Array
+		_is_baked = true
+		return
+
+	_bake_terrain_fields_only()
+	_preview_cache[pkey] = {
+		"heights": _heights,
+		"coast": _coast,
+		"river_dist": _river_dist,
+		"major_river_dist": _major_river_dist,
+		"forest_grid": _forest_grid,
+		"road_dist": _road_dist,
+		"mtn_env_grid": _mtn_env_grid,
 	}
 	_is_baked = true
 
@@ -626,7 +675,7 @@ func _make_cache_key() -> String:
 	return "%s:%s" % [_geo_signature, var_to_bytes(bake_inputs).hex_encode().sha256_text()]
 
 
-func _bake_terrain_and_nav(nav_cfg: Dictionary) -> void:
+func _bake_terrain_fields_only() -> void:
 	var total_v: int = grid_w * grid_h
 	_heights = PackedFloat32Array()
 	_coast = PackedFloat32Array()
@@ -669,6 +718,10 @@ func _bake_terrain_and_nav(nav_cfg: Dictionary) -> void:
 			_forest_grid[idx] = _eval_forest_raw(x, z, h_val) if c_val > 0.02 else 0.0
 			idx += 1
 
+
+func _bake_terrain_and_nav(nav_cfg: Dictionary) -> void:
+	_bake_terrain_fields_only()
+
 	# Pass 2: build navigation cell passability & AStarGrid2D
 	var total_c: int = nav_w * nav_h
 	_passable_cells = PackedByteArray()
@@ -682,6 +735,32 @@ func _bake_terrain_and_nav(nav_cfg: Dictionary) -> void:
 	var settle_clear_r2: float = settle_clear_r * settle_clear_r
 	var road_clear_r: float = float(nav_cfg.get("road_pass_clear_radius", 3.0))
 	var road_cost_mult: float = float(nav_cfg.get("road_cost_mult", 0.62))
+
+	# Pre-stamp settlement pad clearance in local AABBs (~4k checks instead of 2.74M)
+	var pad_mask: PackedByteArray = PackedByteArray()
+	pad_mask.resize(total_c)
+	var r_cells: int = int(ceil(settle_clear_r / cell_size)) + 1
+	for pad in _settlement_pads:
+		var pcx: int = int(floor((pad.x + half_x) / cell_size))
+		var pcz: int = int(floor((pad.y + half_z) / cell_size))
+		var x0: int = maxi(0, pcx - r_cells)
+		var x1: int = mini(nav_w - 1, pcx + r_cells)
+		var z0: int = maxi(0, pcz - r_cells)
+		var z1: int = mini(nav_h - 1, pcz + r_cells)
+		for cz_p in range(z0, z1 + 1):
+			var wz_p: float = -half_z + (float(cz_p) + 0.5) * cell_size
+			var dz_p: float = wz_p - pad.y
+			var row_off: int = cz_p * nav_w
+			for cx_p in range(x0, x1 + 1):
+				var wx_p: float = -half_x + (float(cx_p) + 0.5) * cell_size
+				var dx_p: float = wx_p - pad.x
+				var d2_pad: float = dx_p * dx_p + dz_p * dz_p
+				if d2_pad <= settle_clear_r2:
+					var ci_p: int = row_off + cx_p
+					if d2_pad <= 4.84:
+						pad_mask[ci_p] = 2
+					elif pad_mask[ci_p] == 0:
+						pad_mask[ci_p] = 1
 
 	_astar = AStarGrid2D.new()
 	_astar.region = Rect2i(0, 0, nav_w, nav_h)
@@ -697,7 +776,6 @@ func _bake_terrain_and_nav(nav_cfg: Dictionary) -> void:
 		var wz: float = -half_z + (float(cz) + 0.5) * cell_size
 		for cx in range(nav_w):
 			var wx: float = -half_x + (float(cx) + 0.5) * cell_size
-			var cpos: Vector2 = Vector2(wx, wz)
 
 			var c_val: float = _sample_grid_cell_avg(_coast, cx, cz)
 			var h_val: float = _sample_grid_cell_avg(_heights, cx, cz)
@@ -706,15 +784,9 @@ func _bake_terrain_and_nav(nav_cfg: Dictionary) -> void:
 			var road_d: float = _sample_grid_cell_min(_road_dist, cx, cz)
 			var fd: float = _sample_grid_cell_avg(_forest_grid, cx, cz)
 
-			var near_settle: bool = false
-			var near_settle_core: bool = false
-			for pad in _settlement_pads:
-				var d2_pad: float = cpos.distance_squared_to(pad)
-				if d2_pad <= settle_clear_r2:
-					near_settle = true
-					if d2_pad <= 4.84: # 2.2m: keep settlement center open without punching a 10m river ford
-						near_settle_core = true
-						break
+			var pflag: int = pad_mask[cidx]
+			var near_settle: bool = (pflag >= 1)
+			var near_settle_core: bool = (pflag >= 2)
 			var near_br: bool = is_near_bridge(wx, wz)
 			var on_road_pass: bool = (road_d <= road_clear_r) or near_br
 

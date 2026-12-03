@@ -4,9 +4,9 @@
 .DESCRIPTION
     Schedules independent Godot 4 headless test suites concurrently across CPU cores using
     Longest-Processing-Time-First (LPT) ordering.
-    -Mode fast : All 14 standard verification suites (data, battle mechanics, balance, factions,
+    -Mode fast : All 15 standard verification suites (data, battle mechanics, balance, factions,
                  siege, campaign sim, skills, living continent, troop trees, world expansion,
-                 scenes smoke, tutorial, tutorial battle flow, intro CG).
+                 scenes smoke, tutorial, tutorial battle flow, intro CG, Round 1 regressions).
     -Mode full : Everything in -Mode fast PLUS sharded 5-tier AI ladder (test_ai_tiers.gd)
                  and sharded randomized campaign invariant fuzzer (fuzz_campaign_invariants.gd).
 .EXAMPLE
@@ -72,6 +72,7 @@ $standardSuites = @(
     "res://tests/test_v040_mechanics.gd",
     "res://tests/test_tutorial.gd",
     "res://tests/test_campaign_sim.gd",
+    "res://tests/test_round1_regressions.gd",
     "res://tests/test_campaign_scenes_smoke.gd",
     "res://tests/test_tutorial_battle_flow.gd",
     "res://tests/test_v0103_troop_trees.gd",
@@ -89,7 +90,12 @@ foreach ($sc in $standardSuites) {
 }
 
 $maxConcurrent = [math]::Min($Jobs, $plan.Count)
+$tempRunRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("calardia_test_userdata_{0}_{1}" -f (Get-Date -Format "yyyyMMdd_HHmmss"), $PID)
+New-Item -ItemType Directory -Force -Path $tempRunRoot | Out-Null
+$script:TaskSeq = 0
+
 Write-Host ("=== Calardia Parallel Test Runner | mode={0} | tasks={1} | workers={2} ===" -f $Mode, $plan.Count, $maxConcurrent)
+Write-Host ("    Isolated Godot user:// root: {0}" -f $tempRunRoot)
 
 $wall = [System.Diagnostics.Stopwatch]::StartNew()
 $running = [System.Collections.Generic.List[hashtable]]::new()
@@ -97,6 +103,10 @@ $results = [System.Collections.Generic.List[hashtable]]::new()
 $nextIdx = 0
 
 function Start-TestTask([hashtable]$item) {
+    $script:TaskSeq++
+    $taskUserDir = Join-Path $tempRunRoot ("task_{0:D3}" -f $script:TaskSeq)
+    New-Item -ItemType Directory -Force -Path $taskUserDir | Out-Null
+
     $psi = [System.Diagnostics.ProcessStartInfo]::new()
     $psi.FileName = $GodotPath
     $argParts = [System.Collections.Generic.List[string]]::new()
@@ -119,6 +129,15 @@ function Start-TestTask([hashtable]$item) {
     $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
     $psi.StandardErrorEncoding = [System.Text.Encoding]::UTF8
 
+    # Isolate Godot user:// per test process so tests never touch the player's formal save directory
+    # and concurrent test suites cannot race on shared user:// files.
+    $psi.Environment["APPDATA"] = $taskUserDir
+    $psi.Environment["LOCALAPPDATA"] = $taskUserDir
+    $psi.Environment["USERPROFILE"] = $taskUserDir
+    $psi.Environment["XDG_DATA_HOME"] = $taskUserDir
+    $psi.Environment["XDG_CONFIG_HOME"] = $taskUserDir
+    $psi.Environment["HOME"] = $taskUserDir
+
     $proc = [System.Diagnostics.Process]::new()
     $proc.StartInfo = $psi
     [void]$proc.Start()
@@ -129,50 +148,68 @@ function Start-TestTask([hashtable]$item) {
         Process = $proc
         OutTask = $outTask
         ErrTask = $errTask
+        UserDir = $taskUserDir
         Timer   = [System.Diagnostics.Stopwatch]::StartNew()
     }
 }
 
-while ($nextIdx -lt $plan.Count -or $running.Count -gt 0) {
-    while ($nextIdx -lt $plan.Count -and $running.Count -lt $maxConcurrent) {
-        $running.Add((Start-TestTask $plan[$nextIdx]))
-        $nextIdx++
-    }
+try {
+    while ($nextIdx -lt $plan.Count -or $running.Count -gt 0) {
+        while ($nextIdx -lt $plan.Count -and $running.Count -lt $maxConcurrent) {
+            $running.Add((Start-TestTask $plan[$nextIdx]))
+            $nextIdx++
+        }
 
-    $finishedAny = $false
-    for ($i = $running.Count - 1; $i -ge 0; $i--) {
-        $r = $running[$i]
-        if ($r.Process.HasExited) {
-            $finishedAny = $true
-            $r.Timer.Stop()
-            $stdout = $r.OutTask.GetAwaiter().GetResult()
-            $stderr = $r.ErrTask.GetAwaiter().GetResult()
-            $exitCode = $r.Process.ExitCode
-            $r.Process.Dispose()
+        $finishedAny = $false
+        for ($i = $running.Count - 1; $i -ge 0; $i--) {
+            $r = $running[$i]
+            if ($r.Process.HasExited) {
+                $finishedAny = $true
+                $r.Timer.Stop()
+                $stdout = $r.OutTask.GetAwaiter().GetResult()
+                $stderr = $r.ErrTask.GetAwaiter().GetResult()
+                $exitCode = $r.Process.ExitCode
+                $r.Process.Dispose()
+                if (Test-Path $r.UserDir) {
+                    Remove-Item -LiteralPath $r.UserDir -Recurse -Force -ErrorAction SilentlyContinue
+                }
 
-            $combined = ($stdout + "`n" + $stderr) -split "`r?`n"
-            $summaryLine = ($combined | Where-Object { $_ -match "SUMMARY|Summary:|\[PASS\] All data|\[fuzz\] \d+ seeds|SCRIPT ERROR" } | Select-Object -Last 1)
-            if (-not $summaryLine) {
-                $summaryLine = ($combined | Where-Object { $_.Trim() -ne "" } | Select-Object -Last 1)
+                $combined = ($stdout + "`n" + $stderr) -split "`r?`n"
+                $summaryLine = ($combined | Where-Object { $_ -match "SUMMARY|Summary:|\[PASS\] All data|\[fuzz\] \d+ seeds|SCRIPT ERROR" } | Select-Object -Last 1)
+                if (-not $summaryLine) {
+                    $summaryLine = ($combined | Where-Object { $_.Trim() -ne "" } | Select-Object -Last 1)
+                }
+                $summaryLine = if ($summaryLine) { $summaryLine.Trim() } else { "" }
+
+                $sec = [math]::Round($r.Timer.Elapsed.TotalSeconds, 2)
+                $status = if ($exitCode -eq 0) { "PASS" } else { "FAIL" }
+                $results.Add(@{
+                    Name     = $r.Item.Name
+                    Status   = $status
+                    ExitCode = $exitCode
+                    Seconds  = $sec
+                    Summary  = $summaryLine
+                    Output   = $combined
+                })
+                Write-Host ("[{0}] {1,-36} {2,6:N2}s  {3}" -f $status, $r.Item.Name, $sec, $summaryLine)
+                $running.RemoveAt($i)
             }
-            $summaryLine = if ($summaryLine) { $summaryLine.Trim() } else { "" }
-
-            $sec = [math]::Round($r.Timer.Elapsed.TotalSeconds, 2)
-            $status = if ($exitCode -eq 0) { "PASS" } else { "FAIL" }
-            $results.Add(@{
-                Name     = $r.Item.Name
-                Status   = $status
-                ExitCode = $exitCode
-                Seconds  = $sec
-                Summary  = $summaryLine
-                Output   = $combined
-            })
-            Write-Host ("[{0}] {1,-36} {2,6:N2}s  {3}" -f $status, $r.Item.Name, $sec, $summaryLine)
-            $running.RemoveAt($i)
+        }
+        if (-not $finishedAny) {
+            Start-Sleep -Milliseconds 40
         }
     }
-    if (-not $finishedAny) {
-        Start-Sleep -Milliseconds 40
+} finally {
+    foreach ($r in $running) {
+        try {
+            if (-not $r.Process.HasExited) {
+                $r.Process.Kill($true)
+            }
+            $r.Process.Dispose()
+        } catch {}
+    }
+    if (Test-Path $tempRunRoot) {
+        Remove-Item -LiteralPath $tempRunRoot -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
 

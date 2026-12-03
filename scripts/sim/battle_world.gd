@@ -174,6 +174,7 @@ func spawn_squad(spec: Dictionary) -> SquadSim:
 	var form_def: Dictionary = registry.get_formation(form_id)
 
 	var sq: SquadSim = SquadSim.new()
+	sq.bind_reachability(terrain, siege_layout)
 	sq.start_hp_ratio = float(spec.get("start_hp_ratio", 1.0))
 	_next_soldier_id = sq.setup(
 		_next_squad_id,
@@ -283,6 +284,7 @@ func command_squad_to_engine(squad_id: int, engine_id: int) -> bool:
 		sq.issue_move(Vector2(eng.pos.x, siege_layout.wall_center_z), Vector2(0.0, -1.0))
 	else:
 		sq.issue_move(eng.pos + Vector2(0.0, 0.8), Vector2(0.0, -1.0))
+		sq.pending_ladder_engine_id = eng.id
 	return true
 
 
@@ -550,6 +552,11 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 	var target_enemy_sq: SquadSim = _resolve_squad_attack_target(sq)
 	var pursue_target_id: int = target_enemy_sq.id if (sq.pursue_routing and target_enemy_sq != null) else -1
 	var all_arrived: bool = true
+	var active_count: int = 0
+	var arrived_count: int = 0
+	var slot_sum: Vector2 = Vector2.ZERO
+	var pos_sum: Vector2 = Vector2.ZERO
+	var speed_sum: float = 0.0
 
 	# Hoist squad- and map-invariant values outside the per-soldier hot loop
 	var has_siege: bool = (siege_layout != null)
@@ -690,7 +697,11 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 		var to_goal: Vector2 = desired_pos - s.pos
 		var dist_goal_sq: float = to_goal.length_squared()
 		var dist_goal: float = sqrt(dist_goal_sq) if dist_goal_sq > 0.000001 else 0.0
-		if all_arrived and s.pos.distance_squared_to(raw_desired_pos) > 1.44:
+		active_count += 1
+		slot_sum += raw_desired_pos
+		if s.pos.distance_squared_to(raw_desired_pos) <= 1.44:
+			arrived_count += 1
+		else:
 			all_arrived = false
 
 		var move_dir: Vector2 = to_goal / dist_goal if dist_goal > 0.001 else Vector2.ZERO
@@ -738,11 +749,13 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 			if not is_mounted_unit:
 				climbing_ladder = siege_layout.is_climbing_ladder(next_pos)
 		s.pos = next_pos
+		pos_sum += next_pos
 		if s.knockback.length_squared() > 0.000001:
 			s.knockback = s.knockback.lerp(Vector2.ZERO, kb_lerp_t)
 		else:
 			s.knockback = Vector2.ZERO
 		var vel_len: float = s.vel.length()
+		speed_sum += vel_len
 		s.anim_phase += dt * (2.6 + vel_len * (1.15 if is_mounted_unit else 1.55))
 
 		# Inlined facing turn
@@ -796,9 +809,17 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 						s.attack_timer = 0.35
 
 	if sq.order == SquadSim.Order.MOVE:
+		var effective_center: Vector2 = (slot_sum / float(active_count)) if active_count > 0 else sq.target_pos
+		var live_centroid: Vector2 = (pos_sum / float(active_count)) if active_count > 0 else sq.get_centroid()
 		var has_next_wp: bool = not sq.order_queue.is_empty()
-		var passed_intermediate: bool = has_next_wp and sq.get_centroid().distance_to(sq.target_pos) <= (4.6 if is_mounted_unit else 3.4)
-		if passed_intermediate or all_arrived:
+		var passed_intermediate: bool = has_next_wp and live_centroid.distance_to(effective_center) <= (4.6 if is_mounted_unit else 3.4)
+		var majority_settled: bool = (
+			active_count > 0
+			and (float(arrived_count) / float(active_count) >= 0.72)
+			and live_centroid.distance_to(effective_center) <= 2.4
+			and (speed_sum / float(active_count)) < 0.75
+		)
+		if passed_intermediate or all_arrived or majority_settled:
 			if not _advance_squad_order_queue(sq):
 				sq.order = SquadSim.Order.HOLD
 
@@ -1388,11 +1409,14 @@ func _step_ladder_engine(eng: SiegeEngineSim, dt: float) -> void:
 					"pos": lad_world,
 					"team": eng.team,
 				})
-				if eng.assigned_squad_id > 0:
-					var asq: SquadSim = get_squad(eng.assigned_squad_id)
-					if asq != null and asq.get_fighting_count() > 0 and (asq.order == SquadSim.Order.MOVE or asq.order == SquadSim.Order.HOLD):
-						if asq.target_pos.distance_to(eng.pos) <= 9.0:
-							asq.issue_move(Vector2(eng.pos.x, siege_layout.wall_center_z), Vector2(0.0, -1.0))
+				# Dispatch only squads that STILL hold an active climb intent for this ladder
+				# (explicit stop/re-order clears pending_ladder_engine_id so orders are never overwritten).
+				for asq in squads:
+					if asq.pending_ladder_engine_id != eng.id:
+						continue
+					asq.pending_ladder_engine_id = -1
+					if asq.get_fighting_count() > 0 and (asq.order == SquadSim.Order.MOVE or asq.order == SquadSim.Order.HOLD):
+						asq.issue_move(Vector2(eng.pos.x, siege_layout.wall_center_z), Vector2(0.0, -1.0))
 	else:
 		# Defenders push ladder back down if zero attackers are within 5.0m AND >=2 defenders stand near top (<3.8m)
 		if att_guard == 0 and def_top >= 2:

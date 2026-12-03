@@ -36,6 +36,8 @@ var _sim_accumulator: float = 0.0
 var _hud_refresh_timer: float = 0.0
 var _hud_dirty: bool = true
 var _result_shown: bool = false
+var _last_battle_result: BattleResult = null
+var _reopen_result_on_setup_cancel: bool = false
 var _paused_before_setup: bool = false
 var _suppress_start_horn: bool = false
 
@@ -300,7 +302,27 @@ func _setup_scene_roots() -> void:
 	hud.tutorial_finished.connect(_on_tutorial_finished)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_cancel_mouse_drags()
+
+
+func _cancel_mouse_drags() -> void:
+	_lmb_down = false
+	_lmb_dragging = false
+	_rmb_down = false
+	_rmb_dragging = false
+	if hud != null:
+		hud.set_box_select(false)
+	if gizmo_view != null:
+		gizmo_view.clear_preview(hud)
+	if rts_camera != null:
+		rts_camera.cancel_mouse_drag()
+
+
 func _open_pre_battle_setup(allow_cancel: bool) -> void:
+	_cancel_mouse_drags()
+	_reopen_result_on_setup_cancel = (world != null and world.battle_over and _result_shown)
 	_paused_before_setup = paused
 	paused = true
 	_hud_dirty = true
@@ -310,6 +332,11 @@ func _open_pre_battle_setup(allow_cancel: bool) -> void:
 func _on_pre_battle_cancelled() -> void:
 	paused = _paused_before_setup
 	_hud_dirty = true
+	if _reopen_result_on_setup_cancel or (world != null and world.battle_over and _result_shown):
+		_reopen_result_on_setup_cancel = false
+		if hud != null and world != null:
+			var res: BattleResult = _last_battle_result if _last_battle_result != null else world.build_result()
+			hud.show_result_modal(res, registry)
 
 
 func _on_return_to_campaign() -> void:
@@ -407,9 +434,10 @@ func _start_battle_with_params(p_params: BattleSceneParams, prepared_world: Batt
 	time_scale = 1.0
 	_sim_accumulator = 0.0
 	_result_shown = false
+	_last_battle_result = null
+	_reopen_result_on_setup_cancel = false
+	_cancel_mouse_drags()
 	selected_squad_ids.clear()
-	if gizmo_view != null:
-		gizmo_view.clear_preview(hud)
 
 	# Clear dynamic visual nodes & previous siege fortress
 	for root_n in [_soldiers_root, _banners_root]:
@@ -835,11 +863,68 @@ func _process(delta: float) -> void:
 
 	if world.battle_over and not _result_shown:
 		_result_shown = true
+		_cancel_mouse_drags()
 		var res: BattleResult = world.build_result()
+		_last_battle_result = res
 		_report_tutorial_action("battle_victory" if res.winner_team == 0 else "battle_defeat")
 		if audio_view != null:
 			audio_view.play_battle_end(res.winner_team == 0)
 		hud.show_result_modal(res, registry)
+
+
+func _input(event: InputEvent) -> void:
+	if world == null or cinematic_mode:
+		return
+	if not (_lmb_down or _rmb_down):
+		return
+	if hud != null and (hud.is_pre_battle_open() or hud.is_result_modal_open()):
+		_cancel_mouse_drags()
+		return
+	if event is InputEventMouseMotion:
+		var mm: InputEventMouseMotion = event as InputEventMouseMotion
+		if _lmb_down:
+			if not _lmb_dragging and mm.position.distance_to(_lmb_start_screen) >= LEFT_DRAG_THRESHOLD_PX:
+				_lmb_dragging = true
+			if _lmb_dragging and hud != null:
+				var min_p: Vector2 = Vector2(minf(_lmb_start_screen.x, mm.position.x), minf(_lmb_start_screen.y, mm.position.y))
+				var size_p: Vector2 = Vector2(absf(mm.position.x - _lmb_start_screen.x), absf(mm.position.y - _lmb_start_screen.y))
+				hud.set_box_select(true, Rect2(min_p, size_p))
+		if _rmb_down and not selected_squad_ids.is_empty():
+			var pick: Dictionary = rts_camera.screen_to_ground(mm.position)
+			if bool(pick["hit"]):
+				var gp: Vector3 = pick["pos"] as Vector3
+				_rmb_current_ground = Vector2(gp.x, gp.z)
+			if not _rmb_dragging and mm.position.distance_to(_rmb_start_screen) >= RIGHT_DRAG_THRESHOLD_PX:
+				_rmb_dragging = true
+		return
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed and _lmb_down:
+			if _lmb_dragging:
+				_finish_box_select(_lmb_start_screen, mb.position, mb.shift_pressed)
+				_lmb_down = false
+				_lmb_dragging = false
+				if hud != null:
+					hud.set_box_select(false)
+				get_viewport().set_input_as_handled()
+			elif get_viewport().gui_get_hovered_control() != null:
+				_lmb_down = false
+				_lmb_dragging = false
+				if hud != null:
+					hud.set_box_select(false)
+		elif mb.button_index == MOUSE_BUTTON_RIGHT and not mb.pressed and _rmb_down:
+			if _rmb_dragging:
+				_commit_formation_drag_order(mb.shift_pressed)
+				_rmb_down = false
+				_rmb_dragging = false
+				if gizmo_view != null:
+					gizmo_view.clear_preview(hud)
+				get_viewport().set_input_as_handled()
+			elif get_viewport().gui_get_hovered_control() != null:
+				_rmb_down = false
+				_rmb_dragging = false
+				if gizmo_view != null:
+					gizmo_view.clear_preview(hud)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -853,6 +938,18 @@ func _unhandled_input(event: InputEvent) -> void:
 				_on_pre_battle_cancelled()
 		return
 	if hud != null and hud.is_result_modal_open():
+		if event is InputEventKey:
+			var k_res: InputEventKey = event as InputEventKey
+			if k_res.pressed and not k_res.echo:
+				match k_res.physical_keycode:
+					KEY_R:
+						if not _is_campaign_battle:
+							_start_new_battle()
+					KEY_B:
+						if not _is_campaign_battle:
+							_open_pre_battle_setup(true)
+					KEY_M:
+						_toggle_mute()
 		return
 
 	if event is InputEventKey:
@@ -897,24 +994,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				_rmb_down = false
 				_rmb_dragging = false
 				gizmo_view.clear_preview(hud)
-
-	elif event is InputEventMouseMotion:
-		var mm: InputEventMouseMotion = event as InputEventMouseMotion
-		if _lmb_down:
-			if not _lmb_dragging and mm.position.distance_to(_lmb_start_screen) >= LEFT_DRAG_THRESHOLD_PX:
-				_lmb_dragging = true
-			if _lmb_dragging:
-				var min_p: Vector2 = Vector2(minf(_lmb_start_screen.x, mm.position.x), minf(_lmb_start_screen.y, mm.position.y))
-				var size_p: Vector2 = Vector2(absf(mm.position.x - _lmb_start_screen.x), absf(mm.position.y - _lmb_start_screen.y))
-				hud.set_box_select(true, Rect2(min_p, size_p))
-
-		if _rmb_down and not selected_squad_ids.is_empty():
-			var pick: Dictionary = rts_camera.screen_to_ground(mm.position)
-			if bool(pick["hit"]):
-				var gp: Vector3 = pick["pos"] as Vector3
-				_rmb_current_ground = Vector2(gp.x, gp.z)
-			if not _rmb_dragging and mm.position.distance_to(_rmb_start_screen) >= RIGHT_DRAG_THRESHOLD_PX:
-				_rmb_dragging = true
 
 
 func _resolve_squad_texture(sq: SquadSim) -> Texture2D:

@@ -50,6 +50,30 @@ func focus_on(world_xz: Vector2) -> void:
 	)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_is_rotating_mmb = false
+
+
+func cancel_mouse_drag() -> void:
+	_is_rotating_mmb = false
+
+
+func _input(event: InputEvent) -> void:
+	if not _is_rotating_mmb:
+		return
+	if not input_enabled:
+		_is_rotating_mmb = false
+		return
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_MIDDLE and not mb.pressed:
+			_is_rotating_mmb = false
+	elif event is InputEventMouseMotion:
+		var mm: InputEventMouseMotion = event as InputEventMouseMotion
+		target_yaw_rad -= mm.relative.x * 0.0055
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not input_enabled:
 		_is_rotating_mmb = false
@@ -62,9 +86,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			target_distance = clampf(target_distance * 1.13, MIN_DISTANCE, MAX_DISTANCE)
 		elif mb.button_index == MOUSE_BUTTON_MIDDLE:
 			_is_rotating_mmb = mb.pressed
-	elif event is InputEventMouseMotion and _is_rotating_mmb:
-		var mm: InputEventMouseMotion = event as InputEventMouseMotion
-		target_yaw_rad -= mm.relative.x * 0.0055
 
 
 func _process(delta: float) -> void:

@@ -133,11 +133,18 @@ func compute_drag_plan(
 		var sx: float = float(sq.formation_def.get("spacing_x", 1.65)) * (1.24 if sq.is_mounted() else 1.0)
 		var desired_cols: int = clampi(int(round(seg_len / maxf(0.8, sx))) + 1, 2, maxi(2, alive_n))
 		var t_center: float = (float(i) + 0.5) / float(n)
-		var center: Vector2 = world.terrain.clamp_position(a.lerp(b, t_center), 5.0)
+		var center: Vector2 = world.terrain.clamp_position(a.lerp(b, t_center), 2.5)
 		var slots: Array[Vector2] = sq.compute_formation_slots(center, facing_dir, desired_cols, sq.formation_def, alive_n)
+		var resolved_center: Vector2 = center
+		if not slots.is_empty():
+			var sum_s: Vector2 = Vector2.ZERO
+			for sl in slots:
+				sum_s += sl
+			resolved_center = sum_s / float(slots.size())
 		plan.append({
 			"squad": sq,
 			"center": center,
+			"preview_center": resolved_center,
 			"facing": facing_dir,
 			"columns": desired_cols,
 			"slots": slots,
@@ -164,16 +171,16 @@ func update_drag_preview(
 
 	for item in plan:
 		var slots: Array[Vector2] = item["slots"] as Array[Vector2]
-		var center: Vector2 = item["center"] as Vector2
+		var preview_center: Vector2 = item.get("preview_center", item["center"]) as Vector2
 		var facing: Vector2 = item["facing"] as Vector2
 
 		for slot in slots:
 			var clamped: Vector2 = world.terrain.clamp_position(slot, 2.5)
 			dabs.append(Vector3(clamped.x, world.terrain.get_height(clamped.x, clamped.y) + 0.12, clamped.y))
 
-		# Brushed facing arrow painted on the ground just ahead of the squad's new line.
-		var a0: Vector2 = world.terrain.clamp_position(center + facing * 2.6, 3.0)
-		var a1: Vector2 = world.terrain.clamp_position(center + facing * 5.6, 3.0)
+		# Brushed facing arrow painted on the ground just ahead of the squad's projected line.
+		var a0: Vector2 = world.terrain.clamp_position(preview_center + facing * 2.6, 3.0)
+		var a1: Vector2 = world.terrain.clamp_position(preview_center + facing * 5.6, 3.0)
 		var arrow_pts: Array[Vector2] = [a0, a1]
 		GroundMarkerKit.add_ribbon(im, _mat_arrow, arrow_pts, 3.0, a0.distance_to(a1), height_fn, 0.16, 1.0)
 

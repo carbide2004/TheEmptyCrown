@@ -10,23 +10,28 @@ const CAMPAIGN_SCENE_PATH: String = "res://scenes/campaign.tscn"
 const BATTLE_SCENE_PATH: String = "res://scenes/battle.tscn"
 const INTRO_SCENE_PATH: String = "res://scenes/campaign_intro.tscn"
 
-var _preview_campaign: CampaignWorld
 var _map_mesh: CampaignMapMesh
 var _orbit_cam: Camera3D
 var _orbit_angle: float = 0.25
+var _backdrop_pending: bool = false
+var _backdrop_wait_frames: int = 1
 
 var _registry: DataRegistry
 var _selected_faction: String = "aurelia"
 var _faction_buttons: Dictionary = {}
 var _input_company_name: LineEdit
 var _lbl_faction_desc: Label
+var _lbl_new_campaign_feedback: Label
 var _menu_card: PanelContainer
 var _new_campaign_card: PanelContainer
+var _overwrite_confirm_card: PanelContainer
 var _tutorial_card: PanelContainer
 var _chk_new_campaign_tutorial: CheckBox
 var _chk_new_campaign_intro: CheckBox
 var _btn_continue: Button
+var _btn_continue_tutorial: Button
 var _lbl_feedback: Label
+var _launching: bool = false
 
 
 func _ready() -> void:
@@ -34,15 +39,21 @@ func _ready() -> void:
 	_registry.load_all()
 	GameSession.tutorial.ensure_prefs_loaded()
 
-	_setup_live_diorama_backdrop()
+	_setup_diorama_stage()
 	_build_menu_ui()
+	# Defer lightweight continent backdrop until after the first UI frame renders
+	_backdrop_pending = true
+	_backdrop_wait_frames = 1
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var kev: InputEventKey = event as InputEventKey
 		if kev.pressed and not kev.echo and kev.keycode == KEY_ESCAPE:
-			if _tutorial_card != null and _tutorial_card.visible:
+			if _overwrite_confirm_card != null and _overwrite_confirm_card.visible:
+				_overwrite_confirm_card.visible = false
+				_new_campaign_card.visible = true
+			elif _tutorial_card != null and _tutorial_card.visible:
 				_tutorial_card.visible = false
 				_menu_card.visible = true
 			elif _new_campaign_card != null and _new_campaign_card.visible:
@@ -51,6 +62,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if _backdrop_pending and not _launching:
+		if _backdrop_wait_frames > 0:
+			_backdrop_wait_frames -= 1
+		else:
+			_backdrop_pending = false
+			_build_deferred_diorama_backdrop()
 	_orbit_angle += delta * 0.085
 	if _orbit_cam != null:
 		var r: float = 215.0
@@ -59,7 +76,7 @@ func _process(delta: float) -> void:
 		_orbit_cam.look_at(Vector3(0.0, 2.0, 4.0), Vector3.UP)
 
 
-func _setup_live_diorama_backdrop() -> void:
+func _setup_diorama_stage() -> void:
 	var env: Environment = Environment.new()
 	var sky: Sky = Sky.new()
 	var sky_mat: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
@@ -94,12 +111,13 @@ func _setup_live_diorama_backdrop() -> void:
 	_orbit_cam.current = true
 	add_child(_orbit_cam)
 
-	# Build the live 6-kingdom 3D continental sandbox behind the title UI
-	_preview_campaign = CampaignWorld.new()
-	if _preview_campaign.start_new_campaign("aurelia", "预览", 420619, _registry):
-		_map_mesh = CampaignMapMesh.new()
-		add_child(_map_mesh)
-		_map_mesh.build_world_map(_preview_campaign)
+
+func _build_deferred_diorama_backdrop() -> void:
+	if _map_mesh != null:
+		return
+	_map_mesh = CampaignMapMesh.new()
+	add_child(_map_mesh)
+	_map_mesh.build_menu_diorama(_registry)
 
 
 func _build_menu_ui() -> void:
@@ -160,7 +178,8 @@ func _build_menu_ui() -> void:
 	vb.add_child(btn_new)
 
 	_btn_continue = UITheme.make_button("继续上次战役", Vector2(420.0, 46.0), 16)
-	var can_cont: bool = CampaignWorld.has_save_file() or (GameSession.active_campaign is CampaignWorld)
+	var mem_formal: bool = (GameSession.active_campaign is CampaignWorld) and not (GameSession.active_campaign as CampaignWorld).is_tutorial_campaign
+	var can_cont: bool = CampaignWorld.has_save_file(CampaignWorld.DEFAULT_SAVE_PATH) or mem_formal
 	_btn_continue.disabled = not can_cont
 	_btn_continue.pressed.connect(_on_continue_campaign)
 	vb.add_child(_btn_continue)
@@ -188,6 +207,9 @@ func _build_menu_ui() -> void:
 
 	# 2. New Campaign Setup Card (hidden initially)
 	_build_new_campaign_card(center)
+
+	# 2b. Overwrite Confirmation Card (hidden initially)
+	_build_overwrite_confirm_card(center)
 
 	# 3. Beginner Tutorial Selection Card (hidden initially)
 	_build_tutorial_card(center)
@@ -284,7 +306,54 @@ func _build_new_campaign_card(parent: Control) -> void:
 	btn_launch.pressed.connect(_on_launch_new_campaign)
 	footer.add_child(btn_launch)
 
+	_lbl_new_campaign_feedback = UITheme.make_label("", 12, Color(0.98, 0.56, 0.42))
+	_lbl_new_campaign_feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(_lbl_new_campaign_feedback)
+
 	_select_faction("aurelia")
+
+
+func _build_overwrite_confirm_card(parent: Control) -> void:
+	_overwrite_confirm_card = PanelContainer.new()
+	_overwrite_confirm_card.custom_minimum_size = Vector2(540.0, 240.0)
+	_overwrite_confirm_card.visible = false
+	_overwrite_confirm_card.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.11, 0.09, 0.08, 0.96), UITheme.GOLD, 3, 8, 26.0, 22.0))
+	parent.add_child(_overwrite_confirm_card)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 16)
+	_overwrite_confirm_card.add_child(vb)
+
+	var title: Label = UITheme.make_label("覆盖已有正式存档？", 22, UITheme.GOLD)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(title)
+
+	var desc: Label = UITheme.make_label(
+		"检测到已有正式战役存档。开启新战役将覆盖当前正式档（上一版会自动留存为 .bak 备份）。\n确定要覆盖并开启新战役吗？",
+		13, UITheme.TEXT_MAIN
+	)
+	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(desc)
+
+	var row: HBoxContainer = HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 16)
+	vb.add_child(row)
+
+	var btn_cancel: Button = UITheme.make_button("取消", Vector2(140.0, 42.0), 15)
+	btn_cancel.pressed.connect(func() -> void:
+		_overwrite_confirm_card.visible = false
+		_new_campaign_card.visible = true
+	)
+	row.add_child(btn_cancel)
+
+	var btn_confirm: Button = UITheme.make_button("确认覆盖并启程", Vector2(210.0, 42.0), 15)
+	btn_confirm.add_theme_color_override("font_color", UITheme.GOLD)
+	btn_confirm.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color(0.36, 0.22, 0.11, 0.96), UITheme.GOLD, 2, 5, 12.0, 8.0))
+	btn_confirm.pressed.connect(_on_confirm_overwrite_new_campaign)
+	row.add_child(btn_confirm)
 
 
 func _build_tutorial_card(parent: Control) -> void:
@@ -330,11 +399,17 @@ func _build_tutorial_card(parent: Control) -> void:
 
 	var f_desc: Label = UITheme.make_label(
 		"· 大世界沙盘（7步）：360°旋转与缩放、右键行军与骑砍时间流、进城买粮/招兵/接悬赏、战团进阶树、拦截新手盗匪与战前自由编组\n"
-		+ "· 随后无缝衔接到 3D 战场指挥教学（7步），战后返回大地图完成战利品结算闭环（默认不自动覆盖你现有存档，如需保留可按 F5 保存）",
+		+ "· 随后无缝衔接到 3D 战场指挥教学（7步），战后返回大地图完成战利品结算闭环（默认隔离教程槽，绝不静默覆盖正式存档；按 F5 可存入独立教程槽）",
 		12, UITheme.TEXT_DIM
 	)
 	f_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	f_vb.add_child(f_desc)
+
+	_btn_continue_tutorial = UITheme.make_button("继续上次教程进度（独立教程存档槽）", Vector2(0.0, 38.0), 14)
+	_btn_continue_tutorial.add_theme_color_override("font_color", Color(0.76, 0.94, 0.72))
+	_btn_continue_tutorial.visible = CampaignWorld.has_save_file(CampaignWorld.TUTORIAL_SAVE_PATH)
+	_btn_continue_tutorial.pressed.connect(_on_continue_tutorial_campaign)
+	f_vb.add_child(_btn_continue_tutorial)
 
 	# Option 2: Direct Battle Practice Tutorial
 	var bat_panel: PanelContainer = PanelContainer.new()
@@ -373,23 +448,49 @@ func _build_tutorial_card(parent: Control) -> void:
 func _open_new_campaign_panel() -> void:
 	_menu_card.visible = false
 	_tutorial_card.visible = false
+	if _overwrite_confirm_card != null:
+		_overwrite_confirm_card.visible = false
+	if _lbl_new_campaign_feedback != null:
+		_lbl_new_campaign_feedback.text = ""
 	_new_campaign_card.visible = true
 
 
 func _open_tutorial_panel() -> void:
 	_menu_card.visible = false
 	_new_campaign_card.visible = false
+	if _overwrite_confirm_card != null:
+		_overwrite_confirm_card.visible = false
+	if _btn_continue_tutorial != null:
+		_btn_continue_tutorial.visible = CampaignWorld.has_save_file(CampaignWorld.TUTORIAL_SAVE_PATH)
 	_tutorial_card.visible = true
 
 
 func _on_launch_full_tutorial() -> void:
+	if _launching:
+		return
 	var cw: CampaignWorld = CampaignWorld.new()
 	if not cw.start_tutorial_campaign(_registry):
 		_lbl_feedback.text = "新手战役初始化失败！"
 		return
+	_launching = true
 	GameSession.tutorial.start_full_tutorial()
 	GameSession.start_campaign_mode(cw)
 	get_tree().change_scene_to_file(CAMPAIGN_SCENE_PATH)
+
+
+func _on_continue_tutorial_campaign() -> void:
+	if _launching:
+		return
+	var cw: CampaignWorld = CampaignWorld.new()
+	if cw.load_from_file(CampaignWorld.TUTORIAL_SAVE_PATH, _registry):
+		_launching = true
+		GameSession.tutorial.start_full_tutorial()
+		GameSession.start_campaign_mode(cw)
+		get_tree().change_scene_to_file(CAMPAIGN_SCENE_PATH)
+		return
+	_lbl_feedback.text = "未找到可用的教程存档或存档已损坏。"
+	_tutorial_card.visible = false
+	_menu_card.visible = true
 
 
 func _on_launch_battle_tutorial() -> void:
@@ -419,15 +520,37 @@ func _select_faction(fid: String) -> void:
 
 
 func _on_launch_new_campaign() -> void:
+	if _launching:
+		return
+	if CampaignWorld.has_save_file(CampaignWorld.DEFAULT_SAVE_PATH):
+		_new_campaign_card.visible = false
+		_overwrite_confirm_card.visible = true
+		return
+	_commit_launch_new_campaign()
+
+
+func _on_confirm_overwrite_new_campaign() -> void:
+	if _overwrite_confirm_card != null:
+		_overwrite_confirm_card.visible = false
+	_commit_launch_new_campaign()
+
+
+func _commit_launch_new_campaign(save_path: String = CampaignWorld.DEFAULT_SAVE_PATH) -> bool:
+	if _launching:
+		return false
 	var cw: CampaignWorld = CampaignWorld.new()
 	var cname: String = _input_company_name.text.strip_edges()
 	if cname.is_empty():
 		cname = "穹下自由佣兵团"
 	var seed_val: int = int(Time.get_unix_time_from_system()) % 899999 + 100000
 	if not cw.start_new_campaign(_selected_faction, cname, seed_val, _registry):
-		_lbl_feedback.text = "战役初始化失败！"
-		return
-	cw.save_to_file()
+		_show_new_campaign_error("战役初始化失败！")
+		return false
+	if not cw.save_to_file(save_path):
+		var detail: String = ("（%s）" % cw.last_save_error) if not cw.last_save_error.is_empty() else ""
+		_show_new_campaign_error("⚠ 初始存档写入失败%s，请检查磁盘空间或权限。" % detail)
+		return false
+	_launching = true
 	if _chk_new_campaign_tutorial != null and _chk_new_campaign_tutorial.button_pressed:
 		GameSession.tutorial.start_full_tutorial()
 	else:
@@ -436,6 +559,16 @@ func _on_launch_new_campaign() -> void:
 	var play_intro: bool = _chk_new_campaign_intro == null or _chk_new_campaign_intro.button_pressed
 	GameSession.intro_replay = false
 	get_tree().change_scene_to_file(INTRO_SCENE_PATH if play_intro else CAMPAIGN_SCENE_PATH)
+	return true
+
+
+func _show_new_campaign_error(msg: String) -> void:
+	if _lbl_new_campaign_feedback != null:
+		_lbl_new_campaign_feedback.text = msg
+	if _lbl_feedback != null:
+		_lbl_feedback.text = msg
+	if _new_campaign_card != null:
+		_new_campaign_card.visible = true
 
 
 func _on_watch_intro() -> void:
@@ -444,18 +577,23 @@ func _on_watch_intro() -> void:
 
 
 func _on_continue_campaign() -> void:
+	if _launching:
+		return
 	GameSession.tutorial.stop_tutorial(false)
-	if CampaignWorld.has_save_file():
+	var has_disk_save: bool = CampaignWorld.has_save_file(CampaignWorld.DEFAULT_SAVE_PATH)
+	if has_disk_save:
 		var cw: CampaignWorld = CampaignWorld.new()
 		if cw.load_from_file(CampaignWorld.DEFAULT_SAVE_PATH, _registry):
+			_launching = true
 			GameSession.start_campaign_mode(cw)
 			get_tree().change_scene_to_file(CAMPAIGN_SCENE_PATH)
 			return
-	if GameSession.active_campaign is CampaignWorld:
-		GameSession.mode = "campaign"
+	if GameSession.active_campaign is CampaignWorld and not (GameSession.active_campaign as CampaignWorld).is_tutorial_campaign:
+		_launching = true
+		GameSession.start_campaign_mode(GameSession.active_campaign as CampaignWorld)
 		get_tree().change_scene_to_file(CAMPAIGN_SCENE_PATH)
 		return
-	_lbl_feedback.text = "未找到可用战役存档。"
+	_lbl_feedback.text = "正式战役存档及备份均已损坏，无法读取。" if has_disk_save else "未找到可用战役存档。"
 
 
 func _on_custom_skirmish() -> void:

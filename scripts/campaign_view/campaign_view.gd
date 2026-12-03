@@ -79,7 +79,10 @@ func _ready() -> void:
 	_reset_tutorial_camera_baseline()
 	hud.tutorial_panel.bind_state(GameSession.tutorial)
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
-	if GameSession.tutorial.active and GameSession.tutorial.track == "campaign":
+	if campaign.last_load_recovered_from_backup:
+		campaign.last_load_recovered_from_backup = false
+		hud.show_callout("⚠ 主存档损坏或缺失，已自动从上一版备份 (.bak) 恢复战役进度！", Color(0.98, 0.78, 0.36), 4.8)
+	elif GameSession.tutorial.active and GameSession.tutorial.track == "campaign":
 		hud.show_callout("新手引导已开启！跟随右上角目标一步步熟悉大世界战役操作。", Color(0.66, 0.96, 0.68), 4.0)
 	else:
 		hud.show_callout("欢迎来到《空冕》六国沙盘！右键行军/访城/追击，左键拖拽或 Q/E 旋转地图。", UITheme.GOLD, 4.2)
@@ -105,8 +108,7 @@ func _apply_battle_return() -> void:
 	_sync_path_visuals()
 	_reset_tutorial_camera_baseline()
 	map_mesh.refresh_settlement_badges(campaign)
-	if not campaign.is_tutorial_campaign:
-		campaign.save_to_file()
+	_try_autosave()
 	hud.tutorial_panel.bind_state(GameSession.tutorial)
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
 	if not debrief.is_empty():
@@ -202,6 +204,8 @@ func _setup_scene_nodes() -> void:
 	hud.character_modal_requested.connect(_open_character_modal)
 	hud.focus_player_requested.connect(_focus_on_player)
 	hud.save_requested.connect(_on_save_requested)
+	hud.tutorial_save_slot_confirmed.connect(_on_tutorial_save_slot_confirmed)
+	hud.tutorial_save_formal_confirmed.connect(_on_tutorial_save_formal_confirmed)
 	hud.main_menu_requested.connect(_on_main_menu_requested)
 	hud.minimap_clicked.connect(func(xz: Vector2) -> void: cam_rig.focus_on(xz))
 	hud.encounter_fight_requested.connect(_on_encounter_fight)
@@ -298,11 +302,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				if not hud.is_any_modal_open():
 					_focus_on_player()
 			KEY_F5:
-				_on_save_requested()
+				if not hud.battle_group_modal.visible:
+					_on_save_requested()
 			KEY_H:
 				hud.toggle_controls_hint()
 			KEY_ESCAPE:
-				if hud.party_modal.visible:
+				if hud.is_save_confirm_open():
+					hud.close_tutorial_save_confirm()
+				elif hud.party_modal.visible:
 					hud.party_modal.close_modal()
 				elif hud.character_modal.visible:
 					hud.character_modal.close_modal()
@@ -1018,6 +1025,29 @@ func _focus_on_player() -> void:
 		cam_rig.focus_on(campaign.player.pos)
 
 
+func _try_autosave() -> bool:
+	if campaign == null or campaign.is_tutorial_campaign:
+		return true
+	if campaign.save_to_file():
+		return true
+	var detail: String = ("：%s" % campaign.last_save_error) if not campaign.last_save_error.is_empty() else ""
+	hud.show_callout("⚠ 自动存档写入失败%s" % detail, Color(0.98, 0.50, 0.40), 3.4)
+	return false
+
+
+func _save_tutorial_slot(save_path: String = CampaignWorld.TUTORIAL_SAVE_PATH) -> bool:
+	if campaign == null:
+		return false
+	if campaign.save_to_file(save_path):
+		hud.show_callout("教程进度已保存至独立教程存档槽（未改动正式档）！", Color(0.60, 0.95, 0.62), 2.6)
+		hud.refresh_hud(campaign, cam_rig.focus_xz)
+		return true
+	var detail: String = ("：%s" % campaign.last_save_error) if not campaign.last_save_error.is_empty() else ""
+	hud.show_callout("⚠ 教程存档写入失败%s" % detail, Color(0.98, 0.50, 0.40), 3.0)
+	hud.refresh_hud(campaign, cam_rig.focus_xz)
+	return false
+
+
 func _save_campaign_manual(save_path: String = CampaignWorld.DEFAULT_SAVE_PATH) -> bool:
 	var was_tutorial: bool = campaign.is_tutorial_campaign
 	campaign.is_tutorial_campaign = false
@@ -1026,18 +1056,31 @@ func _save_campaign_manual(save_path: String = CampaignWorld.DEFAULT_SAVE_PATH) 
 		hud.refresh_hud(campaign, cam_rig.focus_xz)
 		return true
 	campaign.is_tutorial_campaign = was_tutorial
-	hud.show_callout("⚠ 存档写入失败（请检查目录写入权限）", Color(0.98, 0.50, 0.40), 2.8)
+	var detail: String = ("（%s）" % campaign.last_save_error) if not campaign.last_save_error.is_empty() else "（请检查目录写入权限）"
+	hud.show_callout("⚠ 存档写入失败%s" % detail, Color(0.98, 0.50, 0.40), 3.0)
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
 	return false
 
 
 func _on_save_requested() -> void:
+	if campaign == null:
+		return
+	if campaign.is_tutorial_campaign:
+		hud.open_tutorial_save_confirm(CampaignWorld.has_save_file(CampaignWorld.DEFAULT_SAVE_PATH))
+		return
 	_save_campaign_manual()
 
 
+func _on_tutorial_save_slot_confirmed() -> void:
+	_save_tutorial_slot()
+
+
+func _on_tutorial_save_formal_confirmed() -> void:
+	_save_campaign_manual(CampaignWorld.DEFAULT_SAVE_PATH)
+
+
 func _on_main_menu_requested() -> void:
-	if not campaign.is_tutorial_campaign:
-		campaign.save_to_file()
+	_try_autosave()
 	get_tree().change_scene_to_file(MAIN_MENU_SCENE_PATH)
 
 
@@ -1160,8 +1203,7 @@ func _finish_auto_resolve(debrief: Dictionary, pos_before: Vector2, tutorial_act
 	_sync_all_overworld_tokens(0.0)
 	_sync_path_visuals()
 	map_mesh.refresh_settlement_badges(campaign)
-	if not campaign.is_tutorial_campaign:
-		campaign.save_to_file()
+	_try_autosave()
 	if not tutorial_action.is_empty():
 		_report_tutorial_action(tutorial_action)
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
@@ -1261,8 +1303,7 @@ func _on_tutorial_helper(action_id: String) -> void:
 			else:
 				hud.show_callout("⚠ 附近暂无盗匪，可先按住 Space 扎营推进时间等待刷新。", UITheme.TEXT_MAIN, 2.4)
 		"launch_battle_tutorial":
-			if not campaign.is_tutorial_campaign:
-				campaign.save_to_file()
+			_try_autosave()
 			GameSession.start_tutorial_skirmish_mode()
 			get_tree().change_scene_to_file(BATTLE_SCENE_PATH)
 
