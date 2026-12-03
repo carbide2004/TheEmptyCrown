@@ -116,8 +116,10 @@ func _do_random_action(cw: CampaignWorld) -> String:
 		_advance(cw, 15.0)
 		cw.set_waiting_in_camp(false)
 		return "camp"
-	elif roll < 0.92:
+	elif roll < 0.86:
 		return _upgrade_some(cw)
+	elif roll < 0.92:
+		return _kingdom_action(cw)
 	else:
 		# Prisoner recruitment from the field
 		if not cw.player.prisoners.is_empty():
@@ -125,6 +127,72 @@ func _do_random_action(cw: CampaignWorld) -> String:
 			var r: Dictionary = cw.recruit_prisoner_troop(String(pr.get("unit_id", "")), _rng.randi_range(1, 6))
 			_bump("prisoner_recruit_" + str(bool(r.get("ok", false))))
 		return "prisoner_recruit"
+
+
+func _kingdom_action(cw: CampaignWorld) -> String:
+	## Exercises the standing ladder, hostile intercepts, raids, captives & quests.
+	var dip: CampaignDiplomacy = cw.diplomacy
+	var k: String = dip.kingdoms[_rng.randi_range(0, dip.kingdoms.size() - 1)]
+	var r: float = _rng.randf()
+	if r < 0.2:
+		cw.player.renown = maxi(cw.player.renown, 60)
+		var res: Dictionary = cw.sign_mercenary_contract(k)
+		_bump("merc_sign_" + str(bool(res.get("ok", false))))
+		return "merc_sign"
+	elif r < 0.32:
+		cw.player.renown = maxi(cw.player.renown, 200)
+		cw.change_faction_relation(k, 50)
+		if dip.player_status == "mercenary" and dip.player_liege != k:
+			cw.end_mercenary_contract()
+		var res2: Dictionary = cw.swear_vassal_oath(k)
+		_bump("vassal_" + str(bool(res2.get("ok", false))))
+		return "vassal"
+	elif r < 0.55:
+		# Attack the nearest hostile lord / caravan (or force a neutral one now and then)
+		var best: CampaignParty = null
+		var best_d: float = INF
+		for p in cw.lords + cw.caravans:
+			if not p.is_active_on_map() or p.is_in_overworld_battle():
+				continue
+			var d: float = p.pos.distance_to(cw.player.pos)
+			if d < best_d:
+				best_d = d
+				best = p
+		if best != null:
+			var force: bool = _rng.randf() < 0.3
+			var ir: Dictionary = cw.order_intercept_party(best.id, force)
+			_bump("intercept_" + str(bool(ir.get("ok", false)) and not bool(ir.get("needs_force", false))))
+			_advance(cw, 30.0)
+		return "intercept"
+	elif r < 0.7:
+		for s in cw.settlements:
+			if s.kind == "village" and bool(cw.get_raid_check(s.id).get("ok", false)):
+				cw.player.pos = cw.terrain.clamp_to_passable(s.pos + Vector2(0.0, 3.0))
+				var rr: Dictionary = cw.start_village_raid(s.id)
+				_bump("raid_" + str(bool(rr.get("ok", false))))
+				return "raid"
+		return "no_raid"
+	elif r < 0.8:
+		if not dip.captive_lords.is_empty():
+			if _rng.randf() < 0.5:
+				cw.ransom_captive_lord(0)
+				_bump("ransom")
+			else:
+				cw.release_captive_lord(0)
+				_bump("release")
+		return "captive"
+	elif r < 0.9:
+		var sids: Array = cw.quests.offers.keys()
+		if not sids.is_empty():
+			var qr: Dictionary = cw.quests.accept(cw, String(sids[_rng.randi_range(0, sids.size() - 1)]), cw.get_current_day())
+			_bump("quest_accept_" + str(bool(qr.get("ok", false))))
+		return "quest"
+	else:
+		if dip.player_status == "mercenary":
+			cw.end_mercenary_contract()
+		elif dip.player_status == "vassal":
+			cw.renounce_vassal()
+		return "leave_liege"
 
 
 func _advance(cw: CampaignWorld, max_real_s: float) -> void:
@@ -262,6 +330,33 @@ func _check(cw: CampaignWorld, tag: String) -> void:
 				break
 		if party.gold < 0:
 			_fails.append("%s NPC %s gold %d" % [tag, party.id, party.gold])
+	# Kingdom / diplomacy invariants
+	var dip: CampaignDiplomacy = cw.diplomacy
+	for k in dip.kingdoms:
+		if dip.count_wars(k) > int(dip.cfg("diplomacy").get("max_wars_per_kingdom", 2)) + 1:
+			_fails.append("%s %s fights %d wars" % [tag, k, dip.count_wars(k)])
+		if dip.is_at_war(k, k):
+			_fails.append("%s %s at war with itself" % [tag, k])
+	if dip.player_status != "free" and not dip.is_kingdom(dip.player_liege):
+		_fails.append("%s status %s without a valid liege" % [tag, dip.player_status])
+	if dip.player_status == "free" and not dip.player_liege.is_empty():
+		_fails.append("%s free company keeps liege %s" % [tag, dip.player_liege])
+	var cap_seen: Dictionary = {}
+	for c in dip.captive_lords:
+		var lp: CampaignParty = cw.get_lord(String(c.get("party_id", "")))
+		if lp == null or lp.is_active_on_map():
+			_fails.append("%s captive lord %s is free on the map" % [tag, str(c.get("party_id", ""))])
+		if cap_seen.has(String(c.get("party_id", ""))):
+			_fails.append("%s captive lord duplicated %s" % [tag, str(c.get("party_id", ""))])
+		cap_seen[String(c.get("party_id", ""))] = true
+	for l in cw.lords:
+		if l.get_primary_lord_hero() == null:
+			_fails.append("%s lord %s lost its hero" % [tag, l.id])
+	if cw.quests.active.size() > int(cw.quests.rules().get("max_active", 3)):
+		_fails.append("%s too many quests %d" % [tag, cw.quests.active.size()])
+	for b in cw.bandits:
+		if b.kind == "militia" and b.id != cw.pending_encounter_bandit_id:
+			_fails.append("%s stray militia %s" % [tag, b.id])
 	if not is_finite(p.pos.x) or not is_finite(p.pos.y):
 		_fails.append("%s player pos NaN" % tag)
 	elif not cw.terrain.is_passable(p.pos.x, p.pos.y):

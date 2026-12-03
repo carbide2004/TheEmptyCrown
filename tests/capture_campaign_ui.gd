@@ -79,4 +79,65 @@ func _run() -> void:
 		var deb: Dictionary = cw.resolve_auto_battle(b.id, cw.get_initial_battle_groups_for_player())
 		hud.show_post_battle_debrief(deb)
 		await _shot("debrief")
+		hud.close_debrief()
+
+	# Kingdom wars: vassal of Aurelia at war with Frostmarch, a captive lord, quests, a hostile lord & a raid target
+	cw.diplomacy.declare_war("aurelia", "frostmarch", 2, "奥德里克王指控霜原毒杀先王赫里克")
+	cw.announce_war("aurelia", "frostmarch", "奥德里克王指控霜原毒杀先王赫里克")
+	cw.diplomacy.declare_war("greystone", "valgard", 3, "北海渔场争端")
+	cw.announce_war("greystone", "valgard", "北海渔场争端")
+	cw.player.renown = 220
+	cw.faction_relations["aurelia"] = 45
+	cw.swear_vassal_oath("aurelia")
+	var f_lord: CampaignParty = null
+	var f_lord2: CampaignParty = null
+	for l in cw.lords:
+		if l.faction_id == "frostmarch":
+			if f_lord == null:
+				f_lord = l
+			elif f_lord2 == null:
+				f_lord2 = l
+	cw.diplomacy.data["captivity"]["base_capture_chance"] = 1.0
+	cw._defeat_party_after_player_battle(f_lord2)
+	for sid in cw.quests.offers.keys().slice(0, 2):
+		cw.quests.accept(cw, String(sid), cw.get_current_day())
+	hud.kingdom_modal.open_modal(cw, CampaignKingdomModal.TAB_REALM)
+	await _shot("kingdom")
+	hud.kingdom_modal.open_modal(cw, CampaignKingdomModal.TAB_JOURNAL)
+	await _shot("journal")
+	hud.kingdom_modal.close_modal()
+	var cap: CampaignSettlement = cw.get_kingdom_capital("aurelia")
+	hud.settlement_modal.open_for_settlement(cw, cap, tex)
+	hud.settlement_modal.set("_town_tab", "court")
+	hud.settlement_modal.call("_refresh")
+	await _shot("town_court")
+	hud.settlement_modal.close_modal()
+	var fv: CampaignSettlement = null
+	for st in cw.settlements:
+		if st.kind == "village" and st.faction_id == "frostmarch":
+			fv = st
+			break
+	hud.settlement_modal.open_for_settlement(cw, fv, tex)
+	await _shot("village_raid")
+	hud.settlement_modal.close_modal()
+	f_lord.pos = cw.terrain.clamp_to_passable(cw.player.pos + Vector2(2.0, 0.0))
+	hud.battle_group_modal.open_encounter(cw, f_lord, tex)
+	await _shot("encounter_lord")
+	hud.battle_group_modal.close_modal()
+	var g_lord: CampaignParty = null
+	var v_lord: CampaignParty = null
+	for l2 in cw.lords:
+		if l2.faction_id == "greystone" and g_lord == null and l2.is_active_on_map():
+			g_lord = l2
+		if l2.faction_id == "valgard" and v_lord == null and l2.is_active_on_map():
+			v_lord = l2
+	g_lord.pos = cw.terrain.clamp_to_passable(cw.player.pos + Vector2(-3.0, 1.0))
+	v_lord.pos = g_lord.pos
+	var ob: OverworldBattle = cw.start_overworld_battle(g_lord, v_lord)
+	if ob != null:
+		hud.battle_group_modal.open_join_battle(cw, ob, tex)
+		await _shot("join_choose_side")
+		hud.battle_group_modal.close_modal()
+	hud.refresh_hud(cw, cw.player.pos)
+	await _shot("hud_war")
 	quit(0)

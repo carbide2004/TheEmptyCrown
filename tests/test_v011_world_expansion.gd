@@ -817,4 +817,6 @@ func _test_twenty_day_continent_ecology_and_perf(reg: DataRegistry) -> void:
 		"min=%d end=%d" % [min_bandits, cw.bandits.size()])
 	_check(total_trips >= 24, "7 caravans actively complete overland A* trade trips across 20 days",
 		"total_trips=%d" % total_trips)
-	_check(elapsed_ms < 15000, "True 20-day simulation runs smoothly under headless budget", "%d ms" % elapsed_ms)
+	# Budget raised 15s -> 25s in v0.12: kingdom wars add lord-vs-lord/caravan hunting, war battles,
+	# daily diplomacy & quest ticks on top of the 110-party A* simulation.
+	_check(elapsed_ms < 25000, "True 20-day simulation runs smoothly under headless budget", "%d ms" % elapsed_ms)
