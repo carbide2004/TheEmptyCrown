@@ -63,6 +63,9 @@ static func make_panel_style(
 	sb.border_width = border_w
 	sb.chamfer = clampf(float(radius) * 0.75, 0.0, 6.0)
 	sb.rivets = border_w >= 3
+	# Keep inner list rows (BG_ROW with thin border) in clean pure-wood L3 tier instead of heavy iron corners.
+	if border_w <= 1 and bg.is_equal_approx(BG_ROW):
+		sb.framed = false
 	var min_px: float = 14.0 if sb.rivets else 6.0
 	var min_py: float = 12.0 if sb.rivets else 4.0
 	sb.content_margin_left = maxf(min_px, pad_x + 2.0)
@@ -191,12 +194,64 @@ static var _btn_style_pressed: StyleBox = null
 static var _btn_style_disabled: StyleBox = null
 
 
+## Applies the sculpted iron-clasp button plaque consistently across normal/hover/pressed/disabled
+## so hovering keeps the exact same shape & hue with only a subtle warm light lift.
+static func apply_button_plaque(
+	btn: Button,
+	normal_tint: Color = Color(1.0, 0.96, 0.90, 0.98),
+	border: Color = BORDER_MUTED,
+	pad_x: float = 14.0,
+	pad_y: float = 5.0
+) -> void:
+	var hover_tint: Color = Color(
+		minf(1.38, normal_tint.r * 1.13),
+		minf(1.34, normal_tint.g * 1.13),
+		minf(1.28, normal_tint.b * 1.12),
+		minf(1.0, normal_tint.a + 0.02)
+	)
+	var pressed_tint: Color = Color(
+		normal_tint.r * 0.80,
+		normal_tint.g * 0.80,
+		normal_tint.b * 0.80,
+		minf(1.0, normal_tint.a + 0.02)
+	)
+	var disabled_tint: Color = Color(0.56, 0.54, 0.52, 0.72)
+	btn.add_theme_stylebox_override("normal", make_button_style(normal_tint, border, 1, pad_x, pad_y, false))
+	btn.add_theme_stylebox_override("hover", make_button_style(hover_tint, border, 1, pad_x, pad_y, false))
+	btn.add_theme_stylebox_override("pressed", make_button_style(pressed_tint, border, 1, pad_x, pad_y, true))
+	btn.add_theme_stylebox_override("disabled", make_button_style(disabled_tint, Color(0.25, 0.22, 0.18, 0.6), 1, pad_x, pad_y, false))
+
+
+## Applies a custom-tinted wood-and-iron button style consistently across normal/hover/pressed
+## (ideal for faction cards or highlighted buttons so hover never morphs shape or hue).
+static func apply_button_tint(
+	btn: Button,
+	bg: Color,
+	border: Color,
+	border_w: int = 2,
+	pad_x: float = 8.0,
+	pad_y: float = 6.0
+) -> void:
+	var n_sb: StyleBox = make_panel_style(bg, border, border_w, 4, pad_x, pad_y)
+	var h_sb: StyleBox = make_panel_style(bg.lightened(0.09), border, border_w, 4, pad_x, pad_y)
+	var p_sb: PaintedPanelStyle = make_panel_style(bg.darkened(0.16), border, border_w, 4, pad_x, pad_y) as PaintedPanelStyle
+	p_sb.inset = true
+	btn.add_theme_stylebox_override("normal", n_sb)
+	btn.add_theme_stylebox_override("hover", h_sb)
+	btn.add_theme_stylebox_override("pressed", p_sb)
+
+
 static func make_button(text: String, min_size: Vector2, font_size: int) -> Button:
 	if _btn_style_normal == null:
-		_btn_style_normal = make_button_style(Color(1.02, 0.97, 0.90, 0.98), BORDER_MUTED, 1, 10.0, 3.0, false)
-		_btn_style_hover = make_button_style(Color(1.26, 1.15, 0.96, 1.0), GOLD, 1, 10.0, 3.0, false)
-		_btn_style_pressed = make_button_style(Color(0.74, 0.68, 0.60, 1.0), GOLD, 1, 10.0, 3.0, true)
-		_btn_style_disabled = make_button_style(Color(0.56, 0.54, 0.52, 0.72), Color(0.25, 0.22, 0.18, 0.6), 1, 10.0, 3.0, false)
+		# Share the exact same ui_frame_wood geometry as make_panel_style() so any caller overriding
+		# only "normal" with make_panel_style() never causes a border-shape or color jump on hover.
+		var hover_border: Color = Color(0.56, 0.46, 0.31, 0.95)
+		_btn_style_normal = make_panel_style(Color(0.20, 0.165, 0.125, 0.96), BORDER_MUTED, 1, 3, 8.0, 3.0)
+		_btn_style_hover = make_panel_style(Color(0.255, 0.212, 0.162, 0.98), hover_border, 1, 3, 8.0, 3.0)
+		var pr: PaintedPanelStyle = make_panel_style(Color(0.145, 0.120, 0.092, 0.98), hover_border, 1, 3, 8.0, 3.0) as PaintedPanelStyle
+		pr.inset = true
+		_btn_style_pressed = pr
+		_btn_style_disabled = make_panel_style(Color(0.125, 0.110, 0.095, 0.72), Color(0.26, 0.23, 0.19, 0.55), 1, 3, 8.0, 3.0)
 	var btn: Button = Button.new()
 	btn.text = text
 	btn.custom_minimum_size = min_size

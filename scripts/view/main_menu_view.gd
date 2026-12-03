@@ -169,17 +169,18 @@ func _build_menu_ui() -> void:
 
 	var btn_tutorial: Button = UITheme.make_button("新手教程（战役沙盘 + 3D 战场实操引导）", Vector2(420.0, 48.0), 16)
 	btn_tutorial.add_theme_color_override("font_color", Color(0.86, 0.90, 0.74))
-	btn_tutorial.add_theme_stylebox_override("normal", UITheme.make_button_style(Color(0.84, 1.05, 0.78, 0.98), Color(0.48, 0.56, 0.36, 0.95), 2, 14.0, 6.0))
+	UITheme.apply_button_plaque(btn_tutorial, Color(0.84, 1.05, 0.78, 0.98), Color(0.48, 0.56, 0.36, 0.95), 14.0, 6.0)
 	btn_tutorial.pressed.connect(_open_tutorial_panel)
 	vb.add_child(btn_tutorial)
 
 	var btn_new: Button = UITheme.make_button("开始新大世界战役（六国佣兵模式）", Vector2(420.0, 52.0), 17)
 	btn_new.add_theme_color_override("font_color", UITheme.GOLD)
-	btn_new.add_theme_stylebox_override("normal", UITheme.make_button_style(Color(1.30, 1.08, 0.76, 1.0), UITheme.GOLD, 2, 14.0, 6.0))
+	UITheme.apply_button_plaque(btn_new, Color(1.22, 1.02, 0.74, 1.0), UITheme.GOLD, 14.0, 6.0)
 	btn_new.pressed.connect(_open_new_campaign_panel)
 	vb.add_child(btn_new)
 
 	_btn_continue = UITheme.make_button("继续上次战役", Vector2(420.0, 46.0), 16)
+	UITheme.apply_button_plaque(_btn_continue, Color(1.0, 0.96, 0.90, 0.98), UITheme.BORDER_MUTED, 14.0, 5.0)
 	var mem_formal: bool = (GameSession.active_campaign is CampaignWorld) and not (GameSession.active_campaign as CampaignWorld).is_tutorial_campaign
 	var can_cont: bool = CampaignWorld.has_save_file(CampaignWorld.DEFAULT_SAVE_PATH) or mem_formal
 	_btn_continue.disabled = not can_cont
@@ -188,14 +189,17 @@ func _build_menu_ui() -> void:
 
 	var btn_intro: Button = UITheme.make_button("观看序章 · 空冕", Vector2(420.0, 40.0), 15)
 	btn_intro.add_theme_color_override("font_color", Color(0.90, 0.80, 0.58))
+	UITheme.apply_button_plaque(btn_intro, Color(1.0, 0.96, 0.90, 0.98), UITheme.BORDER_MUTED, 14.0, 4.0)
 	btn_intro.pressed.connect(_on_watch_intro)
 	vb.add_child(btn_intro)
 
 	var btn_skirmish: Button = UITheme.make_button("自定义会战 / 云梯攻城战", Vector2(420.0, 46.0), 16)
+	UITheme.apply_button_plaque(btn_skirmish, Color(1.0, 0.96, 0.90, 0.98), UITheme.BORDER_MUTED, 14.0, 5.0)
 	btn_skirmish.pressed.connect(_on_custom_skirmish)
 	vb.add_child(btn_skirmish)
 
 	var btn_quit: Button = UITheme.make_button("退出游戏", Vector2(420.0, 40.0), 14)
+	UITheme.apply_button_plaque(btn_quit, Color(0.94, 0.90, 0.86, 0.96), UITheme.BORDER_MUTED, 14.0, 4.0)
 	btn_quit.pressed.connect(func() -> void: get_tree().quit())
 	vb.add_child(btn_quit)
 
@@ -304,7 +308,7 @@ func _build_new_campaign_card(parent: Control) -> void:
 
 	var btn_launch: Button = UITheme.make_button("扬旗启程 · 进入六国沙盘！", Vector2(290.0, 46.0), 16)
 	btn_launch.add_theme_color_override("font_color", UITheme.GOLD)
-	btn_launch.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color(0.32, 0.24, 0.12, 0.96), UITheme.GOLD, 2, 5, 12.0, 8.0))
+	UITheme.apply_button_plaque(btn_launch, Color(1.22, 1.02, 0.74, 1.0), UITheme.GOLD, 14.0, 6.0)
 	btn_launch.pressed.connect(_on_launch_new_campaign)
 	footer.add_child(btn_launch)
 
@@ -353,7 +357,7 @@ func _build_overwrite_confirm_card(parent: Control) -> void:
 
 	var btn_confirm: Button = UITheme.make_button("确认覆盖并启程", Vector2(210.0, 42.0), 15)
 	btn_confirm.add_theme_color_override("font_color", UITheme.GOLD)
-	btn_confirm.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color(0.36, 0.22, 0.11, 0.96), UITheme.GOLD, 2, 5, 12.0, 8.0))
+	UITheme.apply_button_plaque(btn_confirm, Color(1.24, 0.96, 0.70, 1.0), UITheme.GOLD, 14.0, 6.0)
 	btn_confirm.pressed.connect(_on_confirm_overwrite_new_campaign)
 	row.add_child(btn_confirm)
 
@@ -395,7 +399,7 @@ func _build_tutorial_card(parent: Control) -> void:
 	var full_done_tag: String = "  ✓已完成" if (GameSession.tutorial.campaign_tutorial_done and GameSession.tutorial.battle_tutorial_done) else ""
 	var btn_full: Button = UITheme.make_button("完整新手引导（推荐：大世界战役 → 3D 战场实战）%s" % full_done_tag, Vector2(0.0, 46.0), 16)
 	btn_full.add_theme_color_override("font_color", UITheme.GOLD)
-	btn_full.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color(0.28, 0.22, 0.11, 0.96), UITheme.GOLD, 2, 5, 12.0, 8.0))
+	UITheme.apply_button_plaque(btn_full, Color(1.22, 1.02, 0.74, 1.0), UITheme.GOLD, 14.0, 6.0)
 	btn_full.pressed.connect(_on_launch_full_tutorial)
 	f_vb.add_child(btn_full)
 
@@ -512,10 +516,10 @@ func _select_faction(fid: String) -> void:
 		var fdef: Dictionary = _registry.get_faction(String(k))
 		var pri: Color = Color.from_string(String(fdef.get("primary_color", "#9E2A2B")), UITheme.GOLD)
 		if String(k) == fid:
-			btn.add_theme_stylebox_override("normal", UITheme.make_panel_style(pri.darkened(0.35), UITheme.GOLD, 2, 5, 8.0, 6.0))
+			UITheme.apply_button_tint(btn, pri.darkened(0.35), UITheme.GOLD, 2, 8.0, 6.0)
 			btn.add_theme_color_override("font_color", UITheme.GOLD)
 		else:
-			btn.add_theme_stylebox_override("normal", UITheme.make_panel_style(UITheme.BG_ROW, UITheme.BORDER_MUTED, 1, 5, 8.0, 6.0))
+			UITheme.apply_button_tint(btn, UITheme.BG_ROW, UITheme.BORDER_MUTED, 1, 8.0, 6.0)
 			btn.add_theme_color_override("font_color", UITheme.TEXT_MAIN)
 
 	var sel_def: Dictionary = _registry.get_faction(fid)

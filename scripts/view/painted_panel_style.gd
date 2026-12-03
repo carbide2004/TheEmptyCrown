@@ -37,6 +37,8 @@ var border_width: int = 1:
 var chamfer: float = 3.0
 ## Draw the ornate forged-iron & tarnished-gold 9-slice frame (used for prominent modals & menus).
 var rivets: bool = false
+## Allow the forged timber-and-iron 9-slice frame (disable for slim inner list rows to keep hierarchy clean).
+var framed: bool = true
 ## Use the illuminated medieval parchment surface (light document panels).
 var parchment: bool = false
 ## Use the hammered iron-and-leather horizontal button plaque texture.
@@ -122,16 +124,10 @@ func _draw(to_canvas_item: RID, rect: Rect2) -> void:
 				to_canvas_item,
 				Vector2(rect.position.x + 8.0, top_y),
 				Vector2(rect.end.x - 8.0, top_y),
-				Color(0.0, 0.0, 0.0, 0.42 * tint.a),
+				Color(0.0, 0.0, 0.0, 0.36 * tint.a),
 				2.5,
 				true
 			)
-		elif border_width >= 2 or (border_color.r > 0.65 and border_color.g > 0.50):
-			# Subtle antique-gold inner rim accent for hover / primary CTA buttons
-			var hi_r: Rect2 = rect.grow(-4.0)
-			if hi_r.size.x > 8.0 and hi_r.size.y > 8.0:
-				var hi_col: Color = Color(border_color.r, border_color.g, border_color.b, 0.42 * tint.a)
-				rs.canvas_item_add_polyline(to_canvas_item, _closed(_chamfer_points(hi_r, 2.0)), PackedColorArray([hi_col]), 1.2, true)
 		return
 
 	# Mode 2: Illuminated hand-painted medieval parchment document scroll
@@ -152,11 +148,13 @@ func _draw(to_canvas_item: RID, rect: Rect2) -> void:
 		return
 
 	# Mode 3: Textured interior fill (hand-painted smoked oak/leather or parchment sub-card)
+	# Clear 3-tier visual hierarchy:
+	#   L1 (ornate iron & gold): major modals & menus (rivets == true, >= 110x88)
+	#   L2 (forged oak & iron corners): HUD main containers, panels, cards, large buttons (>= 96x40, framed == true)
+	#   L3 (clean hand-painted pure wood): compact buttons & toolbars (<96w or <40h) & slim list rows
 	var use_ornate: bool = (not parchment) and rivets and _frame_ornate_tex != null and rect.size.x >= 110.0 and rect.size.y >= 88.0
-	# Keep slim horizontal list rows (<52px tall, >160px wide, border_w<=1) clean & uncluttered;
-	# use the forged timber-and-iron 9-slice frame on HUD panels, cards, minimaps, and square icon buttons.
-	var is_slim_list_row: bool = (not rivets) and (not button_plaque) and border_width <= 1 and rect.size.y < 52.0 and rect.size.x > 160.0
-	var use_wood_frame: bool = (not parchment) and (not use_ornate) and (not is_slim_list_row) and _frame_wood_tex != null and rect.size.x >= 18.0 and rect.size.y >= 16.0
+	var is_compact_wood: bool = (not framed) or rect.size.y < 40.0 or rect.size.x < 96.0
+	var use_wood_frame: bool = (not parchment) and (not use_ornate) and (not is_compact_wood) and _frame_wood_tex != null
 	var fill_inset: float = 4.0 if use_ornate else (2.5 if use_wood_frame else 0.0)
 	var fill_rect: Rect2 = rect.grow(-fill_inset) if (rect.size.x > fill_inset * 2.0 + 4.0 and rect.size.y > fill_inset * 2.0 + 4.0) else rect
 	var pts: PackedVector2Array = _chamfer_points(fill_rect, 2.0 if (use_ornate or use_wood_frame) else chamfer)
@@ -227,8 +225,11 @@ func _draw(to_canvas_item: RID, rect: Rect2) -> void:
 	if use_wood_frame:
 		var wsize: Vector2 = _frame_wood_tex.get_size()
 		var w_tint: Color = Color(1.04, 1.00, 0.95, minf(1.0, a * 1.05))
-		if border_width >= 2 or border_color.r > 0.65 or border_color.g > 0.60:
-			w_tint = w_tint.lerp(Color(minf(1.25, border_color.r + 0.35), minf(1.22, border_color.g + 0.32), minf(1.18, border_color.b + 0.28), w_tint.a), 0.32)
+		if border_width >= 2:
+			w_tint = w_tint.lerp(Color(minf(1.18, border_color.r + 0.32), minf(1.15, border_color.g + 0.30), minf(1.12, border_color.b + 0.26), w_tint.a), 0.20)
+		elif border_color.r > 0.50 or border_color.g > 0.42:
+			# Restrained warm firelight lift on hover without shifting border hue harshly
+			w_tint = Color(1.10, 1.05, 0.98, w_tint.a)
 		rs.canvas_item_add_nine_patch(
 			to_canvas_item,
 			rect,
@@ -241,29 +242,40 @@ func _draw(to_canvas_item: RID, rect: Rect2) -> void:
 			false,
 			w_tint
 		)
-		# Crisp inner accent fillet when border_color carries semantic highlight (selected squad, active tab, gold CTA)
-		var is_accent_border: bool = border_width >= 2 or (border_color.a > 0.5 and (absf(border_color.r - 0.40) > 0.14 or absf(border_color.g - 0.33) > 0.14))
-		if is_accent_border and rect.size.x > 16.0 and rect.size.y > 16.0:
+		# Crisp inner accent fillet ONLY for explicitly accented cards/selected borders (border_width >= 2),
+		# never popping in abruptly on standard border_w == 1 button hover.
+		if border_width >= 2 and rect.size.x > 16.0 and rect.size.y > 16.0:
 			var ar: Rect2 = rect.grow(-4.5)
 			if ar.size.x > 4.0 and ar.size.y > 4.0:
-				var acc_col: Color = Color(border_color.r, border_color.g, border_color.b, 0.52 * a)
+				var acc_col: Color = Color(border_color.r, border_color.g, border_color.b, 0.46 * a)
 				rs.canvas_item_add_polyline(to_canvas_item, _closed(_chamfer_points(ar, 1.5)), PackedColorArray([acc_col]), 1.2, true)
 		if inset and rect.size.y > 12.0:
 			rs.canvas_item_add_line(
 				to_canvas_item,
 				Vector2(rect.position.x + 5.0, rect.position.y + 4.0),
 				Vector2(rect.end.x - 5.0, rect.position.y + 4.0),
-				Color(0.0, 0.0, 0.0, 0.40 * a),
+				Color(0.0, 0.0, 0.0, 0.38 * a),
 				2.5,
 				true
 			)
 		return
 
-	# Fallback (compact inner parchment sub-cards or tiny widgets): ink outline + crisp trim
+	# L3 Pure Wood / Compact Parchment Sub-Card: hand-painted wood surface + warm carved rim + crisp ink outline
+	if not parchment and rect.size.y > 10.0:
+		var bevel_y: float = rect.position.y + 2.5
+		var bevel_col: Color = Color(0.0, 0.0, 0.0, 0.36 * a) if inset else Color(1.0, 0.90, 0.72, 0.14 * a)
+		rs.canvas_item_add_line(
+			to_canvas_item,
+			Vector2(rect.position.x + chamfer + 2.0, bevel_y),
+			Vector2(rect.end.x - chamfer - 2.0, bevel_y),
+			bevel_col,
+			1.5 if not inset else 2.5,
+			true
+		)
 	var outline_a: float = minf(1.0, a * 1.1)
-	rs.canvas_item_add_polyline(to_canvas_item, _closed(_chamfer_points(rect.grow(-1.0), chamfer)), PackedColorArray([Color(INK, outline_a)]), 2.0, true)
+	rs.canvas_item_add_polyline(to_canvas_item, _closed(_chamfer_points(rect.grow(-0.8), chamfer)), PackedColorArray([Color(INK, outline_a)]), 1.8, true)
 	if border_width > 0 and border_color.a > 0.01:
-		var bw: float = float(border_width)
-		var tr: Rect2 = rect.grow(-(2.0 + bw * 0.5))
-		var trim: Color = border_color.lerp(Color(0.52, 0.40, 0.24, border_color.a), 0.25).darkened(0.08)
-		rs.canvas_item_add_polyline(to_canvas_item, _closed(_chamfer_points(tr, maxf(0.0, chamfer - 1.0))), PackedColorArray([trim]), bw, true)
+		var bw: float = minf(2.0, float(border_width) * 1.15)
+		var tr: Rect2 = rect.grow(-(1.8 + bw * 0.5))
+		var trim: Color = border_color.lerp(Color(0.46, 0.35, 0.22, border_color.a), 0.32).darkened(0.06)
+		rs.canvas_item_add_polyline(to_canvas_item, _closed(_chamfer_points(tr, maxf(0.0, chamfer - 0.8))), PackedColorArray([trim]), bw, true)

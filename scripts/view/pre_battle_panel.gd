@@ -60,7 +60,9 @@ func _ready() -> void:
 	visible = false
 	_style_btn_normal = _make_box(COLOR_PANEL, COLOR_BORDER_MUTED, 1)
 	_style_btn_active = _make_box(Color(0.32, 0.25, 0.14, 0.96), COLOR_GOLD, 2)
-	_style_row = _make_box(COLOR_ROW, Color(0.32, 0.28, 0.22, 0.80), 1)
+	var row_sb: PaintedPanelStyle = _make_box(COLOR_ROW, Color(0.32, 0.28, 0.22, 0.80), 1) as PaintedPanelStyle
+	row_sb.framed = false
+	_style_row = row_sb
 	_build_ui()
 
 
@@ -168,7 +170,7 @@ func _build_ui() -> void:
 
 	var btn_start: Button = _make_button("吹响号角 · 开始战斗！", Vector2(260.0, 44.0), 16)
 	btn_start.add_theme_color_override("font_color", COLOR_GOLD)
-	btn_start.add_theme_stylebox_override("normal", _style_btn_active)
+	UITheme.apply_button_plaque(btn_start, Color(1.22, 1.02, 0.74, 1.0), COLOR_GOLD, 14.0, 6.0)
 	btn_start.pressed.connect(_on_start_pressed)
 	footer.add_child(btn_start)
 
@@ -483,8 +485,12 @@ func _reset_team_roster(team: int) -> void:
 
 func _sync_all_ui() -> void:
 	var is_siege: bool = _params.is_siege()
-	_btn_mode_field.add_theme_stylebox_override("normal", _style_btn_normal if is_siege else _style_btn_active)
-	_btn_mode_siege.add_theme_stylebox_override("normal", _style_btn_active if is_siege else _style_btn_normal)
+	if is_siege:
+		UITheme.apply_button_tint(_btn_mode_field, COLOR_PANEL, COLOR_BORDER_MUTED, 1, 8.0, 4.0)
+		UITheme.apply_button_tint(_btn_mode_siege, Color(0.32, 0.25, 0.14, 0.96), COLOR_GOLD, 2, 8.0, 4.0)
+	else:
+		UITheme.apply_button_tint(_btn_mode_field, Color(0.32, 0.25, 0.14, 0.96), COLOR_GOLD, 2, 8.0, 4.0)
+		UITheme.apply_button_tint(_btn_mode_siege, COLOR_PANEL, COLOR_BORDER_MUTED, 1, 8.0, 4.0)
 	_chk_river.set_pressed_no_signal(_params.has_river)
 	_chk_river.disabled = is_siege
 	_slider_rugged.set_value_no_signal(clampf(_params.ruggedness, 0.0, 1.0))
