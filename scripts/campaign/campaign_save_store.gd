@@ -61,6 +61,10 @@ static func serialize_world(world: CampaignWorld) -> Dictionary:
 		"faction_relations": world.faction_relations.duplicate(true),
 		"active_bounty": world.active_bounty.duplicate(true),
 		"event_log": world.event_log.duplicate(true),
+		"diplomacy": world.diplomacy.to_dict(),
+		"quests": world.quests.to_dict(),
+		"intercept_target_id": world.intercept_target_id,
+		"welcome_shown": world.welcome_shown,
 	}
 
 
@@ -452,6 +456,15 @@ static func deserialize_world(
 	for ev_var in (d.get("event_log", []) as Array):
 		if ev_var is Dictionary:
 			world.event_log.append((ev_var as Dictionary).duplicate(true))
+
+	# Kingdom diplomacy, player standing & quests (absent in pre-v0.12 saves -> fresh state, opening war still fires)
+	world.diplomacy.load_from_dict(d.get("diplomacy", {}) as Dictionary if d.get("diplomacy", {}) is Dictionary else {})
+	world.diplomacy.enabled = not world.is_tutorial_campaign
+	world.diplomacy.compute_borders(world.settlements)
+	world.quests.load_from_dict(d.get("quests", {}) as Dictionary if d.get("quests", {}) is Dictionary else {})
+	world.intercept_target_id = String(d.get("intercept_target_id", ""))
+	world.welcome_shown = bool(d.get("welcome_shown", true)) # older saves: the player has already been on the map
+	world.sanitize_kingdom_state()
 	if migrated_living:
 		world._log_event("旧版存档已平滑升级：六国领主大军与跨城商队已启程驰骋穹下大陆！", "gold")
 	elif coords_shifted or migrated_v011_world:

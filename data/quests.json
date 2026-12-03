@@ -1,0 +1,168 @@
+{
+  "schema_version": 1,
+  "_doc": "Side-quest templates (Bannerlord-style issues offered by town notables, village headmen and kingdom lords) and the main storyline. CampaignQuests reads it; {placeholders} are filled at generation time.",
+  "rules": {
+    "max_active": 3,
+    "offer_refresh_days": 5,
+    "offer_chance_town": 0.75,
+    "offer_chance_village": 0.55,
+    "offer_chance_castle": 0.6,
+    "fail_relation_penalty": 6
+  },
+  "templates": {
+    "deliver_goods": {
+      "giver_kinds": ["town"],
+      "title_zh": "{giver}的货单",
+      "desc_zh": "{settlement}的商人{giver}急需 {qty} 份{item}，送到即按高价结算。",
+      "items": ["greystone_iron", "valgard_furs", "frostmarch_timber", "ashland_wool", "ashland_leather", "solari_spices", "aurelia_wine", "valgard_mead", "spiced_ale"],
+      "qty": [3, 6],
+      "days": 14,
+      "reward_price_mult": 1.75,
+      "reward_renown": 4,
+      "reward_relation": 3
+    },
+    "village_supplies": {
+      "giver_kinds": ["village"],
+      "title_zh": "{settlement}的饥荒",
+      "desc_zh": "{settlement}今年歉收，村长{giver}恳求你运来 {qty} 份{item}救急。",
+      "items": ["grain", "bread", "smoked_fish", "dried_meat"],
+      "qty": [3, 5],
+      "days": 9,
+      "reward_price_mult": 1.5,
+      "reward_renown": 6,
+      "reward_relation": 5
+    },
+    "bandit_lair": {
+      "giver_kinds": ["village", "town"],
+      "title_zh": "清剿{settlement}外的匪帮",
+      "desc_zh": "一伙{bandit}盘踞在{settlement}附近，劫掠过往行人。击溃他们（地图上已标记）。",
+      "days": 10,
+      "spawn_distance": [10.0, 18.0],
+      "troop_mult": 1.2,
+      "reward_gold": [260, 420],
+      "reward_renown": 8,
+      "reward_relation": 5
+    },
+    "lord_recruits": {
+      "giver_kinds": ["castle", "town"],
+      "requires_kingdom": true,
+      "title_zh": "{giver}的征兵令",
+      "desc_zh": "{giver}的部队兵员不足，需要你送来 {qty} 名 {tier} 阶或以上的老兵。",
+      "qty": [4, 8],
+      "min_tier": 2,
+      "days": 16,
+      "reward_gold_per_soldier": 70,
+      "reward_renown": 8,
+      "reward_relation": 6
+    },
+    "lord_prisoners": {
+      "giver_kinds": ["castle"],
+      "requires_kingdom": true,
+      "title_zh": "{giver}需要劳役",
+      "desc_zh": "{giver}正在加固城防，需要 {qty} 名俘虏充当劳役，按人头付钱。",
+      "qty": [4, 7],
+      "days": 14,
+      "reward_gold_per_prisoner": 55,
+      "reward_renown": 5,
+      "reward_relation": 5
+    },
+    "war_raid": {
+      "giver_kinds": ["castle", "town"],
+      "requires_liege": true,
+      "title_zh": "焦土：劫掠{enemy}",
+      "desc_zh": "{giver}命你深入敌境，劫掠 {qty} 座{enemy}村庄，断其粮草。",
+      "qty": [1, 2],
+      "days": 20,
+      "reward_gold": [500, 800],
+      "reward_renown": 14,
+      "reward_relation": 8
+    },
+    "war_hunt_lord": {
+      "giver_kinds": ["castle", "town"],
+      "requires_liege": true,
+      "title_zh": "讨伐{enemy}领主",
+      "desc_zh": "{giver}要你击败 {qty} 支{enemy}领主的部队，挫其锋芒。",
+      "qty": [1, 2],
+      "days": 24,
+      "reward_gold": [700, 1100],
+      "reward_renown": 20,
+      "reward_relation": 10
+    }
+  },
+  "main_story": {
+    "title_zh": "空冕：护冕之路",
+    "courier": {
+      "party_id": "story_blackfeather",
+      "name_zh": "黑羽密使",
+      "boss_template_id": "boss_forger_lucas",
+      "center": [30.0, -48.0],
+      "radius": 10.0,
+      "troops": [
+        {"unit_id": "outlaw_brigand", "count": 8},
+        {"unit_id": "outlaw_forger", "count": 4},
+        {"unit_id": "outlaw_black_knight", "count": 3}
+      ]
+    },
+    "stages": [
+      {
+        "id": "rising",
+        "title_zh": "乱世初声",
+        "goal_zh": "积累声望至 {renown}（剿匪、助战、完成委托）",
+        "kind": "renown",
+        "renown": 50,
+        "done_zh": "塞莱斯宰相塞尔温派人送来密信：「护冕公之位空悬，乱世需要你这样的人。请速来塞莱斯一叙。」"
+      },
+      {
+        "id": "summons",
+        "title_zh": "宰相的召见",
+        "goal_zh": "前往王畿塞莱斯，面见宰相塞尔温",
+        "kind": "visit",
+        "settlement_id": "caelis_capital",
+        "done_zh": "塞尔温低声道：「碎盟之宴上，先王赫里克并非暴病而亡。有人看见一名黑羽信使连夜出城——去白鸥港找港督奥塔维娅，她的耳目遍布各国。」"
+      },
+      {
+        "id": "whitegull",
+        "title_zh": "白鸥港的线索",
+        "goal_zh": "前往白鸥港，向港督奥塔维娅打听黑羽信使",
+        "kind": "visit",
+        "settlement_id": "whitegull_port",
+        "done_zh": "奥塔维娅摊开海图：「黑羽密使由伪印匠卢卡斯带队，正藏在王畿与霜原之间的林子里，等着把最后一封密函送出去。」"
+      },
+      {
+        "id": "courier",
+        "title_zh": "截获密函",
+        "goal_zh": "击败「黑羽密使」，夺取密函（已在地图上标出）",
+        "kind": "defeat_courier",
+        "done_zh": "你从卢卡斯的行囊里搜出一封火漆密函：印的是霜原旧贵族的纹章，笔迹却出自塞莱斯帝廷。真相足以掀起一场大战——交给谁，由你决定。"
+      },
+      {
+        "id": "verdict",
+        "title_zh": "密函的去向",
+        "goal_zh": "把密函呈交给任意一国都城的君主（城镇界面「王廷」）",
+        "kind": "present",
+        "reward_gold": 1200,
+        "reward_renown": 30,
+        "reward_relation": 30,
+        "done_zh": "密函已呈交。各国的使节开始在酒馆里打听你的名字。"
+      },
+      {
+        "id": "warden",
+        "title_zh": "护冕公之路",
+        "goal_zh": "成为任意王国的封臣，并让声望达到 {renown}",
+        "kind": "vassal_renown",
+        "renown": 300,
+        "done_zh": "六国使节齐聚塞莱斯：会盟之议重开，你的名字被写进了护冕公候选人的名册。"
+      },
+      {
+        "id": "council",
+        "title_zh": "塞莱斯会盟",
+        "goal_zh": "返回塞莱斯，出席会盟",
+        "kind": "visit",
+        "settlement_id": "caelis_capital",
+        "reward_renown": 100,
+        "reward_relation_all": 10,
+        "done_zh": "年幼的伊奥兰四世亲手为你系上护冕公的紫绶。王冠仍是空的——但从今天起，你是替它握剑的人。（主线完成，沙盘继续。）"
+      }
+    ]
+  }
+}

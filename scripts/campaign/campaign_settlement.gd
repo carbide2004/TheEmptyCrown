@@ -34,6 +34,8 @@ var tavern_mercenaries: Array[Dictionary] = []
 var tavern_companions: Array[CampaignHero] = []
 ## Available bandit bounty in this town: {} if none or already taken
 var offered_bounty: Dictionary = {}
+## Campaign hour until which this village lies burned after a raid (no recruits, no quests, cannot be raided again).
+var raided_until_hour: float = 0.0
 
 
 static func create_from_spec(
@@ -348,6 +350,7 @@ func to_dict() -> Dictionary:
 		"tavern_mercenaries": tavern_mercenaries.duplicate(true),
 		"tavern_companions": comp_arr,
 		"offered_bounty": offered_bounty.duplicate(true),
+		"raided_until_hour": raided_until_hour,
 	}
 
 
@@ -370,6 +373,7 @@ static func from_dict(d: Dictionary) -> CampaignSettlement:
 	s.recruits_available = int(d.get("recruits_available", 0))
 	s.recruits_max = int(d.get("recruits_max", 9))
 	s.recruit_cost = int(d.get("recruit_cost", 18))
+	s.raided_until_hour = maxf(0.0, float(d.get("raided_until_hour", 0.0)))
 
 	s.market_stock.clear()
 	if d.has("market_stock") and d["market_stock"] is Dictionary:

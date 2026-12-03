@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "_doc": "Kingdom diplomacy (war / peace), player standing ladder (free -> mercenary -> vassal), lord captivity and village raids. All tuning lives here; CampaignDiplomacy reads it.",
+  "kingdoms": ["aurelia", "greystone", "valgard", "frostmarch", "ashland", "solari"],
+  "diplomacy": {
+    "eval_interval_days": 3,
+    "first_eval_day": 4,
+    "border_distance": 95.0,
+    "max_wars_per_kingdom": 2,
+    "base_war_chance": 0.035,
+    "grudge_war_weight": 0.0016,
+    "strength_ratio_cap": 1.8,
+    "min_war_days": 18,
+    "base_peace_chance": 0.025,
+    "peace_chance_per_war_day": 0.0035,
+    "peace_chance_per_score_gap": 0.0025,
+    "truce_days": 24,
+    "tribute_per_score_point": 6,
+    "score_lord_defeated": 10,
+    "score_caravan_defeated": 4,
+    "score_village_raided": 3,
+    "score_lord_captured": 8,
+    "grudges": [
+      {"a": "aurelia", "b": "greystone", "value": 40, "why_zh": "血峡旧仇"},
+      {"a": "frostmarch", "b": "solari", "value": 30, "why_zh": "白桦渡宿怨"},
+      {"a": "aurelia", "b": "frostmarch", "value": 34, "why_zh": "碎盟之宴毒杀疑案"},
+      {"a": "ashland", "b": "aurelia", "value": 26, "why_zh": "狮口关与东都正统之争"},
+      {"a": "valgard", "b": "aurelia", "value": 18, "why_zh": "沿海讨债劫掠"},
+      {"a": "valgard", "b": "frostmarch", "value": 14, "why_zh": "北海渔场争端"},
+      {"a": "ashland", "b": "solari", "value": 16, "why_zh": "南方商路之争"},
+      {"a": "greystone", "b": "frostmarch", "value": 8, "why_zh": "雇佣军合同纠纷"}
+    ],
+    "opening_war": {"a": "aurelia", "b": "frostmarch", "day": 2, "why_zh": "奥德里克王指控霜原毒杀先王赫里克"}
+  },
+  "player_hostility": {
+    "hostile_relation": -30,
+    "attack_neutral_relation_penalty": 25,
+    "raid_relation_penalty": 10,
+    "betray_liege_relation_penalty": 40,
+    "war_victory_relation_gain": 3,
+    "release_lord_relation_gain": 12,
+    "ransom_lord_relation_penalty": 4
+  },
+  "ranks": {
+    "mercenary": {
+      "min_renown": 40,
+      "min_relation": -10,
+      "requires_war": true,
+      "contract_days": 30,
+      "weekly_base_pay": 60,
+      "weekly_pay_per_soldier": 6,
+      "merit_gold_per_point": 4,
+      "cancel_relation_penalty": 5
+    },
+    "vassal": {
+      "min_renown": 150,
+      "min_relation": 20,
+      "min_days_served_or_relation": [14, 40],
+      "party_limit_bonus": 12,
+      "fief_weekly_income_base": 120,
+      "renounce_relation_penalty": 20,
+      "lord_ransom_mult": 1.5
+    }
+  },
+  "merit": {
+    "lord_defeated": 12,
+    "caravan_defeated": 5,
+    "village_raided": 4,
+    "join_battle_won": 6,
+    "lord_captured": 10
+  },
+  "captivity": {
+    "base_capture_chance": 0.4,
+    "vassal_capture_bonus": 0.15,
+    "ransom_gold_per_level": 70,
+    "ransom_gold_base": 400,
+    "daily_escape_chance": 0.025
+  },
+  "raid": {
+    "militia_base": 10,
+    "militia_per_prosperity": 8,
+    "loot_gold_base": 140,
+    "loot_gold_per_prosperity": 120,
+    "loot_food_packs": [2, 5],
+    "raided_hours": 96,
+    "prosperity_loss": 0.08
+  }
+}
