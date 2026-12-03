@@ -17,7 +17,11 @@ const ACCENT_BAD: Color = Color(0.80, 0.38, 0.30, 1.0)
 const BG_PARCHMENT: Color = Color(1.0, 0.97, 0.92, 0.98)
 
 const FONT_BOLD_PATH: String = "res://assets/fonts/NotoSerifSC-Bold.ttf"
+const CROWN_EMBLEM_PATH: String = "res://assets/ui/ui_crown_emblem.png"
+const DIVIDER_ORNAMENT_PATH: String = "res://assets/ui/ui_divider_ornament.png"
 static var _font_bold: Font = null
+static var _crown_emblem_tex: Texture2D = null
+static var _divider_ornament_tex: Texture2D = null
 
 const BIOME_SPECS: Array[Array] = [
 	["temperate", "温带草原"],
@@ -44,7 +48,7 @@ static func font_bold() -> Font:
 	return _font_bold
 
 
-## Painted dark panel (wood/leather grain + ink outline + metal trim). radius is the corner cut size.
+## Painted dark panel (hand-painted wood/leather surface + 9-slice forged iron/gold/timber frame).
 static func make_panel_style(
 	bg: Color,
 	border: Color,
@@ -59,26 +63,84 @@ static func make_panel_style(
 	sb.border_width = border_w
 	sb.chamfer = clampf(float(radius) * 0.75, 0.0, 6.0)
 	sb.rivets = border_w >= 3
-	sb.content_margin_left = pad_x + 2.0
-	sb.content_margin_right = pad_x + 2.0
-	sb.content_margin_top = pad_y + 1.0
-	sb.content_margin_bottom = pad_y + 1.0
+	var min_px: float = 14.0 if sb.rivets else 6.0
+	var min_py: float = 12.0 if sb.rivets else 4.0
+	sb.content_margin_left = maxf(min_px, pad_x + 2.0)
+	sb.content_margin_right = maxf(min_px, pad_x + 2.0)
+	sb.content_margin_top = maxf(min_py, pad_y + 1.0)
+	sb.content_margin_bottom = maxf(min_py, pad_y + 1.0)
 	return sb
 
 
 ## Light parchment "document" panel for reading-heavy content (tutorial text, tooltips, reports).
-static func make_parchment_style(pad_x: float = 16.0, pad_y: float = 14.0, border: Color = Color(0.36, 0.25, 0.14, 1.0), border_w: int = 2) -> StyleBox:
+static func make_parchment_style(pad_x: float = 18.0, pad_y: float = 16.0, border: Color = Color(0.36, 0.25, 0.14, 1.0), border_w: int = 2) -> StyleBox:
 	var sb: PaintedPanelStyle = PaintedPanelStyle.new()
 	sb.parchment = true
 	sb.bg_color = BG_PARCHMENT
 	sb.border_color = border
 	sb.border_width = border_w
 	sb.chamfer = 2.0
+	var min_px: float = 18.0 if border_w >= 2 else 10.0
+	var min_py: float = 16.0 if border_w >= 2 else 7.0
+	sb.content_margin_left = maxf(min_px, pad_x)
+	sb.content_margin_right = maxf(min_px, pad_x)
+	sb.content_margin_top = maxf(min_py, pad_y)
+	sb.content_margin_bottom = maxf(min_py, pad_y)
+	return sb
+
+
+## Hand-painted forged iron & antique bronze button plaque style with customizable color tint.
+static func make_button_style(
+	tint: Color = Color(1.0, 0.96, 0.90, 0.98),
+	border: Color = BORDER_MUTED,
+	border_w: int = 1,
+	pad_x: float = 12.0,
+	pad_y: float = 4.0,
+	is_inset: bool = false
+) -> PaintedPanelStyle:
+	var sb: PaintedPanelStyle = PaintedPanelStyle.new()
+	sb.button_plaque = true
+	sb.button_tint = tint
+	sb.bg_color = Color(0.20 * tint.r, 0.165 * tint.g, 0.125 * tint.b, tint.a)
+	sb.border_color = border
+	sb.border_width = border_w
+	sb.inset = is_inset
+	sb.chamfer = 2.5
 	sb.content_margin_left = pad_x
 	sb.content_margin_right = pad_x
 	sb.content_margin_top = pad_y
 	sb.content_margin_bottom = pad_y
 	return sb
+
+
+## Hand-painted heraldic Empty Crown emblem for title cards & ceremonial headers.
+static func make_crown_emblem(icon_size: Vector2 = Vector2(104.0, 96.0)) -> TextureRect:
+	if _crown_emblem_tex == null and ResourceLoader.exists(CROWN_EMBLEM_PATH):
+		_crown_emblem_tex = load(CROWN_EMBLEM_PATH) as Texture2D
+	var tr: TextureRect = TextureRect.new()
+	tr.texture = _crown_emblem_tex
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.custom_minimum_size = icon_size
+	tr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return tr
+
+
+## Hand-painted antique wrought-iron & tarnished-gold filigree horizontal divider.
+static func make_divider(max_width: float = 380.0, height: float = 22.0) -> Control:
+	if _divider_ornament_tex == null and ResourceLoader.exists(DIVIDER_ORNAMENT_PATH):
+		_divider_ornament_tex = load(DIVIDER_ORNAMENT_PATH) as Texture2D
+	if _divider_ornament_tex == null:
+		return HSeparator.new()
+	var tr: TextureRect = TextureRect.new()
+	tr.texture = _divider_ornament_tex
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.custom_minimum_size = Vector2(max_width, height)
+	tr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return tr
 
 
 ## Recessed track behind stat bars.
@@ -131,12 +193,10 @@ static var _btn_style_disabled: StyleBox = null
 
 static func make_button(text: String, min_size: Vector2, font_size: int) -> Button:
 	if _btn_style_normal == null:
-		_btn_style_normal = make_panel_style(Color(0.20, 0.165, 0.125, 0.96), BORDER_MUTED, 1, 3, 8.0, 3.0)
-		_btn_style_hover = make_panel_style(Color(0.27, 0.215, 0.155, 0.98), GOLD, 1, 3, 8.0, 3.0)
-		var pr: PaintedPanelStyle = make_panel_style(Color(0.13, 0.105, 0.08, 0.98), GOLD, 1, 3, 8.0, 3.0) as PaintedPanelStyle
-		pr.inset = true
-		_btn_style_pressed = pr
-		_btn_style_disabled = make_panel_style(Color(0.12, 0.105, 0.09, 0.75), Color(0.25, 0.22, 0.18, 0.6), 1, 3, 8.0, 3.0)
+		_btn_style_normal = make_button_style(Color(1.02, 0.97, 0.90, 0.98), BORDER_MUTED, 1, 10.0, 3.0, false)
+		_btn_style_hover = make_button_style(Color(1.26, 1.15, 0.96, 1.0), GOLD, 1, 10.0, 3.0, false)
+		_btn_style_pressed = make_button_style(Color(0.74, 0.68, 0.60, 1.0), GOLD, 1, 10.0, 3.0, true)
+		_btn_style_disabled = make_button_style(Color(0.56, 0.54, 0.52, 0.72), Color(0.25, 0.22, 0.18, 0.6), 1, 10.0, 3.0, false)
 	var btn: Button = Button.new()
 	btn.text = text
 	btn.custom_minimum_size = min_size

@@ -148,8 +148,10 @@ func _build_menu_ui() -> void:
 
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override("separation", 13)
+	vb.add_theme_constant_override("separation", 10)
 	_menu_card.add_child(vb)
+
+	vb.add_child(UITheme.make_crown_emblem(Vector2(104.0, 96.0)))
 
 	var title: Label = UITheme.make_label("空  冕", 38, UITheme.GOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -163,17 +165,17 @@ func _build_menu_ui() -> void:
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(sub)
 
-	vb.add_child(HSeparator.new())
+	vb.add_child(UITheme.make_divider(400.0, 36.0))
 
 	var btn_tutorial: Button = UITheme.make_button("新手教程（战役沙盘 + 3D 战场实操引导）", Vector2(420.0, 48.0), 16)
-	btn_tutorial.add_theme_color_override("font_color", Color(0.86, 0.88, 0.72))
-	btn_tutorial.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color(0.15, 0.19, 0.13, 0.96), Color(0.48, 0.56, 0.36, 0.95), 2, 5, 12.0, 8.0))
+	btn_tutorial.add_theme_color_override("font_color", Color(0.86, 0.90, 0.74))
+	btn_tutorial.add_theme_stylebox_override("normal", UITheme.make_button_style(Color(0.84, 1.05, 0.78, 0.98), Color(0.48, 0.56, 0.36, 0.95), 2, 14.0, 6.0))
 	btn_tutorial.pressed.connect(_open_tutorial_panel)
 	vb.add_child(btn_tutorial)
 
 	var btn_new: Button = UITheme.make_button("开始新大世界战役（六国佣兵模式）", Vector2(420.0, 52.0), 17)
 	btn_new.add_theme_color_override("font_color", UITheme.GOLD)
-	btn_new.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color(0.28, 0.21, 0.11, 0.96), UITheme.GOLD, 2, 5, 12.0, 8.0))
+	btn_new.add_theme_stylebox_override("normal", UITheme.make_button_style(Color(1.30, 1.08, 0.76, 1.0), UITheme.GOLD, 2, 14.0, 6.0))
 	btn_new.pressed.connect(_open_new_campaign_panel)
 	vb.add_child(btn_new)
 
