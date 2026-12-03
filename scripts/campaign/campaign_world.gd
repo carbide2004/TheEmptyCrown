@@ -488,6 +488,7 @@ func get_time_status_zh() -> String:
 func order_move_to(world_xz: Vector2) -> void:
 	if player == null:
 		return
+	time_paused = false
 	waiting_in_camp = false
 	resting_settlement_id = ""
 	pending_settlement_id = ""
@@ -505,6 +506,7 @@ func order_interact_settlement(settlement_id: String) -> void:
 	if player == null or not settlement_by_id.has(settlement_id):
 		return
 	var s: CampaignSettlement = settlement_by_id[settlement_id] as CampaignSettlement
+	time_paused = false
 	waiting_in_camp = false
 	resting_settlement_id = ""
 	var interact_r: float = float(rules.get("settlement_interact_radius", 4.2))
@@ -530,15 +532,53 @@ func order_intercept_bandit(bandit_id: String) -> void:
 	if b.is_in_overworld_battle():
 		order_join_overworld_battle(b.active_battle_id)
 		return
+	time_paused = false
 	waiting_in_camp = false
 	resting_settlement_id = ""
 	pending_settlement_id = ""
+	var enc_r: float = float(rules.get("encounter_radius", 3.4))
+	if _is_directly_reachable(player.pos, b.pos, enc_r):
+		stop_player()
+		pending_encounter_bandit_id = b.id
+		return
 	player.target_party_id = bandit_id
 	player.target_settlement_id = ""
 	player.target_battle_id = ""
 	player.target_pos = b.pos
-	player.nav_path = terrain.find_path(player.pos, b.pos)
-	player.nav_repath_timer = 1.0
+	if terrain.is_segment_clear(player.pos, b.pos):
+		player.nav_path = [b.pos]
+	else:
+		player.nav_path = terrain.find_path(player.pos, b.pos)
+	player.nav_repath_timer = 0.35
+	player.is_moving = true
+
+
+func order_follow_party(party_id: String) -> void:
+	## Follows a friendly Lord or Caravan on the overworld map (Mount & Blade style escort/tracking).
+	if player == null:
+		return
+	var tgt: CampaignParty = get_ai_party(party_id)
+	if tgt == null or not tgt.is_active_on_map():
+		return
+	if tgt.kind == "bandit":
+		order_intercept_bandit(party_id)
+		return
+	if tgt.is_in_overworld_battle():
+		order_join_overworld_battle(tgt.active_battle_id)
+		return
+	time_paused = false
+	waiting_in_camp = false
+	resting_settlement_id = ""
+	pending_settlement_id = ""
+	player.target_party_id = party_id
+	player.target_settlement_id = ""
+	player.target_battle_id = ""
+	player.target_pos = tgt.pos
+	if terrain.is_segment_clear(player.pos, tgt.pos):
+		player.nav_path = [tgt.pos]
+	else:
+		player.nav_path = terrain.find_path(player.pos, tgt.pos)
+	player.nav_repath_timer = 0.45
 	player.is_moving = true
 
 
@@ -548,6 +588,7 @@ func order_join_overworld_battle(battle_id: String) -> void:
 	var ob: OverworldBattle = get_overworld_battle(battle_id)
 	if ob == null:
 		return
+	time_paused = false
 	waiting_in_camp = false
 	resting_settlement_id = ""
 	pending_settlement_id = ""
@@ -574,7 +615,7 @@ func decline_join_overworld_battle(battle_id: String) -> Dictionary:
 	var ob: OverworldBattle = get_overworld_battle(battle_id)
 	if ob != null:
 		var sep: Vector2 = (player.pos - ob.pos).normalized() if player.pos.distance_to(ob.pos) > 0.05 else Vector2(0.0, 1.0)
-		player.pos = terrain.clamp_to_passable(player.pos + sep * 2.8)
+		player.pos = _step_safely_from(player.pos, sep, 2.8)
 		player.target_pos = player.pos
 	_log_event("战团选择旁观，暂不介入前方交战。", "info")
 	return {"ok": true}
@@ -644,7 +685,7 @@ func step(real_dt: float) -> void:
 
 	if player.is_moving:
 		_step_player_movement(dh)
-		if not pending_join_battle_id.is_empty() or not pending_settlement_id.is_empty():
+		if not pending_join_battle_id.is_empty() or not pending_settlement_id.is_empty() or not pending_encounter_bandit_id.is_empty():
 			return
 
 	if not resting_settlement_id.is_empty():
@@ -657,6 +698,13 @@ func step(real_dt: float) -> void:
 	_step_lords(dh)
 	_step_caravans(dh)
 	_step_bandits(dh)
+
+	# Keep single-segment direct pursuit route tip pixel-locked to the target party after NPCs move this tick
+	if player.is_moving and not player.target_party_id.is_empty() and player.nav_path.size() == 1:
+		var live_tgt: CampaignParty = get_ai_party(player.target_party_id)
+		if live_tgt != null and live_tgt.is_active_on_map() and terrain.is_segment_clear(player.pos, live_tgt.pos):
+			player.target_pos = live_tgt.pos
+			player.nav_path[0] = live_tgt.pos
 
 	var cur_day_index: int = int(floor(campaign_hours / 24.0))
 	while last_daily_tick_day < cur_day_index:
@@ -678,17 +726,35 @@ func _step_player_movement(dh: float) -> void:
 			pending_join_battle_id = tgt_ob.id
 			return
 
+	var chasing_party: CampaignParty = null
+	var following_friendly: bool = false
 	if not player.target_party_id.is_empty():
-		var tgt_b: CampaignParty = get_bandit(player.target_party_id)
-		if tgt_b == null:
+		chasing_party = get_ai_party(player.target_party_id)
+		if chasing_party == null or not chasing_party.is_active_on_map():
 			stop_player()
 			return
-		if tgt_b.is_in_overworld_battle():
-			player.target_battle_id = tgt_b.active_battle_id
+		if chasing_party.is_in_overworld_battle():
+			player.target_battle_id = chasing_party.active_battle_id
 			player.target_party_id = ""
-			player.target_pos = tgt_b.pos
+			player.target_pos = chasing_party.pos
+			chasing_party = null
 		else:
-			player.target_pos = tgt_b.pos
+			player.target_pos = chasing_party.pos
+			if chasing_party.kind == "bandit":
+				var enc_r_pre: float = float(rules.get("encounter_radius", 3.4))
+				if _is_directly_reachable(player.pos, chasing_party.pos, enc_r_pre):
+					var bid_pre: String = chasing_party.id
+					stop_player()
+					pending_encounter_bandit_id = bid_pre
+					return
+			else:
+				following_friendly = true
+				# Escort distance: pace the friendly party without colliding on top of it
+				if _is_directly_reachable(player.pos, chasing_party.pos, 3.4):
+					player.nav_path.clear()
+					if chasing_party.rest_timer_hours > 0.0:
+						stop_player()
+					return
 
 	var feat: Dictionary = terrain.get_terrain_features(player.pos.x, player.pos.y)
 	var mods: Dictionary = get_player_modifiers()
@@ -708,11 +774,26 @@ func _step_player_movement(dh: float) -> void:
 		player.pos = player.target_pos
 		if player.target_party_id.is_empty() and player.target_battle_id.is_empty():
 			stop_player()
+	elif chasing_party != null and terrain.is_segment_clear(player.pos, player.target_pos):
+		# Direct dynamic pursuit: steer straight toward the moving target every tick so both movement
+		# and the route preview continuously track it instead of lagging behind stale waypoints.
+		var to_tgt: Vector2 = player.target_pos - player.pos
+		var d_tgt: float = to_tgt.length()
+		var desired_step: float = minf(move_dist, maxf(0.0, d_tgt - (3.0 if following_friendly else 0.0)))
+		if desired_step > 0.001 and d_tgt > 0.001:
+			var dir_c: Vector2 = to_tgt / d_tgt
+			player.facing = dir_c
+			var next_c: Vector2 = _move_with_terrain_slide(player.pos, dir_c, desired_step)
+			moved_dist = next_c.distance_to(player.pos)
+			player.pos = next_c
+		player.nav_path = [player.target_pos]
+		player.nav_repath_timer = 0.35
 	else:
-		var repath_int: float = 1.0 if not player.target_party_id.is_empty() else 4.0
-		moved_dist = _move_party_along_path(player, player.target_pos, move_dist, repath_int, dh)
+		var repath_int: float = 0.35 if chasing_party != null else 4.0
+		var repath_drift: float = 1.6 if chasing_party != null else 4.2
+		moved_dist = _move_party_along_path(player, player.target_pos, move_dist, repath_int, dh, repath_drift)
 		var stall_eps: float = minf(0.015, move_dist * 0.25)
-		if moved_dist < stall_eps:
+		if moved_dist < stall_eps and chasing_party == null:
 			stop_player()
 
 	# Learn-by-doing Scouting (and Mounted travel Riding) XP while marching
@@ -728,12 +809,19 @@ func _step_player_movement(dh: float) -> void:
 			if ph != null and ph.alive and ph.mounted:
 				_grant_skill_xp_with_log(ph, "riding_combat", chunks * 1.4)
 
-	# Post-step arrival check so reaching an ordered battle or settlement triggers on this exact tick
+	# Post-step arrival check so reaching an ordered battle, bandit, or settlement triggers on this exact tick
 	if not player.target_battle_id.is_empty():
 		var arr_ob: OverworldBattle = get_overworld_battle(player.target_battle_id)
 		if arr_ob != null and _is_directly_reachable(player.pos, arr_ob.pos, float(rules.get("ai_battle_join_radius", 4.4))):
 			stop_player()
 			pending_join_battle_id = arr_ob.id
+			return
+	if chasing_party != null and chasing_party.kind == "bandit":
+		var enc_r_post: float = float(rules.get("encounter_radius", 3.4))
+		if _is_directly_reachable(player.pos, chasing_party.pos, enc_r_post):
+			var bid_post: String = chasing_party.id
+			stop_player()
+			pending_encounter_bandit_id = bid_post
 			return
 	if not player.target_settlement_id.is_empty():
 		var arr_s: CampaignSettlement = get_settlement(player.target_settlement_id)
@@ -1205,7 +1293,8 @@ func _step_bandits(dh: float) -> void:
 		var to_player: Vector2 = player.pos - b.pos
 		var d_player: float = to_player.length()
 
-		if not player_safe and player.encounter_cooldown <= 0.0 and b.encounter_cooldown <= 0.0 and _is_directly_reachable(b.pos, player.pos, enc_r):
+		var is_ordered_bandit: bool = (player.target_party_id == b.id)
+		if not player_safe and (is_ordered_bandit or (player.encounter_cooldown <= 0.0 and b.encounter_cooldown <= 0.0)) and _is_directly_reachable(b.pos, player.pos, enc_r):
 			stop_player()
 			waiting_in_camp = false
 			pending_encounter_bandit_id = b.id
@@ -2419,8 +2508,8 @@ func _break_away_from(b: CampaignParty) -> void:
 	pending_encounter_bandit_id = ""
 	retreat_failed_bandit_id = ""
 	var away: Vector2 = (player.pos - b.pos).normalized() if player.pos.distance_to(b.pos) > 0.05 else Vector2(0.0, 1.0)
-	player.pos = terrain.clamp_to_passable(player.pos + away * 3.8)
-	b.pos = terrain.clamp_to_passable(b.pos - away * 2.5)
+	player.pos = _step_safely_from(player.pos, away, 3.8)
+	b.pos = _step_safely_from(b.pos, -away, 2.5)
 	player.encounter_cooldown = 3.8
 	b.encounter_cooldown = 4.2
 	stop_player()
@@ -4355,12 +4444,27 @@ func _is_directly_reachable(a: Vector2, b: Vector2, radius: float) -> bool:
 	return a.distance_to(b) <= radius and terrain.is_segment_clear(a, b)
 
 
+func _step_safely_from(origin: Vector2, dir: Vector2, dist: float) -> Vector2:
+	## Moves away from a point without ever teleporting across a blocking river or mountain wall.
+	var d_n: Vector2 = dir.normalized() if dir.length_squared() > 0.0001 else Vector2(0.0, 1.0)
+	var moved: Vector2 = _move_with_terrain_slide(origin, d_n, dist)
+	if moved.distance_to(origin) > 0.35:
+		return moved
+	# If boxed directly against a riverbank or cliff, try perpendicular bank-slide directions
+	for alt_ang in [PI * 0.5, -PI * 0.5, PI * 0.75, -PI * 0.75]:
+		var alt: Vector2 = _move_with_terrain_slide(origin, d_n.rotated(alt_ang), dist * 0.75)
+		if alt.distance_to(origin) > 0.35:
+			return alt
+	return origin if terrain.is_passable(origin.x, origin.y) else terrain.clamp_to_passable(origin)
+
+
 func _move_party_along_path(
 	party: CampaignParty,
 	dest: Vector2,
 	max_step: float,
 	repath_interval: float,
-	dh: float
+	dh: float,
+	repath_drift_threshold: float = 4.2
 ) -> float:
 	## Advances any campaign party along its AStarGrid2D route around mountain ridges & across bridges.
 	if party == null or max_step <= 0.0001:
@@ -4396,7 +4500,7 @@ func _move_party_along_path(
 		need_repath = party.nav_repath_timer <= 0.0
 	else:
 		var path_end: Vector2 = party.nav_path[party.nav_path.size() - 1]
-		if path_end.distance_to(dest) > 4.2 and party.nav_repath_timer <= 0.0:
+		if path_end.distance_to(dest) > repath_drift_threshold and party.nav_repath_timer <= 0.0:
 			need_repath = true
 
 	if need_repath:

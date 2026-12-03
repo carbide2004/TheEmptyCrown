@@ -22,6 +22,7 @@ func _init() -> void:
 	_test_11_romance_heroes_leveling_resilience_and_tavern()
 	_test_12_defeat_capture_rescue_and_hero_save_roundtrip()
 	_test_13_shared_rules_and_battle_return()
+	_test_14_pursuit_follow_bridges_and_safe_retreat()
 
 	print("\n=========================================================================")
 	print("  SUMMARY: %d / %d PASSED (%d FAILED)" % [_passed, _passed + _failed, _failed])
@@ -743,3 +744,70 @@ func _test_12_defeat_capture_rescue_and_hero_save_roundtrip() -> void:
 		ok,
 		"captured=%d, deserted=%d, rescued=%d, hero_save=ok" % [cap_n, des_n, rescued]
 	)
+
+
+func _test_14_pursuit_follow_bridges_and_safe_retreat() -> void:
+	print("\n--- Test 14: Dynamic Pursuit, Friendly Follow, River Bridges & Safe Retreat ---")
+	var cw: CampaignWorld = CampaignWorld.new()
+	var ok: bool = _assert_true(cw.start_new_campaign("aurelia", "追击测验团", 420619), "start_new_campaign failed")
+
+	# 1. Explicit right-click orders auto-unpause the map
+	cw.time_paused = true
+	cw.order_move_to(cw.player.pos + Vector2(6.0, 0.0))
+	ok = _assert_true(not cw.time_paused and cw.player.is_moving, "order_move_to must auto-unpause and move") and ok
+
+	# 2. Dynamic bandit pursuit tracks shifting target (<4.2m drift) and explicit click ignores encounter_cooldown
+	var b: CampaignParty = cw.bandits[0]
+	b.pos = cw.terrain.clamp_to_passable(cw.player.pos + Vector2(14.0, 0.0))
+	b.target_pos = b.pos
+	b.is_moving = false
+	cw.player.encounter_cooldown = 3.0
+	cw.order_intercept_bandit(b.id)
+	var b_shifted: Vector2 = cw.terrain.clamp_to_passable(b.pos + Vector2(0.0, 3.6))
+	b.pos = b_shifted
+	cw.step(0.4)
+	ok = _assert_true(
+		cw.player.target_party_id == b.id and not cw.player.nav_path.is_empty() and cw.player.nav_path.back().distance_to(b.pos) < 0.8,
+		"Player pursuit route should live-track a moving bandit (nav_end=%s vs b=%s)" % [str(cw.player.nav_path.back() if not cw.player.nav_path.is_empty() else Vector2.ZERO), str(b.pos)]
+	) and ok
+	# Clicking a bandit already within encounter_radius triggers immediately even during cooldown
+	b.pos = cw.terrain.clamp_to_passable(cw.player.pos + Vector2(2.0, 0.0))
+	cw.player.encounter_cooldown = 3.5
+	b.encounter_cooldown = 3.5
+	cw.order_intercept_bandit(b.id)
+	ok = _assert_true(cw.pending_encounter_bandit_id == b.id, "Explicit intercept within encounter_radius must trigger immediately even during cooldown") and ok
+	cw.pending_encounter_bandit_id = ""
+
+	# 3. Friendly party follow paces a moving lord without colliding or aborting
+	var l: CampaignParty = cw.lords[0]
+	l.rest_timer_hours = 0.0
+	l.respawn_timer_hours = 0.0
+	l.pos = cw.terrain.clamp_to_passable(cw.player.pos + Vector2(12.0, 2.0))
+	cw.order_follow_party(l.id)
+	ok = _assert_true(cw.player.target_party_id == l.id and cw.player.is_moving, "order_follow_party must set moving follow state") and ok
+	var d_before_follow: float = cw.player.pos.distance_to(l.pos)
+	cw.step(0.6)
+	ok = _assert_true(cw.player.pos.distance_to(l.pos) < d_before_follow, "Player should close distance when following a friendly lord") and ok
+	cw.stop_player()
+
+	# 4. Seven Valleys River blocks off-bridge crossing & retreat beside a major river never teleports across
+	var south_bank: Vector2 = Vector2(-128.0, 79.0)
+	var north_bank: Vector2 = Vector2(-128.0, 69.0)
+	ok = _assert_true(
+		cw.terrain.is_passable(south_bank.x, south_bank.y) and cw.terrain.is_passable(north_bank.x, north_bank.y) and not cw.terrain.is_segment_clear(south_bank, north_bank),
+		"Seven Valleys River must block straight off-bridge crossing"
+	) and ok
+	var river_path: Array[Vector2] = cw.terrain.find_path(south_bank, north_bank)
+	ok = _assert_true(not river_path.is_empty(), "Seven Valleys River must remain routable via Ironbridge or headwaters") and ok
+	# Retreat when pinned against the Caelis riverbank must stay on the same side of the river
+	var west_bank: Vector2 = cw.terrain.clamp_to_passable(Vector2(-15.0, 4.0))
+	var east_b_pos: Vector2 = cw.terrain.clamp_to_passable(Vector2(-18.0, 4.0))
+	cw.player.pos = west_bank
+	b.pos = east_b_pos # pushing player east toward Caelis River at x=-11
+	cw._break_away_from(b)
+	ok = _assert_true(
+		cw.terrain.is_segment_clear(west_bank, cw.player.pos),
+		"Retreat pushback must never teleport player across a major river (from=%s to=%s)" % [str(west_bank), str(cw.player.pos)]
+	) and ok
+
+	_record("Test 14 (Dynamic Pursuit, Follow, River Bridges & Safe Retreat)", ok, "unpause=ok, live_chase=ok, follow=ok, river+retreat=ok")

@@ -189,11 +189,21 @@ func is_on_road(x: float, z: float) -> bool:
 
 
 func is_near_bridge(x: float, z: float) -> bool:
+	## Oriented corridor aligned with each arched stone bridge deck so A* crosses ON the bridge
+	## rather than wading through open water 5m beside it.
 	var p: Vector2 = Vector2(x, z)
 	for br in bridges:
 		var bp: Vector2 = Vector2(float(br["x"]), float(br["z"]))
 		var r: float = float(br.get("radius", 6.0))
-		if p.distance_squared_to(bp) <= r * r:
+		var rel: Vector2 = p - bp
+		if rel.length_squared() > (r + 1.5) * (r + 1.5):
+			continue
+		var ang_rad: float = deg_to_rad(-float(br.get("angle_deg", 0.0)))
+		var dir: Vector2 = Vector2(cos(ang_rad), sin(ang_rad))
+		var perp: Vector2 = Vector2(-dir.y, dir.x)
+		var half_len: float = maxf(r, clampf(r * 1.35, 6.5, 9.5) * 0.5 + 1.5)
+		var half_w: float = maxf(2.4, cell_size * 0.96)
+		if absf(rel.dot(dir)) <= half_len and absf(rel.dot(perp)) <= half_w:
 			return true
 	return false
 
@@ -697,10 +707,14 @@ func _bake_terrain_and_nav(nav_cfg: Dictionary) -> void:
 			var fd: float = _sample_grid_cell_avg(_forest_grid, cx, cz)
 
 			var near_settle: bool = false
+			var near_settle_core: bool = false
 			for pad in _settlement_pads:
-				if cpos.distance_squared_to(pad) <= settle_clear_r2:
+				var d2_pad: float = cpos.distance_squared_to(pad)
+				if d2_pad <= settle_clear_r2:
 					near_settle = true
-					break
+					if d2_pad <= 4.84: # 2.2m: keep settlement center open without punching a 10m river ford
+						near_settle_core = true
+						break
 			var near_br: bool = is_near_bridge(wx, wz)
 			var on_road_pass: bool = (road_d <= road_clear_r) or near_br
 
@@ -711,7 +725,7 @@ func _bake_terrain_and_nav(nav_cfg: Dictionary) -> void:
 				reason = BLOCK_LAKE
 			elif m_blk > mtn_block_thresh and not near_settle and not on_road_pass:
 				reason = BLOCK_MOUNTAIN
-			elif maj_rd < riv_block_hw and not near_br and not near_settle:
+			elif maj_rd < riv_block_hw and not near_br and not near_settle_core:
 				reason = BLOCK_RIVER
 
 			_block_reason_cells[cidx] = reason

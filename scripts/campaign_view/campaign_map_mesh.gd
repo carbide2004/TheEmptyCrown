@@ -342,13 +342,20 @@ func _build_lakes(terrain: CampaignTerrain) -> void:
 
 
 func _build_rivers(terrain: CampaignTerrain) -> void:
-	var st: SurfaceTool = SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var any: bool = false
+	## Split impassable major rivers (wide deep teal, bridges required) from shallow fordable creeks
+	## (slim translucent aqua) so navigability is visually unmistakable at a glance.
+	var st_major: SurfaceTool = SurfaceTool.new()
+	var st_creek: SurfaceTool = SurfaceTool.new()
+	st_major.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st_creek.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var any_major: bool = false
+	var any_creek: bool = false
 	for r in terrain.get_river_splines():
 		var pts: PackedVector2Array = r.get("pts", PackedVector2Array())
 		if pts.size() < 2:
 			continue
+		var is_blocking: bool = bool(r.get("blocks_movement", false))
+		var st: SurfaceTool = st_major if is_blocking else st_creek
 		var w0: float = float(r.get("start_width", 1.5))
 		var w1: float = float(r.get("end_width", w0))
 		var samples: PackedVector2Array = _resample_polyline(pts, 1.2)
@@ -365,26 +372,39 @@ func _build_rivers(terrain: CampaignTerrain) -> void:
 				dist += p.distance_to(samples[i - 1])
 			var dir: Vector2 = (samples[mini(i + 1, samples.size() - 1)] - samples[maxi(i - 1, 0)]).normalized()
 			var side: Vector2 = Vector2(-dir.y, dir.x)
-			var half_w: float = lerpf(w0, w1, dist / maxf(total, 0.01)) * 0.5 + 0.7
-			var y: float = maxf(terrain.get_height(p.x, p.y) + 0.32, SEA_Y + 0.02)
+			var w_here: float = lerpf(w0, w1, dist / maxf(total, 0.01))
+			var half_w: float = (w_here * 0.55 + 0.72) if is_blocking else (w_here * 0.34 + 0.16)
+			var y_off: float = 0.32 if is_blocking else 0.22
+			var y: float = maxf(terrain.get_height(p.x, p.y) + y_off, SEA_Y + 0.02)
 			var l: Vector3 = Vector3(p.x - side.x * half_w, y, p.y - side.y * half_w)
 			var rr: Vector3 = Vector3(p.x + side.x * half_w, y, p.y + side.y * half_w)
 			if i > 0:
 				_ribbon_quad(st, prev_l, prev_r, l, rr, prev_u, dist)
-				any = true
+				if is_blocking:
+					any_major = true
+				else:
+					any_creek = true
 			prev_l = l
 			prev_r = rr
 			prev_u = dist
-	if not any:
-		return
-	var mi: MeshInstance3D = MeshInstance3D.new()
-	mi.name = "Rivers"
-	mi.mesh = st.commit()
-	var rmat: ShaderMaterial = _water_material(1, Color(0.27, 0.42, 0.42), Color(0.10, 0.21, 0.28), 0.9)
-	rmat.set_shader_parameter("map_half", Vector2(terrain.half_x, terrain.half_z))
-	mi.material_override = rmat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
+	if any_major:
+		var mi_m: MeshInstance3D = MeshInstance3D.new()
+		mi_m.name = "Rivers"
+		mi_m.mesh = st_major.commit()
+		var rmat_m: ShaderMaterial = _water_material(1, Color(0.22, 0.38, 0.42), Color(0.08, 0.18, 0.27), 0.94)
+		rmat_m.set_shader_parameter("map_half", Vector2(terrain.half_x, terrain.half_z))
+		mi_m.material_override = rmat_m
+		mi_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi_m)
+	if any_creek:
+		var mi_c: MeshInstance3D = MeshInstance3D.new()
+		mi_c.name = "ShallowCreeks"
+		mi_c.mesh = st_creek.commit()
+		var rmat_c: ShaderMaterial = _water_material(1, Color(0.42, 0.58, 0.56), Color(0.24, 0.42, 0.46), 0.66)
+		rmat_c.set_shader_parameter("map_half", Vector2(terrain.half_x, terrain.half_z))
+		mi_c.material_override = rmat_c
+		mi_c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi_c)
 
 
 ## Emits a ribbon quad (two triangles, clockwise from above) with UV.x = distance, UV.y = 0 (left) .. 1 (right).

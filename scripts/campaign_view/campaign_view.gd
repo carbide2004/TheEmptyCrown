@@ -340,25 +340,27 @@ func _handle_order_click(screen_pos: Vector2) -> void:
 	var best_kind: String = ""
 	var best_score: float = INF
 	if battle_hit["target"] != null:
-		var sc_ob: float = float(battle_hit["dist"]) - 10.0
+		var sc_ob: float = float(battle_hit["dist"]) - 12.0
 		if sc_ob < best_score:
 			best_score = sc_ob
 			best_kind = "battle"
 	if bandit_hit["target"] != null:
-		var sc_b: float = float(bandit_hit["dist"]) - 4.0
+		var sc_b: float = float(bandit_hit["dist"]) - 6.0
 		if sc_b < best_score:
 			best_score = sc_b
 			best_kind = "bandit"
-	if ally_hit["target"] != null:
-		var sc_a: float = float(ally_hit["dist"]) - 2.0
-		if sc_a < best_score:
-			best_score = sc_a
-			best_kind = "ally"
 	if settle_hit["target"] != null:
-		var sc_s: float = float(settle_hit["dist"])
+		# Settlements take priority over non-fighting friendly parties passing near the gates
+		var sc_s: float = float(settle_hit["dist"]) - 2.0
 		if sc_s < best_score:
 			best_score = sc_s
 			best_kind = "settlement"
+	if ally_hit["target"] != null:
+		var ally_p: CampaignParty = ally_hit["target"] as CampaignParty
+		var sc_a: float = float(ally_hit["dist"]) - (8.0 if ally_p.is_in_overworld_battle() else 0.0)
+		if sc_a < best_score:
+			best_score = sc_a
+			best_kind = "ally"
 
 	if best_kind == "battle":
 		var picked_battle: OverworldBattle = battle_hit["target"] as OverworldBattle
@@ -373,10 +375,10 @@ func _handle_order_click(screen_pos: Vector2) -> void:
 		if picked_bandit.is_in_overworld_battle():
 			campaign.order_join_overworld_battle(picked_bandit.active_battle_id)
 			hud.show_callout("驰援战场：拦截交战中的 %s！" % picked_bandit.name_zh, Color(1.0, 0.78, 0.34), 2.2)
-			_check_pending_campaign_triggers()
 		else:
 			campaign.order_intercept_bandit(picked_bandit.id)
 			hud.show_callout("追击拦截：%s（%d 人）" % [picked_bandit.name_zh, picked_bandit.get_total_troops()], Color(0.98, 0.72, 0.36), 2.0)
+		_check_pending_campaign_triggers()
 		_report_tutorial_action("camp_march")
 		return
 
@@ -388,19 +390,21 @@ func _handle_order_click(screen_pos: Vector2) -> void:
 			hud.show_callout("火速驰援：%s 正在激战中！" % picked_ally.name_zh, Color(0.58, 0.94, 0.86), 2.4)
 			_check_pending_campaign_triggers()
 			return
+		campaign.order_follow_party(picked_ally.id)
+		_report_tutorial_action("camp_march")
 		var fdef: Dictionary = campaign.registry.get_faction(picked_ally.faction_id)
 		var fname: String = String(fdef.get("name_zh", picked_ally.faction_id))
 		var rel: int = campaign.get_faction_relation(picked_ally.faction_id)
 		if picked_ally.kind == "lord":
 			var st_zh: String = "追剿盗匪中" if picked_ally.ai_state == "hunt" else ("回城补员中" if picked_ally.ai_state == "replenish" else "巡防领地中")
-			hud.show_callout("▲ %s [%s · 关系 %+d] — 兵力 %d 人（%s）" % [
+			hud.show_callout("▲ 跟随 %s [%s · 关系 %+d] — 兵力 %d 人（%s）" % [
 				picked_ally.name_zh, fname, rel, picked_ally.get_total_troops() + picked_ally.get_living_heroes().size(), st_zh
 			], Color(0.76, 0.90, 0.98), 3.0)
 		else:
 			var dst: CampaignSettlement = campaign.get_settlement(picked_ally.caravan_dest_id)
-			var dst_s: String = ("前往 %s" % dst.name_zh) if dst != null else "城内装卸货物"
+			var dst_s: String = ("前往 %s" % dst.name_zh) if dst != null else "商路途中"
 			var cargo_n: int = picked_ally.get_total_cargo_units(campaign.item_catalog)
-			hud.show_callout("◆ %s [%s · 关系 %+d] — 护卫 %d 人 · 载货 %d 份（%s）" % [
+			hud.show_callout("◆ 护送跟随 %s [%s · 关系 %+d] — 护卫 %d 人 · 载货 %d 份（%s）" % [
 				picked_ally.name_zh, fname, rel, picked_ally.get_total_troops(), cargo_n, dst_s
 			], Color(0.98, 0.90, 0.62), 3.0)
 		return
@@ -424,11 +428,17 @@ func _handle_order_click(screen_pos: Vector2) -> void:
 		_report_tutorial_action("camp_march")
 		return
 
-	# 6. Otherwise raycast to 3D continental ground and march there via A*
+	# 6. Otherwise raycast to 3D continental ground (snap to settlement if click lands on its miniature footprint)
 	var hit: Dictionary = cam_rig.screen_to_ground(screen_pos)
 	if bool(hit.get("hit", false)):
 		var hit_pos: Vector3 = hit["pos"] as Vector3
 		var target_xz: Vector2 = Vector2(hit_pos.x, hit_pos.z)
+		var foot_s: CampaignSettlement = _find_settlement_at_footprint(target_xz)
+		if foot_s != null:
+			campaign.order_interact_settlement(foot_s.id)
+			_report_tutorial_action("camp_march")
+			_check_pending_campaign_triggers()
+			return
 		if campaign.terrain.is_in_sea(target_xz.x, target_xz.y):
 			hud.show_callout("海域无法徒步通行，请选择陆地目标。", Color(0.65, 0.82, 0.96), 1.6)
 			return
@@ -489,6 +499,36 @@ func _check_pending_campaign_triggers() -> void:
 			hud.sync_tutorial_overlay()
 
 
+func _screen_dist_to_vertical_span(world_xz: Vector2, low_y: float, high_y: float, screen_pos: Vector2) -> float:
+	## Measures screen-space distance to the vertical 3D column spanning from base to floating nameplate,
+	## so clicking a party/settlement's base, miniature body, OR floating Label3D always registers at any zoom.
+	var p_low: Vector3 = Vector3(world_xz.x, low_y, world_xz.y)
+	var p_high: Vector3 = Vector3(world_xz.x, high_y, world_xz.y)
+	var behind_low: bool = cam_rig.camera.is_position_behind(p_low)
+	var behind_high: bool = cam_rig.camera.is_position_behind(p_high)
+	if behind_low and behind_high:
+		return INF
+	if behind_low:
+		return cam_rig.camera.unproject_position(p_high).distance_to(screen_pos)
+	if behind_high:
+		return cam_rig.camera.unproject_position(p_low).distance_to(screen_pos)
+	var s_low: Vector2 = cam_rig.camera.unproject_position(p_low)
+	var s_high: Vector2 = cam_rig.camera.unproject_position(p_high)
+	return Geometry2D.get_closest_point_to_segment(screen_pos, s_low, s_high).distance_to(screen_pos)
+
+
+func _find_settlement_at_footprint(world_xz: Vector2) -> CampaignSettlement:
+	var best: CampaignSettlement = null
+	var best_d2: float = INF
+	for s in campaign.settlements:
+		var r: float = 4.4 if s.kind == "town" else (3.5 if s.kind == "castle" else 2.8)
+		var d2: float = world_xz.distance_squared_to(s.pos)
+		if d2 <= r * r and d2 < best_d2:
+			best_d2 = d2
+			best = s
+	return best
+
+
 func _pick_overworld_battle_near_screen_scored(screen_pos: Vector2, max_px: float, vision_radius_override: float = -1.0) -> Dictionary:
 	var best: OverworldBattle = null
 	var best_d: float = max_px
@@ -496,10 +536,7 @@ func _pick_overworld_battle_near_screen_scored(screen_pos: Vector2, max_px: floa
 		if not campaign.is_battle_spotted(ob, vision_radius_override):
 			continue
 		var gy: float = campaign.terrain.get_height(ob.pos.x, ob.pos.y)
-		var p3: Vector3 = Vector3(ob.pos.x, gy + 2.4, ob.pos.y)
-		if cam_rig.camera.is_position_behind(p3):
-			continue
-		var d: float = cam_rig.camera.unproject_position(p3).distance_to(screen_pos)
+		var d: float = _screen_dist_to_vertical_span(ob.pos, gy + 0.5, gy + 5.5, screen_pos)
 		if d < best_d:
 			best_d = d
 			best = ob
@@ -510,24 +547,18 @@ func _pick_friendly_party_near_screen_scored(screen_pos: Vector2, max_px: float,
 	var best: CampaignParty = null
 	var best_d: float = max_px
 	for l in campaign.lords:
-		if not l.is_active_on_map() or not campaign.is_party_spotted(l, vision_radius_override):
+		if not l.is_active_on_map() or l.rest_timer_hours > 0.0 or not campaign.is_party_spotted(l, vision_radius_override):
 			continue
 		var gy: float = campaign.terrain.get_height(l.pos.x, l.pos.y)
-		var p3: Vector3 = Vector3(l.pos.x, gy + 2.2, l.pos.y)
-		if cam_rig.camera.is_position_behind(p3):
-			continue
-		var d: float = cam_rig.camera.unproject_position(p3).distance_to(screen_pos)
+		var d: float = _screen_dist_to_vertical_span(l.pos, gy + 0.4, gy + 4.9, screen_pos)
 		if d < best_d:
 			best_d = d
 			best = l
 	for c in campaign.caravans:
-		if not c.is_active_on_map() or not campaign.is_party_spotted(c, vision_radius_override):
+		if not c.is_active_on_map() or c.rest_timer_hours > 0.0 or not campaign.is_party_spotted(c, vision_radius_override):
 			continue
 		var gy_c: float = campaign.terrain.get_height(c.pos.x, c.pos.y)
-		var p3_c: Vector3 = Vector3(c.pos.x, gy_c + 2.0, c.pos.y)
-		if cam_rig.camera.is_position_behind(p3_c):
-			continue
-		var d_c: float = cam_rig.camera.unproject_position(p3_c).distance_to(screen_pos)
+		var d_c: float = _screen_dist_to_vertical_span(c.pos, gy_c + 0.4, gy_c + 4.5, screen_pos)
 		if d_c < best_d:
 			best_d = d_c
 			best = c
@@ -541,10 +572,7 @@ func _pick_bandit_near_screen_scored(screen_pos: Vector2, max_px: float, vision_
 		if not campaign.is_bandit_spotted(b, vision_radius_override):
 			continue
 		var gy: float = campaign.terrain.get_height(b.pos.x, b.pos.y)
-		var p3: Vector3 = Vector3(b.pos.x, gy + 2.0, b.pos.y)
-		if cam_rig.camera.is_position_behind(p3):
-			continue
-		var d: float = cam_rig.camera.unproject_position(p3).distance_to(screen_pos)
+		var d: float = _screen_dist_to_vertical_span(b.pos, gy + 0.4, gy + 4.5, screen_pos)
 		if d < best_d:
 			best_d = d
 			best = b
@@ -556,11 +584,8 @@ func _pick_settlement_near_screen_scored(screen_pos: Vector2, max_px: float) -> 
 	var best_d: float = max_px
 	for s in campaign.settlements:
 		var gy: float = campaign.terrain.get_height(s.pos.x, s.pos.y)
-		var h_off: float = 2.6 if s.kind == "town" else (2.0 if s.kind == "castle" else 1.4)
-		var p3: Vector3 = Vector3(s.pos.x, gy + h_off, s.pos.y)
-		if cam_rig.camera.is_position_behind(p3):
-			continue
-		var d: float = cam_rig.camera.unproject_position(p3).distance_to(screen_pos)
+		var top_y: float = 6.3 if s.kind == "town" else (6.1 if s.kind == "castle" else 4.4)
+		var d: float = _screen_dist_to_vertical_span(s.pos, gy + 0.4, gy + top_y, screen_pos)
 		if d < best_d:
 			best_d = d
 			best = s
@@ -762,7 +787,7 @@ func _sync_lord_tokens(_delta: float, vision_radius_override: float = -1.0) -> v
 		var root: Node3D = rec["root"] as Node3D
 		var lbl: Label3D = rec["label"] as Label3D
 
-		var visible_now: bool = l.is_active_on_map() and campaign.is_party_spotted(l, vision_radius_override)
+		var visible_now: bool = l.is_active_on_map() and l.rest_timer_hours <= 0.0 and campaign.is_party_spotted(l, vision_radius_override)
 		root.visible = visible_now
 		if not visible_now:
 			continue
@@ -796,7 +821,7 @@ func _sync_caravan_tokens(_delta: float, vision_radius_override: float = -1.0) -
 		var root: Node3D = rec["root"] as Node3D
 		var lbl: Label3D = rec["label"] as Label3D
 
-		var visible_now: bool = c.is_active_on_map() and campaign.is_party_spotted(c, vision_radius_override)
+		var visible_now: bool = c.is_active_on_map() and c.rest_timer_hours <= 0.0 and campaign.is_party_spotted(c, vision_radius_override)
 		root.visible = visible_now
 		if not visible_now:
 			continue

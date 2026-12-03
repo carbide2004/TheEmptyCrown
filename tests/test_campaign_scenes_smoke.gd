@@ -150,6 +150,31 @@ func _test_scene_load_and_lifecycle() -> void:
 		_check("Route appears, follows a new order immediately, and clears when stopped",
 			first_shown and retargeted and not cv._waypoint_ring.visible and cv._path_line_mesh.get_surface_count() == 0)
 
+		# Regression: resting lord/caravan in a town must hide its overworld token and must NOT hijack town clicks,
+		# and clicking a town's high nameplate or outer footprint must resolve to the town.
+		var town_s: CampaignSettlement = cv.campaign.get_settlement(cv.campaign.settlements[0].id)
+		for st in cv.campaign.settlements:
+			if st.kind == "town":
+				town_s = st
+				break
+		cv.cam_rig.reset_to(town_s.pos, 32.0, 0.0, 0.0)
+		var rest_c: CampaignParty = cv.campaign.caravans[0]
+		rest_c.pos = town_s.pos
+		rest_c.rest_timer_hours = 4.0
+		cv._sync_all_overworld_tokens(0.0)
+		var c_tok: Dictionary = cv._caravan_tokens.get(rest_c.id, {}) as Dictionary
+		var resting_hidden: bool = (not c_tok.is_empty()) and not (c_tok["root"] as Node3D).visible
+		var t_gy: float = cv.campaign.terrain.get_height(town_s.pos.x, town_s.pos.y)
+		var label_screen: Vector2 = cv.cam_rig.camera.unproject_position(Vector3(town_s.pos.x, t_gy + 6.2, town_s.pos.y))
+		var ally_hit_rest: Dictionary = cv._pick_friendly_party_near_screen_scored(label_screen, 42.0, 999.0)
+		var settle_hit_lbl: Dictionary = cv._pick_settlement_near_screen_scored(label_screen, 46.0)
+		var foot_hit: CampaignSettlement = cv._find_settlement_at_footprint(town_s.pos + Vector2(3.6, 0.0))
+		_check(
+			"Town nameplate/footprint picking succeeds & resting caravan cannot hijack town clicks",
+			resting_hidden and ally_hit_rest["target"] == null and settle_hit_lbl["target"] == town_s and foot_hit == town_s,
+			"hidden=%s ally=%s settle=%s foot=%s" % [str(resting_hidden), str(ally_hit_rest["target"]), str(settle_hit_lbl["target"]), str(foot_hit)]
+		)
+
 		var groups: Array[Dictionary] = cv.campaign.get_initial_battle_groups_for_player()
 		var setup_locked_check: BattleSetup = cv.campaign.prepare_encounter_battle(b0.id, groups)
 		_check("Lv.1 commander locks campaign battle AI takeover (<25 tactics)", setup_locked_check != null and setup_locked_check.scene_params.team0_ai_takeover_tier == 0, "expected tier 0")
