@@ -570,7 +570,7 @@ func to_battle_unit_def(registry: DataRegistry, hero_rules: Dictionary, extra_au
 	base_udef["hp"] = get_computed_max_hp(hero_rules)
 	base_udef["armor"] = get_computed_armor(hero_rules)
 	base_udef["attack_damage"] = get_computed_attack(hero_rules)
-	base_udef["attack_cooldown"] = clampf(float(base_udef.get("attack_cooldown", 1.85)) * (1.0 - rng_lv * 0.002), 1.0, 2.4) if is_ranged_hero else atk_cd
+	base_udef["attack_cooldown"] = clampf(float(base_udef.get("attack_cooldown", 1.85)) * (1.0 - rng_lv * 0.002), 1.0, 4.2) if is_ranged_hero else atk_cd
 	base_udef["attack_range"] = float(base_udef.get("attack_range", 44.0)) if is_ranged_hero else (2.15 if mounted else 1.95)
 	base_udef["move_speed"] = spd_val
 	base_udef["shield_block_front"] = 0.0 if is_ranged_hero else shield_val
@@ -613,7 +613,7 @@ func to_battle_unit_def(registry: DataRegistry, hero_rules: Dictionary, extra_au
 			h_acc += 0.08
 		base_udef["ammo"] = h_ammo
 		base_udef["ranged_accuracy"] = clampf(h_acc, 0.65, 0.98)
-		base_udef["attack_cooldown"] = clampf(h_cd, 0.78, 2.4)
+		base_udef["attack_cooldown"] = clampf(h_cd, 0.78, 4.2)
 		base_udef["attack_damage"] = h_dmg
 		base_udef["armor_pierce"] = clampf(h_ap, 0.05, 0.80)
 		base_udef["ranged_high_ground_mult"] = h_hg
@@ -691,16 +691,16 @@ func tick_daily_recovery(recovery_mult: float = 1.0) -> bool:
 	## Advances daily healing; returns true if hero fully recovered Resilience today.
 	if not alive:
 		return false
-	var was_wounded: bool = not resilient
+	var was_wounded: bool = (not resilient) or (wounded_days > 0.01)
 	var step_days: float = maxf(0.5, recovery_mult)
 	if wounded_days > 0.0:
 		wounded_days = maxf(0.0, wounded_days - step_days)
 	hp_ratio = minf(1.0, hp_ratio + 0.18 * step_days)
-	if wounded_days <= 0.01:
+	if was_wounded and wounded_days <= 0.01:
 		wounded_days = 0.0
 		resilient = true
 		hp_ratio = 1.0
-		return was_wounded
+		return true
 	return false
 
 

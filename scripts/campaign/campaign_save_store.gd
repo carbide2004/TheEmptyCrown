@@ -278,7 +278,7 @@ static func deserialize_world(
 	if p_dict.is_empty():
 		return false
 	world.player = CampaignParty.from_dict(p_dict)
-	world.player.is_moving = false
+	world.stop_player()
 
 	# Smooth migration for pre-v0.11.0 135x100 coordinates -> 480x350 passable terrain
 	if coords_shifted:
@@ -355,7 +355,7 @@ static func deserialize_world(
 		if not s_chk.tavern_companions.is_empty():
 			any_tavern_comp = true
 			break
-	if not any_tavern_comp and world.player.heroes.size() <= 1:
+	if save_ver < 2 and not any_tavern_comp and world.player.heroes.size() <= 1:
 		world._populate_tavern_companions()
 
 	var saved_b_arr: Array = d.get("bandits", []) as Array

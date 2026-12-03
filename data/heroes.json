@@ -1000,7 +1000,18 @@
       "base_morale": 85.0,
       "base_shield": 0.25,
       "base_ap": 0.18,
-      "base_mass": 1.85
+      "base_mass": 1.85,
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "riding_combat": {
+          "25": "rid_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        }
+      }
     },
     {
       "id": "boss_oathbreaker",
@@ -1041,7 +1052,18 @@
       "base_morale": 86.0,
       "base_shield": 0.16,
       "base_ap": 0.24,
-      "base_mass": 1.38
+      "base_mass": 1.38,
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_a"
+        },
+        "infantry_tactics": {
+          "25": "inf_25_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        }
+      }
     },
     {
       "id": "boss_sea_reaver",
@@ -1081,7 +1103,15 @@
       "base_morale": 88.0,
       "base_shield": 0.36,
       "base_ap": 0.22,
-      "base_mass": 1.4
+      "base_mass": 1.4,
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_a"
+        },
+        "infantry_tactics": {
+          "25": "inf_25_a"
+        }
+      }
     },
     {
       "id": "boss_sable_lord",
@@ -1122,7 +1152,21 @@
       "base_morale": 86.0,
       "base_shield": 0.24,
       "base_ap": 0.2,
-      "base_mass": 1.88
+      "base_mass": 1.88,
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "riding_combat": {
+          "25": "rid_25_b"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        }
+      }
     },
     {
       "id": "boss_steppe_raider",
@@ -1162,7 +1206,21 @@
       "base_morale": 86.0,
       "base_shield": 0.18,
       "base_ap": 0.2,
-      "base_mass": 1.76
+      "base_mass": 1.76,
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "riding_combat": {
+          "25": "rid_25_a"
+        },
+        "ranged_command": {
+          "25": "rng_25_a"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        }
+      }
     },
     {
       "id": "boss_nameless",
@@ -1203,7 +1261,24 @@
       "base_morale": 88.0,
       "base_shield": 0.18,
       "base_ap": 0.22,
-      "base_mass": 1.78
+      "base_mass": 1.78,
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "riding_combat": {
+          "25": "rid_25_a"
+        },
+        "ranged_command": {
+          "25": "rng_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_a"
+        }
+      }
     },
     {
       "id": "boss_desert_chieftain",
@@ -1242,7 +1317,18 @@
       "base_morale": 86.0,
       "base_shield": 0.28,
       "base_ap": 0.2,
-      "base_mass": 1.9
+      "base_mass": 1.9,
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "riding_combat": {
+          "25": "rid_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        }
+      }
     },
     {
       "id": "boss_forger_lucas",
@@ -1282,7 +1368,18 @@
       "base_morale": 84.0,
       "base_shield": 0.16,
       "base_ap": 0.22,
-      "base_mass": 1.35
+      "base_mass": 1.35,
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_a"
+        },
+        "infantry_tactics": {
+          "25": "inf_25_b"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        }
+      }
     }
   ],
   "kingdom_lords": [
@@ -1359,7 +1456,33 @@
           "unit_id": "aurelia_knight",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b",
+          "50": "prowess_50_b"
+        },
+        "riding_combat": {
+          "25": "rid_25_b",
+          "50": "rid_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_a"
+        },
+        "leadership": {
+          "25": "ldr_25_a",
+          "50": "ldr_50_a"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_aurelia_2",
@@ -1434,7 +1557,31 @@
           "unit_id": "aurelia_knight",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "riding_combat": {
+          "25": "rid_25_b",
+          "50": "rid_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_a"
+        },
+        "leadership": {
+          "25": "ldr_25_a"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_aurelia_3",
@@ -1505,7 +1652,31 @@
           "unit_id": "aurelia_footman",
           "weight": 3
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "ranged_command": {
+          "25": "rng_25_b",
+          "50": "rng_50_a"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_a"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_aurelia_4",
@@ -1580,7 +1751,31 @@
           "unit_id": "aurelia_knight",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "riding_combat": {
+          "25": "rid_25_b",
+          "50": "rid_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_a"
+        },
+        "leadership": {
+          "25": "ldr_25_a"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_aurelia_5",
@@ -1651,7 +1846,31 @@
           "unit_id": "aurelia_skirmisher",
           "weight": 3
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_a"
+        },
+        "infantry_tactics": {
+          "25": "inf_25_a",
+          "50": "inf_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_a"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_aurelia_6",
@@ -1722,7 +1941,31 @@
           "unit_id": "aurelia_skirmisher",
           "weight": 3
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_a"
+        },
+        "infantry_tactics": {
+          "25": "inf_25_a",
+          "50": "inf_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_a"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_aurelia_7",
@@ -1793,7 +2036,31 @@
           "unit_id": "aurelia_footman",
           "weight": 3
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "ranged_command": {
+          "25": "rng_25_b",
+          "50": "rng_50_a"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_a"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_aurelia_8",
@@ -1864,7 +2131,31 @@
           "unit_id": "aurelia_footman",
           "weight": 3
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "ranged_command": {
+          "25": "rng_25_b",
+          "50": "rng_50_a"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_a"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_greystone_1",
@@ -1935,7 +2226,33 @@
           "unit_id": "greystone_trained_crossbowman",
           "weight": 3
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_a",
+          "50": "prowess_50_b"
+        },
+        "infantry_tactics": {
+          "25": "inf_25_b",
+          "50": "inf_50_a"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_a",
+          "50": "ldr_50_a"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_greystone_2",
@@ -2010,7 +2327,31 @@
           "unit_id": "greystone_pikeman",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "ranged_command": {
+          "25": "rng_25_b",
+          "50": "rng_50_a"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_a"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_greystone_3",
@@ -2081,7 +2422,31 @@
           "unit_id": "greystone_trained_crossbowman",
           "weight": 3
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_a"
+        },
+        "infantry_tactics": {
+          "25": "inf_25_b",
+          "50": "inf_50_a"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_a"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_greystone_4",
@@ -2156,7 +2521,31 @@
           "unit_id": "greystone_pikeman",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "ranged_command": {
+          "25": "rng_25_b",
+          "50": "rng_50_a"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_a"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_greystone_5",
@@ -2227,7 +2616,31 @@
           "unit_id": "greystone_trained_crossbowman",
           "weight": 3
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_a"
+        },
+        "infantry_tactics": {
+          "25": "inf_25_b",
+          "50": "inf_50_a"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_a"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_greystone_6",
@@ -2298,7 +2711,31 @@
           "unit_id": "greystone_trained_crossbowman",
           "weight": 3
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_a"
+        },
+        "infantry_tactics": {
+          "25": "inf_25_b",
+          "50": "inf_50_a"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_a"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_greystone_7",
@@ -2369,7 +2806,31 @@
           "unit_id": "greystone_trained_crossbowman",
           "weight": 3
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_a"
+        },
+        "infantry_tactics": {
+          "25": "inf_25_b",
+          "50": "inf_50_a"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_a"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_greystone_8",
@@ -2440,7 +2901,31 @@
           "unit_id": "greystone_trained_crossbowman",
           "weight": 3
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_a"
+        },
+        "infantry_tactics": {
+          "25": "inf_25_b",
+          "50": "inf_50_a"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_a"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_valgard_1",
@@ -2511,7 +2996,33 @@
           "unit_id": "valgard_archer",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_a",
+          "50": "prowess_50_a"
+        },
+        "infantry_tactics": {
+          "25": "inf_25_a",
+          "50": "inf_50_a"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_b",
+          "50": "ldr_50_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_valgard_2",
@@ -2582,7 +3093,31 @@
           "unit_id": "valgard_archer",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_a"
+        },
+        "infantry_tactics": {
+          "25": "inf_25_a",
+          "50": "inf_50_a"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_valgard_3",
@@ -2653,7 +3188,31 @@
           "unit_id": "valgard_archer",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_a"
+        },
+        "infantry_tactics": {
+          "25": "inf_25_a",
+          "50": "inf_50_a"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_valgard_4",
@@ -2724,7 +3283,31 @@
           "unit_id": "valgard_archer",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_a"
+        },
+        "infantry_tactics": {
+          "25": "inf_25_a",
+          "50": "inf_50_a"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_valgard_5",
@@ -2795,7 +3378,31 @@
           "unit_id": "valgard_warrior",
           "weight": 3
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "ranged_command": {
+          "25": "rng_25_b",
+          "50": "rng_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_valgard_6",
@@ -2866,7 +3473,31 @@
           "unit_id": "valgard_archer",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_a"
+        },
+        "infantry_tactics": {
+          "25": "inf_25_a",
+          "50": "inf_50_a"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_valgard_7",
@@ -2937,7 +3568,31 @@
           "unit_id": "valgard_archer",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_a"
+        },
+        "infantry_tactics": {
+          "25": "inf_25_a",
+          "50": "inf_50_a"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_valgard_8",
@@ -3008,7 +3663,31 @@
           "unit_id": "valgard_archer",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_a"
+        },
+        "infantry_tactics": {
+          "25": "inf_25_a",
+          "50": "inf_50_a"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_frostmarch_1",
@@ -3083,7 +3762,33 @@
           "unit_id": "frostmarch_guard",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b",
+          "50": "prowess_50_b"
+        },
+        "riding_combat": {
+          "25": "rid_25_b",
+          "50": "rid_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_a"
+        },
+        "leadership": {
+          "25": "ldr_25_b",
+          "50": "ldr_50_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_frostmarch_2",
@@ -3154,7 +3859,31 @@
           "unit_id": "frostmarch_veteran",
           "weight": 3
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "ranged_command": {
+          "25": "rng_25_b",
+          "50": "rng_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_frostmarch_3",
@@ -3229,7 +3958,31 @@
           "unit_id": "frostmarch_guard",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "riding_combat": {
+          "25": "rid_25_b",
+          "50": "rid_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_a"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_frostmarch_4",
@@ -3300,7 +4053,31 @@
           "unit_id": "frostmarch_veteran",
           "weight": 3
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "ranged_command": {
+          "25": "rng_25_b",
+          "50": "rng_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_frostmarch_5",
@@ -3371,7 +4148,31 @@
           "unit_id": "frostmarch_veteran",
           "weight": 3
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "ranged_command": {
+          "25": "rng_25_b",
+          "50": "rng_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_frostmarch_6",
@@ -3442,7 +4243,31 @@
           "unit_id": "frostmarch_archer",
           "weight": 3
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_a"
+        },
+        "infantry_tactics": {
+          "25": "inf_25_b",
+          "50": "inf_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_frostmarch_7",
@@ -3513,7 +4338,31 @@
           "unit_id": "frostmarch_archer",
           "weight": 3
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_a"
+        },
+        "infantry_tactics": {
+          "25": "inf_25_b",
+          "50": "inf_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_frostmarch_8",
@@ -3588,7 +4437,31 @@
           "unit_id": "frostmarch_guard",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "riding_combat": {
+          "25": "rid_25_b",
+          "50": "rid_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_a"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_ashland_1",
@@ -3659,7 +4532,33 @@
           "unit_id": "ashland_lancer",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b",
+          "50": "prowess_50_b"
+        },
+        "riding_combat": {
+          "25": "rid_25_a",
+          "50": "rid_50_a"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_a"
+        },
+        "leadership": {
+          "25": "ldr_25_b",
+          "50": "ldr_50_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_ashland_2",
@@ -3730,7 +4629,35 @@
           "unit_id": "ashland_steppe_lancer",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "riding_combat": {
+          "25": "rid_25_a",
+          "50": "rid_50_a"
+        },
+        "ranged_command": {
+          "25": "rng_25_a",
+          "50": "rng_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_a"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_ashland_3",
@@ -3801,7 +4728,35 @@
           "unit_id": "ashland_steppe_lancer",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "riding_combat": {
+          "25": "rid_25_a",
+          "50": "rid_50_a"
+        },
+        "ranged_command": {
+          "25": "rng_25_a",
+          "50": "rng_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_a"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_ashland_4",
@@ -3872,7 +4827,31 @@
           "unit_id": "ashland_lancer",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "riding_combat": {
+          "25": "rid_25_a",
+          "50": "rid_50_a"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_a"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_ashland_5",
@@ -3943,7 +4922,31 @@
           "unit_id": "ashland_lancer",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "riding_combat": {
+          "25": "rid_25_a",
+          "50": "rid_50_a"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_a"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_ashland_6",
@@ -4014,7 +5017,35 @@
           "unit_id": "ashland_steppe_lancer",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "riding_combat": {
+          "25": "rid_25_a",
+          "50": "rid_50_a"
+        },
+        "ranged_command": {
+          "25": "rng_25_a",
+          "50": "rng_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_a"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_ashland_7",
@@ -4085,7 +5116,35 @@
           "unit_id": "ashland_steppe_lancer",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "riding_combat": {
+          "25": "rid_25_a",
+          "50": "rid_50_a"
+        },
+        "ranged_command": {
+          "25": "rng_25_a",
+          "50": "rng_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_a"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_ashland_8",
@@ -4156,7 +5215,35 @@
           "unit_id": "ashland_steppe_lancer",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "riding_combat": {
+          "25": "rid_25_a",
+          "50": "rid_50_a"
+        },
+        "ranged_command": {
+          "25": "rng_25_a",
+          "50": "rng_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_a"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_solari_1",
@@ -4231,7 +5318,33 @@
           "unit_id": "solari_guard",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b",
+          "50": "prowess_50_b"
+        },
+        "riding_combat": {
+          "25": "rid_25_b",
+          "50": "rid_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_a"
+        },
+        "leadership": {
+          "25": "ldr_25_b",
+          "50": "ldr_50_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_solari_2",
@@ -4306,7 +5419,31 @@
           "unit_id": "solari_guard",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "riding_combat": {
+          "25": "rid_25_b",
+          "50": "rid_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_a"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_solari_3",
@@ -4381,7 +5518,31 @@
           "unit_id": "solari_guard",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "riding_combat": {
+          "25": "rid_25_b",
+          "50": "rid_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_a"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_solari_4",
@@ -4456,7 +5617,31 @@
           "unit_id": "solari_guard",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "riding_combat": {
+          "25": "rid_25_b",
+          "50": "rid_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_a"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_solari_5",
@@ -4531,7 +5716,31 @@
           "unit_id": "solari_guard",
           "weight": 2
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "riding_combat": {
+          "25": "rid_25_b",
+          "50": "rid_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_a"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_solari_6",
@@ -4602,7 +5811,31 @@
           "unit_id": "solari_infantry",
           "weight": 3
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "ranged_command": {
+          "25": "rng_25_b",
+          "50": "rng_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_a"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_solari_7",
@@ -4673,7 +5906,31 @@
           "unit_id": "solari_infantry",
           "weight": 3
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "ranged_command": {
+          "25": "rng_25_b",
+          "50": "rng_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_a"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_solari_8",
@@ -4744,7 +6001,31 @@
           "unit_id": "solari_infantry",
           "weight": 3
         }
-      ]
+      ],
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_b"
+        },
+        "ranged_command": {
+          "25": "rng_25_b",
+          "50": "rng_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_a"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     },
     {
       "id": "lord_crownlands_1",
@@ -4808,7 +6089,31 @@
           "weight": 2
         }
       ],
-      "restrict_to_home_realm": true
+      "restrict_to_home_realm": true,
+      "selected_perks": {
+        "prowess": {
+          "25": "prowess_25_a"
+        },
+        "infantry_tactics": {
+          "25": "inf_25_b",
+          "50": "inf_50_b"
+        },
+        "drill": {
+          "25": "drl_25_a"
+        },
+        "scouting": {
+          "25": "sct_25_a"
+        },
+        "tactics": {
+          "25": "tac_25_b"
+        },
+        "leadership": {
+          "25": "ldr_25_b"
+        },
+        "steward": {
+          "25": "stw_25_a"
+        }
+      }
     }
   ]
 }

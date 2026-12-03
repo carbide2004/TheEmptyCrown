@@ -485,7 +485,7 @@
   ],
   "bridges": [
     {"id": "bridge_caelis_west", "name_zh": "塞莱斯河西桥", "x": -9.9, "z": -4.4, "radius": 6.0, "angle_deg": -18.0},
-    {"id": "bridge_halberd_north", "name_zh": "持戟门北渡口", "x": -10.0, "z": -34.0, "radius": 6.5, "angle_deg": 12.0},
+    {"id": "bridge_halberd_north", "name_zh": "持戟门北渡口", "x": -5.5, "z": -34.4, "radius": 6.5, "angle_deg": 94.0},
     {"id": "bridge_south_ford", "name_zh": "南渡村南渡口", "x": -1.6, "z": 26.5, "radius": 6.0, "angle_deg": 18.0},
     {"id": "bridge_copper_salt", "name_zh": "铜湾盐道桥", "x": -1.8, "z": 102.0, "radius": 6.5, "angle_deg": -9.0},
     {"id": "bridge_birch_ford", "name_zh": "白桦渡", "x": 27.8, "z": -38.9, "radius": 6.0, "angle_deg": -68.0},

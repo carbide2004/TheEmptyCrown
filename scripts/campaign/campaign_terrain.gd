@@ -821,6 +821,62 @@ func _bake_terrain_and_nav(nav_cfg: Dictionary) -> void:
 				_astar.set_point_weight_scale(cell_v, w_scale)
 			cidx += 1
 
+	# Flood-fill from Caelis (-4, -6) to seal tiny disconnected offshore skerries (DATA-02)
+	_prune_disconnected_passable_cells(Vector2(-4.0, -6.0))
+
+
+func _prune_disconnected_passable_cells(anchor_world: Vector2) -> void:
+	var start: Vector2i = world_to_cell(anchor_world)
+	var start_idx: int = start.y * nav_w + start.x
+	if start_idx < 0 or start_idx >= _passable_cells.size() or _passable_cells[start_idx] != 1:
+		return
+	var total_cells: int = nav_w * nav_h
+	var visited: PackedByteArray = PackedByteArray()
+	visited.resize(total_cells)
+	visited.fill(0)
+	var queue: PackedInt32Array = PackedInt32Array()
+	queue.resize(total_cells)
+	var head: int = 0
+	var tail: int = 0
+	visited[start_idx] = 1
+	queue[tail] = start_idx
+	tail += 1
+	while head < tail:
+		var cur: int = queue[head]
+		head += 1
+		var cx: int = cur % nav_w
+		var cz: int = cur / nav_w
+		if cx > 0:
+			var n0: int = cur - 1
+			if visited[n0] == 0 and _passable_cells[n0] == 1:
+				visited[n0] = 1
+				queue[tail] = n0
+				tail += 1
+		if cx + 1 < nav_w:
+			var n1: int = cur + 1
+			if visited[n1] == 0 and _passable_cells[n1] == 1:
+				visited[n1] = 1
+				queue[tail] = n1
+				tail += 1
+		if cz > 0:
+			var n2: int = cur - nav_w
+			if visited[n2] == 0 and _passable_cells[n2] == 1:
+				visited[n2] = 1
+				queue[tail] = n2
+				tail += 1
+		if cz + 1 < nav_h:
+			var n3: int = cur + nav_w
+			if visited[n3] == 0 and _passable_cells[n3] == 1:
+				visited[n3] = 1
+				queue[tail] = n3
+				tail += 1
+
+	for i in range(total_cells):
+		if _passable_cells[i] == 1 and visited[i] == 0:
+			_passable_cells[i] = 0
+			_block_reason_cells[i] = BLOCK_SEA
+			_astar.set_point_solid(Vector2i(i % nav_w, i / nav_w), true)
+
 
 func _is_in_blocking_lake(x: float, z: float) -> bool:
 	for lk in lakes:

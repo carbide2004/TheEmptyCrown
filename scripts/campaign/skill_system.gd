@@ -166,20 +166,24 @@ static func compute_party_modifiers(party: Variant, skill_data: Dictionary = {})
 	var surg_h: CampaignHero = party.get_role_holder("surgeon") if party != null else leader
 	var eng_h: CampaignHero = party.get_role_holder("engineer") if party != null else leader
 
-	# Army combat captain skills take the highest skilled living hero in party
+	# Army combat captain & party command skills take the highest skilled living hero in party (CMP-01)
 	var inf_h: CampaignHero = _best_hero_for_skill(living, "infantry_tactics", leader)
 	var rid_h: CampaignHero = _best_hero_for_skill(living, "riding_combat", leader)
 	var rng_h: CampaignHero = _best_hero_for_skill(living, "ranged_command", leader)
+	var drl_h: CampaignHero = _best_hero_for_skill(living, "drill", leader)
+	var tac_h: CampaignHero = _best_hero_for_skill(living, "tactics", leader)
+	var ldr_h: CampaignHero = _best_hero_for_skill(living, "leadership", leader)
+	var trd_h: CampaignHero = _best_hero_for_skill(living, "trade", leader)
 
 	var sk_inf: int = inf_h.get_skill("infantry_tactics") if inf_h != null else 0
 	var sk_rid: int = rid_h.get_skill("riding_combat") if rid_h != null else 0
 	var sk_rng: int = rng_h.get_skill("ranged_command") if rng_h != null else 0
-	var sk_drl: int = leader.get_skill("drill") if leader != null else 0
+	var sk_drl: int = drl_h.get_skill("drill") if drl_h != null else 0
 	var sk_eng: int = eng_h.get_skill("engineering") if eng_h != null else 0
 	var sk_sct: int = scout_h.get_skill("scouting") if scout_h != null else 0
-	var sk_tac: int = leader.get_skill("tactics") if leader != null else 0
-	var sk_ldr: int = leader.get_skill("leadership") if leader != null else 0
-	var sk_trd: int = leader.get_skill("trade") if leader != null else 0
+	var sk_tac: int = tac_h.get_skill("tactics") if tac_h != null else 0
+	var sk_ldr: int = ldr_h.get_skill("leadership") if ldr_h != null else 0
+	var sk_trd: int = trd_h.get_skill("trade") if trd_h != null else 0
 	var sk_stw: int = qm_h.get_skill("steward") if qm_h != null else 0
 	var sk_med: int = surg_h.get_skill("medicine") if surg_h != null else 0
 
@@ -223,18 +227,18 @@ static func compute_party_modifiers(party: Variant, skill_data: Dictionary = {})
 	var renown_gain_mult: float = 1.0
 	var recruit_cost_mult: float = 1.0
 
-	if _h_has(leader, "ldr_25_a"):
+	if _h_has(ldr_h, "ldr_25_a"):
 		morale_target_bonus += 6.0
-	if _h_has(leader, "ldr_25_b"):
+	if _h_has(ldr_h, "ldr_25_b"):
 		party_limit_bonus += 6
 		recruit_cost_mult *= 0.90
-	if _h_has(leader, "ldr_50_a"):
+	if _h_has(ldr_h, "ldr_50_a"):
 		wage_discount += 0.12
 		payroll_morale_bonus = 4.0
-	if _h_has(leader, "ldr_75_a"):
+	if _h_has(ldr_h, "ldr_75_a"):
 		party_limit_bonus += 12
 		renown_gain_mult += 0.25
-	if _h_has(leader, "ldr_75_b"):
+	if _h_has(ldr_h, "ldr_75_b"):
 		morale_cap_bonus += 6.0
 
 	if _h_has(qm_h, "stw_25_a"):
@@ -268,21 +272,21 @@ static func compute_party_modifiers(party: Variant, skill_data: Dictionary = {})
 	var victory_gold_mult: float = 1.0
 	var trade_xp_mult: float = 1.0
 
-	if _h_has(leader, "trd_25_a"):
+	if _h_has(trd_h, "trd_25_a"):
 		price_hint_level = maxi(price_hint_level, 2)
 		buy_price_mult *= 0.96
-	if _h_has(leader, "trd_25_b"):
+	if _h_has(trd_h, "trd_25_b"):
 		trade_sell_bonus_mult *= 1.08
-	if _h_has(leader, "trd_50_a"):
+	if _h_has(trd_h, "trd_50_a"):
 		buy_price_mult *= 0.93
-	if _h_has(leader, "trd_50_b"):
+	if _h_has(trd_h, "trd_50_b"):
 		ransom_mult *= 1.20
 		bounty_gold_mult *= 1.12
-	if _h_has(leader, "trd_75_a"):
+	if _h_has(trd_h, "trd_75_a"):
 		buy_price_mult *= 0.94
 		sell_price_mult *= 1.10
 		trade_xp_mult *= 1.25
-	if _h_has(leader, "trd_75_b"):
+	if _h_has(trd_h, "trd_75_b"):
 		bounty_gold_mult *= 1.15
 		victory_gold_mult *= 1.15
 		wage_discount += 0.06
@@ -300,21 +304,21 @@ static func compute_party_modifiers(party: Variant, skill_data: Dictionary = {})
 	var battle_troop_xp_mult: float = 1.0
 	var battle_cavalry_xp_mult: float = 1.0
 
-	if _h_has(leader, "drl_25_a"):
+	if _h_has(drl_h, "drl_25_a"):
 		daily_train_xp_t12 += 12.0
-	if _h_has(leader, "drl_25_b"):
+	if _h_has(drl_h, "drl_25_b"):
 		upgrade_cost_mult *= 0.88
-	if _h_has(leader, "drl_50_a"):
+	if _h_has(drl_h, "drl_50_a"):
 		daily_train_xp_t34 = float(sk_drl) * 0.35 + 6.0
 		camp_train_mult = 1.75
-	if _h_has(leader, "drl_50_b"):
+	if _h_has(drl_h, "drl_50_b"):
 		cavalry_upgrade_discount_mult *= 0.82
 		battle_cavalry_xp_mult *= 1.15
-	if _h_has(leader, "drl_75_a"):
+	if _h_has(drl_h, "drl_75_a"):
 		daily_train_xp_t12 *= 1.50
 		daily_train_xp_t34 *= 1.50
 		recruit_start_xp += 45
-	if _h_has(leader, "drl_75_b"):
+	if _h_has(drl_h, "drl_75_b"):
 		battle_troop_xp_mult *= 1.25
 
 	# --- Engineering & Medicine ---
@@ -369,16 +373,16 @@ static func compute_party_modifiers(party: Variant, skill_data: Dictionary = {})
 	var auto_resolve_power_mult: float = 1.0 + float(sk_tac) * 0.0025
 	var auto_resolve_loss_mult: float = clampf(1.0 - float(sk_tac) * 0.0025, 0.65, 1.0)
 	var retreat_loss_mult: float = clampf(1.0 - float(sk_tac) * 0.0035, 0.45, 1.0)
-	if _h_has(leader, "tac_25_a"):
+	if _h_has(tac_h, "tac_25_a"):
 		retreat_loss_mult *= 0.70
-	if _h_has(leader, "tac_25_b"):
+	if _h_has(tac_h, "tac_25_b"):
 		auto_resolve_power_mult *= 1.12
 		auto_resolve_loss_mult *= 0.88
-	if _h_has(leader, "tac_50_a"):
+	if _h_has(tac_h, "tac_50_a"):
 		max_battle_squads_bonus += 1
-	if _h_has(leader, "tac_75_a"):
+	if _h_has(tac_h, "tac_75_a"):
 		max_battle_squads_bonus += 1
-	if _h_has(leader, "tac_75_b"):
+	if _h_has(tac_h, "tac_75_b"):
 		auto_resolve_power_mult *= 1.18
 		auto_resolve_loss_mult *= 0.82
 		victory_gold_mult *= 1.15

@@ -461,7 +461,7 @@ func get_current_hour_of_day() -> float:
 func get_days_until_payroll() -> int:
 	var interval: int = maxi(1, int(rules.get("payroll_interval_days", 7)))
 	var elapsed_days: int = int(floor(campaign_hours / 24.0))
-	var next_pay_day: int = ((last_payroll_day / interval) + 1) * interval
+	var next_pay_day: int = last_payroll_day + interval
 	return maxi(1, next_pay_day - elapsed_days)
 
 
@@ -1105,6 +1105,7 @@ func _step_caravans(dh: float) -> void:
 				threat_d = d_b
 				threat_b = b
 
+		var prev_c_state: String = c.ai_state
 		if threat_b != null:
 			c.ai_state = "flee"
 			var away: Vector2 = (c.pos - threat_b.pos).normalized() if threat_d > 0.05 else Vector2(1.0, 0.0)
@@ -1112,6 +1113,9 @@ func _step_caravans(dh: float) -> void:
 		else:
 			c.ai_state = "trade"
 			c.target_pos = dest_town.pos
+		if c.ai_state != prev_c_state:
+			c.nav_path.clear()
+			c.nav_repath_timer = 0.0
 
 		var c_feat: Dictionary = terrain.get_terrain_features(c.pos.x, c.pos.y)
 		var c_spd: float = c.get_map_speed(registry, float(c_feat["move_speed_mult"]), item_catalog)
@@ -1306,6 +1310,7 @@ func _step_bandits(dh: float) -> void:
 			pending_encounter_bandit_id = b.id
 			return
 
+		var prev_b_state: String = b.ai_state
 		var is_tut_bandit: bool = (b.id == "tutorial_bandits")
 		var b_str: float = b.get_combat_strength(registry, hero_rules)
 		var reacted_to_player: bool = false
@@ -1369,6 +1374,10 @@ func _step_bandits(dh: float) -> void:
 					if _is_directly_reachable(b.pos, prey_c.pos, enc_r):
 						start_overworld_battle(prey_c, b)
 						continue
+
+		if b.ai_state != prev_b_state:
+			b.nav_path.clear()
+			b.nav_repath_timer = 0.0
 
 		b.ai_rethink_timer -= dh
 		if b.ai_state == "patrol":
@@ -1764,7 +1773,7 @@ func _process_daily_tick(day_idx: int) -> void:
 		if varieties_before >= 2:
 			_grant_skill_xp_with_log(player.get_role_holder("quartermaster"), "steward", 3.5 + float(varieties_before) * 1.6)
 		if player.morale >= 68.0 and player.get_total_troops() >= 8:
-			_grant_skill_xp_with_log(player.get_player_hero(), "leadership", 2.8)
+			_grant_party_skill_xp("leadership", 2.8)
 	else:
 		player.morale = _morale_after_penalty(11.0, 5.0)
 		_log_event("⚠ 战团断粮！士气大跌，请尽快前往城镇市场购置军粮！", "danger")
@@ -1797,36 +1806,39 @@ func _process_daily_tick(day_idx: int) -> void:
 			st["xp"] = int(st.get("xp", 0)) + add_tr_xp
 			total_drilled_xp += add_tr_xp
 	if total_drilled_xp > 0:
-		_grant_skill_xp_with_log(player.get_player_hero(), "drill", clampf(2.0 + float(total_drilled_xp) * 0.025, 2.0, 12.0))
+		_grant_party_skill_xp("drill", clampf(2.0 + float(total_drilled_xp) * 0.025, 2.0, 12.0))
 
-	# 3. Natural wounded recovery (regular troops + Romance Heroes)
-	var hero_heal_m: float = float(mods.get("hero_heal_mult", 1.0))
-	var camp_hero_mult: float = (1.45 if waiting_in_camp else 1.0) * hero_heal_m
-	var any_wounded_h: bool = false
-	for h in player.heroes:
-		if h.is_wounded():
-			any_wounded_h = true
-		if h.tick_daily_recovery(camp_hero_mult):
-			_log_event("%s 伤势痊愈，重新恢复了演义韧性！" % h.name_zh, "gold")
+	# 3. Natural wounded recovery (regular troops + Romance Heroes; skipped when town inn handles healing, CMP-02)
+	if resting_settlement_id.is_empty():
+		var hero_heal_m: float = float(mods.get("hero_heal_mult", 1.0))
+		var camp_hero_mult: float = (1.45 if waiting_in_camp else 1.0) * hero_heal_m
+		var any_wounded_h: bool = false
+		for h in player.heroes:
+			if h.is_wounded() or h.hp_ratio < 0.999:
+				any_wounded_h = true
+			if h.tick_daily_recovery(camp_hero_mult):
+				_log_event("%s 伤势痊愈，重新恢复了演义韧性！" % h.name_zh, "gold")
 
-	if resting_settlement_id.is_empty() and player.get_wounded_troops() > 0:
-		var t_mult: float = float(mods.get("troop_heal_mult", 1.0))
-		if waiting_in_camp:
-			t_mult *= float(mods.get("camp_heal_mult", 1.0))
-		var base_h: float = (3.0 + float(player.get_wounded_troops()) * 0.34) if waiting_in_camp else (1.2 + float(player.get_wounded_troops()) * 0.20)
-		var healed: int = player.heal_wounded(maxi(1, int(round(base_h * t_mult))))
-		if healed > 0:
-			_grant_skill_xp_with_log(player.get_role_holder("surgeon"), "medicine", 2.5 + float(healed) * 1.4)
-			_log_event("行军途中 %d 名伤员恢复战力。" % healed, "good")
-	elif any_wounded_h:
-		_grant_skill_xp_with_log(player.get_role_holder("surgeon"), "medicine", 3.0)
+		if player.get_wounded_troops() > 0:
+			var t_mult: float = float(mods.get("troop_heal_mult", 1.0))
+			if waiting_in_camp:
+				t_mult *= float(mods.get("camp_heal_mult", 1.0))
+			var base_h: float = (3.0 + float(player.get_wounded_troops()) * 0.34) if waiting_in_camp else (1.2 + float(player.get_wounded_troops()) * 0.20)
+			var healed: int = player.heal_wounded(maxi(1, int(round(base_h * t_mult))))
+			if healed > 0:
+				_grant_skill_xp_with_log(player.get_role_holder("surgeon"), "medicine", 2.5 + float(healed) * 1.4)
+				_log_event("行军途中 %d 名伤员恢复战力。" % healed, "good")
+		elif any_wounded_h:
+			_grant_skill_xp_with_log(player.get_role_holder("surgeon"), "medicine", 3.0)
 
 	if waiting_in_camp:
 		_grant_skill_xp_with_log(player.get_role_holder("engineer"), "engineering", 3.2)
 
-	# 4. Settlement daily restock (drifts market stocks back toward regional equilibrium)
+	# 4. Settlement daily restock (drifts market stocks back toward regional equilibrium) & tavern companion healing
 	for s in settlements:
 		s.restock_daily(registry, item_catalog, rng, rules)
+		for tc in s.tavern_companions:
+			tc.tick_daily_recovery(1.25)
 		if s.kind == "town" and s.offered_bounty.is_empty():
 			if active_bounty.is_empty() or String(active_bounty.get("issuer_settlement_id", "")) != s.id:
 				s.offered_bounty = _generate_town_bounty(s)
@@ -1963,8 +1975,20 @@ func upgrade_player_troop(from_unit_id: String, to_unit_id: String, requested_co
 	)
 	if bool(res.get("ok", false)):
 		var up_n: int = int(res.get("upgraded", 0))
-		_grant_skill_xp_with_log(player.get_player_hero(), "drill", float(up_n) * 3.5)
+		_grant_party_skill_xp("drill", float(up_n) * 3.5)
 	return res
+
+
+func _grant_party_skill_xp(skill_id: String, raw_xp: float) -> void:
+	## Awards learn-by-doing XP to the party leader AND the highest-skilled specialist companion (CMP-01).
+	if player == null or raw_xp <= 0.0:
+		return
+	var leader: CampaignHero = player.get_player_hero()
+	_grant_skill_xp_with_log(leader, skill_id, raw_xp)
+	var living: Array[CampaignHero] = player.get_living_heroes()
+	var cap: CampaignHero = SkillSystem._best_hero_for_skill(living, skill_id, leader)
+	if cap != null and cap != leader:
+		_grant_skill_xp_with_log(cap, skill_id, raw_xp)
 
 
 func _grant_skill_xp_with_log(hero: CampaignHero, skill_id: String, raw_xp: float) -> Dictionary:
@@ -2065,7 +2089,7 @@ func recruit_from_village(settlement_id: String, requested_count: int) -> Dictio
 	player.gold -= do_n * cost_u
 	var start_xp: int = int(mods.get("recruit_start_xp", 0)) * do_n
 	player.add_troops(s.recruits_unit_id, do_n, 0, start_xp)
-	_grant_skill_xp_with_log(player.get_player_hero(), "leadership", float(do_n) * 1.4)
+	_grant_party_skill_xp("leadership", float(do_n) * 1.4)
 
 	var udef: Dictionary = registry.get_unit(s.recruits_unit_id)
 	var uname: String = String(udef.get("name_zh", s.recruits_unit_id))
@@ -2152,7 +2176,7 @@ func sell_item_to_town(settlement_id: String, item_id: String, requested_count: 
 		var cat: String = String(spec.get("category", "food"))
 		var cat_mult: float = 1.35 if cat == "trade" else (1.10 if cat == "mount" else 0.85)
 		var xp_mult: float = float(mods.get("trade_xp_mult", 1.0)) * cat_mult
-		_grant_skill_xp_with_log(player.get_player_hero(), "trade", profit_score * xp_mult)
+		_grant_party_skill_xp("trade", profit_score * xp_mult)
 
 	var iname: String = String(spec.get("name_zh", item_id))
 	_log_event("在 %s 售出 %d 份 %s（+%d 第纳尔）。" % [s.name_zh, sold, iname, total_earned], "gold")
@@ -2219,6 +2243,8 @@ func hire_tavern_mercenary(settlement_id: String, offer_index: int, count: int) 
 	var s: CampaignSettlement = get_settlement(settlement_id)
 	if s == null or s.kind != "town":
 		return {"ok": false, "reason": "只能在城镇酒馆雇佣佣兵"}
+	if count <= 0:
+		return {"ok": false, "reason": "雇佣数量无效"}
 	if offer_index < 0 or offer_index >= s.tavern_mercenaries.size():
 		return {"ok": false, "reason": "佣兵名额已失效"}
 
@@ -2243,7 +2269,7 @@ func hire_tavern_mercenary(settlement_id: String, offer_index: int, count: int) 
 	else:
 		s.tavern_mercenaries[offer_index] = offer
 
-	_grant_skill_xp_with_log(player.get_player_hero(), "leadership", float(do_n) * 2.0)
+	_grant_party_skill_xp("leadership", float(do_n) * 2.0)
 	var udef: Dictionary = registry.get_unit(uid)
 	var uname: String = String(udef.get("name_zh", uid))
 	_log_event("在 %s 酒馆雇佣了 %d 名 %s（-%d 第纳尔）。" % [s.name_zh, do_n, uname, do_n * cost_u], "good")
@@ -2297,7 +2323,9 @@ func dismiss_companion(hero_id: String) -> Dictionary:
 			var ph: CampaignHero = player.get_player_hero()
 			player.battle_commander_hero_id = ph.id if ph != null else ""
 		if h.alive:
-			var home_town: CampaignSettlement = _find_faction_town(h.faction_id)
+			var home_town: CampaignSettlement = get_settlement(h.home_town_id) if not h.home_town_id.is_empty() else null
+			if home_town == null or home_town.kind != "town":
+				home_town = _find_faction_town(h.faction_id)
 			if home_town != null:
 				home_town.tavern_companions.append(h)
 		_log_event("已与同伴 %s 分道扬镳。" % h.name_zh, "info")
@@ -2339,7 +2367,7 @@ func turn_in_bounty(settlement_id: String) -> Dictionary:
 	player.gold += reward_g
 	player.renown += reward_r
 	player.morale = clampf(player.morale + 5.0, 0.0, morale_cap)
-	_grant_skill_xp_with_log(player.get_player_hero(), "leadership", 12.0)
+	_grant_party_skill_xp("leadership", 12.0)
 
 	var issuer_name: String = String(active_bounty.get("issuer_name_zh", "城镇"))
 	active_bounty.clear()
@@ -2349,6 +2377,20 @@ func turn_in_bounty(settlement_id: String) -> Dictionary:
 		s.offered_bounty = _generate_town_bounty(s)
 	_log_event("完成 %s 悬赏令！获得 +%d 第纳尔，+%d 声望！" % [issuer_name, reward_g, reward_r], "gold")
 	return {"ok": true, "gold_earned": reward_g, "renown_earned": reward_r}
+
+
+func abandon_bounty() -> Dictionary:
+	## Allows the player to drop an active regional bounty so they are never locked out of local bounties (UX-06).
+	if active_bounty.is_empty():
+		return {"ok": false, "reason": "当前无正在执行的悬赏令"}
+	var issuer_id: String = String(active_bounty.get("issuer_settlement_id", ""))
+	var issuer_name: String = String(active_bounty.get("issuer_name_zh", "城镇"))
+	active_bounty.clear()
+	var s: CampaignSettlement = get_settlement(issuer_id)
+	if s != null and s.kind == "town" and s.offered_bounty.is_empty():
+		s.offered_bounty = _generate_town_bounty(s)
+	_log_event("已放弃 %s 的清剿悬赏令。" % issuer_name, "warn")
+	return {"ok": true, "issuer_name_zh": issuer_name}
 
 
 # =========================================================================
@@ -2805,7 +2847,7 @@ func prepare_join_battle(
 		ally_factions[ally.faction_id] = af_rec
 		ally_strength += ally.get_combat_strength(registry, hero_rules)
 		for ah in ally.heroes:
-			if not ah.alive:
+			if not ah.alive or ah.hp_ratio <= 0.05:
 				continue
 			var a_udef: Dictionary = ah.to_battle_unit_def(registry, hero_rules)
 			team0_entries.append({
@@ -2851,7 +2893,7 @@ func prepare_join_battle(
 		max_enemy_ai_tier = maxi(max_enemy_ai_tier, en.ai_tier)
 		enemy_loot_mult = maxf(enemy_loot_mult, en.loot_mult)
 		for eh in en.heroes:
-			if not eh.alive:
+			if not eh.alive or eh.hp_ratio <= 0.05:
 				continue
 			var e_udef: Dictionary = eh.to_battle_unit_def(registry, hero_rules)
 			team1_entries.append({
@@ -2961,21 +3003,22 @@ func apply_battle_result(result: BattleResult, player_retreated: bool = false) -
 	var mods: Dictionary = get_player_modifiers()
 	var bandit_party: CampaignParty = get_bandit(String(ctx.get("bandit_id", "")))
 	var player_won: bool = result.winner_team == 0 and not player_retreated
+	var effective_retreat: bool = player_retreated or (result.winner_team == -1)
 	var squads: Dictionary = _aggregate_battle_squads(result)
-	var heroes_res: Dictionary = _apply_hero_battle_results(squads["player_heroes"] as Array[Dictionary], player_won, player_retreated, mods)
-	var losses: Dictionary = _apply_troop_battle_results(squads["player_units"] as Dictionary, bandit_party, player_won, player_retreated, mods)
-	var aftermath: Dictionary = _apply_enemy_battle_results(ctx, squads, losses, bandit_party, player_won, player_retreated, mods)
+	var heroes_res: Dictionary = _apply_hero_battle_results(squads["player_heroes"] as Array[Dictionary], player_won, effective_retreat, mods)
+	var losses: Dictionary = _apply_troop_battle_results(squads["player_units"] as Dictionary, bandit_party, player_won, effective_retreat, mods)
+	var aftermath: Dictionary = _apply_enemy_battle_results(ctx, squads, losses, bandit_party, player_won, effective_retreat, mods)
 	var ally_aftermath: Dictionary = {}
 	if is_join_battle:
-		ally_aftermath = _apply_allied_join_battle_aftermath(ctx, squads, player_won, player_retreated, mods)
+		ally_aftermath = _apply_allied_join_battle_aftermath(ctx, squads, player_won, effective_retreat, mods)
 
 	# Learn-by-doing Army Command & Tactics skill XP from battle outcomes
-	_award_battle_command_skill_xp(ctx, squads, losses, player_won, player_retreated)
+	_award_battle_command_skill_xp(ctx, squads, losses, player_won, effective_retreat)
 
 	var mods_after: Dictionary = get_player_modifiers()
 	last_debrief = {
 		"victory": player_won,
-		"retreated": player_retreated,
+		"retreated": effective_retreat,
 		"regrouped": aftermath["regrouped"],
 		"regroup_town_zh": aftermath["regroup_town_zh"],
 		"enemy_name_zh": String(ctx.get("bandit_name_zh", "盗匪")),
@@ -3052,8 +3095,12 @@ func _apply_allied_join_battle_aftermath(
 			ah.battles_fought += 1
 			ah.total_kills += int(ah_res.get("kills", 0))
 			if int(ah_res.get("casualties", 0)) > 0:
-				ah.apply_knockout(hero_rules, rng, 0.0)
-				ally_hero_ko_map[aid] = true
+				if player_retreated:
+					# Defer apply_knockout to _finalize_overworld_battle so KO'd heroes neither count as strength nor get knocked out twice
+					ah.hp_ratio = 0.0
+				else:
+					ah.apply_knockout(hero_rules, rng, 0.0)
+					ally_hero_ko_map[aid] = true
 			else:
 				var hp_m: float = maxf(1.0, float(ah_res.get("max_hp", ah.get_computed_max_hp(hero_rules))))
 				var hp_r: float = float(ah_res.get("hp_remaining", hp_m))
@@ -3112,9 +3159,9 @@ func _apply_allied_join_battle_aftermath(
 
 		var morale_cap: float = get_player_morale_cap(mods)
 		player.morale = clampf(player.morale + 4.0, 0.0, morale_cap)
-		_grant_skill_xp_with_log(player.get_player_hero(), "leadership", 10.0)
+		_grant_party_skill_xp("leadership", 10.0)
 		if has_car:
-			_grant_skill_xp_with_log(player.get_player_hero(), "trade", 8.0)
+			_grant_party_skill_xp("trade", 8.0)
 
 		var ally_label: String = String(ctx.get("ally_name_zh", "友军"))
 		var kind_txt: String = "成功解围商队" if has_car else "驰援王国领主获胜"
@@ -3298,27 +3345,29 @@ func _apply_hero_battle_results(
 		else:
 			h.hp_ratio = clampf(hp_rem / hp_max, 0.20, 1.0)
 
-		var lv_up: int = 0
+		var base_lv_up: int = 0
+		var skill_lv_up: int = 0
 		if h.alive and h_xp > 0:
-			lv_up += h.add_xp(h_xp, hero_rules)
+			base_lv_up = h.add_xp(h_xp, hero_rules)
 			total_xp += h_xp
 			# Learn-by-doing personal combat skill XP (Prowess / Riding / Ranged)
 			var is_ranged_h: bool = (h.role == "archer" or h.role == "crossbowman" or h.role == "horse_archer")
 			var combat_raw: float = float(h_kills) * 14.0 + (12.0 if player_won else (6.0 if not player_retreated else 0.0))
 			if combat_raw > 0.0:
 				var r_prow: Dictionary = _grant_skill_xp_with_log(h, "prowess", combat_raw * (0.65 if is_ranged_h else 1.0))
-				lv_up += int(r_prow.get("hero_levels_gained", 0))
+				skill_lv_up += int(r_prow.get("hero_levels_gained", 0))
 				if h.mounted:
 					var r_rid: Dictionary = _grant_skill_xp_with_log(h, "riding_combat", combat_raw * 0.55)
-					lv_up += int(r_rid.get("hero_levels_gained", 0))
+					skill_lv_up += int(r_rid.get("hero_levels_gained", 0))
 				if is_ranged_h:
 					var r_rng: Dictionary = _grant_skill_xp_with_log(h, "ranged_command", combat_raw * 0.85)
-					lv_up += int(r_rng.get("hero_levels_gained", 0))
-			if lv_up > 0:
+					skill_lv_up += int(r_rng.get("hero_levels_gained", 0))
+			if base_lv_up > 0:
 				_log_event("%s 升至 Lv.%d！获得专注点%s（按 C 分配）！" % [
 					h.name_zh, h.level,
 					"与属性点" if h.attribute_points > 0 else "",
 				], "gold")
+		var lv_up: int = base_lv_up + skill_lv_up
 
 		hero_reports.append({
 			"hero_id": h.id,
@@ -3640,11 +3689,22 @@ func _apply_enemy_battle_results(
 						ep.remove_troops(e_uid, e_cas, true)
 				for eh_var in (e_heroes_by_party.get(eid_s, []) as Array):
 					var eh_res: Dictionary = eh_var as Dictionary
+					var eh_id: String = String(eh_res.get("hero_id", ""))
 					if int(eh_res.get("casualties", 0)) > 0:
-						var eh_id: String = String(eh_res.get("hero_id", ""))
+						var removed_boss: bool = false
 						for bi in range(ep.heroes.size() - 1, -1, -1):
 							if ep.heroes[bi].id == eh_id:
 								ep.heroes.remove_at(bi)
+								removed_boss = true
+						if removed_boss and ep.heroes.is_empty():
+							ep.name_zh = ep.name_zh.replace("【匪首】", "")
+							ep.loot_mult = maxf(1.0, ep.loot_mult / 1.35)
+					else:
+						var eh_obj: CampaignHero = ep.get_hero(eh_id)
+						if eh_obj != null:
+							var eh_max: float = maxf(1.0, float(eh_res.get("max_hp", eh_obj.get_computed_max_hp(hero_rules))))
+							var eh_rem: float = float(eh_res.get("hp_remaining", eh_max))
+							eh_obj.hp_ratio = clampf(eh_rem / eh_max, 0.20, 1.0)
 				if ep.get_total_troops() <= 0 and ep.get_living_heroes().is_empty():
 					_remove_bandit_by_id(eid_s)
 					if ep == bandit_party:
@@ -3659,11 +3719,22 @@ func _apply_enemy_battle_results(
 				if e_cas > 0:
 					bandit_party.remove_troops(e_uid, e_cas, true)
 			for eh_res in e_hero_res:
+				var eh_id: String = String(eh_res.get("hero_id", ""))
 				if int(eh_res.get("casualties", 0)) > 0:
-					var eh_id: String = String(eh_res.get("hero_id", ""))
+					var removed_boss: bool = false
 					for bi in range(bandit_party.heroes.size() - 1, -1, -1):
 						if bandit_party.heroes[bi].id == eh_id:
 							bandit_party.heroes.remove_at(bi)
+							removed_boss = true
+					if removed_boss and bandit_party.heroes.is_empty():
+						bandit_party.name_zh = bandit_party.name_zh.replace("【匪首】", "")
+						bandit_party.loot_mult = maxf(1.0, bandit_party.loot_mult / 1.35)
+				else:
+					var eh_obj: CampaignHero = bandit_party.get_hero(eh_id)
+					if eh_obj != null:
+						var eh_max: float = maxf(1.0, float(eh_res.get("max_hp", eh_obj.get_computed_max_hp(hero_rules))))
+						var eh_rem: float = float(eh_res.get("hp_remaining", eh_max))
+						eh_obj.hp_ratio = clampf(eh_rem / eh_max, 0.20, 1.0)
 			if bandit_party.get_total_troops() <= 0 and bandit_party.get_living_heroes().is_empty():
 				_remove_bandit_by_id(bandit_id)
 				bandit_party = null
@@ -3743,7 +3814,7 @@ func _award_battle_command_skill_xp(
 		var role: String = String(udef.get("role", ""))
 		if bool(udef.get("mounted", false)):
 			cav_kills += kills_u
-		if int(udef.get("ammo", 0)) > 0:
+		if int(udef.get("ammo", 0)) > 0 or int(udef.get("thrown_ammo", 0)) > 0:
 			rng_kills += kills_u
 		if role == "levy" or role == "shield_infantry" or role == "pikeman":
 			inf_kills += kills_u
@@ -3773,12 +3844,12 @@ func _award_battle_command_skill_xp(
 	var p_str: float = maxf(40.0, float(ctx.get("player_strength", 100.0)) + ally_str_xp)
 	var outnumbered_mult: float = clampf(b_str / p_str, 0.75, 2.2)
 	if player_won:
-		_grant_skill_xp_with_log(leader, "tactics", (10.0 + float(total_e_cas) * 0.9) * outnumbered_mult)
-		_grant_skill_xp_with_log(leader, "leadership", 8.0 + float(total_e_cas) * 0.6)
+		_grant_party_skill_xp("tactics", (10.0 + float(total_e_cas) * 0.9) * outnumbered_mult)
+		_grant_party_skill_xp("leadership", 8.0 + float(total_e_cas) * 0.6)
 	elif player_retreated and total_e_cas > 0:
-		_grant_skill_xp_with_log(leader, "tactics", 3.5 + float(total_e_cas) * 0.4)
+		_grant_party_skill_xp("tactics", 3.5 + float(total_e_cas) * 0.4)
 	elif total_e_cas > 0:
-		_grant_skill_xp_with_log(leader, "tactics", 5.0 + float(total_e_cas) * 0.5)
+		_grant_party_skill_xp("tactics", 5.0 + float(total_e_cas) * 0.5)
 
 	var saved_wounded: int = int(losses.get("wounded", 0))
 	if saved_wounded > 0:
@@ -4640,8 +4711,9 @@ func _check_bounty_progress(bandit_region_faction: String, _bandit_template_id: 
 		var req: int = int(active_bounty.get("required", 2))
 		active_bounty["progress"] = mini(prog, req)
 		if int(active_bounty["progress"]) >= req:
+			var payout_g: int = int(round(float(active_bounty["reward_gold"]) * float(get_player_modifiers().get("bounty_gold_mult", 1.0))))
 			return "悬赏目标已达成（%d/%d）！可返回 %s 领取 %d 第纳尔赏金！" % [
-				req, req, String(active_bounty["issuer_name_zh"]), int(active_bounty["reward_gold"])
+				req, req, String(active_bounty["issuer_name_zh"]), payout_g
 			]
 		return "悬赏进度更新：%d / %d" % [int(active_bounty["progress"]), req]
 	return ""

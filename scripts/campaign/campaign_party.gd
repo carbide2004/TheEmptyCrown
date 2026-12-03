@@ -730,12 +730,16 @@ func get_map_speed_breakdown(
 	mods: Dictionary = {},
 	terrain_feat: Dictionary = {}
 ) -> Dictionary:
-	var total: int = get_total_troops()
+	var total: int = 0
 	var mounted_n: int = 0
+	var wounded_n: int = 0
 	for st in troops:
+		var cnt_st: int = int(st.get("count", 0))
+		total += cnt_st
+		wounded_n += int(st.get("wounded", 0))
 		var udef: Dictionary = registry.get_unit(String(st.get("unit_id", "")))
 		if bool(udef.get("mounted", false)):
-			mounted_n += int(st.get("count", 0))
+			mounted_n += cnt_st
 	var cav_ratio: float = float(mounted_n) / float(maxi(1, total))
 	var cav_spd_mult: float = float(mods.get("cavalry_map_speed_mult", 1.0))
 	var cav_bonus: float = cav_ratio * 2.2 * cav_spd_mult
@@ -748,7 +752,7 @@ func get_map_speed_breakdown(
 	var scouting_bonus: float = float(mods.get("map_speed_flat", 0.0))
 	var size_penalty: float = clampf(float(total) * (0.014 if kind == "lord" else 0.028), 0.0, 0.78 if kind == "lord" else 1.45)
 	var prisoner_penalty: float = clampf(float(get_total_prisoners()) * 0.045, 0.0, 0.85)
-	var wounded_ratio: float = float(get_wounded_troops()) / float(maxi(1, total))
+	var wounded_ratio: float = float(wounded_n) / float(maxi(1, total))
 	var wound_penalty: float = wounded_ratio * 0.75
 	var morale_bonus: float = clampf((morale - 50.0) * 0.014, -0.45, 0.85)
 
@@ -764,13 +768,14 @@ func get_map_speed_breakdown(
 			var pen_mult: float = float(mods.get("overweight_penalty_mult", 1.0))
 			overweight_penalty = clampf((used_w / max_w - 1.0) * scale, 0.0, cap_p) * pen_mult
 
-	# Apply Scouting terrain slowdown reduction
+	# Apply Scouting terrain slowdown reduction (aligned with CampaignTerrain thresholds 4.2 / 0.58, CMP-09)
 	var eff_terrain_mult: float = terrain_mult
 	if eff_terrain_mult < 1.0:
 		var slow_red: float = float(mods.get("terrain_slowdown_reduction", 0.0))
 		if not terrain_feat.is_empty():
 			var biome: String = String(terrain_feat.get("biome", "temperate"))
-			if float(terrain_feat.get("height", 0.0)) > 4.6 or float(terrain_feat.get("forest_density", 0.0)) > 0.62:
+			var on_rd: bool = bool(terrain_feat.get("on_road", false))
+			if float(terrain_feat.get("height", 0.0)) > 4.2 or (float(terrain_feat.get("forest_density", 0.0)) > 0.58 and not on_rd):
 				slow_red += float(mods.get("mountain_forest_reduction", 0.0))
 			if biome == "snow" or biome == "desert":
 				slow_red += float(mods.get("snow_desert_reduction", 0.0))

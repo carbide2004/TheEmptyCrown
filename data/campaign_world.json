@@ -141,15 +141,15 @@
     "ashland": [
       {
         "unit_id": "ashland_tribesman",
-        "count": 10
+        "count": 8
       },
       {
         "unit_id": "ashland_skirmisher",
-        "count": 7
+        "count": 4
       },
       {
         "unit_id": "ashland_horseman",
-        "count": 3
+        "count": 1
       }
     ],
     "solari": [
@@ -1592,8 +1592,8 @@
       "color_hex": "#5C636B",
       "ai_tier": 2,
       "spawn_center": [
-        -106.0,
-        92.0
+        -104.0,
+        82.0
       ],
       "spawn_radius": 38.0,
       "patrol_radius": 26.0,
@@ -1993,7 +1993,7 @@
       "preferred_goods": [
         "ashland_wool",
         "ashland_leather",
-        "riding_horse"
+        "dried_meat"
       ],
       "guard_pool": [
         {
