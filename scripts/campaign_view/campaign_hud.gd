@@ -29,9 +29,12 @@ signal tutorial_toggle_requested()
 signal tutorial_helper_requested(action_id: String)
 signal tutorial_finished(track: String)
 signal bounty_abandon_requested()
+signal kingdom_modal_requested(tab: String)
 
 var party_modal: CampaignPartyModal
 var character_modal: CampaignCharacterModal
+var kingdom_modal: CampaignKingdomModal
+var _lbl_standing: Label
 var settlement_modal: CampaignSettlementModal
 var battle_group_modal: CampaignBattleGroupModal
 var tutorial_panel: TutorialGuidePanel
@@ -59,6 +62,7 @@ var _bounty_abandon_armed: bool = false
 var _event_vbox: VBoxContainer
 var _log_scroll: ScrollContainer
 var _minimap: CampaignMinimapWidget
+var _callout_wrap: CenterContainer
 var _callout_panel: PanelContainer
 var _lbl_callout: Label
 var _callout_timer: float = 0.0
@@ -97,6 +101,8 @@ func _process(delta: float) -> void:
 		_callout_timer -= delta
 		if _callout_timer <= 0.0 and _callout_panel != null:
 			_callout_panel.visible = false
+	if _callout_wrap != null and _callout_panel != null and _callout_panel.visible:
+		_callout_wrap.offset_top = 12.0 if is_any_modal_open() else 74.0
 
 
 func is_debrief_open() -> bool:
@@ -144,6 +150,7 @@ func is_any_modal_open() -> bool:
 	return (
 		(party_modal != null and party_modal.visible)
 		or (character_modal != null and character_modal.visible)
+		or (kingdom_modal != null and kingdom_modal.visible)
 		or (settlement_modal != null and settlement_modal.visible)
 		or (battle_group_modal != null and battle_group_modal.visible)
 		or (_debrief_backdrop != null and _debrief_backdrop.visible)
@@ -160,6 +167,16 @@ func toggle_controls_hint() -> void:
 func _set_stat(lbl: Label, text: String, tip: String) -> void:
 	lbl.text = text
 	lbl.tooltip_text = tip
+
+
+func is_callout_visible() -> bool:
+	return _callout_panel != null and _callout_panel.visible
+
+
+func dismiss_callout() -> void:
+	_callout_timer = 0.0
+	if _callout_panel != null:
+		_callout_panel.visible = false
 
 
 func show_callout(text: String, color: Color = UITheme.GOLD, duration: float = 3.0) -> void:
@@ -211,6 +228,7 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 	var pay_days: int = campaign.get_days_until_payroll()
 	_set_stat(_lbl_payroll, "发饷 %d 天后 · %d 金" % [pay_days, wage], "每 7 天自动支付全军周薪；金币不足会拖欠，士气骤降")
 	_lbl_payroll.add_theme_color_override("font_color", Color(0.98, 0.45, 0.35) if wage > p.gold else UITheme.TEXT_DIM)
+	_refresh_standing_label(campaign)
 
 	_btn_pause.text = "▶ 继续" if campaign.time_paused else "暂停"
 	_btn_speed.text = "2.5x" if campaign.time_speed > 1.5 else "1.0x"
@@ -352,6 +370,8 @@ func show_post_battle_debrief(debrief: Dictionary) -> void:
 	var bmsg: String = String(debrief.get("bounty_msg", ""))
 	if not bmsg.is_empty():
 		summary_lines += "\n" + bmsg
+	for note_var in (debrief.get("kingdom_notes", []) as Array):
+		summary_lines += "\n⚑ " + String(note_var)
 	if bool(debrief.get("is_allied_battle", false)):
 		var aid_msg: String = String(debrief.get("aid_msg_zh", ""))
 		var ally_n: String = String(debrief.get("ally_name_zh", "友军"))
@@ -444,6 +464,12 @@ func _build_ui() -> void:
 	character_modal.closed.connect(func() -> void: modal_state_changed.emit())
 	character_modal.open_party_requested.connect(func() -> void: party_modal_requested.emit())
 	_root.add_child(character_modal)
+
+	kingdom_modal = CampaignKingdomModal.new()
+	kingdom_modal.name = "CampaignKingdomModal"
+	kingdom_modal.state_changed.connect(func() -> void: modal_state_changed.emit())
+	kingdom_modal.closed.connect(func() -> void: modal_state_changed.emit())
+	_root.add_child(kingdom_modal)
 
 	settlement_modal = CampaignSettlementModal.new()
 	settlement_modal.name = "CampaignSettlementModal"
@@ -555,7 +581,10 @@ func _build_top_bar() -> void:
 
 	_lbl_payroll = UITheme.make_label("发饷", 12, UITheme.TEXT_DIM)
 	hb.add_child(_lbl_payroll)
-	for stat_lbl in [_lbl_gold, _lbl_food, _lbl_weight, _lbl_morale, _lbl_party, _lbl_payroll]:
+
+	_lbl_standing = UITheme.make_label("自由佣兵团", 13, UITheme.GOLD)
+	hb.add_child(_lbl_standing)
+	for stat_lbl in [_lbl_gold, _lbl_food, _lbl_weight, _lbl_morale, _lbl_party, _lbl_payroll, _lbl_standing]:
 		(stat_lbl as Label).mouse_filter = Control.MOUSE_FILTER_PASS
 
 
@@ -620,17 +649,23 @@ func _build_callout_banner() -> void:
 	callout_layer.layer = 14
 	add_child(callout_layer)
 
-	var cwrap: CenterContainer = CenterContainer.new()
-	cwrap.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	cwrap.offset_top = 112.0
-	cwrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	callout_layer.add_child(cwrap)
+	_callout_wrap = CenterContainer.new()
+	_callout_wrap.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_callout_wrap.offset_top = 74.0
+	_callout_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	callout_layer.add_child(_callout_wrap)
 
 	_callout_panel = PanelContainer.new()
 	_callout_panel.visible = false
 	_callout_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 2, 5, 16.0, 7.0))
-	_callout_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cwrap.add_child(_callout_panel)
+	_callout_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_callout_panel.tooltip_text = "点击或按 Esc 关闭"
+	_callout_panel.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
+			dismiss_callout()
+			_callout_panel.accept_event()
+	)
+	_callout_wrap.add_child(_callout_panel)
 
 	_lbl_callout = UITheme.make_label("", 15, UITheme.GOLD)
 	_lbl_callout.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -696,6 +731,16 @@ func _build_bottom_dock() -> void:
 	_btn_character = UITheme.make_button("角色技能 (C)", Vector2(128.0, 38.0), 13)
 	_btn_character.pressed.connect(func() -> void: character_modal_requested.emit(""))
 	btn_hb.add_child(_btn_character)
+
+	var btn_kingdom: Button = UITheme.make_button("王国 (K)", Vector2(92.0, 38.0), 13)
+	btn_kingdom.tooltip_text = "六国战局、你的身份（雇佣兵/封臣）、俘虏的领主"
+	btn_kingdom.pressed.connect(func() -> void: kingdom_modal_requested.emit(CampaignKingdomModal.TAB_REALM))
+	btn_hb.add_child(btn_kingdom)
+
+	var btn_journal: Button = UITheme.make_button("任务 (J)", Vector2(92.0, 38.0), 13)
+	btn_journal.tooltip_text = "主线「空冕：护冕之路」与进行中的委托"
+	btn_journal.pressed.connect(func() -> void: kingdom_modal_requested.emit(CampaignKingdomModal.TAB_JOURNAL))
+	btn_hb.add_child(btn_journal)
 
 	var btn_focus: Button = UITheme.make_button("回中视角 (F)", Vector2(114.0, 38.0), 12)
 	btn_focus.pressed.connect(func() -> void: focus_player_requested.emit())
@@ -1039,3 +1084,28 @@ class CampaignMinimapWidget extends Control:
 		var u: float = (xz.x + _half_x) / (2.0 * _half_x)
 		var v: float = (xz.y + _half_z) / (2.0 * _half_z)
 		return Vector2(clampf(u, 0.0, 1.0) * size.x, clampf(v, 0.0, 1.0) * size.y)
+
+
+func _refresh_standing_label(campaign: CampaignWorld) -> void:
+	if _lbl_standing == null:
+		return
+	var dip: CampaignDiplomacy = campaign.diplomacy
+	var label: String = dip.get_status_label_zh(campaign.registry)
+	var tip: PackedStringArray = PackedStringArray()
+	var at_war: bool = false
+	if dip.player_status == "free":
+		tip.append("声望 %d：声望 %d 可受雇于交战王国，%d 且关系 %d 可宣誓成为封臣" % [
+			campaign.player.renown, int(dip.rank_cfg("mercenary").get("min_renown", 40)),
+			int(dip.rank_cfg("vassal").get("min_renown", 150)), int(dip.rank_cfg("vassal").get("min_relation", 20))])
+	else:
+		var enemies: PackedStringArray = PackedStringArray()
+		for e in dip.get_enemies(dip.player_liege):
+			enemies.append(String(campaign.registry.get_faction(e).get("name_zh", e)))
+		at_war = not enemies.is_empty()
+		label += " · 战功 %d" % dip.merit
+		tip.append("敌国：%s" % ("、".join(enemies) if at_war else "无（和平）"))
+	if not dip.captive_lords.is_empty():
+		label += " · 俘领主 %d" % dip.captive_lords.size()
+	tip.append("按 K 查看王国局势、J 查看任务日志")
+	_set_stat(_lbl_standing, label, "\n".join(tip))
+	_lbl_standing.add_theme_color_override("font_color", Color(0.98, 0.62, 0.48) if at_war else UITheme.GOLD)

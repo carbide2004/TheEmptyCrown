@@ -90,8 +90,10 @@ func _ready() -> void:
 		hud.show_callout("⚠ 主存档损坏或缺失，已自动从上一版备份 (.bak) 恢复战役进度！", Color(0.98, 0.78, 0.36), 4.8)
 	elif GameSession.tutorial.active and GameSession.tutorial.track == "campaign":
 		hud.show_callout("新手引导已开启！跟随右上角目标一步步熟悉大世界战役操作。", Color(0.66, 0.96, 0.68), 4.0)
-	else:
-		hud.show_callout("欢迎来到《空冕》六国沙盘！右键行军/访城/追击，左键拖拽或 Q/E 旋转地图。", UITheme.GOLD, 4.2)
+	elif not campaign.welcome_shown:
+		# Shown once per campaign (saved), dismissable with Esc or a click
+		campaign.welcome_shown = true
+		hud.show_callout("欢迎来到《空冕》六国沙盘！右键行军/访城/追击，左键拖拽或 Q/E 旋转地图。（Esc / 点击关闭）", UITheme.GOLD, 8.0)
 
 
 func _notification(what: int) -> void:
@@ -207,6 +209,7 @@ func _setup_scene_nodes() -> void:
 	hud.camp_toggled.connect(_on_camp_toggled)
 	hud.stop_rest_requested.connect(_on_stop_rest_requested)
 	hud.party_modal_requested.connect(_open_party_modal)
+	hud.kingdom_modal_requested.connect(_open_kingdom_modal)
 	hud.character_modal_requested.connect(_open_character_modal)
 	hud.focus_player_requested.connect(_focus_on_player)
 	hud.save_requested.connect(_on_save_requested)
@@ -308,6 +311,14 @@ func _unhandled_input(event: InputEvent) -> void:
 					_open_character_modal("")
 				elif not hud.is_any_modal_open():
 					_open_character_modal("")
+			KEY_K, KEY_J:
+				var want_tab: String = CampaignKingdomModal.TAB_REALM if kev.keycode == KEY_K else CampaignKingdomModal.TAB_JOURNAL
+				if hud.kingdom_modal.visible and hud.kingdom_modal.current_tab() == want_tab:
+					hud.kingdom_modal.close_modal()
+				elif hud.kingdom_modal.visible:
+					hud.kingdom_modal.open_modal(campaign, want_tab)
+				elif not hud.is_any_modal_open():
+					_open_kingdom_modal(want_tab)
 			KEY_F:
 				if not hud.is_any_modal_open():
 					_focus_on_player()
@@ -317,12 +328,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_H:
 				hud.toggle_controls_hint()
 			KEY_ESCAPE:
-				if hud.is_save_confirm_open():
+				if hud.is_callout_visible():
+					hud.dismiss_callout()
+				elif hud.is_save_confirm_open():
 					hud.close_tutorial_save_confirm()
 				elif hud.party_modal.visible:
 					hud.party_modal.close_modal()
 				elif hud.character_modal.visible:
 					hud.character_modal.close_modal()
+				elif hud.kingdom_modal.visible:
+					hud.kingdom_modal.close_modal()
 				elif hud.settlement_modal.visible:
 					hud.settlement_modal.close_modal()
 				elif hud.is_debrief_open():
@@ -336,7 +351,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
-			_handle_order_click(mb.position)
+			_handle_order_click(mb.position, mb.ctrl_pressed)
 		elif mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
 			# Short left-click that began on the map (not HUD) without rotating drag stops the warband cleanly
 			if cam_rig.consume_lmb_map_click():
@@ -345,7 +360,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				campaign.stop_resting()
 
 
-func _handle_order_click(screen_pos: Vector2) -> void:
+func _handle_order_click(screen_pos: Vector2, force_attack: bool = false) -> void:
 	# Closest screen-space hit among spotted battles, bandits, allies, and settlements,
 	# with a gentle priority bias toward active battles/bandits when overlapping tightly.
 	var vision_r: float = campaign.get_player_vision_radius()
@@ -407,6 +422,21 @@ func _handle_order_click(screen_pos: Vector2) -> void:
 			hud.show_callout("火速驰援：%s 正在激战中！" % picked_ally.name_zh, Color(0.58, 0.94, 0.86), 2.4)
 			_check_pending_campaign_triggers()
 			return
+		# Hostile lord / caravan (or Ctrl+right-click on a neutral): intercept and attack
+		var hostile_p: bool = campaign.is_party_hostile_to_player(picked_ally)
+		if hostile_p or force_attack:
+			var ir: Dictionary = campaign.order_intercept_party(picked_ally.id, force_attack)
+			if bool(ir.get("ok", false)) and not bool(ir.get("needs_force", false)):
+				hud.show_callout("⚔ 截击：%s（%d 人）%s" % [
+					picked_ally.name_zh, picked_ally.get_total_troops() + picked_ally.get_living_heroes().size(),
+					"" if hostile_p else " — 强行攻击中立方！"
+				], Color(1.0, 0.52, 0.40), 2.4)
+				_report_tutorial_action("camp_march")
+				_check_pending_campaign_triggers()
+				return
+			hud.show_callout(String(ir.get("reason", "无法攻击该目标")), Color(1.0, 0.70, 0.45), 3.2)
+			if hostile_p:
+				return
 		campaign.order_follow_party(picked_ally.id)
 		_report_tutorial_action("camp_march")
 		var fdef: Dictionary = campaign.registry.get_faction(picked_ally.faction_id)
@@ -414,8 +444,9 @@ func _handle_order_click(screen_pos: Vector2) -> void:
 		var rel: int = campaign.get_faction_relation(picked_ally.faction_id)
 		if picked_ally.kind == "lord":
 			var st_zh: String = "追剿盗匪中" if picked_ally.ai_state == "hunt" else ("回城补员中" if picked_ally.ai_state == "replenish" else "巡防领地中")
-			hud.show_callout("▲ 跟随 %s [%s · 关系 %+d] — 兵力 %d 人（%s）" % [
-				picked_ally.name_zh, fname, rel, picked_ally.get_total_troops() + picked_ally.get_living_heroes().size(), st_zh
+			hud.show_callout("▲ 跟随 %s [%s · 关系 %+d] — 兵力 %d 人（%s）%s" % [
+				picked_ally.name_zh, fname, rel, picked_ally.get_total_troops() + picked_ally.get_living_heroes().size(), st_zh,
+				"" if picked_ally.faction_id == campaign.diplomacy.player_liege else "  · Ctrl+右键 强行攻击"
 			], Color(0.76, 0.90, 0.98), 3.0)
 		else:
 			var dst: CampaignSettlement = campaign.get_settlement(picked_ally.caravan_dest_id)
@@ -500,7 +531,7 @@ func _check_pending_campaign_triggers() -> void:
 			return
 		campaign.pending_join_battle_id = ""
 	if not campaign.pending_encounter_bandit_id.is_empty():
-		var b: CampaignParty = campaign.get_bandit(campaign.pending_encounter_bandit_id)
+		var b: CampaignParty = campaign.get_ai_party(campaign.pending_encounter_bandit_id)
 		if b != null:
 			hud.battle_group_modal.open_encounter(campaign, b, _unit_textures)
 			_report_tutorial_action("camp_intercept")
@@ -511,6 +542,7 @@ func _check_pending_campaign_triggers() -> void:
 		var s: CampaignSettlement = campaign.get_settlement(campaign.pending_settlement_id)
 		campaign.pending_settlement_id = ""
 		if s != null:
+			campaign.notify_settlement_entered(s.id)
 			hud.settlement_modal.open_for_settlement(campaign, s, _unit_textures)
 			_report_tutorial_action("camp_settlement")
 			hud.sync_tutorial_overlay()
@@ -861,12 +893,18 @@ func _sync_lord_tokens(_delta: float, vision_radius_override: float = -1.0, refr
 
 		if refresh_meta or newly_created or became_visible:
 			var fcol: Color = _get_faction_label_color(l.faction_id)
-			lbl.modulate = Color(1.0, 0.72, 0.34) if l.is_in_overworld_battle() else fcol
+			var l_hostile: bool = campaign.is_party_hostile_to_player(l)
+			lbl.modulate = Color(1.0, 0.72, 0.34) if l.is_in_overworld_battle() else (Color(1.0, 0.40, 0.34) if l_hostile else fcol)
 			var tag: String = ""
 			if l.is_in_overworld_battle():
 				tag = " [交战中!]"
+			elif l.ai_state == "hunt" and l.target_party_id == "player":
+				tag = " [追击你!]"
 			elif l.ai_state == "hunt":
-				tag = " [清匪]"
+				var hunted: CampaignParty = campaign.get_ai_party(l.target_party_id)
+				tag = " [征讨]" if hunted != null and hunted.kind != "bandit" else " [清匪]"
+			elif l_hostile:
+				tag = " [敌]"
 			elif l.ai_state == "replenish":
 				tag = " [补员]"
 			var next_txt: String = "▲ %s (%d)%s" % [l.name_zh, l.get_total_troops() + l.get_living_heroes().size(), tag]
@@ -904,8 +942,11 @@ func _sync_caravan_tokens(_delta: float, vision_radius_override: float = -1.0, r
 				tag = " [遇袭求援!]"
 				lbl.modulate = Color(1.0, 0.45, 0.34)
 			elif c.ai_state == "flee":
-				tag = " [躲避盗匪]"
+				tag = " [躲避敌袭]"
 				lbl.modulate = Color(1.0, 0.78, 0.42)
+			elif campaign.is_party_hostile_to_player(c):
+				tag = " [敌国商队]"
+				lbl.modulate = Color(1.0, 0.46, 0.38)
 			elif c.rest_timer_hours > 0.0:
 				tag = " [市集装卸]"
 				lbl.modulate = Color(0.92, 0.88, 0.72)
@@ -1089,6 +1130,11 @@ func _open_party_modal() -> void:
 	hud.sync_tutorial_overlay()
 
 
+func _open_kingdom_modal(tab: String = CampaignKingdomModal.TAB_REALM) -> void:
+	campaign.stop_player()
+	hud.kingdom_modal.open_modal(campaign, tab)
+
+
 func _open_character_modal(hero_id: String = "") -> void:
 	campaign.stop_player()
 	hud.character_modal.open_modal(campaign, _unit_textures, hero_id)
@@ -1176,7 +1222,7 @@ func _on_encounter_fight(
 	hero_ids: Array[String] = [],
 	commander_hero_id: String = ""
 ) -> void:
-	var b: CampaignParty = campaign.get_bandit(bandit_id)
+	var b: CampaignParty = campaign.get_ai_party(bandit_id)
 	var enemy_name: String = b.name_zh if b != null else "盗匪"
 	var use_explicit: bool = (not hero_ids.is_empty() or not commander_hero_id.is_empty() or not groups.is_empty())
 	var setup: BattleSetup = campaign.prepare_encounter_battle(bandit_id, groups, hero_ids, commander_hero_id, use_explicit)
@@ -1214,7 +1260,7 @@ func _on_encounter_auto_resolve(
 	var use_explicit: bool = (not hero_ids.is_empty() or not commander_hero_id.is_empty() or not groups.is_empty())
 	var debrief: Dictionary = campaign.resolve_auto_battle(bandit_id, groups, hero_ids, commander_hero_id, use_explicit)
 	if debrief.is_empty():
-		if campaign.get_bandit(bandit_id) == null:
+		if campaign.get_ai_party(bandit_id) == null:
 			campaign.pending_encounter_bandit_id = ""
 			hud.battle_group_modal.close_modal()
 		hud.show_callout("⚠ 无法自动结算（请确保敌军有效且至少编入 1 名英雄或 1 支健康部队）", Color(0.98, 0.48, 0.38), 2.6)
@@ -1241,7 +1287,7 @@ func _on_encounter_rearguard(bandit_id: String) -> void:
 		hud.battle_group_modal.close_modal()
 		hud.show_callout("留下 %d 人断后，主力已脱离追击" % int(res.get("lost", 0)), Color(0.98, 0.70, 0.42), 2.6)
 	else:
-		if campaign.get_bandit(bandit_id) == null:
+		if campaign.get_ai_party(bandit_id) == null:
 			campaign.pending_encounter_bandit_id = ""
 			hud.battle_group_modal.close_modal()
 		hud.show_callout("⚠ %s" % String(res.get("msg", "无法留下断后")), Color(0.98, 0.48, 0.38), 2.6)

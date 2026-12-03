@@ -54,6 +54,11 @@ var _lbl_odds_ours: Label
 var _lbl_odds_theirs: Label
 var _lbl_odds_verdict: Label
 var _lbl_retreat_info: Label
+var _side_choice_box: HBoxContainer
+var _btn_side_a: Button
+var _btn_side_b: Button
+var _lbl_side_note: Label
+var _join_blocked_reason: String = ""
 
 
 func _ready() -> void:
@@ -83,6 +88,7 @@ func open_join_battle(campaign: CampaignWorld, ob: OverworldBattle, unit_texture
 	_campaign = campaign
 	_bandit = null
 	_overworld_battle = ob
+	campaign.join_side_override = ""
 	_unit_textures = unit_textures
 	_max_squads = campaign.get_max_battle_squads()
 	_max_heroes = campaign.get_max_deployed_heroes()
@@ -186,6 +192,30 @@ func _build_ui() -> void:
 	_lbl_enemy_intel = UITheme.make_label("", 13, Color(0.96, 0.78, 0.70))
 	_lbl_enemy_intel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	intel_vb.add_child(_lbl_enemy_intel)
+
+	# Kingdom battles between two realms the player is neutral to: pick a side (attacking the other costs relation)
+	_side_choice_box = HBoxContainer.new()
+	_side_choice_box.add_theme_constant_override("separation", 8)
+	_side_choice_box.visible = false
+	intel_vb.add_child(_side_choice_box)
+	_lbl_side_note = UITheme.make_label("选择助战一方：", 13, UITheme.GOLD)
+	_side_choice_box.add_child(_lbl_side_note)
+	_btn_side_a = UITheme.make_button("助 A 方", Vector2(200.0, 30.0), 13)
+	_btn_side_a.toggle_mode = true
+	_btn_side_a.pressed.connect(func() -> void:
+		if _campaign != null:
+			_campaign.join_side_override = "a"
+			_refresh()
+	)
+	_side_choice_box.add_child(_btn_side_a)
+	_btn_side_b = UITheme.make_button("助 B 方", Vector2(200.0, 30.0), 13)
+	_btn_side_b.toggle_mode = true
+	_btn_side_b.pressed.connect(func() -> void:
+		if _campaign != null:
+			_campaign.join_side_override = "b"
+			_refresh()
+	)
+	_side_choice_box.add_child(_btn_side_b)
 
 	_lbl_terrain_intel = UITheme.make_label("", 12, Color(0.76, 0.88, 0.80))
 	intel_vb.add_child(_lbl_terrain_intel)
@@ -367,9 +397,26 @@ func _refresh() -> void:
 		_btn_auto.text = "坐镇助战 · 自动结算"
 		_btn_fight.text = "亲自率军助战 · 进入 3D 战场！"
 
+		var j_info: Dictionary = _campaign.get_join_side_info(_overworld_battle)
+		var my_side: String = String(j_info.get("side", ""))
+		var needs_choice: bool = bool(j_info.get("needs_choice", false))
+		_join_blocked_reason = "" if bool(j_info.get("can_join", true)) else String(j_info.get("reason", "无法介入"))
+		if my_side.is_empty() and (_campaign.join_side_override == "a" or _campaign.join_side_override == "b"):
+			my_side = _campaign.join_side_override
+		_side_choice_box.visible = needs_choice
+		if needs_choice:
+			_btn_side_a.text = "助 %s" % String(j_info.get("label_a", "A 方")).left(16)
+			_btn_side_b.text = "助 %s" % String(j_info.get("label_b", "B 方")).left(16)
+			_btn_side_a.button_pressed = my_side == "a"
+			_btn_side_b.button_pressed = my_side == "b"
+			_lbl_side_note.text = "两国交战，与你无涉——选择助战一方（攻击另一方将损害关系）：" if my_side.is_empty() else "已选择阵营："
+			if my_side.is_empty():
+				_join_blocked_reason = "请先选择助战一方"
+		var my_ids: Array[String] = _overworld_battle.side_b_ids if my_side == "b" else _overworld_battle.side_a_ids
+		var foe_ids: Array[String] = _overworld_battle.side_a_ids if my_side == "b" else _overworld_battle.side_b_ids
 		var ally_parts: PackedStringArray = PackedStringArray()
 		var ally_str: float = 0.0
-		for aid in _overworld_battle.side_a_ids:
+		for aid in my_ids:
 			var ap: CampaignParty = _campaign.get_ai_party(aid)
 			if ap == null or not ap.is_active_on_map():
 				continue
@@ -383,8 +430,13 @@ func _refresh() -> void:
 
 		var e_parts_j: PackedStringArray = PackedStringArray()
 		var e_str_j: float = 0.0
-		for bid in _overworld_battle.side_b_ids:
+		var neutral_foes: PackedStringArray = PackedStringArray()
+		for bid in foe_ids:
 			var ep: CampaignParty = _campaign.get_ai_party(bid)
+			if ep != null and not _campaign.is_party_hostile_to_player(ep):
+				var fz: String = String(_campaign.registry.get_faction(ep.faction_id).get("name_zh", ep.faction_id))
+				if not neutral_foes.has(fz):
+					neutral_foes.append(fz)
 			if ep == null or not ep.is_active_on_map():
 				continue
 			e_str_j += ep.get_combat_strength(reg, _campaign.hero_rules)
@@ -393,10 +445,16 @@ func _refresh() -> void:
 		var combined_str: float = deployed_str + ally_str
 		_set_odds(combined_str, e_str_j, "我方 %.0f + 友军 %.0f" % [deployed_str, ally_str])
 		_lbl_enemy_intel.text = "敌军：%s" % "、".join(e_parts_j)
+		if not neutral_foes.is_empty():
+			_lbl_enemy_intel.text += "\n⚠ 与%s并无战事：参战将使关系 -%d" % ["、".join(neutral_foes), int(_campaign.diplomacy.cfg("player_hostility").get("attack_neutral_relation_penalty", 25))]
+		if not _join_blocked_reason.is_empty() and not needs_choice:
+			_lbl_enemy_intel.text += "\n%s" % _join_blocked_reason
 		_btn_retreat.disabled = false
 		_btn_rearguard.visible = false
 		_lbl_retreat_info.visible = false
 	else:
+		_join_blocked_reason = ""
+		_side_choice_box.visible = false
 		_lbl_ally_intel.visible = false
 		_btn_auto.text = "坐镇指挥 · 自动结算"
 		_btn_fight.text = "亲自指挥 · 进入 3D 战场！"
@@ -420,6 +478,19 @@ func _refresh() -> void:
 		var cargo_preview: String = _campaign.format_party_inventory_preview(_bandit, 3)
 		var cargo_tag: String = ("   |   携带物资：%s" % cargo_preview) if not cargo_preview.is_empty() else ""
 		_lbl_enemy_intel.text = "敌军构成：%s%s%s" % ["、".join(e_parts), pris_tag, cargo_tag]
+		if _bandit.kind == "lord" or _bandit.kind == "caravan":
+			var fdef_e: Dictionary = reg.get_faction(_bandit.faction_id)
+			var stance: String = "敌对" if _campaign.is_party_hostile_to_player(_bandit) else "中立"
+			_lbl_title.text = "遭遇 %s · %s（%d 人）" % [String(fdef_e.get("name_zh", _bandit.faction_id)), _bandit.name_zh, enemy_total_n]
+			if stance == "中立":
+				_lbl_enemy_intel.text += "\n⚠ 强行攻击中立方：%s关系 -%d，可能被视为敌人。可选择撤离以避免冲突。" % [
+					String(fdef_e.get("name_zh", "")), int(_campaign.diplomacy.cfg("player_hostility").get("attack_neutral_relation_penalty", 25))
+				]
+			elif _bandit.kind == "lord" and _campaign.diplomacy.player_status == "vassal":
+				_lbl_enemy_intel.text += "\n★ 击败领主有机会将其俘虏（索取赎金或释放换取好感）"
+		elif _bandit.kind == "militia":
+			_lbl_title.text = "劫掠村庄：%s（%d 人）" % [_bandit.name_zh, enemy_total_n]
+			_btn_retreat.text = "放弃劫掠"
 
 	if _lbl_groups_header != null:
 		var hk_start: int = _deployed_hero_ids.size() + 1
@@ -469,7 +540,7 @@ func _refresh() -> void:
 	]
 	_lbl_deploy_summary.add_theme_color_override("font_color", Color(0.98, 0.74, 0.34) if reserve_n > 0 else UITheme.GOLD)
 
-	var can_start: bool = (not _groups.is_empty() or not _deployed_hero_ids.is_empty())
+	var can_start: bool = (not _groups.is_empty() or not _deployed_hero_ids.is_empty()) and _join_blocked_reason.is_empty()
 	_btn_fight.disabled = not can_start
 	_btn_auto.disabled = not can_start
 
