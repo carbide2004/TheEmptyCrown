@@ -150,7 +150,10 @@ static func load_ai_profile_by_tier(tier: int) -> Dictionary:
 	if not FileAccess.file_exists(AI_PROFILES_PATH):
 		return {}
 	var root: Dictionary = _load_json_dict(AI_PROFILES_PATH)
-	return _find_ai_profile_by_tier(root.get("ai_profiles", {}) as Dictionary, tier)
+	var profiles_var: Variant = root.get("ai_profiles", {})
+	if not (profiles_var is Dictionary):
+		return {}
+	return _find_ai_profile_by_tier(profiles_var as Dictionary, tier)
 
 
 static func _find_ai_profile_by_tier(profiles: Dictionary, tier: int) -> Dictionary:

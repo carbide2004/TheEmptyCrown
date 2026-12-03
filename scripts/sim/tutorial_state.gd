@@ -392,7 +392,7 @@ func report_action(action_id: String) -> Dictionary:
 		step_index = get_battle_steps().size() - 1 # battle_victory
 		if not bool(completed_steps.get("battle_victory", false)):
 			completed_steps["battle_victory"] = true
-			current_sub_hint = "教程完成！战役中点「返回大地图」结算战果。" if flow_mode == "full" else "教程完成！点击右上角「主菜单」（或结算窗口的「返回主菜单」）回到主界面。"
+			current_sub_hint = "教程完成！战役中点「返回大地图」结算战果。" if awaiting_campaign_debrief else "教程完成！点击右上角「主菜单」（或结算窗口的「返回主菜单」）回到主界面。"
 			battle_tutorial_done = true
 			save_prefs()
 			out["matched"] = true

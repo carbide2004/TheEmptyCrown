@@ -574,11 +574,13 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 	var is_snow: bool = terrain.is_snow_biome
 	var is_desert: bool = terrain.is_desert_biome
 	var sq_order: int = sq.order
+	var sq_fire_at_will: bool = sq.fire_at_will
 	var is_routing_sq: bool = (sq_order == SquadSim.Order.ROUTING)
 	var is_attack_or_charge: bool = (sq_order == SquadSim.Order.ATTACK_SQUAD or sq_order == SquadSim.Order.CHARGE)
 	var is_charge_order: bool = (sq_order == SquadSim.Order.CHARGE)
 	var soldier_radius: float = 0.72 if is_mounted_unit else 0.44
-	var melee_detect_radius: float = maxf(3.4, atk_range + 1.4) if not is_ranged_unit else (13.5 if is_horse_archer_unit else 3.2)
+	var ha_kiting_active: bool = is_horse_archer_unit and sq_order == SquadSim.Order.ATTACK_SQUAD and sq_fire_at_will and sq.has_ammo()
+	var melee_detect_radius: float = maxf(3.4, atk_range + 1.4) if not is_ranged_unit else (13.5 if ha_kiting_active else (3.6 if is_horse_archer_unit else 3.2))
 	var melee_reach: float = (atk_range if not is_ranged_unit else 1.85) + soldier_radius + 0.45
 	var base_squad_speed: float = base_speed * squad_speed_mult
 	var vel_lerp_t: float = minf(1.0, dt * (5.5 if is_mounted_unit else 9.0))
@@ -596,7 +598,6 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 	var ha_team_sign: float = 1.0 if sq.team == 0 else -1.0
 	var ha_opt_r: float = clampf(atk_range * 0.62, 17.0, 26.0)
 	var sq_team: int = sq.team
-	var sq_fire_at_will: bool = sq.fire_at_will
 	var sq_target_pos: Vector2 = sq.target_pos
 	var sq_target_facing: Vector2 = sq.target_facing
 
@@ -1033,48 +1034,6 @@ static func _apply_team_modifiers_to_unit_def(base_def: Dictionary, tmod: Dictio
 		u["thrown_armor_pierce"] = clampf(float(u.get("thrown_armor_pierce", 0.40)) + float(tmod.get("ranged_ap_add", 0.0)), 0.0, 0.85)
 		u["ranged_high_ground_mult"] = float(tmod.get("ranged_high_ground_mult", 1.0))
 	return u
-
-
-func _apply_soldier_motion(s: SoldierSim, dt: float, is_mounted_unit: bool) -> void:
-	var raw_next: Vector2 = terrain.clamp_position(s.pos + (s.vel + s.knockback) * dt, 2.5)
-	var next_pos: Vector2 = raw_next
-	if siege_layout != null:
-		next_pos = siege_layout.resolve_movement(s.pos, raw_next, is_mounted_unit)
-		if absf(next_pos.x - raw_next.x) > 0.01:
-			s.vel.x *= 0.2
-		if absf(next_pos.y - raw_next.y) > 0.01:
-			s.vel.y *= 0.2
-	s.pos = next_pos
-	s.knockback = s.knockback.lerp(Vector2.ZERO, minf(1.0, dt * 6.5))
-
-
-func _step_soldier_facing(
-	s: SoldierSim,
-	sq: SquadSim,
-	dt: float,
-	desired_facing: Vector2,
-	engaging_close: bool,
-	nearest_enemy: SoldierSim,
-	dist_to_nearest: float,
-	melee_reach: float
-) -> void:
-	var target_face: Vector2 = desired_facing
-	if s.vel.length() > 0.75 and not engaging_close:
-		target_face = s.vel.normalized()
-	elif nearest_enemy != null and dist_to_nearest < 4.5:
-		var to_near: Vector2 = (nearest_enemy.pos - s.pos).normalized()
-		var allow_turn: bool = (
-			sq.order == SquadSim.Order.ATTACK_SQUAD
-			or sq.order == SquadSim.Order.CHARGE
-			or dist_to_nearest <= melee_reach
-			or s.facing.dot(to_near) >= -0.15
-		)
-		if allow_turn:
-			target_face = to_near
-	if target_face.length_squared() > 0.001:
-		var turn_rate: float = 1.65 if sq.formation_id == "shield_wall" else (3.0 if s.mounted else 3.4)
-		var max_step: float = turn_rate * dt
-		s.facing = s.facing.rotated(clampf(s.facing.angle_to(target_face.normalized()), -max_step, max_step)).normalized()
 
 
 func _step_soldier_charge_momentum(

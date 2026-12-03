@@ -65,10 +65,6 @@ func rebuild(soldiers: Array[SoldierSim]) -> void:
 			b1.append(s)
 
 
-func pos_to_cell(p: Vector2) -> Vector2i:
-	return Vector2i(int(floor(p.x * INV_CELL_SIZE)), int(floor(p.y * INV_CELL_SIZE)))
-
-
 func compute_separation(s: SoldierSim) -> Vector2:
 	var push_x: float = 0.0
 	var push_z: float = 0.0
@@ -98,10 +94,19 @@ func compute_separation(s: SoldierSim) -> Vector2:
 				var min_d: float = r_self + (0.72 if o.mounted else 0.44)
 				var dist2: float = dx * dx + dz * dz
 				if dist2 < min_d * min_d:
-					var dist: float = sqrt(maxf(0.0001, dist2))
-					var scale: float = ((min_d - dist) / min_d) * (3.2 if o.team == self_team else 2.2) / dist
-					push_x += dx * scale
-					push_z += dz * scale
+					var push_mag: float = 3.2 if o.team == self_team else 2.2
+					if dist2 < 0.0001:
+						# Deterministic opposing nudge when two soldiers share the exact coordinate (SIM-10)
+						var h: int = (mini(self_id, o.id) * 37 + maxi(self_id, o.id) * 17) & 255
+						var ang: float = float(h) * (TAU / 256.0)
+						var dir_sign: float = 1.0 if self_id > o.id else -1.0
+						push_x += cos(ang) * dir_sign * push_mag
+						push_z += sin(ang) * dir_sign * push_mag
+					else:
+						var dist: float = sqrt(dist2)
+						var scale: float = ((min_d - dist) / min_d) * push_mag / dist
+						push_x += dx * scale
+						push_z += dz * scale
 	return Vector2(push_x, push_z)
 
 
@@ -212,7 +217,9 @@ func find_nearby_enemies(
 	my_team: int,
 	max_radius: float,
 	exclude_id: int,
-	max_count: int
+	max_count: int,
+	terrain: TerrainHeightField = null,
+	check_siege_wall: bool = false
 ) -> Array[SoldierSim]:
 	var out: Array[SoldierSim] = []
 	if max_count <= 0:
@@ -228,6 +235,8 @@ func find_nearby_enemies(
 	var z0: int = maxi(0, gz - cell_range)
 	var z1: int = mini(GRID_DIM - 1, gz + cell_range)
 	var enemy_cells: Array[Array] = _cells_t1 if my_team == 0 else _cells_t0
+	var filter_wall: bool = check_siege_wall and terrain != null
+	var my_h: float = terrain.get_height(px, pz) if filter_wall else 0.0
 
 	for cz in range(z0, z1 + 1):
 		var row: int = cz * GRID_DIM
@@ -241,6 +250,8 @@ func find_nearby_enemies(
 				var dx: float = px - o.pos.x
 				var dz: float = pz - o.pos.y
 				if dx * dx + dz * dz <= max_r2:
+					if filter_wall and absf(my_h - terrain.get_height(o.pos.x, o.pos.y)) > 2.6:
+						continue
 					out.append(o)
 					if out.size() >= max_count:
 						return out

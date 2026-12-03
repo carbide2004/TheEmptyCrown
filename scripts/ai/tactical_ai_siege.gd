@@ -190,7 +190,7 @@ static func _ensure_keep_guard(world: Variant, intel: AITacticalIntel, siege: Si
 	if threat == null:
 		return
 	var hold_r: float = siege.capture_radius - 2.5
-	for osq in intel.own_all:
+	for osq in intel.team_all:
 		if osq.get_fighting_count() > 0 and osq.get_centroid().distance_to(siege.flag_pos) < hold_r:
 			return # already contested
 	var best: SquadSim = null

@@ -3,7 +3,7 @@ extends RefCounted
 ## Lightweight cross-scene session state bridging Main Menu, Overworld Campaign, and Tactical Battle.
 ## Pure data/reference holder; works cleanly both in interactive Godot scenes and headless tests.
 
-const DEFAULT_SAVE_PATH: String = CampaignWorld.DEFAULT_SAVE_PATH
+const DEFAULT_SAVE_PATH: String = "user://empty_crown_campaign_save.json"
 
 ## "skirmish" | "campaign" | "campaign_battle" | "campaign_return"
 static var mode: String = "skirmish"

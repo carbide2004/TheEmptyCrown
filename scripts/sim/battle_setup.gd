@@ -3,12 +3,21 @@ extends RefCounted
 ## Clean entry contract for launching any Calardia tactical battle.
 ## Designed to accept data from a future Mount & Blade style World Map, custom skirmish, or Siege Assault.
 
+var _syncing_seed: bool = false
 var terrain_seed: int = 104729:
 	set(v):
 		terrain_seed = v
-		if scene_params != null:
+		if not _syncing_seed and scene_params != null:
+			_syncing_seed = true
 			scene_params.seed = v
-var scene_params: BattleSceneParams = BattleSceneParams.new()
+			_syncing_seed = false
+var scene_params: BattleSceneParams = BattleSceneParams.new():
+	set(v):
+		scene_params = v
+		if not _syncing_seed and scene_params != null:
+			_syncing_seed = true
+			terrain_seed = scene_params.seed
+			_syncing_seed = false
 var team_factions: Dictionary = {
 	0: "aurelia",
 	1: "greystone",
@@ -533,13 +542,13 @@ static func _deploy_custom_siege_team(
 		]
 		for i in range(melee.size()):
 			var it: Dictionary = melee[i]
-			setup.add_squad(0, String(it["unit_id"]), int(it["count"]), att_melee_slots[mini(i, att_melee_slots.size() - 1)], facing, bool(it["is_commander"]))
+			setup.add_squad(0, String(it["unit_id"]), int(it["count"]), _siege_slot_pos(att_melee_slots, i, true), facing, bool(it["is_commander"]))
 		for j in range(ranged.size()):
 			var it_r: Dictionary = ranged[j]
-			setup.add_squad(0, String(it_r["unit_id"]), int(it_r["count"]), att_ranged_slots[mini(j, att_ranged_slots.size() - 1)], facing, bool(it_r["is_commander"]), "loose")
+			setup.add_squad(0, String(it_r["unit_id"]), int(it_r["count"]), _siege_slot_pos(att_ranged_slots, j, true), facing, bool(it_r["is_commander"]), "loose")
 		for k in range(mounted_units.size()):
 			var it_c: Dictionary = mounted_units[k]
-			setup.add_squad(0, String(it_c["unit_id"]), int(it_c["count"]), att_mounted_slots[mini(k, att_mounted_slots.size() - 1)], facing, bool(it_c["is_commander"]))
+			setup.add_squad(0, String(it_c["unit_id"]), int(it_c["count"]), _siege_slot_pos(att_mounted_slots, k, true), facing, bool(it_c["is_commander"]))
 	else:
 		var def_ranged_slots: Array[Vector2] = [
 			Vector2(-11.5, -18.0), Vector2(11.5, -18.0), Vector2(-31.0, -18.0),
@@ -555,13 +564,24 @@ static func _deploy_custom_siege_team(
 		]
 		for j in range(ranged.size()):
 			var it_r: Dictionary = ranged[j]
-			setup.add_squad(1, String(it_r["unit_id"]), int(it_r["count"]), def_ranged_slots[mini(j, def_ranged_slots.size() - 1)], facing, bool(it_r["is_commander"]), "line")
+			setup.add_squad(1, String(it_r["unit_id"]), int(it_r["count"]), _siege_slot_pos(def_ranged_slots, j, false), facing, bool(it_r["is_commander"]), "line")
 		for i in range(melee.size()):
 			var it_m: Dictionary = melee[i]
-			setup.add_squad(1, String(it_m["unit_id"]), int(it_m["count"]), def_melee_slots[mini(i, def_melee_slots.size() - 1)], facing, bool(it_m["is_commander"]))
+			setup.add_squad(1, String(it_m["unit_id"]), int(it_m["count"]), _siege_slot_pos(def_melee_slots, i, false), facing, bool(it_m["is_commander"]))
 		for k in range(mounted_units.size()):
 			var it_mc: Dictionary = mounted_units[k]
-			setup.add_squad(1, String(it_mc["unit_id"]), int(it_mc["count"]), def_mounted_slots[mini(k, def_mounted_slots.size() - 1)], facing, bool(it_mc["is_commander"]))
+			setup.add_squad(1, String(it_mc["unit_id"]), int(it_mc["count"]), _siege_slot_pos(def_mounted_slots, k, false), facing, bool(it_mc["is_commander"]))
+
+
+static func _siege_slot_pos(slots: Array[Vector2], idx: int, is_attacker: bool) -> Vector2:
+	## Deterministic stagger when more than slots.size() squads share a siege role (SIM-10).
+	var base: Vector2 = slots[idx % slots.size()]
+	var overflow: int = idx / slots.size()
+	if overflow <= 0:
+		return base
+	var lat_step: float = (4.5 if (idx % 2 == 0) else -4.5) * float(overflow)
+	var depth_step: float = (4.5 if is_attacker else -3.5) * float(overflow)
+	return Vector2(clampf(base.x + lat_step, -36.0, 36.0), clampf(base.y + depth_step, -40.0, 42.0))
 
 
 static func create_campaign_battle(
@@ -583,10 +603,139 @@ static func create_campaign_battle(
 		0: team0_faction,
 		1: team1_faction,
 	}
-	var probe_terrain: TerrainHeightField = TerrainHeightField.new(params.seed, params)
-	_deploy_campaign_field_team(setup, registry, probe_terrain, 0, team0_groups, auto_assign_commander)
-	_deploy_campaign_field_team(setup, registry, probe_terrain, 1, team1_groups, auto_assign_commander)
+	if params.is_siege():
+		_deploy_campaign_siege_team(setup, registry, 0, team0_groups, auto_assign_commander)
+		_deploy_campaign_siege_team(setup, registry, 1, team1_groups, auto_assign_commander)
+	else:
+		var probe_terrain: TerrainHeightField = TerrainHeightField.new(params.seed, params)
+		_deploy_campaign_field_team(setup, registry, probe_terrain, 0, team0_groups, auto_assign_commander)
+		_deploy_campaign_field_team(setup, registry, probe_terrain, 1, team1_groups, auto_assign_commander)
 	return setup
+
+
+static func _deploy_campaign_siege_team(
+	setup: BattleSetup,
+	registry: DataRegistry,
+	team: int,
+	roster: Array[Dictionary],
+	auto_assign_commander: bool = false
+) -> void:
+	## Campaign siege deployer (SIM-16): preserves exact player squad ordering ([1]..[9]), headcounts (>= 1),
+	## hero overrides, allied AI flags, and chosen formations while placing attackers outside the wall and
+	## defenders on ramparts/courtyard.
+	var facing: Vector2 = Vector2(0.0, -1.0 if team == 0 else 1.0)
+	var ordered: Array[Dictionary] = []
+	var melee_idxs: Array[int] = []
+	var ranged_idxs: Array[int] = []
+	var mounted_idxs: Array[int] = []
+	var hero_idxs: Array[int] = []
+	var has_cmd: bool = false
+
+	for entry in roster:
+		var uid: String = String(entry.get("unit_id", ""))
+		var udef_override: Dictionary = entry.get("unit_def_override", {}) as Dictionary
+		var is_hero_entry: bool = bool(entry.get("is_hero", false)) or not udef_override.is_empty()
+		var udef: Dictionary = udef_override if not udef_override.is_empty() else registry.get_unit(uid)
+		var cnt: int = 1 if is_hero_entry else int(entry.get("count", 0))
+		if udef.is_empty() or cnt <= 0:
+			continue
+		var idx: int = ordered.size()
+		var is_mnt: bool = bool(udef.get("mounted", false))
+		var is_rng: bool = int(udef.get("ammo", 0)) > 0
+		var form_id: String = String(entry.get("formation_id", ""))
+		if form_id.is_empty() and is_rng and not is_mnt:
+			form_id = "loose" if team == 0 else "line"
+		var item: Dictionary = {
+			"unit_id": uid,
+			"count": maxi(1, cnt),
+			"is_commander": bool(entry.get("is_commander", false)),
+			"formation_id": form_id,
+			"start_pos": Vector2(0.0, 10.0 if team == 0 else -28.0),
+			"unit_def_override": udef_override,
+			"hero_id": String(entry.get("hero_id", "")),
+			"start_hp_ratio": float(entry.get("start_hp_ratio", 1.0)),
+			"is_allied_ai": bool(entry.get("is_allied_ai", false)),
+			"owner_party_id": String(entry.get("owner_party_id", "")),
+		}
+		if bool(item["is_commander"]):
+			has_cmd = true
+		ordered.append(item)
+		if is_hero_entry:
+			hero_idxs.append(idx)
+		if is_mnt:
+			mounted_idxs.append(idx)
+		elif is_rng:
+			ranged_idxs.append(idx)
+		else:
+			melee_idxs.append(idx)
+
+	if ordered.is_empty():
+		return
+
+	if not has_cmd and auto_assign_commander:
+		if not hero_idxs.is_empty():
+			ordered[hero_idxs[0]]["is_commander"] = true
+		elif not melee_idxs.is_empty():
+			ordered[melee_idxs[0]]["is_commander"] = true
+		elif not mounted_idxs.is_empty():
+			ordered[mounted_idxs[0]]["is_commander"] = true
+		else:
+			ordered[0]["is_commander"] = true
+
+	if team == 0:
+		var att_melee_slots: Array[Vector2] = [
+			Vector2(-20.0, 6.0), Vector2(20.0, 6.0), Vector2(-10.0, 11.5),
+			Vector2(10.0, 11.5), Vector2(-28.0, 14.0), Vector2(28.0, 14.0),
+		]
+		var att_ranged_slots: Array[Vector2] = [
+			Vector2(0.0, 14.0), Vector2(-14.0, 16.5), Vector2(14.0, 16.5),
+			Vector2(-24.0, 19.0), Vector2(24.0, 19.0), Vector2(0.0, 21.0),
+		]
+		var att_mounted_slots: Array[Vector2] = [
+			Vector2(-18.0, 18.0), Vector2(18.0, 18.0), Vector2(-30.0, 22.0),
+			Vector2(30.0, 22.0), Vector2(-8.0, 24.0), Vector2(8.0, 24.0),
+		]
+		for i in range(melee_idxs.size()):
+			ordered[melee_idxs[i]]["start_pos"] = _siege_slot_pos(att_melee_slots, i, true)
+		for j in range(ranged_idxs.size()):
+			ordered[ranged_idxs[j]]["start_pos"] = _siege_slot_pos(att_ranged_slots, j, true)
+		for k in range(mounted_idxs.size()):
+			ordered[mounted_idxs[k]]["start_pos"] = _siege_slot_pos(att_mounted_slots, k, true)
+	else:
+		var def_ranged_slots: Array[Vector2] = [
+			Vector2(-11.5, -18.0), Vector2(11.5, -18.0), Vector2(-31.0, -18.0),
+			Vector2(31.0, -18.0), Vector2(-8.0, -29.0), Vector2(8.0, -29.0),
+		]
+		var def_melee_slots: Array[Vector2] = [
+			Vector2(-20.0, -18.0), Vector2(20.0, -18.0), Vector2(0.0, -28.0),
+			Vector2(0.0, -34.5), Vector2(-10.0, -30.0), Vector2(10.0, -30.0),
+		]
+		var def_mounted_slots: Array[Vector2] = [
+			Vector2(-14.0, -32.0), Vector2(14.0, -32.0), Vector2(-24.0, -35.0),
+			Vector2(24.0, -35.0), Vector2(-8.0, -37.0), Vector2(8.0, -37.0),
+		]
+		for j in range(ranged_idxs.size()):
+			ordered[ranged_idxs[j]]["start_pos"] = _siege_slot_pos(def_ranged_slots, j, false)
+		for i in range(melee_idxs.size()):
+			ordered[melee_idxs[i]]["start_pos"] = _siege_slot_pos(def_melee_slots, i, false)
+		for k in range(mounted_idxs.size()):
+			ordered[mounted_idxs[k]]["start_pos"] = _siege_slot_pos(def_mounted_slots, k, false)
+
+	for item in ordered:
+		setup.add_squad(
+			team,
+			String(item["unit_id"]),
+			int(item["count"]),
+			item["start_pos"] as Vector2,
+			facing,
+			bool(item["is_commander"]),
+			String(item["formation_id"]),
+			item["unit_def_override"] as Dictionary,
+			String(item["hero_id"]),
+			float(item["start_hp_ratio"]),
+			bool(item["is_allied_ai"]),
+			String(item["owner_party_id"])
+		)
 
 
 static func _deploy_campaign_field_team(

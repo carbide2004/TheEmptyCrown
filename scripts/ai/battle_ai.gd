@@ -11,8 +11,8 @@ const FALLBACK_PROFILE: Dictionary = {
 	"formation_skill": 0, "line_cohesion": 0, "concentration_skill": 0, "posture_skill": 0,
 	"high_ground_search": false, "pike_intercept_skill": 0, "ranged_kite_skill": 0,
 	"ranged_focus_fire": 0, "cavalry_tactic_tier": 0, "cycle_charge": false,
-	"horse_archer_skill": 0, "terrain_awareness": 0, "flank_exploitation": 0,
-	"reserve_tactics": false, "pursue_shatter": false, "siege_coordination": 0,
+	"horse_archer_skill": 0, "terrain_awareness": 0,
+	"pursue_shatter": false, "siege_coordination": 0,
 	"reserve_loose": false, "ha_duel_orbit": false,
 }
 

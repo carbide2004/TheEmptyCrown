@@ -27,6 +27,7 @@ func begin(world: BattleWorld, config: Dictionary, staged: bool) -> void:
 	_named_squads.clear()
 	_scripted_orders.clear()
 	_released = false
+	_order_timer = 0.0
 	if _staged and _world != null:
 		_world.hold_battle_end = true
 		_world.enable_ai_for_team(1, false)
@@ -113,7 +114,7 @@ func _release_enemy() -> void:
 
 
 func step(delta: float) -> void:
-	if _scripted_orders.is_empty():
+	if _world == null or _scripted_orders.is_empty():
 		return
 	_order_timer -= delta
 	if _order_timer > 0.0:
@@ -132,6 +133,8 @@ func step(delta: float) -> void:
 
 
 func _apply_scripted_order(sq_id: int) -> void:
+	if _world == null:
+		return
 	var sq: SquadSim = _world.get_squad(sq_id)
 	if sq == null or sq.get_fighting_count() <= 0:
 		return
@@ -146,6 +149,8 @@ func _apply_scripted_order(sq_id: int) -> void:
 
 
 func _find_player_squad(role: String, near: Vector2) -> SquadSim:
+	if _world == null:
+		return null
 	var best: SquadSim = null
 	var best_d: float = INF
 	for pass_i in range(2):

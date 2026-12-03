@@ -73,9 +73,9 @@ static func _update_plan(ai: Variant, world: Variant, intel: AITacticalIntel, k:
 	var right: Vector2 = intel.right_vec
 
 	var own_rp: float = 0.0
-	for rsq in intel.own_ranged:
+	for rsq in intel.team_ranged:
 		own_rp += AITacticalIntel.ranged_power(rsq)
-	for hsq in intel.own_horse_archers:
+	for hsq in intel.team_horse_archers:
 		own_rp += AITacticalIntel.ranged_power(hsq) * 0.6
 	var en_rp: float = 0.0
 	for esq in intel.enemy_ranged:
@@ -122,9 +122,9 @@ static func _update_plan(ai: Variant, world: Variant, intel: AITacticalIntel, k:
 		elif p_skill >= 2:
 			# Attacking a prepared line is a losing trade, so only go when it pays:
 			# a real strength edge, empty quivers, or (last resort) a long standoff.
-			var ammo_left: float = _own_ranged_ammo_ratio(intel) if not intel.own_ranged.is_empty() else 1.0
+			var ammo_left: float = _own_ranged_ammo_ratio(intel) if not intel.team_ranged.is_empty() else 1.0
 			var own_cv: float = 0.0
-			for osq in intel.own_all:
+			for osq in intel.team_all:
 				own_cv += AITacticalIntel.combat_value(osq)
 			var en_cv: float = 0.0
 			for esq in intel.enemy_all:
@@ -140,7 +140,7 @@ static func _update_plan(ai: Variant, world: Variant, intel: AITacticalIntel, k:
 	# Once the battle lines are locked foot-against-foot there is no going back to the hold.
 	# (Fending off a cavalry raid or skirmishers does not count.)
 	if not bool(ps.get("committed", false)):
-		for osq in intel.own_melee_foot():
+		for osq in intel.team_melee_foot():
 			if not osq.engaged_in_melee:
 				continue
 			var foe: SquadSim = intel.find_nearest_squad(osq.get_centroid(), intel.enemy_all)
@@ -151,7 +151,7 @@ static func _update_plan(ai: Variant, world: Variant, intel: AITacticalIntel, k:
 		posture = "advance"
 
 	# Lateral centre of our line: foot army only (parked cavalry on a wing must not drag the line sideways)
-	var own_foot_c: Vector2 = AITacticalIntel.foot_center(intel.own_all, intel.own_center)
+	var own_foot_c: Vector2 = AITacticalIntel.foot_center(intel.team_all, intel.own_center)
 	var lat_center: float = lerpf(own_foot_c.dot(right), enemy_lat_sum / float(enemy_lat_n), 0.55)
 	var plan: Dictionary = {
 		"posture": posture,
@@ -166,7 +166,7 @@ static func _update_plan(ai: Variant, world: Variant, intel: AITacticalIntel, k:
 static func _own_ranged_ammo_ratio(intel: AITacticalIntel) -> float:
 	var cur: float = 0.0
 	var mx: float = 0.0
-	for rsq in intel.own_ranged:
+	for rsq in intel.team_ranged:
 		cur += rsq.get_average_ammo()
 		mx += float(maxi(1, rsq.get_max_ammo()))
 	return cur / mx if mx > 0.0 else 0.0
@@ -231,11 +231,11 @@ static func _step_line(
 		var hf: float = float(ai.plan_state.get("hold_f", INF))
 		if hf == INF:
 			hf = avg_f
-			if not intel.own_ranged.is_empty():
+			if not intel.team_ranged.is_empty():
 				var rf: float = 0.0
-				for rsq in intel.own_ranged:
+				for rsq in intel.team_ranged:
 					rf += rsq.get_centroid().dot(fwd)
-				hf = rf / float(intel.own_ranged.size()) + RANGED_BEHIND_LINE
+				hf = rf / float(intel.team_ranged.size()) + RANGED_BEHIND_LINE
 			ai.plan_state["hold_f"] = hf
 		line_f = minf(hf, enemy_front_f - 18.0)
 	else:
@@ -247,14 +247,14 @@ static func _step_line(
 
 	# --- Threats to our archers (guard duty) ---------------------------------
 	var guard_target: Dictionary = {} # own squad id -> enemy squad
-	if conc >= 1 and not intel.own_ranged.is_empty():
+	if conc >= 1 and not intel.team_ranged.is_empty():
 		for esq in intel.enemy_all:
 			if esq.is_ranged() and esq.has_ammo():
 				continue
-			if esq.engaged_in_melee and not _is_engaging_any(esq, intel.own_ranged):
+			if esq.engaged_in_melee and not _is_engaging_any(esq, intel.team_ranged):
 				continue
 			var threat: bool = false
-			for rsq in intel.own_ranged:
+			for rsq in intel.team_ranged:
 				if rsq.get_centroid().distance_to(esq.get_centroid()) < 15.0:
 					threat = true
 					break
@@ -282,6 +282,16 @@ static func _step_line(
 		var pos: Vector2 = sq.get_centroid()
 		var nearest: SquadSim = intel.find_nearest_squad(pos, intel.enemy_all)
 		var d_near: float = pos.distance_to(nearest.get_centroid())
+		# Do not let kiting horse archers bait holding infantry out of formation when ground/melee foes exist (AI-07)
+		var d_engage: float = INF
+		for esq in intel.enemy_all:
+			if esq.is_horse_archer() and esq.has_ammo():
+				continue
+			var d_e: float = pos.distance_to(esq.get_centroid())
+			if d_e < d_engage:
+				d_engage = d_e
+		if d_engage == INF:
+			d_engage = d_near
 		var has_shield: bool = float(sq.unit_def.get("shield_block_front", 0.0)) >= 0.35
 
 		_line_formation(ai, world, sq, intel, form, has_shield, d_near)
@@ -300,8 +310,8 @@ static func _step_line(
 		var fragile: bool = conc >= 2 and float(sq.unit_def.get("morale_base", 75.0)) < 62.0 and not intel.main_line_engaged
 		var released: bool = (
 			sq.engaged_in_melee
-			or d_near < (8.0 if fragile else ENGAGE_RADIUS)
-			or intel.main_line_engaged and d_near < ENGAGE_RADIUS + 10.0
+			or d_engage < (8.0 if fragile else ENGAGE_RADIUS)
+			or intel.main_line_engaged and d_engage < ENGAGE_RADIUS + 10.0
 			or _enemy_has_no_melee(intel)
 			or cohesion <= 0 and world.elapsed_time > 8.0
 		)
@@ -509,8 +519,8 @@ static func _step_pike_guards(
 		var lead: float = 0.0 if pike <= 2 else 1.0
 		var cav_pred: Vector2 = intel.predict_squad_pos(tcav, lead) if lead > 0.0 else cav_pos
 		var asset: Vector2 = intel.own_center
-		if not intel.own_ranged.is_empty():
-			asset = intel.find_nearest_squad(cav_pred, intel.own_ranged).get_centroid()
+		if not intel.team_ranged.is_empty():
+			asset = intel.find_nearest_squad(cav_pred, intel.team_ranged).get_centroid()
 		var dir: Vector2 = (cav_pred - asset).normalized()
 		if dir.length_squared() < 0.001:
 			dir = intel.front_dir
@@ -587,7 +597,7 @@ static func _step_ranged(ai: Variant, world: Variant, intel: AITacticalIntel, k:
 					away = -fwd
 				var dest: Vector2 = rpos + away * 9.0
 				if kite >= 3:
-					var screen: SquadSim = intel.find_nearest_squad(rpos, intel.own_melee_foot())
+					var screen: SquadSim = intel.find_nearest_squad(rpos, intel.team_melee_foot())
 					if screen != null and screen.get_centroid().distance_to(rpos) < 24.0:
 						var behind: Vector2 = screen.get_centroid() - fwd * 9.0
 						dest = rpos + (away * 0.5 + (behind - rpos).normalized() * 0.5).normalized() * 9.0
@@ -632,7 +642,7 @@ static func _step_ranged(ai: Variant, world: Variant, intel: AITacticalIntel, k:
 				desired = desired + (ne_c - desired).normalized() * minf(need, 10.0)
 			if _enemy_has_no_melee(intel):
 				desired = rpos.lerp(ne_c, 0.35)
-			elif not intel.own_infantry.is_empty() or not intel.own_pikes.is_empty():
+			elif not intel.team_melee_foot().is_empty():
 				var max_f: float = line_f - 4.0
 				var df: float = desired.dot(fwd)
 				if df > max_f:
@@ -737,10 +747,10 @@ static func _step_cavalry(ai: Variant, world: Variant, intel: AITacticalIntel, k
 			continue
 
 		# Bodyguard our horse archers: hit enemy horsemen that commit onto them (from their flank).
-		if cav >= 3 and not csq.engaged_in_melee and not intel.own_horse_archers.is_empty():
+		if cav >= 3 and not csq.engaged_in_melee and not intel.team_horse_archers.is_empty():
 			var raider: SquadSim = null
 			for ecav in intel.enemy_cav:
-				for ohs in intel.own_horse_archers:
+				for ohs in intel.team_horse_archers:
 					if ecav.get_centroid().distance_to(ohs.get_centroid()) < 16.0 and cpos.distance_to(ecav.get_centroid()) < 34.0:
 						raider = ecav
 						break
@@ -767,12 +777,12 @@ static func _step_cavalry(ai: Variant, world: Variant, intel: AITacticalIntel, k
 				# Versus horse hordes there is no anvil to wait for, and waiting only hands them the first charge.
 				lines_locked = true
 			var cmd_hold: bool = cav >= 4 and csq.is_commander_squad and world.elapsed_time < 14.0 and not lines_locked
-			if (not juicy and not lines_locked and world.elapsed_time < (34.0 if enemy_no_foot else 60.0)) or cmd_hold:
+			if (not juicy and not lines_locked and world.elapsed_time < 60.0) or cmd_hold:
 				var side: float = float(st.get("flank_side", 0.0))
 				if absf(side) < 0.5:
 					side = 1.0 if (cpos - intel.own_center).dot(right) >= 0.0 else -1.0
 					st["flank_side"] = side
-				var foot: Array[SquadSim] = intel.own_melee_foot()
+				var foot: Array[SquadSim] = intel.team_melee_foot()
 				var base_c: Vector2 = intel.own_center
 				if not foot.is_empty():
 					base_c = Vector2.ZERO
@@ -1008,7 +1018,7 @@ static func _pick_cavalry_target(csq: SquadSim, intel: AITacticalIntel, cav: int
 		if cav >= 2:
 			s += maxf(0.0, 50.0 - esq.morale) * 0.6
 			# Threat to our archers
-			for orsq in intel.own_ranged:
+			for orsq in intel.team_ranged:
 				if orsq.get_centroid().distance_to(ep) < 12.0 and not esq.is_ranged():
 					s += 16.0
 					break

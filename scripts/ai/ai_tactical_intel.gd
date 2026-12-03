@@ -15,6 +15,11 @@ var own_infantry: Array[SquadSim] = [] # shield_inf + shock_inf combined
 var own_cavalry: Array[SquadSim] = []
 var own_commander: SquadSim = null
 
+# Full-team awareness (includes player squads when allied_only=true so allied AI coordinates without commanding them, AI-06)
+var team_all: Array[SquadSim] = []
+var team_ranged: Array[SquadSim] = []
+var team_horse_archers: Array[SquadSim] = []
+
 var enemy_all: Array[SquadSim] = []
 var enemy_cav: Array[SquadSim] = []
 var enemy_horse_archers: Array[SquadSim] = []
@@ -31,14 +36,13 @@ var right_vec: Vector2 = Vector2(-1.0, 0.0)
 var main_line_engaged: bool = false
 var own_fighting_total: int = 0
 var enemy_fighting_total: int = 0
-var shared_focus_target_id: int = -1
 var _facing_cache: Dictionary = {} # squad id -> Vector2 (average soldier facing)
 
 
 static func build(world: Variant, p_team: int, allied_only: bool = false) -> AITacticalIntel:
 	var intel: AITacticalIntel = AITacticalIntel.new()
 	intel.team = p_team
-	var own_pos_sum: Vector2 = Vector2.ZERO
+	var team_pos_sum: Vector2 = Vector2.ZERO
 	var enemy_pos_sum: Vector2 = Vector2.ZERO
 
 	for sq_var in world.squads:
@@ -50,13 +54,23 @@ static func build(world: Variant, p_team: int, allied_only: bool = false) -> AIT
 			continue
 
 		if sq.team == p_team:
+			# Always record team-wide battlefield state (AI-06)
+			intel.team_all.append(sq)
+			intel.own_fighting_total += fighting
+			team_pos_sum += sq.get_centroid()
+			if sq.is_commander_squad and (intel.own_commander == null or (allied_only and sq.is_allied_ai)):
+				intel.own_commander = sq
+			if sq.is_horse_archer() and sq.has_ammo():
+				intel.team_horse_archers.append(sq)
+			elif sq.is_ranged() and not sq.is_mounted() and sq.has_ammo():
+				intel.team_ranged.append(sq)
+			if sq.engaged_in_melee and not sq.is_ranged() and not sq.is_mounted():
+				intel.main_line_engaged = true
+
+			# Only append controllable squads to own_* lists so allied AI never commands player squads
 			if allied_only and not sq.is_allied_ai:
 				continue
 			intel.own_all.append(sq)
-			intel.own_fighting_total += fighting
-			own_pos_sum += sq.get_centroid()
-			if sq.is_commander_squad:
-				intel.own_commander = sq
 
 			if sq.is_horse_archer() and sq.has_ammo():
 				intel.own_horse_archers.append(sq)
@@ -72,9 +86,6 @@ static func build(world: Variant, p_team: int, allied_only: bool = false) -> AIT
 					intel.own_shield_inf.append(sq)
 				else:
 					intel.own_shock_inf.append(sq)
-
-			if sq.engaged_in_melee and not sq.is_ranged() and not sq.is_mounted():
-				intel.main_line_engaged = true
 		else:
 			intel.enemy_all.append(sq)
 			intel.enemy_fighting_total += fighting
@@ -96,14 +107,14 @@ static func build(world: Variant, p_team: int, allied_only: bool = false) -> AIT
 				intel.enemy_infantry.append(sq)
 
 	var default_fwd: Vector2 = Vector2(0.0, 1.0 if p_team == 1 else -1.0)
-	if not intel.own_all.is_empty():
-		intel.own_center = own_pos_sum / float(intel.own_all.size())
+	if not intel.team_all.is_empty():
+		intel.own_center = team_pos_sum / float(intel.team_all.size())
 	if not intel.enemy_all.is_empty():
 		intel.enemy_center = enemy_pos_sum / float(intel.enemy_all.size())
 
 	# The battle axis is anchored on the foot armies when they exist: fast-moving horsemen must not
 	# swing it around (that made "stage on the flank" points chase the cavalry in circles).
-	var own_axis: Vector2 = foot_center(intel.own_all, intel.own_center)
+	var own_axis: Vector2 = foot_center(intel.team_all, intel.own_center)
 	var enemy_axis: Vector2 = foot_center(intel.enemy_all, intel.enemy_center)
 	var diff: Vector2 = enemy_axis - own_axis
 	intel.front_dir = diff.normalized() if diff.length_squared() > 1.0 else default_fwd
@@ -241,10 +252,6 @@ func pick_focus_fire_target(
 			if esq.engaged_in_melee and not shielded_front:
 				score += 12.0
 
-		# Tier 5 coordinated kill-box bonus
-		if focus_skill >= 4 and shared_focus_target_id > 0 and esq.id == shared_focus_target_id:
-			score += 32.0
-
 		if score > best_score:
 			best_score = score
 			best = esq
@@ -347,6 +354,14 @@ func own_melee_foot() -> Array[SquadSim]:
 	var out: Array[SquadSim] = []
 	out.append_array(own_infantry)
 	out.append_array(own_pikes)
+	return out
+
+
+func team_melee_foot() -> Array[SquadSim]:
+	var out: Array[SquadSim] = []
+	for sq in team_all:
+		if not sq.is_mounted() and not (sq.is_ranged() and sq.has_ammo()):
+			out.append(sq)
 	return out
 
 

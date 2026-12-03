@@ -665,7 +665,8 @@ func is_outside_bounds(pos: Vector2, margin: float = 1.0) -> bool:
 func find_high_ground_near(origin: Vector2, search_radius: float, z_min: float = -65.0, z_max: float = 65.0) -> Vector2:
 	## Samples concentric rings to find the highest tactical crest near origin.
 	var best_pos: Vector2 = clamp_position(origin, 6.0)
-	var best_h: float = get_height(best_pos.x, best_pos.y)
+	best_pos.y = clampf(best_pos.y, z_min, z_max)
+	var best_h: float = -INF if is_in_water(best_pos.x, best_pos.y) else get_height(best_pos.x, best_pos.y)
 	var rings: int = 4
 	var samples_per_ring: int = 12
 	for r_idx in range(1, rings + 1):

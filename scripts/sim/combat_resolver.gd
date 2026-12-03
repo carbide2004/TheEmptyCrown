@@ -24,8 +24,10 @@ func resolve_cavalry_charge_impact(world: Variant, attacker: SoldierSim, atk_sq:
 		return
 
 	var terrain: TerrainHeightField = world.terrain as TerrainHeightField
-	var to_attacker: Vector2 = (attacker.pos - defender.pos).normalized()
-	var dot_front: float = defender.facing.dot(to_attacker)
+	var diff_pos: Vector2 = attacker.pos - defender.pos
+	var overlapped: bool = diff_pos.length_squared() < 0.0001
+	var to_attacker: Vector2 = defender.facing if overlapped else diff_pos.normalized()
+	var dot_front: float = 1.0 if overlapped else defender.facing.dot(to_attacker)
 	var def_anti_cav: float = float(def_sq.unit_def.get("anti_cavalry_mult", 1.0))
 	var def_form_charge_res: float = float(def_sq.formation_def.get("charge_resist_mult", 1.0))
 
@@ -39,7 +41,7 @@ func resolve_cavalry_charge_impact(world: Variant, attacker: SoldierSim, atk_sq:
 		apply_damage(world, defender, def_sq, attacker, atk_sq, counter_raw, counter_ap, false, false, 1.0)
 
 		# Stop the horse cold and recoil backward
-		var recoil_dir: Vector2 = (attacker.pos - defender.pos).normalized()
+		var recoil_dir: Vector2 = to_attacker
 		attacker.knockback += recoil_dir * 4.2
 		attacker.vel *= 0.12
 		attacker.charge_momentum = 0.0
@@ -136,8 +138,10 @@ func resolve_melee_attack(world: Variant, attacker: SoldierSim, atk_sq: SquadSim
 
 	var terrain: TerrainHeightField = world.terrain as TerrainHeightField
 	var rng: RandomNumberGenerator = world.rng as RandomNumberGenerator
-	var to_attacker: Vector2 = (attacker.pos - defender.pos).normalized()
-	var dot_front: float = defender.facing.dot(to_attacker)
+	var diff_pos: Vector2 = attacker.pos - defender.pos
+	var overlapped: bool = diff_pos.length_squared() < 0.0001
+	var to_attacker: Vector2 = defender.facing if overlapped else diff_pos.normalized()
+	var dot_front: float = 1.0 if overlapped else defender.facing.dot(to_attacker)
 	var is_frontal: bool = dot_front >= 0.35
 	var dir_mult: float = get_directional_multiplier(dot_front)
 
@@ -145,6 +149,19 @@ func resolve_melee_attack(world: Variant, attacker: SoldierSim, atk_sq: SquadSim
 	if atk_sq.is_ranged():
 		# Ranged troops use sidearm daggers/swords in melee (weaker than primary ranged damage)
 		base_dmg *= 0.52
+
+	# Infantry opening charge impact (activates campaign infantry_charge_mult on Order.CHARGE / charge buff, SIM-13)
+	if (
+		not attacker.mounted
+		and not atk_sq.is_ranged()
+		and (atk_sq.order == SquadSim.Order.CHARGE or atk_sq.charge_buff_timer > 0.0)
+		and attacker.impact_cooldown <= 0.0
+	):
+		var inf_charge_bonus: float = maxf(0.0, float(atk_sq.unit_def.get("charge_bonus", 0.0)))
+		if inf_charge_bonus > 0.0:
+			var form_chg_mult: float = float(atk_sq.formation_def.get("charge_damage_mult", 1.0))
+			base_dmg += inf_charge_bonus * 0.45 * form_chg_mult
+			attacker.impact_cooldown = 2.5
 
 	# Anti-cavalry bonus in regular melee too (e.g., pikemen stabbing stuck horses)
 	if defender.mounted:
@@ -196,24 +213,25 @@ func resolve_melee_attack(world: Variant, attacker: SoldierSim, atk_sq: SquadSim
 			var cleave_mult: float = float(atk_sq.unit_def.get("cleave_mult", 0.55))
 			var cleave_r: float = float(atk_sq.unit_def.get("attack_range", 2.0)) + 1.05
 			var grid: SpatialHashGrid = world.spatial_grid as SpatialHashGrid
-			var extras: Array[SoldierSim] = grid.find_nearby_enemies(attacker.pos, attacker.team, cleave_r, defender.id, cleave_n + 2)
+			var extras: Array[SoldierSim] = grid.find_nearby_enemies(attacker.pos, attacker.team, cleave_r, defender.id, cleave_n + 2, terrain, siege != null)
 			var hit_extra: int = 0
 			for ex in extras:
 				if hit_extra >= cleave_n:
 					break
-				var to_ex: Vector2 = (ex.pos - attacker.pos).normalized()
+				var ex_diff: Vector2 = ex.pos - attacker.pos
+				var to_ex: Vector2 = attacker.facing if ex_diff.length_squared() < 0.0001 else ex_diff.normalized()
 				if attacker.facing.dot(to_ex) < -0.15:
 					continue
 				var ex_sq: SquadSim = world.get_squad(ex.squad_id)
 				if ex_sq == null:
 					continue
-				var ex_dot: float = ex.facing.dot(-to_ex)
+				var ex_dot: float = 1.0 if ex_diff.length_squared() < 0.0001 else ex.facing.dot(-to_ex)
 				apply_damage(world, attacker, atk_sq, ex, ex_sq, raw_dmg * cleave_mult, ap, ex_dot >= 0.35, false, 1.0)
 				ex.knockback += to_ex * 1.4
 				hit_extra += 1
 
 	attacker.attack_lunge = 1.0
-	attacker.attack_dir = (defender.pos - attacker.pos).normalized()
+	attacker.attack_dir = attacker.facing if overlapped else -to_attacker
 	attacker.last_attack_kind = 0
 	attacker.stamina = maxf(0.0, attacker.stamina - 1.1)
 
@@ -311,12 +329,15 @@ func try_launch_projectile(
 	var to_t: Vector2 = target.pos - shooter.pos
 	var horiz_dist: float = to_t.length()
 	var target_y: float = terrain.get_height(target.pos.x, target.pos.y)
+	var elev_range_bonus: float = clampf((shooter_y - target_y) * elev_range_mult, elev_range_min, elev_range_max)
 	if is_thrown:
-		var max_allowed: float = base_range + clampf((shooter_y - target_y) * 0.9, -2.5, 6.0) + 3.0
+		var max_allowed: float = base_range + elev_range_bonus + 3.0
 		if horiz_dist < 4.2 or horiz_dist > max_allowed:
 			return false
-	elif horiz_dist < 2.0:
-		return false
+	else:
+		var max_ranged_allowed: float = base_range + elev_range_bonus + pref_slack + 3.0
+		if horiz_dist < 2.0 or horiz_dist > max_ranged_allowed:
+			return false
 
 	var aim_dir: Vector2 = to_t / horiz_dist
 	var move_thresh: float = 1.8 if is_thrown else 2.5

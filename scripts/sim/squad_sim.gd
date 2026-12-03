@@ -681,7 +681,7 @@ func is_braced() -> bool:
 	var anti_cav: float = float(unit_def.get("anti_cavalry_mult", 1.0))
 	if order == Order.HOLD or formation_id == "shield_wall":
 		return true
-	if anti_cav >= 1.5 and cached_centroid.distance_to(target_pos) < 5.5:
+	if anti_cav >= 1.5 and (engaged_in_melee or cached_centroid.distance_to(target_pos) < 5.5):
 		return true
 	return false
 

@@ -44,20 +44,6 @@ func get_hp_ratio() -> float:
 	return clampf(hp / max_hp, 0.0, 1.0)
 
 
-func take_damage(amount: float) -> bool:
-	## Applies structural damage to the siege ladder.
-	## Returns true ONLY on the hit that destroys it.
-	if not alive or amount <= 0.0:
-		return false
-	hp = maxf(0.0, hp - amount)
-	hit_flash = 1.0
-	if hp <= 0.0:
-		alive = false
-		crew_count = 0
-		return true
-	return false
-
-
 func get_kind_name() -> String:
 	match kind:
 		Kind.LADDER:

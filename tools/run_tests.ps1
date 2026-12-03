@@ -75,6 +75,7 @@ $standardSuites = @(
     "res://tests/test_round1_regressions.gd",
     "res://tests/test_round2_regressions.gd",
     "res://tests/test_round3_regressions.gd",
+    "res://tests/test_round4_regressions.gd",
     "res://tests/test_campaign_scenes_smoke.gd",
     "res://tests/test_tutorial_battle_flow.gd",
     "res://tests/test_v0103_troop_trees.gd",
