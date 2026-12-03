@@ -5,7 +5,8 @@ extends Node3D
 ## animated party tokens, Warband time flow, and seamless transitions into/out of 3D BattleView.
 
 const HUD_REFRESH_INTERVAL: float = 0.14
-const ROUTE_REFRESH_INTERVAL: float = 1.0 / 30.0
+const ROUTE_REFRESH_INTERVAL: float = 0.08
+const TOKEN_META_REFRESH_INTERVAL: float = 0.15
 const BATTLE_SCENE_PATH: String = "res://scenes/battle.tscn"
 const MAIN_MENU_SCENE_PATH: String = "res://scenes/main_menu.tscn"
 
@@ -35,9 +36,14 @@ var _route_end: Vector2
 var _route_waypoints: Array[Vector2] = []
 
 var _hud_timer: float = 0.0
+var _token_meta_timer: float = 0.0
 var _anim_clock: float = 0.0
 var _last_lighting_hour: float = -1.0
 var _space_camp_held: bool = false
+var _token_mesh_player: CylinderMesh = null
+var _token_mesh_lord: CylinderMesh = null
+var _token_mesh_other: CylinderMesh = null
+var _faction_sec_colors: Dictionary = {} # faction_id -> Color
 var _tut_cam_init_focus: Vector2 = Vector2.ZERO
 var _tut_cam_init_yaw: float = 0.0
 var _tut_cam_init_dist: float = 54.0
@@ -614,20 +620,50 @@ func _spawn_player_token() -> void:
 	_player_token = token
 
 
+func _get_token_base_mesh(is_player: bool, is_lord: bool) -> CylinderMesh:
+	if is_player:
+		if _token_mesh_player == null:
+			_token_mesh_player = CylinderMesh.new()
+			_token_mesh_player.top_radius = 1.45
+			_token_mesh_player.bottom_radius = 1.60
+			_token_mesh_player.height = 0.28
+			_token_mesh_player.radial_segments = 16
+		return _token_mesh_player
+	if is_lord:
+		if _token_mesh_lord == null:
+			_token_mesh_lord = CylinderMesh.new()
+			_token_mesh_lord.top_radius = 1.34
+			_token_mesh_lord.bottom_radius = 1.48
+			_token_mesh_lord.height = 0.28
+			_token_mesh_lord.radial_segments = 16
+		return _token_mesh_lord
+	if _token_mesh_other == null:
+		_token_mesh_other = CylinderMesh.new()
+		_token_mesh_other.top_radius = 1.15
+		_token_mesh_other.bottom_radius = 1.28
+		_token_mesh_other.height = 0.28
+		_token_mesh_other.radial_segments = 16
+	return _token_mesh_other
+
+
+func _get_faction_label_color(faction_id: String) -> Color:
+	if _faction_sec_colors.has(faction_id):
+		return _faction_sec_colors[faction_id] as Color
+	var fdef: Dictionary = campaign.registry.get_faction(faction_id)
+	var c: Color = Color.from_string(String(fdef.get("secondary_color", "#D4A338")), UITheme.GOLD).lightened(0.18)
+	_faction_sec_colors[faction_id] = c
+	return c
+
+
 func _create_party_token_node(party: CampaignParty, is_player: bool) -> Dictionary:
 	var root: Node3D = Node3D.new()
 	root.name = "Token_" + party.id
 	_parties_root.add_child(root)
 
-	# Tabletop brass/iron miniature base disc
+	# Tabletop brass/iron miniature base disc (shared mesh across 100+ tokens)
 	var base: MeshInstance3D = MeshInstance3D.new()
-	var cyl: CylinderMesh = CylinderMesh.new()
 	var is_lord_p: bool = (party.kind == "lord")
-	cyl.top_radius = 1.45 if is_player else (1.34 if is_lord_p else 1.15)
-	cyl.bottom_radius = 1.60 if is_player else (1.48 if is_lord_p else 1.28)
-	cyl.height = 0.28
-	cyl.radial_segments = 16
-	base.mesh = cyl
+	base.mesh = _get_token_base_mesh(is_player, is_lord_p)
 	base.position = Vector3(0.0, 0.14, 0.0)
 	var bmat: StandardMaterial3D = StandardMaterial3D.new()
 	# Painted wooden base (matte, desaturated faction tint) rather than glossy coloured plastic.
@@ -708,7 +744,9 @@ func _sync_player_token(_delta: float) -> void:
 			sp.offset = Vector2(-float(tex.get_width()) * 0.5, 0.0)
 
 	var status_tag: String = " [休养]" if not campaign.resting_settlement_id.is_empty() else (" [扎营]" if campaign.waiting_in_camp else "")
-	lbl.text = "★ %s (%d)%s" % [p.name_zh, p.get_total_troops(), status_tag]
+	var next_p_txt: String = "★ %s (%d)%s" % [p.name_zh, p.get_total_troops(), status_tag]
+	if lbl.text != next_p_txt:
+		lbl.text = next_p_txt
 
 
 func _sync_party_token_transform(party: CampaignParty, rec: Dictionary, bob: float, cam_right_xz: Vector2) -> void:
@@ -733,20 +771,23 @@ func _remove_stale_party_tokens(tokens: Dictionary, alive_ids: Dictionary) -> vo
 		tokens.erase(party_id)
 
 
-func _sync_bandit_tokens(_delta: float, vision_radius_override: float = -1.0) -> void:
+func _sync_bandit_tokens(_delta: float, vision_radius_override: float = -1.0, refresh_meta: bool = true) -> void:
 	var alive_ids: Dictionary = {}
 	var cam_right_xz: Vector2 = Vector2(cos(cam_rig.yaw_rad), -sin(cam_rig.yaw_rad))
-	var p_str: float = maxf(10.0, campaign.player.get_combat_strength(campaign.registry, campaign.hero_rules))
+	var p_str: float = maxf(10.0, campaign.player.get_combat_strength(campaign.registry, campaign.hero_rules)) if refresh_meta else 0.0
 
 	for b in campaign.bandits:
 		alive_ids[b.id] = true
+		var newly_created: bool = false
 		if not _bandit_tokens.has(b.id):
 			_bandit_tokens[b.id] = _create_party_token_node(b, false)
+			newly_created = true
 		var rec: Dictionary = _bandit_tokens[b.id] as Dictionary
 		var root: Node3D = rec["root"] as Node3D
 		var lbl: Label3D = rec["label"] as Label3D
 
 		var spotted: bool = campaign.is_bandit_spotted(b, vision_radius_override)
+		var became_visible: bool = spotted and not root.visible
 		root.visible = spotted
 		if not spotted:
 			continue
@@ -754,51 +795,63 @@ func _sync_bandit_tokens(_delta: float, vision_radius_override: float = -1.0) ->
 		var bob: float = absf(sin(_anim_clock * 7.5 + float(b.id.hash() % 17))) * 0.22 if b.is_moving else 0.0
 		_sync_party_token_transform(b, rec, bob, cam_right_xz)
 
-		var b_str: float = b.get_combat_strength(campaign.registry, campaign.hero_rules)
-		var state_tag: String = ""
-		if b.is_in_overworld_battle():
-			state_tag = " [交战中!]"
-			lbl.modulate = Color(1.0, 0.56, 0.28)
-		elif b.ai_state == "chase":
-			state_tag = " [追击!]"
-			lbl.modulate = Color(1.0, 0.42, 0.36)
-		elif b.ai_state == "flee":
-			state_tag = " [逃窜]"
-			lbl.modulate = Color(0.58, 0.94, 0.64)
-		elif b_str >= p_str * 1.15:
-			lbl.modulate = Color(1.0, 0.60, 0.42)
-		elif p_str >= b_str * 1.25:
-			lbl.modulate = Color(0.70, 0.92, 0.72)
-		else:
-			lbl.modulate = Color(0.96, 0.86, 0.62)
+		if refresh_meta or newly_created or became_visible:
+			if p_str <= 0.0:
+				p_str = maxf(10.0, campaign.player.get_combat_strength(campaign.registry, campaign.hero_rules))
+			var b_str: float = b.get_combat_strength(campaign.registry, campaign.hero_rules)
+			var state_tag: String = ""
+			if b.is_in_overworld_battle():
+				state_tag = " [交战中!]"
+				lbl.modulate = Color(1.0, 0.56, 0.28)
+			elif b.ai_state == "chase":
+				state_tag = " [追击!]"
+				lbl.modulate = Color(1.0, 0.42, 0.36)
+			elif b.ai_state == "flee":
+				state_tag = " [逃窜]"
+				lbl.modulate = Color(0.58, 0.94, 0.64)
+			elif b_str >= p_str * 1.15:
+				lbl.modulate = Color(1.0, 0.60, 0.42)
+			elif p_str >= b_str * 1.25:
+				lbl.modulate = Color(0.70, 0.92, 0.72)
+			else:
+				lbl.modulate = Color(0.96, 0.86, 0.62)
 
-		var p_tag: String = (" [俘%d]" % b.get_total_prisoners()) if b.get_total_prisoners() > 0 else ""
-		lbl.text = "%s (%d)%s%s" % [b.name_zh, b.get_total_troops() + b.get_living_heroes().size(), p_tag, state_tag]
+			var p_tag: String = (" [俘%d]" % b.get_total_prisoners()) if b.get_total_prisoners() > 0 else ""
+			var next_txt: String = "%s (%d)%s%s" % [b.name_zh, b.get_total_troops() + b.get_living_heroes().size(), p_tag, state_tag]
+			if lbl.text != next_txt:
+				lbl.text = next_txt
 
 	_remove_stale_party_tokens(_bandit_tokens, alive_ids)
 
 
 func _sync_all_overworld_tokens(delta: float) -> void:
+	_token_meta_timer -= delta
+	var refresh_meta: bool = (delta <= 0.0) or (_token_meta_timer <= 0.0)
+	if refresh_meta:
+		_token_meta_timer = TOKEN_META_REFRESH_INTERVAL
 	var vision_r: float = campaign.get_player_vision_radius()
 	_sync_player_token(delta)
-	_sync_bandit_tokens(delta, vision_r)
-	_sync_lord_tokens(delta, vision_r)
-	_sync_caravan_tokens(delta, vision_r)
+	_sync_bandit_tokens(delta, vision_r, refresh_meta)
+	_sync_lord_tokens(delta, vision_r, refresh_meta)
+	_sync_caravan_tokens(delta, vision_r, refresh_meta)
 	_sync_overworld_battle_markers(delta, vision_r)
 
 
-func _sync_lord_tokens(_delta: float, vision_radius_override: float = -1.0) -> void:
+func _sync_lord_tokens(_delta: float, vision_radius_override: float = -1.0, refresh_meta: bool = true) -> void:
 	var alive_ids: Dictionary = {}
 	var cam_right_xz: Vector2 = Vector2(cos(cam_rig.yaw_rad), -sin(cam_rig.yaw_rad))
 	for l in campaign.lords:
 		alive_ids[l.id] = true
+		var newly_created: bool = false
 		if not _lord_tokens.has(l.id):
 			_lord_tokens[l.id] = _create_party_token_node(l, false)
+			newly_created = true
 		var rec: Dictionary = _lord_tokens[l.id] as Dictionary
 		var root: Node3D = rec["root"] as Node3D
 		var lbl: Label3D = rec["label"] as Label3D
 
 		var visible_now: bool = l.is_active_on_map() and l.rest_timer_hours <= 0.0 and campaign.is_party_spotted(l, vision_radius_override)
+		var became_visible: bool = visible_now and not root.visible
 		root.visible = visible_now
 		if not visible_now:
 			continue
@@ -806,33 +859,38 @@ func _sync_lord_tokens(_delta: float, vision_radius_override: float = -1.0) -> v
 		var bob: float = absf(sin(_anim_clock * 7.8 + float(l.id.hash() % 13))) * 0.24 if l.is_moving else 0.0
 		_sync_party_token_transform(l, rec, bob, cam_right_xz)
 
-		var fdef: Dictionary = campaign.registry.get_faction(l.faction_id)
-		var fcol: Color = Color.from_string(String(fdef.get("secondary_color", "#D4A338")), UITheme.GOLD).lightened(0.18)
-		lbl.modulate = Color(1.0, 0.72, 0.34) if l.is_in_overworld_battle() else fcol
-		var tag: String = ""
-		if l.is_in_overworld_battle():
-			tag = " [交战中!]"
-		elif l.ai_state == "hunt":
-			tag = " [清匪]"
-		elif l.ai_state == "replenish":
-			tag = " [补员]"
-		lbl.text = "▲ %s (%d)%s" % [l.name_zh, l.get_total_troops() + l.get_living_heroes().size(), tag]
+		if refresh_meta or newly_created or became_visible:
+			var fcol: Color = _get_faction_label_color(l.faction_id)
+			lbl.modulate = Color(1.0, 0.72, 0.34) if l.is_in_overworld_battle() else fcol
+			var tag: String = ""
+			if l.is_in_overworld_battle():
+				tag = " [交战中!]"
+			elif l.ai_state == "hunt":
+				tag = " [清匪]"
+			elif l.ai_state == "replenish":
+				tag = " [补员]"
+			var next_txt: String = "▲ %s (%d)%s" % [l.name_zh, l.get_total_troops() + l.get_living_heroes().size(), tag]
+			if lbl.text != next_txt:
+				lbl.text = next_txt
 
 	_remove_stale_party_tokens(_lord_tokens, alive_ids)
 
 
-func _sync_caravan_tokens(_delta: float, vision_radius_override: float = -1.0) -> void:
+func _sync_caravan_tokens(_delta: float, vision_radius_override: float = -1.0, refresh_meta: bool = true) -> void:
 	var alive_ids: Dictionary = {}
 	var cam_right_xz: Vector2 = Vector2(cos(cam_rig.yaw_rad), -sin(cam_rig.yaw_rad))
 	for c in campaign.caravans:
 		alive_ids[c.id] = true
+		var newly_created: bool = false
 		if not _caravan_tokens.has(c.id):
 			_caravan_tokens[c.id] = _create_party_token_node(c, false)
+			newly_created = true
 		var rec: Dictionary = _caravan_tokens[c.id] as Dictionary
 		var root: Node3D = rec["root"] as Node3D
 		var lbl: Label3D = rec["label"] as Label3D
 
 		var visible_now: bool = c.is_active_on_map() and c.rest_timer_hours <= 0.0 and campaign.is_party_spotted(c, vision_radius_override)
+		var became_visible: bool = visible_now and not root.visible
 		root.visible = visible_now
 		if not visible_now:
 			continue
@@ -840,21 +898,24 @@ func _sync_caravan_tokens(_delta: float, vision_radius_override: float = -1.0) -
 		var bob: float = absf(sin(_anim_clock * 6.8 + float(c.id.hash() % 11))) * 0.18 if c.is_moving else 0.0
 		_sync_party_token_transform(c, rec, bob, cam_right_xz)
 
-		var tag: String = ""
-		if c.is_in_overworld_battle():
-			tag = " [遇袭求援!]"
-			lbl.modulate = Color(1.0, 0.45, 0.34)
-		elif c.ai_state == "flee":
-			tag = " [躲避盗匪]"
-			lbl.modulate = Color(1.0, 0.78, 0.42)
-		elif c.rest_timer_hours > 0.0:
-			tag = " [市集装卸]"
-			lbl.modulate = Color(0.92, 0.88, 0.72)
-		else:
-			var dst: CampaignSettlement = campaign.get_settlement(c.caravan_dest_id)
-			tag = (" [→%s]" % dst.name_zh) if dst != null else ""
-			lbl.modulate = Color(0.98, 0.90, 0.60)
-		lbl.text = "◆ %s (%d)%s" % [c.name_zh, c.get_total_troops(), tag]
+		if refresh_meta or newly_created or became_visible:
+			var tag: String = ""
+			if c.is_in_overworld_battle():
+				tag = " [遇袭求援!]"
+				lbl.modulate = Color(1.0, 0.45, 0.34)
+			elif c.ai_state == "flee":
+				tag = " [躲避盗匪]"
+				lbl.modulate = Color(1.0, 0.78, 0.42)
+			elif c.rest_timer_hours > 0.0:
+				tag = " [市集装卸]"
+				lbl.modulate = Color(0.92, 0.88, 0.72)
+			else:
+				var dst: CampaignSettlement = campaign.get_settlement(c.caravan_dest_id)
+				tag = (" [→%s]" % dst.name_zh) if dst != null else ""
+				lbl.modulate = Color(0.98, 0.90, 0.60)
+			var next_txt: String = "◆ %s (%d)%s" % [c.name_zh, c.get_total_troops(), tag]
+			if lbl.text != next_txt:
+				lbl.text = next_txt
 
 	_remove_stale_party_tokens(_caravan_tokens, alive_ids)
 
@@ -965,7 +1026,7 @@ func _sync_path_visuals(delta: float = 0.0) -> void:
 		route.append_array(p.nav_path)
 	_path_line_mesh.clear_surfaces()
 	# Painted chevron route along the actual A* waypoints (curves around mountain ridges & over bridges).
-	GroundMarkerKit.add_ribbon(_path_line_mesh, _path_mat, route, 1.3, 1.5, campaign.terrain.get_height, 0.3, 1.0)
+	GroundMarkerKit.add_ribbon(_path_line_mesh, _path_mat, route, 1.3, 2.0, campaign.terrain.get_height, 0.3, 1.0)
 
 
 func _update_day_night_lighting() -> void:

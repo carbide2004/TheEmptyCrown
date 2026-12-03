@@ -9,11 +9,9 @@ uniform bool use_instance_tint = false;
 uniform float stripes = 0.0; // farmland: number of furrow stripes across UV.x (0 = off)
 
 varying vec3 v_col;
-varying float v_mask;
 
 void vertex() {
 	vec3 c = pow(COLOR.rgb, vec3(2.2));
-	v_mask = COLOR.a;
 	if (use_instance_tint) {
 		c = mix(c, c * INSTANCE_CUSTOM.rgb * 1.45, COLOR.a);
 	}

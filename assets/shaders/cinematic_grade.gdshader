@@ -2,7 +2,7 @@ shader_type canvas_item;
 // Full-screen cinematic grade for the campaign prologue:
 // warm/cold tint, soft painterly vignette, paper grain and animated film grain.
 
-uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
 uniform sampler2D paper_tex : repeat_enable, filter_linear;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float tint_amount : hint_range(0.0, 1.0) = 0.0;

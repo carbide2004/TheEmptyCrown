@@ -21,6 +21,8 @@ var _selected_ids: Array[int] = []
 var _team_colors: Dictionary = {} # team -> {"pri": Color, "sec": Color}
 var _terrain_tex: ImageTexture = null
 var _collapsed: bool = false
+var _last_redraw_ms: int = 0
+var _last_sel_sig: int = -1
 
 var _canvas: MinimapCanvas
 var _lbl_title: Label
@@ -162,7 +164,13 @@ func refresh(world: BattleWorld, camera: RTSCamera, selected_ids: Array[int]) ->
 	_world = world
 	_camera = camera
 	_selected_ids = selected_ids
-	if not _collapsed and _canvas != null:
+	if _collapsed or _canvas == null:
+		return
+	var now_ms: int = Time.get_ticks_msec()
+	var sel_sig: int = selected_ids.hash()
+	if sel_sig != _last_sel_sig or (now_ms - _last_redraw_ms) >= 55:
+		_last_sel_sig = sel_sig
+		_last_redraw_ms = now_ms
 		_canvas.queue_redraw()
 
 

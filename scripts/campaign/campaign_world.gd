@@ -1010,8 +1010,8 @@ func _step_lords(dh: float) -> void:
 					l.nav_path.clear()
 					l.nav_repath_timer = 0.0
 
-		var l_feat: Dictionary = terrain.get_terrain_features(l.pos.x, l.pos.y)
-		var l_spd: float = l.get_map_speed(registry, float(l_feat["move_speed_mult"]))
+		var l_spd_mult: float = terrain.get_move_speed_mult(l.pos.x, l.pos.y)
+		var l_spd: float = l.get_map_speed(registry, l_spd_mult)
 		if l.ai_state == "patrol":
 			l_spd *= 0.78
 		elif l.ai_state == "hunt":
@@ -1117,8 +1117,8 @@ func _step_caravans(dh: float) -> void:
 			c.nav_path.clear()
 			c.nav_repath_timer = 0.0
 
-		var c_feat: Dictionary = terrain.get_terrain_features(c.pos.x, c.pos.y)
-		var c_spd: float = c.get_map_speed(registry, float(c_feat["move_speed_mult"]), item_catalog)
+		var c_spd_mult: float = terrain.get_move_speed_mult(c.pos.x, c.pos.y)
+		var c_spd: float = c.get_map_speed(registry, c_spd_mult, item_catalog)
 		if c.ai_state == "flee":
 			c_spd *= 1.08
 		var d_tgt: float = c.pos.distance_to(c.target_pos)
@@ -1293,6 +1293,8 @@ func _step_bandits(dh: float) -> void:
 	var enc_r: float = float(rules.get("encounter_radius", 3.4))
 	var player_str: float = maxf(10.0, player.get_combat_strength(registry, hero_rules))
 	var player_safe: bool = (not resting_settlement_id.is_empty()) or (not pending_settlement_id.is_empty())
+	var lord_str_cache: Dictionary = {}
+	var caravan_str_cache: Dictionary = {}
 
 	for b in bandits:
 		if b.is_in_overworld_battle():
@@ -1343,7 +1345,9 @@ func _step_bandits(dh: float) -> void:
 				if dl2 >= scary_d2:
 					continue
 				var dl: float = sqrt(dl2)
-				if dl < scary_d and l.get_combat_strength(registry, hero_rules) >= b_str * 1.15:
+				if not lord_str_cache.has(l.id):
+					lord_str_cache[l.id] = l.get_combat_strength(registry, hero_rules)
+				if dl < scary_d and float(lord_str_cache[l.id]) >= b_str * 1.15:
 					scary_d = dl
 					scary_d2 = dl2
 					scary_lord = l
@@ -1364,7 +1368,9 @@ func _step_bandits(dh: float) -> void:
 					if dc2 >= prey_d2:
 						continue
 					var dc: float = sqrt(dc2)
-					if dc < prey_d and b_str >= c.get_combat_strength(registry, hero_rules) * 1.04:
+					if not caravan_str_cache.has(c.id):
+						caravan_str_cache[c.id] = c.get_combat_strength(registry, hero_rules)
+					if dc < prey_d and b_str >= float(caravan_str_cache[c.id]) * 1.04:
 						prey_d = dc
 						prey_d2 = dc2
 						prey_c = c
@@ -1386,8 +1392,8 @@ func _step_bandits(dh: float) -> void:
 				b.target_pos = _pick_passable_point_near(b.home_pos, b.patrol_radius)
 				b.nav_path.clear()
 
-		var b_feat: Dictionary = terrain.get_terrain_features(b.pos.x, b.pos.y)
-		var b_spd: float = b.get_map_speed(registry, float(b_feat["move_speed_mult"]))
+		var b_spd_mult: float = terrain.get_move_speed_mult(b.pos.x, b.pos.y)
+		var b_spd: float = b.get_map_speed(registry, b_spd_mult)
 		if is_tut_bandit:
 			b_spd *= 0.45
 		elif b.ai_state == "patrol":

@@ -79,12 +79,13 @@ void fragment() {
 	col *= 0.88 + 0.2 * n_mid;
 	float tuft = vnoise(vec2(p.x * 3.1 + p.y * 1.3, p.y * 6.5));
 	col *= 0.95 + 0.08 * tuft;
-	// Scattered scrub / heather speckles
-	vec2 rp = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p;
-	float scrub = smoothstep(0.6, 0.78, fbm(rp * 0.42 + vec2(3.1, 8.7)));
+	// Scattered scrub / heather speckles (skip 4-octave FBM on non-green biomes)
 	float greenness = clamp((bio.g - max(bio.r, bio.b) * 0.92) * 6.0, 0.0, 1.0);
-	col = mix(col, col * vec3(0.66, 0.70, 0.56), scrub * 0.5 * greenness);
-
+	if (greenness > 0.001) {
+		vec2 rp = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p;
+		float scrub = smoothstep(0.6, 0.78, fbm(rp * 0.42 + vec2(3.1, 8.7)));
+		col = mix(col, col * vec3(0.66, 0.70, 0.56), scrub * 0.5 * greenness);
+	}
 
 	// Rock on steep slopes and high ground, with sediment strata
 	vec3 rock_grey = lin(vec3(0.53, 0.51, 0.47));
@@ -97,8 +98,7 @@ void fragment() {
 	float rock_t = smoothstep(0.10, 0.17, slope + (n_mid - 0.5) * 0.05) + smoothstep(5.2, 8.5, h + n_lo * 1.5) * 0.55;
 	rock_t *= 1.0 - snowy_b * (1.0 - smoothstep(0.2, 0.32, slope)) * 0.85;
 	// Forest floor: darker, cooler, mossy (only where trees can actually grow: not on rock or snowfields)
-	float snowy = smoothstep(0.62, 0.8, dot(bio.rgb, vec3(0.299, 0.587, 0.114)));
-	float fst = smoothstep(0.08, 0.55, forest) * (1.0 - clamp(rock_t, 0.0, 1.0)) * (1.0 - snowy) * step(0.95, h);
+	float fst = smoothstep(0.08, 0.55, forest) * (1.0 - clamp(rock_t, 0.0, 1.0)) * (1.0 - snowy_b) * step(0.95, h);
 	col = mix(col, col * vec3(0.64, 0.72, 0.58), fst * 0.5);
 	col = mix(col, rock, clamp(rock_t, 0.0, 0.92));
 
@@ -115,7 +115,7 @@ void fragment() {
 	// Beaches and wet sand above the waterline
 	float shore = 1.0 - smoothstep(0.35, 1.25, h + (n_mid - 0.5) * 0.35);
 	vec3 sand = lin(vec3(0.80, 0.72, 0.53)) * (0.92 + 0.12 * n_hi);
-	float beach_t = shore * smoothstep(0.0, 0.08, coast) * (1.0 - step(2.0, rdist) * 0.0);
+	float beach_t = shore * smoothstep(0.0, 0.08, coast);
 	col = mix(col, sand, beach_t * 0.9);
 	float wet = 1.0 - smoothstep(sea_y - 0.05, sea_y + 0.45, h);
 	col *= mix(1.0, 0.72, wet);

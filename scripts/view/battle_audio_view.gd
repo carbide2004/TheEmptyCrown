@@ -81,6 +81,9 @@ var _voice_target_db: float = -7.0
 var _current_amb_key: String = ""
 var _hooves_level: float = 0.0
 var _melee_crowd_level: float = 0.0
+var _intensity_scan_timer: float = 0.0
+var _cached_gallopers: int = 0
+var _cached_melee_fighters: int = 0
 var _last_play_ms: Dictionary = {} # category -> int
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
@@ -264,17 +267,27 @@ func update_continuous(world: BattleWorld, cam_dist: float, paused: bool, dt: fl
 			target_amb_db -= 5.0
 		_amb_player.volume_db = lerpf(_amb_player.volume_db, target_amb_db, minf(1.0, dt * 4.0))
 
-	# Dynamic cavalry gallop & melee combat crowd loops scaled by live battlefield intensity
-	var gallopers: int = 0
-	var melee_fighters: int = 0
-	if world != null and not paused and not world.battle_over:
-		for s in world.all_soldiers:
-			if not s.alive or s.exited_map:
-				continue
-			if s.mounted and s.vel.length_squared() > 30.0:
-				gallopers += 1
-			if s.in_melee:
-				melee_fighters += 1
+	# Dynamic cavalry gallop & melee combat crowd loops (throttled to 10Hz scan, skipped when paused/muted)
+	if world == null or paused or muted or world.battle_over:
+		_cached_gallopers = 0
+		_cached_melee_fighters = 0
+	else:
+		_intensity_scan_timer -= dt
+		if _intensity_scan_timer <= 0.0:
+			_intensity_scan_timer = 0.10
+			var g_cnt: int = 0
+			var m_cnt: int = 0
+			for s in world.all_soldiers:
+				if not s.alive or s.exited_map:
+					continue
+				if s.mounted and s.vel.length_squared() > 30.0:
+					g_cnt += 1
+				if s.in_melee:
+					m_cnt += 1
+			_cached_gallopers = g_cnt
+			_cached_melee_fighters = m_cnt
+	var gallopers: int = _cached_gallopers
+	var melee_fighters: int = _cached_melee_fighters
 
 	var zoom_atten: float = lerpf(1.0, 0.45, clampf((cam_dist - 15.0) / 53.0, 0.0, 1.0))
 	if _hooves_player != null and _hooves_player.playing:

@@ -4,14 +4,21 @@ extends Node3D
 ## and lightweight procedural battle VFX (crescent sword slashes, spear/lance thrust flashes,
 ## shield-block golden sparks, cavalry charge speed streaks, hoof dust puffs, shockwave rings).
 
+static var _shared_proj_meshes: Dictionary = {} # kind -> {"flight": ArrayMesh, "stuck": ArrayMesh}
+static var _shared_vfx_meshes: Dictionary = {}
+static var _shared_vfx_textures: Dictionary = {}
+
 var _projectiles_root: Node3D
 var _vfx_root: Node3D
 
 var _projectile_nodes: Dictionary = {} # projectile_id -> MeshInstance3D
+var _proj_pool: Array[MeshInstance3D] = []
 var _vfx_items: Array[Dictionary] = []
+var _vfx_pools: Dictionary = {} # kind -> Array[{"node": MeshInstance3D, "mat": StandardMaterial3D}]
 
 var _proj_meshes: Dictionary = {} # kind -> {"flight": ArrayMesh, "stuck": ArrayMesh}
 var _proj_stuck: Dictionary = {} # projectile_id -> bool (mesh variant currently shown)
+var _proj_settled: Dictionary = {} # projectile_id -> bool (stuck transform already finalized)
 
 var _slash_mesh: QuadMesh
 var _thrust_mesh: ArrayMesh
@@ -47,37 +54,52 @@ func ensure_initialized() -> void:
 	_vfx_root.name = "VFXRoot"
 	add_child(_vfx_root)
 
-	# Multi-part projectile models (shaft, fletching, iron heads, axe blade) with a faint flight trail
-	for kind in ["arrow", "bolt", "javelin", "throwing_axe"]:
-		_proj_meshes[kind] = ProjectileMeshes.build(kind)
+	# Static-cached projectile models, textures & meshes across repeated battles / intro cuts
+	if _shared_proj_meshes.is_empty():
+		for kind in ["arrow", "bolt", "javelin", "throwing_axe"]:
+			_shared_proj_meshes[kind] = ProjectileMeshes.build(kind)
+	_proj_meshes = _shared_proj_meshes
 
-	# Procedural melee/charge textures (zero external disk assets, painterly high-contrast edges)
-	_slash_arc_tex = _build_slash_arc_texture()
-	_thrust_tex = _build_thrust_texture()
-	_spark_tex = _build_spark_texture()
-	_streak_tex = _build_streak_texture()
-	_dust_tex = _build_dust_texture()
+	if _shared_vfx_textures.is_empty():
+		_shared_vfx_textures["slash"] = _build_slash_arc_texture()
+		_shared_vfx_textures["thrust"] = _build_thrust_texture()
+		_shared_vfx_textures["spark"] = _build_spark_texture()
+		_shared_vfx_textures["streak"] = _build_streak_texture()
+		_shared_vfx_textures["dust"] = _build_dust_texture()
+	_slash_arc_tex = _shared_vfx_textures["slash"] as ImageTexture
+	_thrust_tex = _shared_vfx_textures["thrust"] as ImageTexture
+	_spark_tex = _shared_vfx_textures["spark"] as ImageTexture
+	_streak_tex = _shared_vfx_textures["streak"] as ImageTexture
+	_dust_tex = _shared_vfx_textures["dust"] as ImageTexture
 
-	# Melee slash crescent, 3D crossed spear/lance thrust, shield spark, charge streak, soft cloud dust & ring meshes
-	_slash_mesh = QuadMesh.new()
-	_slash_mesh.size = Vector2(2.35, 1.75)
-
-	_thrust_mesh = _build_crossed_thrust_mesh(2.55, 0.74)
-
-	_spark_mesh = QuadMesh.new()
-	_spark_mesh.size = Vector2(1.55, 1.55)
-
-	_streak_mesh = QuadMesh.new()
-	_streak_mesh.size = Vector2(2.6, 0.52)
-
-	_dust_mesh = QuadMesh.new()
-	_dust_mesh.size = Vector2(1.35, 1.15)
-
-	_ring_mesh = TorusMesh.new()
-	_ring_mesh.inner_radius = 0.88
-	_ring_mesh.outer_radius = 1.0
-	_ring_mesh.rings = 24
-	_ring_mesh.ring_segments = 6
+	if _shared_vfx_meshes.is_empty():
+		var m_slash: QuadMesh = QuadMesh.new()
+		m_slash.size = Vector2(2.35, 1.75)
+		var m_spark: QuadMesh = QuadMesh.new()
+		m_spark.size = Vector2(1.55, 1.55)
+		var m_streak: QuadMesh = QuadMesh.new()
+		m_streak.size = Vector2(2.6, 0.52)
+		var m_dust: QuadMesh = QuadMesh.new()
+		m_dust.size = Vector2(1.35, 1.15)
+		var m_ring: TorusMesh = TorusMesh.new()
+		m_ring.inner_radius = 0.88
+		m_ring.outer_radius = 1.0
+		m_ring.rings = 24
+		m_ring.ring_segments = 6
+		_shared_vfx_meshes = {
+			"slash": m_slash,
+			"thrust": _build_crossed_thrust_mesh(2.55, 0.74),
+			"spark": m_spark,
+			"streak": m_streak,
+			"dust": m_dust,
+			"ring": m_ring,
+		}
+	_slash_mesh = _shared_vfx_meshes["slash"] as QuadMesh
+	_thrust_mesh = _shared_vfx_meshes["thrust"] as ArrayMesh
+	_spark_mesh = _shared_vfx_meshes["spark"] as QuadMesh
+	_streak_mesh = _shared_vfx_meshes["streak"] as QuadMesh
+	_dust_mesh = _shared_vfx_meshes["dust"] as QuadMesh
+	_ring_mesh = _shared_vfx_meshes["ring"] as TorusMesh
 
 
 func get_ring_mesh() -> TorusMesh:
@@ -87,12 +109,44 @@ func get_ring_mesh() -> TorusMesh:
 
 func clear_all() -> void:
 	ensure_initialized()
-	for root_n in [_projectiles_root, _vfx_root]:
-		for ch in root_n.get_children():
-			ch.queue_free()
+	for pid_var in _projectile_nodes.keys():
+		var pm: MeshInstance3D = _projectile_nodes[pid_var] as MeshInstance3D
+		pm.visible = false
+		_proj_pool.append(pm)
 	_projectile_nodes.clear()
 	_proj_stuck.clear()
+	_proj_settled.clear()
+	for item in _vfx_items:
+		_release_vfx_slot(String(item["kind"]), item["node"] as MeshInstance3D, item["mat"] as StandardMaterial3D)
 	_vfx_items.clear()
+
+
+func _acquire_vfx_slot(kind: String, mesh: Mesh, tex: Texture2D, billboard: bool) -> Dictionary:
+	var pool: Array = _vfx_pools.get(kind, []) as Array
+	if not pool.is_empty():
+		var rec: Dictionary = pool.pop_back() as Dictionary
+		var n: MeshInstance3D = rec["node"] as MeshInstance3D
+		n.visible = true
+		return rec
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	mi.mesh = mesh
+	var mat: StandardMaterial3D = _make_vfx_mat(tex, Color.WHITE, billboard)
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_vfx_root.add_child(mi)
+	return {"node": mi, "mat": mat}
+
+
+func _release_vfx_slot(kind: String, node: MeshInstance3D, mat: StandardMaterial3D) -> void:
+	node.visible = false
+	if not _vfx_pools.has(kind):
+		_vfx_pools[kind] = []
+	var pool: Array = _vfx_pools[kind] as Array
+	if pool.size() < 96:
+		pool.append({"node": node, "mat": mat})
+	else:
+		_vfx_root.remove_child(node)
+		node.queue_free()
 
 
 func sync_projectiles(world: BattleWorld) -> void:
@@ -101,19 +155,32 @@ func sync_projectiles(world: BattleWorld) -> void:
 	for p in world.projectiles:
 		active_ids[p.id] = true
 		var mesh_inst: MeshInstance3D
+		var is_new: bool = false
 		if _projectile_nodes.has(p.id):
 			mesh_inst = _projectile_nodes[p.id] as MeshInstance3D
 		else:
-			mesh_inst = MeshInstance3D.new()
+			is_new = true
+			if not _proj_pool.is_empty():
+				mesh_inst = _proj_pool.pop_back() as MeshInstance3D
+				mesh_inst.visible = true
+			else:
+				mesh_inst = MeshInstance3D.new()
+				mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				_projectiles_root.add_child(mesh_inst)
 			mesh_inst.mesh = _projectile_mesh(p.kind, p.stuck)
 			_proj_stuck[p.id] = p.stuck
-			mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			_projectiles_root.add_child(mesh_inst)
+			_proj_settled.erase(p.id)
 			_projectile_nodes[p.id] = mesh_inst
 
-		if bool(_proj_stuck.get(p.id, false)) != p.stuck:
+		var stuck_changed: bool = bool(_proj_stuck.get(p.id, false)) != p.stuck
+		if stuck_changed:
 			_proj_stuck[p.id] = p.stuck
 			mesh_inst.mesh = _projectile_mesh(p.kind, p.stuck)
+			_proj_settled.erase(p.id)
+
+		if p.stuck and not is_new and not stuck_changed and _proj_settled.has(p.id):
+			continue
+
 		mesh_inst.position = p.pos
 		if p.vel.length_squared() > 0.1:
 			var dir: Vector3 = p.vel.normalized()
@@ -124,16 +191,25 @@ func sync_projectiles(world: BattleWorld) -> void:
 			if p.spin_rate > 0.01 and not p.stuck:
 				basis_flight = basis_flight * Basis(Vector3.RIGHT, p.age * p.spin_rate)
 			mesh_inst.transform.basis = basis_flight
+		if p.stuck:
+			_proj_settled[p.id] = true
 
 	var to_remove: Array[int] = []
 	for pid_var in _projectile_nodes.keys():
 		var pid: int = int(pid_var)
 		if not active_ids.has(pid):
-			(_projectile_nodes[pid] as MeshInstance3D).queue_free()
+			var dead_m: MeshInstance3D = _projectile_nodes[pid] as MeshInstance3D
+			dead_m.visible = false
+			if _proj_pool.size() < 260:
+				_proj_pool.append(dead_m)
+			else:
+				_projectiles_root.remove_child(dead_m)
+				dead_m.queue_free()
 			to_remove.append(pid)
 	for pid in to_remove:
 		_projectile_nodes.erase(pid)
 		_proj_stuck.erase(pid)
+		_proj_settled.erase(pid)
 
 
 func _projectile_mesh(kind: String, stuck: bool) -> Mesh:
@@ -157,14 +233,13 @@ func spawn_slash(
 	if style == "block":
 		if cinematic:
 			return
-		var mi_b: MeshInstance3D = MeshInstance3D.new()
-		mi_b.mesh = _spark_mesh
-		var mat_b: StandardMaterial3D = _make_vfx_mat(_spark_tex, color, 2.2, true)
-		mi_b.material_override = mat_b
-		mi_b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var slot_b: Dictionary = _acquire_vfx_slot("spark", _spark_mesh, _spark_tex, true)
+		var mi_b: MeshInstance3D = slot_b["node"] as MeshInstance3D
+		var mat_b: StandardMaterial3D = slot_b["mat"] as StandardMaterial3D
+		mat_b.albedo_color = color
 		mi_b.position = pos
+		mi_b.rotation = Vector3.ZERO
 		mi_b.scale = Vector3.ONE * (scale_mult * 0.72)
-		_vfx_root.add_child(mi_b)
 		_vfx_items.append({
 			"node": mi_b,
 			"mat": mat_b,
@@ -176,15 +251,13 @@ func spawn_slash(
 		return
 
 	if style == "thrust":
-		var mi_t: MeshInstance3D = MeshInstance3D.new()
-		mi_t.mesh = _thrust_mesh
-		var mat_t: StandardMaterial3D = _make_vfx_mat(_thrust_tex, color, 2.0, false)
-		mi_t.material_override = mat_t
-		mi_t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var slot_t: Dictionary = _acquire_vfx_slot("thrust", _thrust_mesh, _thrust_tex, false)
+		var mi_t: MeshInstance3D = slot_t["node"] as MeshInstance3D
+		var mat_t: StandardMaterial3D = slot_t["mat"] as StandardMaterial3D
+		mat_t.albedo_color = color
 		mi_t.position = pos - Vector3(dir_n.x * 0.45, 0.0, dir_n.y * 0.45)
 		mi_t.rotation = Vector3(0.0, yaw, 0.0)
 		mi_t.scale = Vector3(scale_mult * 0.85, scale_mult * 0.85, scale_mult * 0.65)
-		_vfx_root.add_child(mi_t)
 		_vfx_items.append({
 			"node": mi_t,
 			"mat": mat_t,
@@ -197,19 +270,16 @@ func spawn_slash(
 		return
 
 	# Sweeping 3D crescent blade arc ("slash" / "cleave"), readable from both high RTS & close angles
-	var mi: MeshInstance3D = MeshInstance3D.new()
-	mi.mesh = _slash_mesh
-	var mat: StandardMaterial3D = _make_vfx_mat(_slash_arc_tex, color, 2.0 if style == "cleave" else 1.75, false)
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var slot_s: Dictionary = _acquire_vfx_slot("slash", _slash_mesh, _slash_arc_tex, false)
+	var mi: MeshInstance3D = slot_s["node"] as MeshInstance3D
+	var mat: StandardMaterial3D = slot_s["mat"] as StandardMaterial3D
+	mat.albedo_color = color
 	mi.position = pos
-	# Tilt arc into a diagonal sword-chop plane facing along the strike direction
 	var roll_sign: float = -1.0 if ((int(pos.x * 13.0 + pos.z * 7.0) & 1) == 0) else 1.0
 	var start_yaw: float = yaw - roll_sign * 0.55
 	mi.rotation = Vector3(-0.78, start_yaw, roll_sign * 0.32)
 	var sc0: float = scale_mult * (1.28 if style == "cleave" else 0.96)
 	mi.scale = Vector3.ONE * sc0
-	_vfx_root.add_child(mi)
 	_vfx_items.append({
 		"node": mi,
 		"mat": mat,
@@ -231,16 +301,13 @@ func spawn_charge_streak(pos: Vector3, dir_2d: Vector2, color: Color, scale_mult
 		return
 	var dir_n: Vector2 = dir_2d.normalized() if dir_2d.length_squared() > 0.001 else Vector2.RIGHT
 	var yaw: float = atan2(dir_n.x, dir_n.y)
-	var mi: MeshInstance3D = MeshInstance3D.new()
-	mi.mesh = _streak_mesh
-	var mat: StandardMaterial3D = _make_vfx_mat(_streak_tex, color, 1.55, false)
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var slot: Dictionary = _acquire_vfx_slot("streak", _streak_mesh, _streak_tex, false)
+	var mi: MeshInstance3D = slot["node"] as MeshInstance3D
+	var mat: StandardMaterial3D = slot["mat"] as StandardMaterial3D
+	mat.albedo_color = color
 	mi.position = pos
-	# Lay flat-ish horizontal ribbon aligned along charge direction (+X of quad rotated to +Z travel)
 	mi.rotation = Vector3(-PI * 0.44, yaw - PI * 0.5, 0.0)
 	mi.scale = Vector3(scale_mult, scale_mult * 0.85, scale_mult)
-	_vfx_root.add_child(mi)
 	_vfx_items.append({
 		"node": mi,
 		"mat": mat,
@@ -256,20 +323,13 @@ func spawn_dust_puff(pos: Vector3, scale_mult: float, puff_color: Color = Color(
 	ensure_initialized()
 	if _vfx_items.size() > 165:
 		return
-	var mi: MeshInstance3D = MeshInstance3D.new()
-	mi.mesh = _dust_mesh
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_texture = _dust_tex
+	var slot: Dictionary = _acquire_vfx_slot("dust", _dust_mesh, _dust_tex, true)
+	var mi: MeshInstance3D = slot["node"] as MeshInstance3D
+	var mat: StandardMaterial3D = slot["mat"] as StandardMaterial3D
 	mat.albedo_color = puff_color
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	mat.billboard_keep_scale = true
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.position = pos
+	mi.rotation = Vector3.ZERO
 	mi.scale = Vector3.ONE * scale_mult
-	_vfx_root.add_child(mi)
 	_vfx_items.append({
 		"node": mi,
 		"mat": mat,
@@ -285,20 +345,13 @@ func spawn_ground_ring(pos: Vector3, color: Color, max_radius: float, life: floa
 	ensure_initialized()
 	if _vfx_items.size() > 155:
 		return
-	var mi: MeshInstance3D = MeshInstance3D.new()
-	mi.mesh = _ring_mesh
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	var slot: Dictionary = _acquire_vfx_slot("ring", _ring_mesh, null, false)
+	var mi: MeshInstance3D = slot["node"] as MeshInstance3D
+	var mat: StandardMaterial3D = slot["mat"] as StandardMaterial3D
 	mat.albedo_color = color
-	mat.emission_enabled = true
-	mat.emission = color
-	mat.emission_energy_multiplier = 1.4
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.position = pos
+	mi.rotation = Vector3.ZERO
 	mi.scale = Vector3(0.6, 0.2, 0.6)
-	_vfx_root.add_child(mi)
 	_vfx_items.append({
 		"node": mi,
 		"mat": mat,
@@ -315,14 +368,14 @@ func update_vfx(delta: float) -> void:
 		var age: float = float(item["age"]) + delta
 		var life: float = float(item["life"])
 		var node: MeshInstance3D = item["node"] as MeshInstance3D
+		var mat: StandardMaterial3D = item["mat"] as StandardMaterial3D
+		var kind: String = String(item["kind"])
 		if age >= life:
-			node.queue_free()
+			_release_vfx_slot(kind, node, mat)
 			continue
 		item["age"] = age
 		var t: float = age / life
 		var ease_out: float = 1.0 - pow(1.0 - t, 2.2)
-		var mat: StandardMaterial3D = item["mat"] as StandardMaterial3D
-		var kind: String = String(item["kind"])
 
 		if kind == "slash":
 			var sc: float = float(item["start_scale"]) * (0.85 + ease_out * 0.52)
@@ -363,13 +416,11 @@ func update_vfx(delta: float) -> void:
 	_vfx_items = kept
 
 
-func _make_vfx_mat(tex: Texture2D, color: Color, energy: float, billboard: bool) -> StandardMaterial3D:
+func _make_vfx_mat(tex: Texture2D, color: Color, billboard: bool) -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_texture = tex
+	if tex != null:
+		mat.albedo_texture = tex
 	mat.albedo_color = color
-	mat.emission_enabled = true
-	mat.emission = Color(color.r, color.g, color.b, 1.0)
-	mat.emission_energy_multiplier = energy
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED

@@ -4,9 +4,9 @@
 .DESCRIPTION
     Schedules independent Godot 4 headless test suites concurrently across CPU cores using
     Longest-Processing-Time-First (LPT) ordering.
-    -Mode fast : All 16 standard verification suites (data, battle mechanics, balance, factions,
+    -Mode fast : All 17 standard verification suites (data, battle mechanics, balance, factions,
                  siege, campaign sim, skills, living continent, troop trees, world expansion,
-                 scenes smoke, tutorial, tutorial battle flow, intro CG, Round 1 & Round 2 regressions).
+                 scenes smoke, tutorial, tutorial battle flow, intro CG, Round 1/2/3 regressions).
     -Mode full : Everything in -Mode fast PLUS sharded 5-tier AI ladder (test_ai_tiers.gd)
                  and sharded randomized campaign invariant fuzzer (fuzz_campaign_invariants.gd).
 .EXAMPLE
@@ -74,6 +74,7 @@ $standardSuites = @(
     "res://tests/test_campaign_sim.gd",
     "res://tests/test_round1_regressions.gd",
     "res://tests/test_round2_regressions.gd",
+    "res://tests/test_round3_regressions.gd",
     "res://tests/test_campaign_scenes_smoke.gd",
     "res://tests/test_tutorial_battle_flow.gd",
     "res://tests/test_v0103_troop_trees.gd",

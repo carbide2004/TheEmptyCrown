@@ -100,7 +100,7 @@ void fragment() {
 		if (mode == 1) {
 			vec2 uvm = (p + map_half) / (2.0 * map_half);
 			float th = texture(field_tex, clamp(uvm, 0.0, 1.0)).r;
-			a *= smoothstep(sea_level - 0.9, sea_level + 0.1, th);
+			a *= smoothstep(water_y - 0.9, water_y + 0.1, th);
 			a *= smoothstep(0.0, 5.0, UV.x); // springs fade in instead of a square-cut ribbon end
 		}
 		a = mix(a, 0.0, smoothstep(0.88, 1.0, mode == 1 ? abs(UV.y - 0.5) * 2.0 : length(UV - vec2(0.5)) * 2.0));

@@ -212,6 +212,8 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_cancel_preparation()
+	_kill_all_audio_tweens()
+	CinematicSets.clear_cache()
 
 
 static func load_intro_data() -> Dictionary:

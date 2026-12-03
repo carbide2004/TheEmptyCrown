@@ -183,6 +183,7 @@ func _load_progression_from_spec(spec: Dictionary) -> void:
 			if sp_dict[sid_var] is Dictionary:
 				selected_perks[sid] = (sp_dict[sid_var] as Dictionary).duplicate(true)
 	_ensure_all_progression_keys()
+	_rebuild_perk_set()
 
 
 func _load_base_stats(spec: Dictionary) -> void:
@@ -224,15 +225,25 @@ func get_selected_perk(skill_id: String, tier: int) -> String:
 	return String(tmap.get(str(tier), ""))
 
 
-func has_perk(perk_id: String) -> bool:
-	if perk_id.is_empty():
-		return false
+var _perk_set: Dictionary = {} # perk_id -> true (O(1) cache of selected_perks)
+
+
+func _rebuild_perk_set() -> void:
+	_perk_set.clear()
 	for sid_var in selected_perks.keys():
 		var tmap: Dictionary = selected_perks[sid_var] as Dictionary
 		for tk in tmap.keys():
-			if String(tmap[tk]) == perk_id:
-				return true
-	return false
+			var pid: String = String(tmap[tk])
+			if not pid.is_empty():
+				_perk_set[pid] = true
+
+
+func has_perk(perk_id: String) -> bool:
+	if perk_id.is_empty():
+		return false
+	if _perk_set.is_empty() and not selected_perks.is_empty():
+		_rebuild_perk_set()
+	return _perk_set.has(perk_id)
 
 
 func get_unclaimed_perk_count(skill_data: Dictionary) -> int:
@@ -411,6 +422,7 @@ func select_perk(skill_id: String, tier: int, perk_id: String, skill_data: Dicti
 	var tmap: Dictionary = selected_perks[skill_id] as Dictionary
 	tmap[str(tier)] = perk_id
 	selected_perks[skill_id] = tmap
+	_perk_set[perk_id] = true
 	return true
 
 

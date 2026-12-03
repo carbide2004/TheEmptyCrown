@@ -13,6 +13,10 @@ const CLOTH_SHADER_PATH: String = "res://assets/shaders/banner_cloth.gdshader"
 static var _mats: Dictionary = {}
 
 
+static func clear_cache() -> void:
+	_mats.clear()
+
+
 # =========================================================================
 # Materials
 # =========================================================================

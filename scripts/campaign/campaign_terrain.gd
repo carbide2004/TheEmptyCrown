@@ -48,6 +48,8 @@ var _skerries: Array[Dictionary] = []
 var _settlement_pads: Array[Vector2] = []
 var _geo_signature: String = ""
 
+const BIOME_NAMES: Array[String] = ["temperate", "highland", "snow", "steppe", "desert"]
+
 # Pre-baked grids (shared read-only across campaigns with identical geography & settlement pads)
 var _heights: PackedFloat32Array = PackedFloat32Array()
 var _coast: PackedFloat32Array = PackedFloat32Array()
@@ -56,6 +58,7 @@ var _major_river_dist: PackedFloat32Array = PackedFloat32Array()
 var _forest_grid: PackedFloat32Array = PackedFloat32Array()
 var _road_dist: PackedFloat32Array = PackedFloat32Array()
 var _mtn_env_grid: PackedFloat32Array = PackedFloat32Array()
+var _biome_grid: PackedByteArray = PackedByteArray()
 var _passable_cells: PackedByteArray = PackedByteArray()
 var _block_reason_cells: PackedByteArray = PackedByteArray()
 var _astar: AStarGrid2D = null
@@ -111,6 +114,7 @@ func configure(bounds_dict: Dictionary, settlement_positions: Array[Vector2]) ->
 		_forest_grid = cached["forest_grid"] as PackedFloat32Array
 		_road_dist = cached["road_dist"] as PackedFloat32Array
 		_mtn_env_grid = cached["mtn_env_grid"] as PackedFloat32Array
+		_biome_grid = cached["biome_grid"] as PackedByteArray
 		_passable_cells = cached["passable_cells"] as PackedByteArray
 		_block_reason_cells = cached["block_reason_cells"] as PackedByteArray
 		_astar = cached["astar"] as AStarGrid2D
@@ -126,6 +130,7 @@ func configure(bounds_dict: Dictionary, settlement_positions: Array[Vector2]) ->
 		"forest_grid": _forest_grid,
 		"road_dist": _road_dist,
 		"mtn_env_grid": _mtn_env_grid,
+		"biome_grid": _biome_grid,
 		"passable_cells": _passable_cells,
 		"block_reason_cells": _block_reason_cells,
 		"astar": _astar,
@@ -516,6 +521,38 @@ func get_region_faction(x: float, z: float) -> String:
 	return best_fid
 
 
+func get_biome_fast(x: float, z: float) -> String:
+	## O(1) lookup against the baked dominant biome grid (zero fBm calls per tick).
+	if not _is_baked or _biome_grid.is_empty():
+		return get_biome(x, z)
+	var gx: int = clampi(int(round((x + half_x) / cell_size)), 0, grid_w - 1)
+	var gz: int = clampi(int(round((z + half_z) / cell_size)), 0, grid_h - 1)
+	var bid: int = int(_biome_grid[gz * grid_w + gx])
+	return BIOME_NAMES[clampi(bid, 0, BIOME_NAMES.size() - 1)]
+
+
+func get_move_speed_mult(x: float, z: float) -> float:
+	## Fast O(1) movement speed multiplier for overworld AI parties (zero fBm, zero dictionary allocs).
+	var h: float = get_height(x, z)
+	var on_road: bool = is_on_road(x, z)
+	var forest: float = get_forest_density(x, z)
+	var biome: String = get_biome_fast(x, z)
+	var move_mult: float = 1.0
+	if on_road:
+		move_mult *= 1.12
+	if h > 5.8:
+		move_mult *= 0.76
+	elif h > 4.2:
+		move_mult *= 0.88
+	if forest > 0.58 and not on_road:
+		move_mult *= 0.88
+	if biome == "snow":
+		move_mult *= 0.90
+	elif biome == "desert":
+		move_mult *= 0.92
+	return move_mult
+
+
 func get_terrain_features(x: float, z: float) -> Dictionary:
 	var h: float = get_height(x, z)
 	var slope: float = get_slope(x, z)
@@ -692,6 +729,8 @@ func _bake_terrain_fields_only() -> void:
 	_forest_grid.resize(total_v)
 	_road_dist.resize(total_v)
 	_mtn_env_grid.resize(total_v)
+	_biome_grid = PackedByteArray()
+	_biome_grid.resize(total_v)
 
 	# Pass 1: evaluate exact v3 terrain heightfield & distances on grid vertices
 	var idx: int = 0
@@ -716,6 +755,15 @@ func _bake_terrain_fields_only() -> void:
 			var h_val: float = _eval_height_from_parts(x, z, c_val, m_env, rd_all)
 			_heights[idx] = h_val
 			_forest_grid[idx] = _eval_forest_raw(x, z, h_val) if c_val > 0.02 else 0.0
+			var bname: String = get_biome(x, z)
+			var bid: int = 0
+			match bname:
+				"highland": bid = 1
+				"snow": bid = 2
+				"steppe": bid = 3
+				"desert": bid = 4
+				_: bid = 0
+			_biome_grid[idx] = bid
 			idx += 1
 
 

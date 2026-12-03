@@ -50,12 +50,11 @@ void fragment() {
 
 	vec3 grass_raw = sample_dual(grass_tex, uv_a, uv_b, tile_blend);
 	vec3 mud_raw = sample_dual(mud_tex, uv_a * 0.95, uv_b * 1.05, tile_blend);
-	vec3 rock_raw = sample_dual(rock_tex, uv_a * 1.08, uv_b * 0.92, tile_blend);
 
 	// Biome color grading & surface tuning
 	vec3 grass_col = grass_raw;
 	vec3 mud_col = mud_raw;
-	vec3 rock_col = rock_raw;
+	vec3 rock_tint = vec3(0.92, 0.95, 0.90);
 	float rock_slope_lo = 0.065;
 	float rock_slope_hi = 0.19;
 	float rock_strength = 0.92;
@@ -68,12 +67,12 @@ void fragment() {
 		float dry_ridge = smoothstep(4.5, 11.5, h + (macro_n - 0.5) * 2.2);
 		grass_col = mix(grass_col, grass_col * vec3(1.14, 1.04, 0.82), dry_ridge * 0.52);
 		mud_col = mud_raw * vec3(0.92, 0.86, 0.76);
-		rock_col = rock_raw * vec3(0.92, 0.95, 0.90);
+		rock_tint = vec3(0.92, 0.95, 0.90);
 	} else if (biome_id == 1) {
 		// Highland: deeper cool emerald-moss tint, dark wet mud, strong exposed rocky slopes
 		grass_col = mix(grass_raw * vec3(0.72, 0.94, 0.78), grass_raw * vec3(0.84, 0.98, 0.76), smoothstep(0.28, 0.72, macro_n));
 		mud_col = mud_raw * vec3(0.70, 0.68, 0.63);
-		rock_col = rock_raw * vec3(0.84, 0.88, 0.90);
+		rock_tint = vec3(0.84, 0.88, 0.90);
 		rock_slope_lo = 0.052;
 		rock_slope_hi = 0.165;
 		rock_strength = 0.96;
@@ -85,7 +84,7 @@ void fragment() {
 		float snow_cover = smoothstep(0.18, 0.62, 0.56 + (macro_n - 0.5) * 0.35 + clamp(h * 0.04, -0.15, 0.30));
 		grass_col = mix(grass_raw * vec3(0.68, 0.74, 0.72), snow_base, clamp(snow_cover, 0.45, 0.95));
 		mud_col = mix(mud_raw * vec3(0.68, 0.72, 0.77), vec3(0.70, 0.75, 0.80), 0.28);
-		rock_col = rock_raw * vec3(0.64, 0.69, 0.76);
+		rock_tint = vec3(0.64, 0.69, 0.76);
 		rock_slope_lo = 0.062;
 		rock_slope_hi = 0.185;
 		rock_strength = 0.95;
@@ -96,7 +95,7 @@ void fragment() {
 		vec3 ochre = vec3(0.66, 0.54, 0.31) * (0.72 + g_lum * 0.68);
 		grass_col = mix(grass_raw * vec3(1.18, 1.00, 0.62), ochre, 0.52 + (macro_n - 0.5) * 0.25);
 		mud_col = mud_raw * vec3(1.16, 0.82, 0.58);
-		rock_col = rock_raw * vec3(1.14, 0.98, 0.76);
+		rock_tint = vec3(1.14, 0.98, 0.76);
 		rock_slope_lo = 0.065;
 		rock_slope_hi = 0.19;
 		rock_strength = 0.90;
@@ -109,7 +108,7 @@ void fragment() {
 		float crest_sand = smoothstep(1.5, 10.0, h + (macro_n - 0.5) * 2.6);
 		grass_col = mix(dune_gold, dune_bright, crest_sand * 0.65);
 		mud_col = mix(mud_raw * vec3(1.18, 0.90, 0.58), vec3(0.76, 0.58, 0.36), 0.45);
-		rock_col = rock_raw * vec3(1.22, 0.94, 0.66);
+		rock_tint = vec3(1.22, 0.94, 0.66);
 		rock_slope_lo = 0.078;
 		rock_slope_hi = 0.22;
 		rock_strength = 0.92;
@@ -133,9 +132,12 @@ void fragment() {
 		col = mix(col, wet_mud, wet_mask * 0.90);
 	}
 
-	// Steep escarpment rock exposure (makes 10-16m elevation cliffs pop dramatically)
+	// Steep escarpment rock exposure (skip dual rock_tex reads on flat ground)
 	float rock_mask = smoothstep(rock_slope_lo, rock_slope_hi, slope + (mid_n - 0.5) * 0.032);
-	col = mix(col, rock_col, rock_mask * rock_strength);
+	if (rock_mask > 0.001) {
+		vec3 rock_col = sample_dual(rock_tex, uv_a * 1.08, uv_b * 0.92, tile_blend) * rock_tint;
+		col = mix(col, rock_col, rock_mask * rock_strength);
+	}
 
 	// Height-graded atmospheric lighting tint: darken low valleys gently, brighten high sunlit ridge crests
 	float low_valley_shade = smoothstep(1.5, -2.6, h);
@@ -144,9 +146,11 @@ void fragment() {
 	vec3 crest_tint = (biome_id == 2) ? vec3(1.08, 1.10, 1.13) : vec3(1.13, 1.10, 1.04);
 	col *= mix(vec3(1.0), crest_tint, high_crest_lit);
 
-	// Crisp subtle hand-inked contour lines every 2.5m of elevation (h * 0.4)
-	float contour_phase = abs(fract(h * 0.4 + 0.5) - 0.5);
-	float contour_line = 1.0 - smoothstep(0.0, 0.034, contour_phase);
+	// Crisp screen-space antialiased hand-inked contour lines every 2.5m of elevation (h * 0.4)
+	float hc = h * 0.4;
+	float fw = max(fwidth(hc), 0.0001);
+	float contour_phase = abs(fract(hc + 0.5) - 0.5);
+	float contour_line = 1.0 - smoothstep(0.0, max(0.034, fw * 1.35), contour_phase);
 	float contour_vis = smoothstep(-0.8, 1.2, h) * (1.0 - wet_mask * 0.8);
 	col *= (1.0 - contour_line * contour_strength * contour_vis);
 

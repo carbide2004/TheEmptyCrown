@@ -66,6 +66,7 @@ var _hint_panel: PanelContainer
 var _hint_timer: float = 45.0 # controls cheat-sheet fades out after the first minute; H brings it back
 var _log_panel: PanelContainer
 var _log_expanded: bool = false
+var _last_log_sig: String = ""
 var _last_campaign: CampaignWorld = null
 
 # Post-battle Debrief Modal
@@ -255,10 +256,16 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 
 
 func _refresh_event_log(campaign: CampaignWorld) -> void:
-	## Compact ticker: latest 2 events; click the panel to see the last 8.
-	for ch in _event_vbox.get_children():
-		ch.queue_free()
+	## Compact ticker: latest 2 events; click the panel to see the last 8. Dirty-checked so idle ticks don't rebuild UI.
 	var n_ev: int = campaign.event_log.size()
+	var last_txt: String = String(campaign.event_log[n_ev - 1].get("text", "")) if n_ev > 0 else ""
+	var sig: String = "%d|%s|%s" % [n_ev, last_txt, "1" if _log_expanded else "0"]
+	if sig == _last_log_sig:
+		return
+	_last_log_sig = sig
+	for ch in _event_vbox.get_children():
+		_event_vbox.remove_child(ch)
+		ch.queue_free()
 	var start_i: int = maxi(0, n_ev - (8 if _log_expanded else 2))
 	for i in range(start_i, n_ev):
 		var ev: Dictionary = campaign.event_log[i]

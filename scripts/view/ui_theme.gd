@@ -123,7 +123,20 @@ static func make_ink_label(text: String, font_size: int, color: Color = TEXT_INK
 	return lbl
 
 
+static var _btn_style_normal: StyleBox = null
+static var _btn_style_hover: StyleBox = null
+static var _btn_style_pressed: StyleBox = null
+static var _btn_style_disabled: StyleBox = null
+
+
 static func make_button(text: String, min_size: Vector2, font_size: int) -> Button:
+	if _btn_style_normal == null:
+		_btn_style_normal = make_panel_style(Color(0.20, 0.165, 0.125, 0.96), BORDER_MUTED, 1, 3, 8.0, 3.0)
+		_btn_style_hover = make_panel_style(Color(0.27, 0.215, 0.155, 0.98), GOLD, 1, 3, 8.0, 3.0)
+		var pr: PaintedPanelStyle = make_panel_style(Color(0.13, 0.105, 0.08, 0.98), GOLD, 1, 3, 8.0, 3.0) as PaintedPanelStyle
+		pr.inset = true
+		_btn_style_pressed = pr
+		_btn_style_disabled = make_panel_style(Color(0.12, 0.105, 0.09, 0.75), Color(0.25, 0.22, 0.18, 0.6), 1, 3, 8.0, 3.0)
 	var btn: Button = Button.new()
 	btn.text = text
 	btn.custom_minimum_size = min_size
@@ -135,10 +148,8 @@ static func make_button(text: String, min_size: Vector2, font_size: int) -> Butt
 	btn.add_theme_color_override("font_disabled_color", Color(0.48, 0.44, 0.38))
 	btn.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.015, 0.8))
 	btn.add_theme_constant_override("outline_size", 2)
-	btn.add_theme_stylebox_override("normal", make_panel_style(Color(0.20, 0.165, 0.125, 0.96), BORDER_MUTED, 1, 3, 8.0, 3.0))
-	btn.add_theme_stylebox_override("hover", make_panel_style(Color(0.27, 0.215, 0.155, 0.98), GOLD, 1, 3, 8.0, 3.0))
-	var pressed: PaintedPanelStyle = make_panel_style(Color(0.13, 0.105, 0.08, 0.98), GOLD, 1, 3, 8.0, 3.0) as PaintedPanelStyle
-	pressed.inset = true
-	btn.add_theme_stylebox_override("pressed", pressed)
-	btn.add_theme_stylebox_override("disabled", make_panel_style(Color(0.12, 0.105, 0.09, 0.75), Color(0.25, 0.22, 0.18, 0.6), 1, 3, 8.0, 3.0))
+	btn.add_theme_stylebox_override("normal", _btn_style_normal)
+	btn.add_theme_stylebox_override("hover", _btn_style_hover)
+	btn.add_theme_stylebox_override("pressed", _btn_style_pressed)
+	btn.add_theme_stylebox_override("disabled", _btn_style_disabled)
 	return btn

@@ -574,27 +574,37 @@ func _add_prop_shadows_multimesh(transforms: Array[Transform3D]) -> void:
 
 
 static func _bake_terrain_noise(seed_value: int) -> Image:
-	## Pre-bakes seamless C++ FastNoiseLite channels into a 256x256 RGB texture so the
-	## terrain fragment shader runs fast mipmapped lookups instead of per-pixel FBM loops.
+	## Pre-bakes seamless C++ FastNoiseLite channels into a 128x128 RGB texture via raw byte packing
+	## (eliminates the 65,536-iteration GDScript get_pixel/set_pixel stall on battle start).
+	const SZ: int = 128
 	var n_macro: FastNoiseLite = FastNoiseLite.new()
 	n_macro.seed = seed_value
 	n_macro.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	n_macro.frequency = 0.018
+	n_macro.frequency = 0.036
 	n_macro.fractal_octaves = 3
-	var img_r: Image = n_macro.get_seamless_image(256, 256)
+	var img_r: Image = n_macro.get_seamless_image(SZ, SZ)
 
 	var n_mid: FastNoiseLite = FastNoiseLite.new()
 	n_mid.seed = seed_value + 911
 	n_mid.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	n_mid.frequency = 0.048
+	n_mid.frequency = 0.096
 	n_mid.fractal_octaves = 3
-	var img_g: Image = n_mid.get_seamless_image(256, 256)
+	var img_g: Image = n_mid.get_seamless_image(SZ, SZ)
 
-	var packed: Image = Image.create(256, 256, true, Image.FORMAT_RGB8)
-	for y in range(256):
-		for x in range(256):
-			var r: float = img_r.get_pixel(x, y).r
-			var g: float = img_g.get_pixel(x, y).r
-			packed.set_pixel(x, y, Color(r, g, 0.5 * (r + g)))
+	var br: PackedByteArray = img_r.get_data()
+	var bg: PackedByteArray = img_g.get_data()
+	var pixel_cnt: int = SZ * SZ
+	var out: PackedByteArray = PackedByteArray()
+	out.resize(pixel_cnt * 3)
+	var stride_r: int = maxi(1, br.size() / pixel_cnt)
+	var stride_g: int = maxi(1, bg.size() / pixel_cnt)
+	for i in range(pixel_cnt):
+		var rv: int = br[i * stride_r]
+		var gv: int = bg[i * stride_g]
+		var o: int = i * 3
+		out[o] = rv
+		out[o + 1] = gv
+		out[o + 2] = (rv + gv) >> 1
+	var packed: Image = Image.create_from_data(SZ, SZ, false, Image.FORMAT_RGB8, out)
 	packed.generate_mipmaps()
 	return packed

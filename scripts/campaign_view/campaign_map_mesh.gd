@@ -1109,37 +1109,48 @@ func _build_settlement_miniatures(campaign: CampaignWorld) -> void:
 	refresh_settlement_badges(campaign)
 
 
+var _shared_pole_meshes: Dictionary = {} # pole_h_key -> CylinderMesh
+var _shared_finial_mesh: SphereMesh = null
+var _shared_flag_mesh: PlaneMesh = null
+
+
 func _add_banner(parent: Node3D, base: Vector3, pole_h: float, faction_id: String, f_pri: Color, banner_shader: Shader, phase: float) -> void:
+	var ph_key: int = int(round(pole_h * 100.0))
+	if not _shared_pole_meshes.has(ph_key):
+		var pm: CylinderMesh = CylinderMesh.new()
+		pm.top_radius = 0.035
+		pm.bottom_radius = 0.045
+		pm.height = pole_h
+		pm.radial_segments = 6
+		_shared_pole_meshes[ph_key] = pm
 	var pole: MeshInstance3D = MeshInstance3D.new()
-	var pm: CylinderMesh = CylinderMesh.new()
-	pm.top_radius = 0.035
-	pm.bottom_radius = 0.045
-	pm.height = pole_h
-	pm.radial_segments = 6
-	pole.mesh = pm
+	pole.mesh = _shared_pole_meshes[ph_key] as CylinderMesh
 	pole.position = base + Vector3(0.0, pole_h * 0.5, 0.0)
 	pole.material_override = _wood_mat
 	parent.add_child(pole)
+
+	if _shared_finial_mesh == null:
+		_shared_finial_mesh = SphereMesh.new()
+		_shared_finial_mesh.radius = 0.07
+		_shared_finial_mesh.height = 0.14
+		_shared_finial_mesh.radial_segments = 8
+		_shared_finial_mesh.rings = 4
 	var fin: MeshInstance3D = MeshInstance3D.new()
-	var sm: SphereMesh = SphereMesh.new()
-	sm.radius = 0.07
-	sm.height = 0.14
-	sm.radial_segments = 8
-	sm.rings = 4
-	fin.mesh = sm
+	fin.mesh = _shared_finial_mesh
 	fin.position = base + Vector3(0.0, pole_h + 0.04, 0.0)
 	fin.material_override = _gold_mat
 	parent.add_child(fin)
 
 	var bw: float = 0.5
 	var bh: float = 0.85
+	if _shared_flag_mesh == null:
+		_shared_flag_mesh = PlaneMesh.new()
+		_shared_flag_mesh.size = Vector2(bw, bh)
+		_shared_flag_mesh.orientation = PlaneMesh.FACE_Z
+		_shared_flag_mesh.subdivide_width = 4
+		_shared_flag_mesh.subdivide_depth = 10
 	var flag: MeshInstance3D = MeshInstance3D.new()
-	var plane: PlaneMesh = PlaneMesh.new()
-	plane.size = Vector2(bw, bh)
-	plane.orientation = PlaneMesh.FACE_Z
-	plane.subdivide_width = 4
-	plane.subdivide_depth = 10
-	flag.mesh = plane
+	flag.mesh = _shared_flag_mesh
 	var mat: ShaderMaterial = ShaderMaterial.new()
 	mat.shader = banner_shader
 	var tex_path: String = BANNER_TEX_DIR + faction_id + ".png"

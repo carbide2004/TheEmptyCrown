@@ -86,6 +86,7 @@ var _visual_time: float = 0.0
 const SHADOW_SPARE_CAPACITY: int = 240
 var _next_shadow_idx: int = 0
 var _selection_rings: Dictionary = {} # squad_id -> MeshInstance3D (ImmediateMesh ring)
+var _sel_ring_state: Dictionary = {} # squad_id -> Vector3(cx, cz, radius) dirty cache
 var _sel_ring_mat: StandardMaterial3D = null
 
 
@@ -455,6 +456,7 @@ func _start_battle_with_params(p_params: BattleSceneParams, prepared_world: Batt
 	_soldier_visuals.clear()
 	_squad_banners.clear()
 	_selection_rings.clear()
+	_sel_ring_state.clear()
 	_hud_dirty = true
 	_hud_refresh_timer = 0.0
 
@@ -1843,12 +1845,17 @@ func _sync_squad_banners() -> void:
 
 		if _selection_rings.has(sq.id):
 			var ring: MeshInstance3D = _selection_rings[sq.id] as MeshInstance3D
+			var was_vis: bool = ring.visible
 			ring.visible = is_sel and not is_routing
 			if ring.visible:
 				var ring_r: float = clampf(sqrt(float(alive_n)) * (1.35 if sq.is_mounted() else 1.05), 2.4, 8.5)
-				var rim: ImmediateMesh = ring.mesh as ImmediateMesh
-				rim.clear_surfaces()
-				GroundMarkerKit.add_ring(rim, _sel_ring_mat, c, ring_r, 0.6, world.terrain.get_height, 0.12)
+				var cur_state: Vector3 = Vector3(c.x, c.y, ring_r)
+				var prev_state: Vector3 = _sel_ring_state.get(sq.id, Vector3(INF, INF, -1.0)) as Vector3
+				if (not was_vis) or prev_state.distance_squared_to(cur_state) > 0.015:
+					_sel_ring_state[sq.id] = cur_state
+					var rim: ImmediateMesh = ring.mesh as ImmediateMesh
+					rim.clear_surfaces()
+					GroundMarkerKit.add_ring(rim, _sel_ring_mat, c, ring_r, 0.6, world.terrain.get_height, 0.12)
 
 
 func _format_squad_banner_text(sq: SquadSim, alive_n: int, c: Vector2, gy: float) -> String:
