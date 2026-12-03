@@ -111,15 +111,25 @@ func move_or_hold(sq: SquadSim, dst: Vector2, face: Vector2, tol: float, reassig
 		sq.issue_move(dst, face)
 	else:
 		var safe_face: Vector2 = face.normalized() if face.length_squared() > 0.0001 else sq.target_facing
+		var was_not_hold: bool = (sq.order != SquadSim.Order.HOLD)
+		var target_stale: bool = sq.target_pos.distance_to(sq.get_centroid()) > 3.0
 		var needs_update: bool = (
-			sq.order != SquadSim.Order.HOLD
+			was_not_hold
 			or sq.target_pos.distance_to(dst) > 1.5
 			or sq.target_facing.dot(safe_face) < 0.94
 		)
 		sq.order = SquadSim.Order.HOLD
+		sq.target_squad_id = -1
+		sq.pursue_routing = false
+		sq.pending_ladder_engine_id = -1
+		sq.clear_order_queue()
 		if reassign_slots and needs_update:
 			sq.target_pos = dst
 			sq.target_facing = safe_face
 			sq.assign_slots_to_soldiers()
 		elif not reassign_slots:
 			sq.target_facing = safe_face
+			if was_not_hold or target_stale:
+				# Prevent _slot_recalc_timer from pulling halted/resting squads back to a stale target_pos (AI-01)
+				sq.target_pos = dst
+				sq.assign_slots_to_soldiers()

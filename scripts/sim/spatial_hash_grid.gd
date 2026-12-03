@@ -152,17 +152,28 @@ func find_nearest_enemy(
 	return best
 
 
-func check_projectile_hit(p: ProjectileSim) -> SoldierSim:
-	var px: float = p.pos.x
-	var pz: float = p.pos.z
-	var gx: int = clampi(int(floor((px - GRID_ORIGIN) * INV_CELL_SIZE)), 0, GRID_DIM - 1)
-	var gz: int = clampi(int(floor((pz - GRID_ORIGIN) * INV_CELL_SIZE)), 0, GRID_DIM - 1)
-	var x0: int = maxi(0, gx - 1)
-	var x1: int = mini(GRID_DIM - 1, gx + 1)
-	var z0: int = maxi(0, gz - 1)
-	var z1: int = mini(GRID_DIM - 1, gz + 1)
+func check_projectile_hit(p: ProjectileSim, terrain: TerrainHeightField = null) -> SoldierSim:
+	var ax: float = p.prev_pos.x
+	var az: float = p.prev_pos.z
+	var bx: float = p.pos.x
+	var bz: float = p.pos.z
+	var abx: float = bx - ax
+	var abz: float = bz - az
+	var ab_len2: float = abx * abx + abz * abz
+
+	var min_x: float = minf(ax, bx) - 1.0
+	var max_x: float = maxf(ax, bx) + 1.0
+	var min_z: float = minf(az, bz) - 1.0
+	var max_z: float = maxf(az, bz) + 1.0
+	var x0: int = clampi(int(floor((min_x - GRID_ORIGIN) * INV_CELL_SIZE)), 0, GRID_DIM - 1)
+	var x1: int = clampi(int(floor((max_x - GRID_ORIGIN) * INV_CELL_SIZE)), 0, GRID_DIM - 1)
+	var z0: int = clampi(int(floor((min_z - GRID_ORIGIN) * INV_CELL_SIZE)), 0, GRID_DIM - 1)
+	var z1: int = clampi(int(floor((max_z - GRID_ORIGIN) * INV_CELL_SIZE)), 0, GRID_DIM - 1)
 	var enemy_cells: Array[Array] = _cells_t1 if p.team == 0 else _cells_t0
 
+	var best: SoldierSim = null
+	var best_t: float = 2.0
+	var best_d2: float = INF
 	for cz in range(z0, z1 + 1):
 		var row: int = cz * GRID_DIM
 		for cx in range(x0, x1 + 1):
@@ -172,12 +183,28 @@ func check_projectile_hit(p: ProjectileSim) -> SoldierSim:
 			for s: SoldierSim in bucket:
 				if not s.alive or s.exited_map:
 					continue
-				var dx: float = s.pos.x - px
-				var dz: float = s.pos.y - pz
+				var t: float = 1.0
+				if ab_len2 > 0.000001:
+					t = clampf(((s.pos.x - ax) * abx + (s.pos.y - az) * abz) / ab_len2, 0.0, 1.0)
+				var cx_pt: float = ax + abx * t
+				var cz_pt: float = az + abz * t
+				var dx: float = s.pos.x - cx_pt
+				var dz: float = s.pos.y - cz_pt
 				var hit_r: float = 0.85 if s.mounted else 0.58
-				if dx * dx + dz * dz <= hit_r * hit_r:
-					return s
-	return null
+				var d2: float = dx * dx + dz * dz
+				if d2 > hit_r * hit_r:
+					continue
+				if terrain != null:
+					var hit_y: float = lerpf(p.prev_pos.y, p.pos.y, t)
+					var s_ground_y: float = terrain.get_height(s.pos.x, s.pos.y)
+					var h_rel: float = hit_y - s_ground_y
+					if h_rel < -0.2 or h_rel > 2.45:
+						continue
+				if t < best_t or (is_equal_approx(t, best_t) and d2 < best_d2):
+					best_t = t
+					best_d2 = d2
+					best = s
+	return best
 
 
 func find_nearby_enemies(

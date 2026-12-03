@@ -66,6 +66,7 @@ static func _update_plan(ai: Variant, world: Variant, intel: AITacticalIntel, k:
 	# Re-anchor only when the enemy has genuinely ended up somewhere else (>60 degrees off).
 	if not ps.has("axis") or (ps["axis"] as Vector2).dot(intel.front_dir) < 0.5:
 		ps["axis"] = intel.front_dir
+		ps.erase("hold_f")
 	intel.front_dir = ps["axis"] as Vector2
 	intel.right_vec = Vector2(-intel.front_dir.y, intel.front_dir.x)
 	var fwd: Vector2 = intel.front_dir
@@ -353,7 +354,7 @@ static func _line_formation(ai: Variant, world: Variant, sq: SquadSim, intel: AI
 
 static func _pick_melee_target(sq: SquadSim, intel: AITacticalIntel, conc: int, claims: Dictionary) -> SquadSim:
 	var pos: Vector2 = sq.get_centroid()
-	var is_pike: bool = float(sq.unit_def.get("anti_cavalry_mult", 1.0)) >= 1.8
+	var is_pike: bool = float(sq.unit_def.get("anti_cavalry_mult", 1.0)) >= CombatResolver.PIKE_BRACE_ANTI_CAV_THRESHOLD
 	var best: SquadSim = null
 	var best_s: float = -INF
 	for esq in intel.enemy_all:
@@ -875,6 +876,8 @@ static func _step_cavalry(ai: Variant, world: Variant, intel: AITacticalIntel, k
 			side_f = intel.pick_best_flank_side(cpos, tpos, world, int(k["terrain"]))
 			st["flank_side"] = side_f
 		var t_right: Vector2 = Vector2(-facing_t.y, facing_t.x)
+		if t_right.dot(right) < 0.0:
+			t_right = -t_right
 		var wp: Vector2 = tpos - facing_t * 11.0 + t_right * (side_f * 13.0)
 		wp = terrain.clamp_position(wp, 8.0)
 		if cpos.distance_to(wp) < 7.0 or (not blocked and facing_t.dot(from_t) < 0.2):
@@ -984,7 +987,7 @@ static func _pick_cavalry_target(csq: SquadSim, intel: AITacticalIntel, cav: int
 				s += 22.0
 			elif cav >= 3:
 				s -= 6.0
-		elif anti_cav >= 1.8:
+		elif anti_cav >= CombatResolver.PIKE_BRACE_ANTI_CAV_THRESHOLD:
 			if cav >= 2:
 				if esq.is_braced() and dot_front > 0.1:
 					s -= 70.0
@@ -1010,7 +1013,7 @@ static func _pick_cavalry_target(csq: SquadSim, intel: AITacticalIntel, cav: int
 					s += 16.0
 					break
 			# Targets surrounded by unengaged pikes are traps
-			if anti_cav < 1.8:
+			if anti_cav < CombatResolver.PIKE_BRACE_ANTI_CAV_THRESHOLD:
 				for psq in intel.enemy_pikes:
 					if psq.get_fighting_count() < 4 or psq.engaged_in_melee:
 						continue
@@ -1021,7 +1024,7 @@ static func _pick_cavalry_target(csq: SquadSim, intel: AITacticalIntel, cav: int
 				s -= 18.0
 		if cav >= 3:
 			s -= float(cav_claims.get(esq.id, 0)) * 10.0
-			if esq.is_commander_squad and anti_cav < 1.8:
+			if esq.is_commander_squad and anti_cav < CombatResolver.PIKE_BRACE_ANTI_CAV_THRESHOLD:
 				s += 8.0
 		if s > best_s:
 			best_s = s

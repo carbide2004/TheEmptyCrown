@@ -434,6 +434,8 @@ func _on_mode_changed(new_mode: String) -> void:
 	if _params.battle_mode == new_mode:
 		return
 	_params.battle_mode = new_mode
+	if _params.is_siege():
+		_params.has_river = false
 	_reset_team_roster(0)
 	_reset_team_roster(1)
 	_sync_all_ui()
@@ -639,6 +641,8 @@ func _create_roster_row(team: int, idx: int, entry: Dictionary, udef: Dictionary
 
 
 func _on_start_pressed() -> void:
+	if _params.is_siege():
+		_params.has_river = false
 	var txt: String = _input_seed.text.strip_edges()
 	if txt.is_valid_int():
 		_params.seed = maxi(1, int(txt))

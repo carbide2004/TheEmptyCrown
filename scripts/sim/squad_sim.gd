@@ -63,6 +63,7 @@ var rally_count: int = 0
 # Cached per-step metrics
 var cached_centroid: Vector2 = Vector2.ZERO
 var cached_alive_count: int = 0
+var cached_unengaged_count: int = 0
 var cached_avg_speed: float = 0.0
 var cached_avg_stamina: float = 100.0
 var engaged_in_melee: bool = false
@@ -431,6 +432,7 @@ func refresh_cache() -> void:
 	var sum_speed: float = 0.0
 	var sum_stamina: float = 0.0
 	var count: int = 0
+	var unengaged: int = 0
 	var any_melee: bool = false
 	for s in soldiers:
 		if s.alive and not s.exited_map:
@@ -440,7 +442,10 @@ func refresh_cache() -> void:
 			count += 1
 			if s.in_melee:
 				any_melee = true
+			else:
+				unengaged += 1
 	cached_alive_count = count
+	cached_unengaged_count = unengaged
 	engaged_in_melee = any_melee
 	if count > 0:
 		cached_centroid = sum_pos / float(count)
@@ -453,6 +458,10 @@ func refresh_cache() -> void:
 
 func get_alive_count() -> int:
 	return cached_alive_count
+
+
+func has_unengaged_targets() -> bool:
+	return cached_unengaged_count > 0
 
 
 func get_fighting_count() -> int:
@@ -524,6 +533,8 @@ func get_fatigue_label_zh() -> String:
 func can_rally() -> bool:
 	if order != Order.ROUTING or shattered:
 		return false
+	if is_hero_squad:
+		return cached_alive_count >= 1
 	if cached_alive_count < 3:
 		return false
 	var alive_ratio: float = float(cached_alive_count) / float(maxi(1, initial_count))

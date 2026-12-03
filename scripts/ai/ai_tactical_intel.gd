@@ -64,7 +64,7 @@ static func build(world: Variant, p_team: int, allied_only: bool = false) -> AIT
 				intel.own_cavalry.append(sq)
 			elif sq.is_ranged() and sq.has_ammo():
 				intel.own_ranged.append(sq)
-			elif float(sq.unit_def.get("anti_cavalry_mult", 1.0)) >= 1.8:
+			elif float(sq.unit_def.get("anti_cavalry_mult", 1.0)) >= CombatResolver.PIKE_BRACE_ANTI_CAV_THRESHOLD:
 				intel.own_pikes.append(sq)
 			else:
 				intel.own_infantry.append(sq)
@@ -89,7 +89,7 @@ static func build(world: Variant, p_team: int, allied_only: bool = false) -> AIT
 				intel.enemy_cav.append(sq)
 			elif sq.is_ranged() and sq.has_ammo():
 				intel.enemy_ranged.append(sq)
-			elif float(sq.unit_def.get("anti_cavalry_mult", 1.0)) >= 1.8:
+			elif float(sq.unit_def.get("anti_cavalry_mult", 1.0)) >= CombatResolver.PIKE_BRACE_ANTI_CAV_THRESHOLD:
 				intel.enemy_pikes.append(sq)
 				intel.enemy_infantry.append(sq)
 			else:
@@ -193,6 +193,8 @@ func pick_focus_fire_target(
 	var best: SquadSim = null
 	var best_score: float = -INF
 	for esq in enemy_all:
+		if not esq.has_unengaged_targets():
+			continue
 		var e_pos: Vector2 = esq.get_centroid()
 		var dh: float = s_y - terrain.get_height(e_pos.x, e_pos.y)
 		var eff_range: float = base_range + clampf(dh * 1.6, -4.0, 12.0)
@@ -227,7 +229,7 @@ func pick_focus_fire_target(
 				score += 38.0
 			elif focus_skill >= 2 and dist < 26.0:
 				score += 22.0
-		elif float(esq.unit_def.get("anti_cavalry_mult", 1.0)) >= 1.8 and not own_cavalry.is_empty() and focus_skill >= 2:
+		elif float(esq.unit_def.get("anti_cavalry_mult", 1.0)) >= CombatResolver.PIKE_BRACE_ANTI_CAV_THRESHOLD and not own_cavalry.is_empty() and focus_skill >= 2:
 			score += 28.0
 
 		# Wavering / low-morale execution (Tier 4 & 5 force chain routs!)
@@ -387,6 +389,8 @@ func any_enemy_in_range(shooter_sq: SquadSim, world: Variant, frac: float) -> bo
 	var s_y: float = terrain.get_height(s_pos.x, s_pos.y)
 	var base_range: float = float(shooter_sq.unit_def.get("attack_range", 36.0))
 	for esq in enemy_all:
+		if not esq.has_unengaged_targets():
+			continue
 		var e_pos: Vector2 = esq.get_centroid()
 		var dh: float = s_y - terrain.get_height(e_pos.x, e_pos.y)
 		var eff: float = (base_range + clampf(dh * 1.6, -4.0, 12.0)) * frac
@@ -414,6 +418,8 @@ func pick_ranged_target(shooter_sq: SquadSim, world: Variant, focus_skill: int, 
 	var best: SquadSim = null
 	var best_score: float = -INF
 	for esq in enemy_all:
+		if not esq.has_unengaged_targets():
+			continue
 		var e_pos: Vector2 = esq.get_centroid()
 		var dh: float = s_y - terrain.get_height(e_pos.x, e_pos.y)
 		var eff_range: float = base_range + clampf(dh * 1.6, -4.0, 12.0)
@@ -455,7 +461,7 @@ func pick_ranged_target(shooter_sq: SquadSim, world: Variant, focus_skill: int, 
 				value += 0.25 # keeps pressure where our infantry already fights
 			if esq.is_commander_squad and esq.has_living_commander():
 				value += 0.2
-			if float(edef.get("anti_cavalry_mult", 1.0)) >= 1.8 and not own_cavalry.is_empty():
+			if float(edef.get("anti_cavalry_mult", 1.0)) >= CombatResolver.PIKE_BRACE_ANTI_CAV_THRESHOLD and not own_cavalry.is_empty():
 				value += 0.25
 		if focus_skill >= 4:
 			# concentrate volleys: two squads on one target break it far sooner than two half-hurt squads

@@ -5,6 +5,8 @@ extends RefCounted
 ## projectile stepping, and armor/shield damage mitigation.
 
 const GRAVITY: float = 18.0
+# Hard-counter pike brace threshold shared between CombatResolver and Tactical AI (AI-03)
+const PIKE_BRACE_ANTI_CAV_THRESHOLD: float = 1.95
 # Siege wall tuning (defender advantage; historically an assault needed several times the garrison)
 const LADDER_ATTACK_MULT: float = 0.45 # melee dealt by a man still on the ladder
 const LADDER_EXPOSED_MULT: float = 1.6 # melee taken by a man on the ladder
@@ -15,6 +17,8 @@ const RAMPART_MERLON_BLOCK_CHANCE: float = 0.55 # frontal missiles from below st
 
 
 func resolve_cavalry_charge_impact(world: Variant, attacker: SoldierSim, atk_sq: SquadSim, defender: SoldierSim) -> void:
+	if not attacker.alive:
+		return
 	var def_sq: SquadSim = world.get_squad(defender.squad_id)
 	if def_sq == null or not defender.alive:
 		return
@@ -25,8 +29,8 @@ func resolve_cavalry_charge_impact(world: Variant, attacker: SoldierSim, atk_sq:
 	var def_anti_cav: float = float(def_sq.unit_def.get("anti_cavalry_mult", 1.0))
 	var def_form_charge_res: float = float(def_sq.formation_def.get("charge_resist_mult", 1.0))
 
-	# Hard counter: Frontal Braced Pikemen (anti_cavalry_mult >= 1.95) impale the charging horse!
-	if def_sq.is_braced() and dot_front >= 0.15 and def_anti_cav >= 1.95:
+	# Hard counter: Frontal Braced Pikemen (anti_cavalry_mult >= PIKE_BRACE_ANTI_CAV_THRESHOLD) impale the charging horse!
+	if def_sq.is_braced() and dot_front >= 0.15 and def_anti_cav >= PIKE_BRACE_ANTI_CAV_THRESHOLD:
 		var def_atk: float = float(def_sq.unit_def.get("attack_damage", 16.0))
 		var def_fatigue_mult: float = lerpf(1.0, SoldierSim.get_fatigue_melee_mult(defender.stamina), 0.5)
 		var counter_raw: float = def_atk * def_anti_cav * (1.1 + attacker.charge_momentum * 0.95) * def_form_charge_res * def_fatigue_mult
@@ -68,6 +72,8 @@ func resolve_cavalry_charge_impact(world: Variant, attacker: SoldierSim, atk_sq:
 	if def_sq.is_braced() and dot_front >= 0.35 and def_anti_cav >= 1.35:
 		var brace_atk: float = float(def_sq.unit_def.get("attack_damage", 16.0)) * def_anti_cav * 0.42
 		apply_damage(world, defender, def_sq, attacker, atk_sq, brace_atk, float(def_sq.unit_def.get("armor_pierce", 0.15)), true, false, 1.0)
+		if not attacker.alive:
+			return
 	var dir_mult: float = get_directional_multiplier(dot_front)
 	var charge_bonus: float = float(atk_sq.unit_def.get("charge_bonus", 24.0))
 	var form_charge_mult: float = float(atk_sq.formation_def.get("charge_damage_mult", 1.0))
@@ -121,10 +127,12 @@ func resolve_cavalry_charge_impact(world: Variant, attacker: SoldierSim, atk_sq:
 	})
 
 
-func resolve_melee_attack(world: Variant, attacker: SoldierSim, atk_sq: SquadSim, defender: SoldierSim) -> void:
+func resolve_melee_attack(world: Variant, attacker: SoldierSim, atk_sq: SquadSim, defender: SoldierSim) -> bool:
+	if not attacker.alive:
+		return false
 	var def_sq: SquadSim = world.get_squad(defender.squad_id)
 	if def_sq == null or not defender.alive:
-		return
+		return false
 
 	var terrain: TerrainHeightField = world.terrain as TerrainHeightField
 	var rng: RandomNumberGenerator = world.rng as RandomNumberGenerator
@@ -228,6 +236,18 @@ func resolve_melee_attack(world: Variant, attacker: SoldierSim, atk_sq: SquadSim
 		"style": hit_style,
 		"team": attacker.team,
 	})
+	return true
+
+
+static func _pick_unengaged_soldier(target_sq: SquadSim, rng: RandomNumberGenerator) -> SoldierSim:
+	var chosen: SoldierSim = null
+	var seen: int = 0
+	for ts in target_sq.soldiers:
+		if ts.alive and not ts.exited_map and not ts.in_melee:
+			seen += 1
+			if seen == 1 or rng.randi_range(0, seen - 1) == 0:
+				chosen = ts
+	return chosen
 
 
 func try_launch_projectile(
@@ -251,9 +271,10 @@ func try_launch_projectile(
 	var pref_slack: float = 3.5 if is_thrown else 5.0
 	var shooter_y: float = terrain.get_height(shooter.pos.x, shooter.pos.y)
 
-	# Pick target squad (preferred if in range, including explicitly pursued routing squads)
+	# Pick target squad + unengaged soldier (if preferred squad is fully locked in melee, fall back to other in-range squads)
 	var target_sq: SquadSim = null
-	var pref_valid: bool = preferred_sq != null and (
+	var target: SoldierSim = null
+	var pref_valid: bool = preferred_sq != null and preferred_sq.has_unengaged_targets() and (
 		preferred_sq.get_fighting_count() > 0
 		or (sq.pursue_routing and preferred_sq.get_alive_count() > 0)
 	)
@@ -263,36 +284,30 @@ func try_launch_projectile(
 		var eff_range: float = base_range + clampf(pref_dh * elev_range_mult, elev_range_min, elev_range_max)
 		var d_pref: float = shooter.pos.distance_to(pref_c)
 		if d_pref >= min_range and d_pref <= eff_range + pref_slack:
-			target_sq = preferred_sq
+			var cand_pref: SoldierSim = _pick_unengaged_soldier(preferred_sq, rng)
+			if cand_pref != null:
+				target_sq = preferred_sq
+				target = cand_pref
 
-	if target_sq == null:
+	if target == null:
 		var best_dist: float = INF
 		for other_var in world.squads:
 			var other: SquadSim = other_var as SquadSim
-			if other.team == sq.team or other.get_fighting_count() <= 0:
+			if other.team == sq.team or other.get_fighting_count() <= 0 or not other.has_unengaged_targets():
 				continue
 			var c: Vector2 = other.get_centroid()
 			var dh: float = shooter_y - terrain.get_height(c.x, c.y)
 			var eff_range: float = base_range + clampf(dh * elev_range_mult, elev_range_min, elev_range_max)
 			var d: float = shooter.pos.distance_to(c)
 			if d >= min_range and d <= eff_range and d < best_dist:
-				best_dist = d
-				target_sq = other
+				var cand: SoldierSim = _pick_unengaged_soldier(other, rng)
+				if cand != null:
+					best_dist = d
+					target_sq = other
+					target = cand
 
-	if target_sq == null:
+	if target_sq == null or target == null:
 		return false
-
-	# Pick a random living soldier inside target_sq
-	# Shooters hold fire on enemies locked in melee with friends (no friendly-fire model, so the
-	# restraint is modelled directly): only the unengaged ranks of a squad can be targeted.
-	var living_targets: Array[SoldierSim] = []
-	for ts in target_sq.soldiers:
-		if ts.alive and not ts.exited_map and not ts.in_melee:
-			living_targets.append(ts)
-	if living_targets.is_empty():
-		return false
-
-	var target: SoldierSim = living_targets[rng.randi_range(0, living_targets.size() - 1)]
 	var to_t: Vector2 = target.pos - shooter.pos
 	var horiz_dist: float = to_t.length()
 	var target_y: float = terrain.get_height(target.pos.x, target.pos.y)
@@ -414,18 +429,21 @@ func step_projectiles(world: Variant, dt: float, allow_damage: bool = true) -> v
 
 		var ground_y: float = terrain.get_height(p.pos.x, p.pos.z)
 
-		# Check soldier collision when projectile is in human/horse height band (disabled post-battle)
+		# Check soldier collision along prev_pos -> pos segment with per-soldier ground elevation check (SIM-05)
 		var hit_soldier: SoldierSim = null
 		if allow_damage:
-			var height_above_ground: float = p.pos.y - ground_y
-			if height_above_ground <= 2.45 and height_above_ground >= -0.2:
-				hit_soldier = spatial.check_projectile_hit(p)
+			var max_g: float = maxf(ground_y, terrain.get_height(p.prev_pos.x, p.prev_pos.z))
+			if siege_layout != null:
+				max_g = maxf(max_g, siege_layout.wall_top_y)
+			if minf(p.prev_pos.y, p.pos.y) <= max_g + 2.55:
+				hit_soldier = spatial.check_projectile_hit(p, terrain)
 
 		if hit_soldier != null:
 			var def_sq: SquadSim = world.get_squad(hit_soldier.squad_id)
 			var src_sq: SquadSim = world.get_squad(p.source_squad_id)
 			var src_soldier: SoldierSim = world.soldier_by_id.get(p.source_soldier_id, null) as SoldierSim
 			if def_sq != null:
+				var def_ground_y: float = terrain.get_height(hit_soldier.pos.x, hit_soldier.pos.y)
 				var incoming_2d: Vector2 = Vector2(-p.vel.x, -p.vel.z).normalized()
 				# Forest canopy cover intercepts incoming bolts/arrows and softens glancing hits
 				var def_forest_cov: float = terrain.get_forest_cover(hit_soldier.pos.x, hit_soldier.pos.y)
@@ -445,7 +463,8 @@ func step_projectiles(world: Variant, dt: float, allow_damage: bool = true) -> v
 				var dot_front: float = hit_soldier.facing.dot(incoming_2d)
 				var is_frontal: bool = dot_front >= 0.25
 				# Merlons: most missiles fired up at the wall walk strike stone, not the man behind it.
-				if siege_layout != null and is_frontal and siege_layout.is_on_rampart(hit_soldier.pos) 						and p.launch_y < ground_y - 1.0 and rng.randf() < RAMPART_MERLON_BLOCK_CHANCE:
+				if siege_layout != null and is_frontal and siege_layout.is_on_rampart(hit_soldier.pos) \
+						and p.launch_y < def_ground_y - 1.0 and rng.randf() < RAMPART_MERLON_BLOCK_CHANCE:
 					world.push_event(world.recent_melee_hits, {
 						"pos": p.pos,
 						"dir": -incoming_2d,
@@ -467,7 +486,7 @@ func step_projectiles(world: Variant, dt: float, allow_damage: bool = true) -> v
 				if siege_layout != null and is_frontal and siege_layout.is_on_rampart(hit_soldier.pos):
 					raw_dmg *= RAMPART_RANGED_COVER_MULT
 				# Plunging fire + throwing-weapon shield penetration partially bypasses frontal shields
-				var dh_plunge: float = p.launch_y - ground_y
+				var dh_plunge: float = p.launch_y - def_ground_y
 				var plunge_shield_pen: float = clampf((dh_plunge - 3.0) / 10.0 * 0.14, 0.0, 0.14) if dh_plunge > 3.0 else 0.0
 				var total_shield_pen: float = plunge_shield_pen + p.shield_pen
 				var hp_before: float = hit_soldier.hp

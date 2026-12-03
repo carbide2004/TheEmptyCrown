@@ -31,12 +31,17 @@ static func update_defense(ai: Variant, world: Variant, intel: AITacticalIntel, 
 			east_pressure += cnt
 
 	# 1. Rampart Sharpshooters / Archers
+	var r_idx: int = 0
 	for rsq in intel.own_ranged:
 		if ai.should_hesitate():
+			r_idx += 1
 			continue
 		var rpos: Vector2 = rsq.get_centroid()
 		if not ai.ranged_anchors.has(rsq.id):
-			ai.ranged_anchors[rsq.id] = Vector2(clampf(rpos.x, -14.0, 14.0), siege.wall_center_z)
+			# Keep ranged anchors outside the sealed gatehouse [-5, 5] and preserve outer rampart stations (AI-05)
+			var on_west: bool = (rpos.x < -0.5) if absf(rpos.x) > 0.5 else (r_idx % 2 == 0)
+			var ax: float = clampf(rpos.x, -34.0, -7.5) if on_west else clampf(rpos.x, 7.5, 34.0)
+			ai.ranged_anchors[rsq.id] = Vector2(ax, siege.wall_center_z)
 		var post: Vector2 = ai.ranged_anchors[rsq.id] as Vector2
 		var nearest_e: SquadSim = intel.find_nearest_squad(rpos, intel.enemy_all)
 
@@ -63,22 +68,47 @@ static func update_defense(ai: Variant, world: Variant, intel: AITacticalIntel, 
 		elif rpos.distance_to(post) > 3.5 and siege.is_on_rampart(rpos):
 			rsq.issue_move(post, face_dir)
 		else:
-			rsq.target_facing = face_dir
-			rsq.order = SquadSim.Order.HOLD
+			ai.move_or_hold(rsq, rpos, face_dir, 4.0, false)
+		r_idx += 1
 
 	# 2. Shield Sergeants & Wall Infantry: hold West/East ladder landing zones & push back ladders
+	# For non-pike factions with >=2 infantry squads, reserve one courtyard squad to guard the Keep Flag (AI-05).
+	var keep_reserve_id: int = -1
+	if intel.own_pikes.is_empty() and intel.own_infantry.size() >= 2:
+		var best_keep_d: float = INF
+		for cand_i in intel.own_infantry:
+			var dk: float = cand_i.get_centroid().distance_to(siege.flag_pos)
+			if dk < best_keep_d:
+				best_keep_d = dk
+				keep_reserve_id = cand_i.id
+
+	var inf_idx: int = 0
 	for isq in intel.own_infantry:
 		if ai.should_hesitate():
+			inf_idx += 1
 			continue
 		var ipos: Vector2 = isq.get_centroid()
+		if form_skill >= 1:
+			ai.ensure_formation(isq, world, "shield_wall")
+		if isq.id == keep_reserve_id:
+			if not courtyard_enemies.is_empty():
+				isq.issue_attack(intel.find_nearest_squad(ipos, courtyard_enemies).id, false)
+			else:
+				var keep_post: Vector2 = Vector2(0.0, -32.0)
+				if siege_skill >= 1 and not west_wall_enemies.is_empty() and east_wall_enemies.is_empty():
+					keep_post = Vector2(siege.west_ramp_center_x, -29.0)
+				elif siege_skill >= 1 and not east_wall_enemies.is_empty() and west_wall_enemies.is_empty():
+					keep_post = Vector2(siege.east_ramp_center_x, -29.0)
+				ai.move_or_hold(isq, keep_post, Vector2(0.0, 1.0), 3.2, true)
+			inf_idx += 1
+			continue
 		if not ai.ramp_anchors.has(isq.id):
-			var ramp_x: float = siege.west_ramp_center_x if ipos.x < 0.0 else siege.east_ramp_center_x
+			var assign_west: bool = (ipos.x < -0.5) if absf(ipos.x) > 0.5 else (inf_idx % 2 == 0)
+			var ramp_x: float = siege.west_ramp_center_x if assign_west else siege.east_ramp_center_x
 			ai.ramp_anchors[isq.id] = Vector2(ramp_x, -17.6)
 		var choke: Vector2 = ai.ramp_anchors[isq.id] as Vector2
 		var is_west: bool = choke.x < 0.0
 		var wing_threats: Array[SquadSim] = west_wall_enemies if is_west else east_wall_enemies
-		if form_skill >= 1:
-			ai.ensure_formation(isq, world, "shield_wall")
 
 		if not wing_threats.is_empty():
 			var threat: SquadSim = intel.find_nearest_squad(ipos, wing_threats)
@@ -95,16 +125,12 @@ static func update_defense(ai: Variant, world: Variant, intel: AITacticalIntel, 
 			var start_i: int = 0 if is_west else 2
 			var lad_x: float = siege.ladder_xs[start_i] if siege.ladder_raised[start_i] else siege.ladder_xs[start_i + 1]
 			var lad_top: Vector2 = siege.get_ladder_top_pos(lad_x)
-			if ipos.distance_to(lad_top) > 2.0:
-				isq.issue_move(lad_top, Vector2(0.0, 1.0))
-			else:
-				isq.target_pos = lad_top
-				isq.target_facing = Vector2(0.0, 1.0)
-				isq.order = SquadSim.Order.HOLD
+			ai.move_or_hold(isq, lad_top, Vector2(0.0, 1.0), 2.0, true)
 		elif not courtyard_enemies.is_empty():
 			isq.issue_attack(intel.find_nearest_squad(ipos, courtyard_enemies).id, false)
 		else:
 			ai.move_or_hold(isq, choke, Vector2(0.0, 1.0), 3.2, true)
+		inf_idx += 1
 
 	# 3. Pikemen: guard inner courtyard stairs & Keep Flag; Tier 4..5 dynamically shift to heavier threatened wing!
 	var pike_idx: int = 0
@@ -139,11 +165,14 @@ static func update_defense(ai: Variant, world: Variant, intel: AITacticalIntel, 
 		var face_e: Vector2 = (nearest_e.get_centroid() - hpos).normalized()
 		ai.move_or_hold(hasq, Vector2(clampf(hpos.x, -18.0, 18.0), -32.0), face_e if face_e.length_squared() > 0.001 else Vector2(0.0, 1.0), 4.0, false)
 
-	# 5. Any defending cavalry counter-charges courtyard intruders
+	# 5. Any defending cavalry counter-charges courtyard intruders; hold courtyard when clear (AI-05)
 	for csq in intel.own_cavalry:
 		if not courtyard_enemies.is_empty():
 			var tgt: SquadSim = intel.find_nearest_squad(csq.get_centroid(), courtyard_enemies)
 			csq.issue_attack(tgt.id, true)
+		else:
+			var hold_c: Vector2 = Vector2(clampf(csq.get_centroid().x, -16.0, 16.0), -34.0)
+			ai.move_or_hold(csq, hold_c, Vector2(0.0, 1.0), 4.0, false)
 
 	# 6. Keep guard (tier 2+): the keep falls only when nobody contests it, so as soon as intruders
 	# head for the flag and the zone is empty, the nearest free squad (melee first) goes to stand on it.
@@ -225,6 +254,12 @@ static func update_assault(ai: Variant, world: Variant, intel: AITacticalIntel, 
 		if no_melee_left:
 			if siege.is_inside_courtyard(rpos):
 				rsq.issue_attack(nearest_e.id, false)
+			elif siege.is_on_rampart(rpos):
+				# Already atop the wall: fight wall defenders or push into courtyard instead of backtracking to ladders (AI-05)
+				if rpos.distance_to(nearest_e.get_centroid()) < 14.0 and (siege.is_on_rampart(nearest_e.get_centroid()) or siege.is_inside_courtyard(nearest_e.get_centroid())):
+					rsq.issue_attack(nearest_e.id, false)
+				else:
+					rsq.issue_move(siege.flag_pos, Vector2(0.0, -1.0))
 			elif siege.is_any_ladder_raised():
 				rsq.issue_move(siege.flag_pos, Vector2(0.0, -1.0))
 			elif not west_ladders.is_empty():
@@ -236,11 +271,7 @@ static func update_assault(ai: Variant, world: Variant, intel: AITacticalIntel, 
 			var face_e: Vector2 = (epos - rpos).normalized()
 			if face_e.length_squared() < 0.001:
 				face_e = Vector2(0.0, -1.0)
-			if rpos.distance_to(desired_r) > 3.5:
-				rsq.issue_move(desired_r, face_e)
-			else:
-				rsq.target_facing = face_e
-				rsq.order = SquadSim.Order.HOLD
+			ai.move_or_hold(rsq, desired_r, face_e, 3.5, false)
 
 	# 2. Horse archers suppress wall defenders from open south approach; melee cavalry holds outside walls
 	for hasq in intel.own_horse_archers:
@@ -251,14 +282,10 @@ static func update_assault(ai: Variant, world: Variant, intel: AITacticalIntel, 
 		var epos: Vector2 = (focus_e if focus_e != null else nearest_e).get_centroid()
 		var desired_h: Vector2 = Vector2(clampf(epos.x * 0.7, -26.0, 26.0), 8.0)
 		var face_e: Vector2 = (epos - hpos).normalized()
-		if hpos.distance_to(desired_h) > 4.0:
-			hasq.issue_move(desired_h, face_e if face_e.length_squared() > 0.001 else Vector2(0.0, -1.0))
-		else:
-			hasq.target_facing = face_e if face_e.length_squared() > 0.001 else Vector2(0.0, -1.0)
-			hasq.order = SquadSim.Order.HOLD
+		ai.move_or_hold(hasq, desired_h, face_e if face_e.length_squared() > 0.001 else Vector2(0.0, -1.0), 4.0, false)
 
 	for csq in intel.own_cavalry:
-		csq.order = SquadSim.Order.HOLD
+		ai.move_or_hold(csq, csq.get_centroid(), Vector2(0.0, -1.0), 4.0, false)
 
 	# 3. Infantry & Pikes: Ladder Assault -> Rampart Clearance -> Courtyard Keep Capture
 	var m_idx: int = 0

@@ -173,6 +173,15 @@ func spawn_squad(spec: Dictionary) -> SquadSim:
 		form_id = DataRegistry.default_formation_for(unit_def)
 	var form_def: Dictionary = registry.get_formation(form_id)
 
+	var spec_hero_id: String = String(spec.get("hero_id", ""))
+	var spec_is_hero: bool = bool(spec.get("is_hero", false)) or not spec_hero_id.is_empty()
+	if spec_is_hero:
+		var hero_udef: Dictionary = unit_def.duplicate(true)
+		hero_udef["is_hero"] = true
+		if not spec_hero_id.is_empty():
+			hero_udef["hero_id"] = spec_hero_id
+		unit_def = hero_udef
+
 	var sq: SquadSim = SquadSim.new()
 	sq.bind_reachability(terrain, siege_layout)
 	sq.start_hp_ratio = float(spec.get("start_hp_ratio", 1.0))
@@ -190,9 +199,6 @@ func spawn_squad(spec: Dictionary) -> SquadSim:
 		_next_soldier_id,
 		rng
 	)
-	if not String(spec.get("hero_id", "")).is_empty():
-		sq.hero_id = String(spec.get("hero_id", ""))
-		sq.is_hero_squad = true
 	sq.is_allied_ai = is_ally_spec
 	sq.owner_party_id = String(spec.get("owner_party_id", ""))
 	_next_squad_id += 1
@@ -310,13 +316,10 @@ func trigger_commander_skill(team: int, skill_id: String) -> bool:
 
 	if skill_id == "hold":
 		team_cds["hold"] = HOLD_SKILL_COOLDOWN
-		var cmd_has_pos: bool = false
-		var cmd_pos_v: Vector2 = Vector2.ZERO
+		var cmd_positions: Array[Vector2] = []
 		for sq in squads:
 			if sq.team == team and sq.is_commander_squad and sq.has_living_commander():
-				cmd_has_pos = true
-				cmd_pos_v = sq.get_commander_position()
-				break
+				cmd_positions.append(sq.get_commander_position())
 		for sq in squads:
 			if sq.team != team:
 				continue
@@ -329,7 +332,12 @@ func trigger_commander_skill(team: int, skill_id: String) -> bool:
 				sq.refresh_cache()
 			elif sq.can_rally():
 				# Commander horn inspires non-shattered routing squads to rally!
-				var near_cmd: bool = cmd_has_pos and sq.get_centroid().distance_to(cmd_pos_v) <= 42.0
+				var near_cmd: bool = false
+				var sq_c: Vector2 = sq.get_centroid()
+				for cp in cmd_positions:
+					if sq_c.distance_to(cp) <= 42.0:
+						near_cmd = true
+						break
 				var rally_boost: float = 24.0 if near_cmd else 14.0
 				sq.hold_buff_timer = HOLD_SKILL_DURATION
 				sq.morale = minf(65.0, sq.morale + rally_boost)
@@ -405,6 +413,11 @@ func step(dt: float) -> void:
 			if sq.order != SquadSim.Order.ROUTING and sq.get_alive_count() > 0:
 				sq.assign_slots_to_soldiers()
 
+	# 4b. Update Assault Ladders & sync raised corridors BEFORE soldier movement/combat
+	# so climbing_ladder state stays 100% consistent across movement, throws, and post-step inspection.
+	if siege_layout != null:
+		_step_siege_systems(clamped_dt)
+
 	# 5. Update squad orders & soldier movement + separation + cavalry charge impact + melee + ranged
 	# Alternate the iteration direction every tick: soldiers resolve melee sequentially, so a fixed
 	# order would let team 0 (spawned first) always strike first.
@@ -418,10 +431,6 @@ func step(dt: float) -> void:
 
 	# 6. Update ballistic projectiles
 	_combat.step_projectiles(self, clamped_dt, true)
-
-	# 6b. Update Assault Ladders
-	if siege_layout != null:
-		_step_siege_systems(clamped_dt)
 
 	# 7. Refresh squad centroids/alive counts & evaluate dynamic morale / routing
 	for sq in squads:
@@ -778,10 +787,12 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 			var impact_target: SoldierSim = spatial_grid.find_nearest_enemy(s.pos, sq_team, 1.9, terrain, has_siege, pursue_target_id)
 			if impact_target != null:
 				_combat.resolve_cavalry_charge_impact(self, s, sq, impact_target)
+				if not s.alive:
+					continue
 
-		if nearest_enemy != null and dist_to_nearest <= melee_reach and s.attack_timer <= 0.0:
-			_combat.resolve_melee_attack(self, s, sq, nearest_enemy)
-			s.attack_timer = atk_cooldown * SoldierSim.get_fatigue_cooldown_mult(s.stamina) * rng.randf_range(0.88, 1.14)
+		if nearest_enemy != null and nearest_enemy.alive and dist_to_nearest <= melee_reach and s.attack_timer <= 0.0:
+			if _combat.resolve_melee_attack(self, s, sq, nearest_enemy):
+				s.attack_timer = atk_cooldown * SoldierSim.get_fatigue_cooldown_mult(s.stamina) * rng.randf_range(0.88, 1.14)
 		elif not climbing_ladder:
 			var threw_now: bool = false
 			if has_thrown_unit and s.thrown_ammo > 0 and not s.in_melee and s.thrown_timer <= 0.0 and sq_fire_at_will:
@@ -879,7 +890,20 @@ func _step_routing_soldier(
 	s.routing = true
 	s.in_melee = false
 	var flee_dir: Vector2 = Vector2(0.0, 1.0 if sq.team == 0 else -1.0)
-	if absf(s.pos.x) > 52.0:
+	if siege_layout != null:
+		if sq.team == 0 and (siege_layout.is_inside_courtyard(s.pos) or siege_layout.is_on_rampart(s.pos)):
+			var escape_goal: Vector2 = Vector2(s.pos.x, TerrainHeightField.HALF_SIZE + 5.0)
+			var escape_wp: Vector2 = siege_layout.get_assault_waypoint(s.pos, escape_goal, s.mounted)
+			var to_wp: Vector2 = escape_wp - s.pos
+			if to_wp.length_squared() > 0.01:
+				flee_dir = to_wp.normalized()
+		elif sq.team == 1:
+			var keep_retreat: Vector2 = Vector2(clampf(s.pos.x, -12.0, 12.0), siege_layout.rear_wall_front_z + 0.4)
+			var def_wp: Vector2 = siege_layout.get_assault_waypoint(s.pos, keep_retreat, s.mounted) if siege_layout.is_on_rampart(s.pos) else keep_retreat
+			var to_keep: Vector2 = def_wp - s.pos
+			if to_keep.length_squared() > 0.01:
+				flee_dir = to_keep.normalized()
+	elif absf(s.pos.x) > 52.0:
 		flee_dir = Vector2(signf(s.pos.x), flee_dir.y * 0.5).normalized()
 	var flee_speed: float = base_speed * 1.18 * maxf(0.75, SoldierSim.get_fatigue_speed_mult(s.stamina))
 	if in_water:
@@ -902,6 +926,9 @@ func _step_routing_soldier(
 	var heat_drain: float = 0.75 * armor_load * desert_heat if desert_heat >= 0.50 else 0.0
 	s.stamina = maxf(0.0, s.stamina - (1.8 * armor_load + snow_drain + heat_drain) * dt)
 	if terrain.is_outside_bounds(s.pos, 1.5):
+		s.exited_map = true
+	elif siege_layout != null and sq.team == 1 and sq.shattered and siege_layout.is_inside_courtyard(s.pos) and s.pos.y <= siege_layout.rear_wall_front_z + 1.5:
+		# Shattered garrison retreats into the inner keep instead of slamming into the rear stone wall forever (SIM-07)
 		s.exited_map = true
 
 
@@ -1150,18 +1177,17 @@ func _step_soldier_stamina(
 
 
 func _step_morale(dt: float) -> void:
-	# Locate living commanders per team
-	var cmd_alive: Dictionary = {0: false, 1: false}
-	var cmd_pos: Dictionary = {0: Vector2.ZERO, 1: Vector2.ZERO}
-	var cmd_aura_val: Dictionary = {0: COMMANDER_AURA_BONUS, 1: COMMANDER_AURA_BONUS}
+	# Locate all living commanders per team (SIM-08: multi-commander armies take highest in-range aura)
+	var cmd_list: Dictionary = {0: [] as Array[Dictionary], 1: [] as Array[Dictionary]}
 	var siege_t0_fighting: int = 0
 	var siege_t0_can_assault: bool = false
 	var siege_t1_fighting: int = 0
 	for sq in squads:
 		if sq.is_commander_squad and sq.has_living_commander():
-			cmd_alive[sq.team] = true
-			cmd_pos[sq.team] = sq.get_commander_position()
-			cmd_aura_val[sq.team] = sq.commander_aura_bonus
+			(cmd_list[sq.team] as Array[Dictionary]).append({
+				"pos": sq.get_commander_position(),
+				"bonus": sq.commander_aura_bonus,
+			})
 		if siege_layout != null and sq.get_fighting_count() > 0:
 			if sq.team == 0:
 				siege_t0_fighting += 1
@@ -1187,12 +1213,19 @@ func _step_morale(dt: float) -> void:
 			base_morale += 10.0
 
 		var alive_ratio: float = float(sq.get_alive_count()) / float(maxi(1, sq.initial_count))
-		var has_cmd_alive: bool = bool(cmd_alive.get(sq.team, false))
-		var in_cmd_aura: bool = has_cmd_alive and sq.get_centroid().distance_to(cmd_pos[sq.team] as Vector2) <= COMMANDER_AURA_RADIUS
+		var team_cmds: Array[Dictionary] = cmd_list[sq.team] as Array[Dictionary]
+		var has_cmd_alive: bool = not team_cmds.is_empty()
+		var best_cmd_aura: float = -1.0
+		if has_cmd_alive:
+			var sq_c: Vector2 = sq.get_centroid()
+			for cm in team_cmds:
+				if sq_c.distance_to(cm["pos"] as Vector2) <= COMMANDER_AURA_RADIUS:
+					best_cmd_aura = maxf(best_cmd_aura, float(cm["bonus"]))
+		var in_cmd_aura: bool = best_cmd_aura > 0.0
 		var team_cmd_dead: bool = bool(_team_has_commander_setup.get(sq.team, false)) and not has_cmd_alive
 
 		if sq.order == SquadSim.Order.ROUTING:
-			_step_routing_morale(sq, dt, base_morale, alive_ratio, in_cmd_aura, team_cmd_dead)
+			_step_routing_morale(sq, dt, base_morale, alive_ratio, in_cmd_aura, best_cmd_aura if in_cmd_aura else 0.0, team_cmd_dead)
 			continue
 
 		if siege_assault_exhausted and sq.team == 0:
@@ -1233,7 +1266,7 @@ func _step_morale(dt: float) -> void:
 		target_m -= float(mini(2, near_routs)) * 9.0
 
 		if in_cmd_aura:
-			target_m += float(cmd_aura_val.get(sq.team, COMMANDER_AURA_BONUS))
+			target_m += best_cmd_aura
 		elif team_cmd_dead:
 			target_m -= 12.0
 		if siege_layout != null and sq.team == 1:
@@ -1276,6 +1309,7 @@ func _step_routing_morale(
 	base_morale: float,
 	alive_ratio: float,
 	in_cmd_aura: bool,
+	cmd_aura_bonus: float,
 	team_cmd_dead: bool
 ) -> void:
 	sq.rout_elapsed += dt
@@ -1291,7 +1325,7 @@ func _step_routing_morale(
 		if siege_layout.is_on_rampart(gc) or siege_layout.is_inside_courtyard(gc):
 			baseline_resolve += GARRISON_RESOLVE_BONUS # trapped garrisons regroup instead of fleeing
 	if in_cmd_aura:
-		baseline_resolve += COMMANDER_AURA_BONUS
+		baseline_resolve += cmd_aura_bonus
 	elif team_cmd_dead:
 		baseline_resolve -= 12.0
 	if sq.hold_buff_timer > 0.0:
@@ -1385,6 +1419,9 @@ func _step_ladder_engine(eng: SiegeEngineSim, dt: float) -> void:
 		if not s.alive or s.exited_map or s.routing or s.mounted or s.stun_timer > 0.0:
 			continue
 		if s.team == 0:
+			# Only ground-level attackers outside the wall can raise or guard the base of a ladder (SIM-06)
+			if siege_layout.is_on_rampart(s.pos) or siege_layout.is_inside_courtyard(s.pos):
+				continue
 			var d2_att: float = s.pos.distance_squared_to(eng.pos)
 			if d2_att <= raise_r2:
 				att_raise += 1

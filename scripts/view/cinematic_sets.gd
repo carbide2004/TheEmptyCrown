@@ -479,12 +479,15 @@ static func build_throne_hall(banner_factions: Array) -> Node3D:
 		for k in range(6):
 			var wz: float = -6.0 - float(k) * 10.0
 			box(root, Vector3(0.3, 6.5, 2.2), Vector3(wx - sx * 0.5, 9.5, wz), _dark_mat())
-	# Back wall with the great window behind the throne
+	# Back wall with the great window behind the throne (3.2m opening centered at x=0, VIEW-01)
 	var back_z: float = -hall_l + 6.0
-	box(root, Vector3(hall_w, hall_h, 1.4), Vector3(-hall_w * 0.5 + 5.5, hall_h * 0.5, back_z), stone)
-	box(root, Vector3(hall_w, hall_h, 1.4), Vector3(hall_w * 0.5 - 5.5, hall_h * 0.5, back_z), stone)
-	box(root, Vector3(3.2, 5.0, 1.4), Vector3(0.0, 2.5, back_z), stone)
-	box(root, Vector3(3.2, 2.2, 1.4), Vector3(0.0, hall_h - 1.1, back_z), stone)
+	var win_w: float = 3.2
+	var side_w: float = (hall_w - win_w) * 0.5
+	var side_cx: float = (win_w + side_w) * 0.5
+	box(root, Vector3(side_w, hall_h, 1.4), Vector3(-side_cx, hall_h * 0.5, back_z), stone)
+	box(root, Vector3(side_w, hall_h, 1.4), Vector3(side_cx, hall_h * 0.5, back_z), stone)
+	box(root, Vector3(win_w, 5.0, 1.4), Vector3(0.0, 2.5, back_z), stone)
+	box(root, Vector3(win_w, 2.2, 1.4), Vector3(0.0, hall_h - 1.1, back_z), stone)
 	# Mullions in the great window
 	for mx in [-0.8, 0.8]:
 		box(root, Vector3(0.18, 9.8, 0.3), Vector3(mx, 9.9, back_z), stone)
