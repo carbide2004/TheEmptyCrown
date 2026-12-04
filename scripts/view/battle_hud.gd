@@ -84,6 +84,7 @@ var _menu_pulse_timer: float = 0.0
 var _tut_highlight: TutorialHighlightOverlay
 var _is_campaign_mode: bool = false
 var _retreat_confirm_timer: float = 0.0
+var _withdraw_block_reason: String = ""
 var _team0_base_name: String = "奥瑞恩王国"
 var _last_ai_takeover_tier: int = -1
 
@@ -843,6 +844,8 @@ func _build_top_bar() -> void:
 	_btn_campaign_retreat.visible = false
 	_btn_campaign_retreat.add_theme_color_override("font_color", Color(0.98, 0.72, 0.36))
 	_btn_campaign_retreat.pressed.connect(func() -> void:
+		if not _withdraw_block_reason.is_empty():
+			return
 		if _retreat_confirm_timer <= 0.0:
 			_retreat_confirm_timer = 3.5
 			_btn_campaign_retreat.text = "确认撤退？"
@@ -1306,6 +1309,18 @@ func _build_result_modal() -> void:
 	_btn_result_menu = _make_button("返回主菜单", Vector2(150.0, 42.0), 15)
 	_btn_result_menu.pressed.connect(func() -> void: main_menu_requested.emit())
 	btn_row.add_child(_btn_result_menu)
+
+
+func set_campaign_withdraw_block(reason: String) -> void:
+	## Greys out "撤退回大地图" while the player's troops are in contact with the enemy.
+	_withdraw_block_reason = reason
+	if _btn_campaign_retreat == null:
+		return
+	_btn_campaign_retreat.disabled = not reason.is_empty()
+	_btn_campaign_retreat.tooltip_text = reason if not reason.is_empty() else "撤出战场：已有伤亡保留；回到大地图后敌军仍会追击，需再战或留下断后部队"
+	if not reason.is_empty() and _retreat_confirm_timer > 0.0:
+		_retreat_confirm_timer = 0.0
+		_btn_campaign_retreat.text = "撤退回大地图"
 
 
 func set_campaign_battle_mode(enabled: bool) -> void:

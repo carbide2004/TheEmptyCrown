@@ -353,6 +353,8 @@ func _on_retreat_to_campaign() -> void:
 		if world.battle_over:
 			_on_return_to_campaign()
 			return
+		if not world.get_withdraw_block_reason(0).is_empty():
+			return
 		GameSession.complete_campaign_battle(world.build_result(), true)
 	CampaignSceneFlow.return_to_map(get_tree())
 
@@ -870,6 +872,8 @@ func _process(delta: float) -> void:
 		_hud_refresh_timer = 0.0
 		_hud_dirty = false
 		hud.refresh_state(world, selected_squad_ids, paused, time_scale)
+		if _is_campaign_battle and not world.battle_over:
+			hud.set_campaign_withdraw_block(world.get_withdraw_block_reason(0))
 
 	if world.battle_over and not _result_shown:
 		_result_shown = true

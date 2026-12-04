@@ -2652,10 +2652,10 @@ func attempt_retreat_from_encounter(bandit_id: String) -> Dictionary:
 		retreat_failed_bandit_id = ""
 		return {"ok": true, "cost_gold": 0}
 	var pv: Dictionary = get_retreat_preview(bandit_id)
-	if bool(pv["caught"]):
+	var rr: Dictionary = rules.get("retreat", {}) as Dictionary
+	if bool(pv["caught"]) and not bool(pv["helpless"]):
 		pending_encounter_bandit_id = bandit_id
 		return {"ok": false, "caught": true, "reason": "已被敌军咬住，无法再次撤退"}
-	var rr: Dictionary = rules.get("retreat", {}) as Dictionary
 
 	if bool(pv["helpless"]):
 		# Nothing fit to fight: scatter and abandon baggage rather than surrender.
@@ -3230,6 +3230,24 @@ func apply_battle_result(result: BattleResult, player_retreated: bool = false) -
 	intercept_target_id = ""
 	join_side_override = ""
 
+	# Bannerlord rule: walking off the battlefield does not end the encounter. The enemy is still on the map
+	# next to us, so the player must fight on or buy the escape with a rearguard (no free "attack, then
+	# instantly withdraw" escape). Casualties suffered before the withdrawal stay applied.
+	var still_engaged: bool = false
+	if effective_retreat and not is_join_battle and not bool(aftermath["regrouped"]):
+		var foe: CampaignParty = get_ai_party(String(ctx.get("bandit_id", "")))
+		if foe != null and foe.is_active_on_map() and foe.kind != "militia" and not foe.is_in_overworld_battle():
+			var pv: Dictionary = get_retreat_preview(foe.id)
+			if bool(pv.get("pursuit", false)) and not bool(pv.get("helpless", false)):
+				still_engaged = true
+				pending_encounter_bandit_id = foe.id
+				retreat_failed_bandit_id = foe.id
+				_aggression_applied_for = foe.id # no second attack penalty for the same fight
+				foe.pos = terrain.clamp_to_passable(player.pos + (foe.pos - player.pos).normalized() * 3.6) if foe.pos.distance_to(player.pos) > 0.05 else foe.pos
+				_log_event("撤出战场，但 %s 紧追不舍：必须再战，或留下断后部队才能脱身。" % foe.name_zh, "danger")
+			else:
+				_log_event("%s 无意追击，战团撤出战场。" % foe.name_zh, "info")
+
 	var mods_after: Dictionary = get_player_modifiers()
 	last_debrief = {
 		"victory": player_won,
@@ -3263,6 +3281,7 @@ func apply_battle_result(result: BattleResult, player_retreated: bool = false) -
 		"aid_faction_name_zh": String(ally_aftermath.get("aid_faction_name_zh", "")),
 		"aid_msg_zh": String(ally_aftermath.get("aid_msg_zh", "")),
 		"kingdom_notes": _battle_notes.duplicate(),
+		"still_engaged": still_engaged,
 	}
 	return last_debrief
 

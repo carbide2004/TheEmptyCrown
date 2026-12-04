@@ -370,6 +370,8 @@ func show_post_battle_debrief(debrief: Dictionary) -> void:
 	var bmsg: String = String(debrief.get("bounty_msg", ""))
 	if not bmsg.is_empty():
 		summary_lines += "\n" + bmsg
+	if bool(debrief.get("still_engaged", false)):
+		summary_lines += "\n⚠ 敌军仍紧咬不放：关闭战报后需再战，或留下断后部队才能脱身。"
 	for note_var in (debrief.get("kingdom_notes", []) as Array):
 		summary_lines += "\n⚑ " + String(note_var)
 	if bool(debrief.get("is_allied_battle", false)):

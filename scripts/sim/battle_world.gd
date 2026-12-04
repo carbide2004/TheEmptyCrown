@@ -12,6 +12,8 @@ const HOLD_SKILL_DURATION: float = 10.0
 const CHARGE_SKILL_COOLDOWN: float = 30.0
 const CHARGE_SKILL_DURATION: float = 8.0
 const MAX_VISUAL_EVENTS: int = 128
+## Bannerlord-style withdrawal rule: a team may only leave the field while it is not in contact.
+const WITHDRAW_ENEMY_CLEAR_RADIUS: float = 18.0
 
 var registry: DataRegistry
 var terrain: TerrainHeightField
@@ -361,6 +363,23 @@ func get_skill_cooldown(team: int, skill_id: String) -> float:
 		var d: Dictionary = skill_cooldowns[team] as Dictionary
 		return float(d.get(skill_id, 0.0))
 	return 0.0
+
+
+func get_withdraw_block_reason(team: int = 0) -> String:
+	## "" when the team's own (player-commanded) squads can disengage and leave the field; otherwise why not.
+	## Allied-AI squads do not pin the player down. Routing enemies do not count as a threat.
+	var clear_r2: float = WITHDRAW_ENEMY_CLEAR_RADIUS * WITHDRAW_ENEMY_CLEAR_RADIUS
+	for sq in squads:
+		if sq.team != team or sq.is_allied_ai or sq.cached_alive_count <= 0:
+			continue
+		if sq.engaged_in_melee:
+			return "部队正在白刃战中，无法撤离（先下令脱离接触）"
+		for en in squads:
+			if en.team == team or en.cached_alive_count <= 0 or en.rout_triggered:
+				continue
+			if sq.cached_centroid.distance_squared_to(en.cached_centroid) <= clear_r2:
+				return "敌军近在咫尺，无法撤离（先拉开 %.0f 米距离）" % WITHDRAW_ENEMY_CLEAR_RADIUS
+	return ""
 
 
 func get_squad(squad_id: int) -> SquadSim:
