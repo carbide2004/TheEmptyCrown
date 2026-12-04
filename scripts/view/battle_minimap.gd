@@ -328,6 +328,16 @@ func _draw_canvas(c: Control) -> void:
 	# 2. Siege dynamic overlay (ladders + Keep Flag capture zone)
 	if _world.siege_layout != null:
 		_draw_siege_overlay(c, sz, _world.siege_layout, pulse)
+	elif _world.village_layout != null:
+		var village: VillageLayout = _world.village_layout
+		for house: Dictionary in village.houses:
+			_draw_village_obstacle(c, sz, house["bounds"] as Rect2, Color("#937456"))
+		for barricade: VillageLayout.Barricade in village.barricades:
+			if not barricade.destroyed:
+				_draw_village_obstacle(c, sz, barricade.bounds, Color("#d7ac61"))
+		var center: Vector2 = world_to_map(village.goal, sz)
+		c.draw_circle(center, village.radius * sz.x / (WORLD_HALF * 2.0), UITheme.GOLD, false, 1.6)
+		c.draw_circle(center, 2.3, UITheme.GOLD)
 
 	# 3. Active order / waypoint lines for selected player squads
 	_draw_selected_orders(c, sz)
@@ -358,6 +368,12 @@ func _draw_canvas(c: Control) -> void:
 	# 7. Crisp inner ink frame + North compass badge
 	c.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.08, 0.07, 0.06, 0.9), false, 2.0)
 	_draw_north_badge(c, sz)
+
+
+func _draw_village_obstacle(c: Control, size: Vector2, footprint: Rect2, color: Color) -> void:
+	var top_left: Vector2 = world_to_map(footprint.position, size)
+	var bottom_right: Vector2 = world_to_map(footprint.end, size)
+	c.draw_rect(Rect2(top_left, bottom_right - top_left).abs(), color)
 
 
 func _draw_siege_overlay(c: Control, sz: Vector2, siege: SiegeLayout, pulse: float) -> void:

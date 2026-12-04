@@ -90,7 +90,7 @@ static func create_from_spec(
 
 
 func resolve_battle_template(terrain: CampaignTerrain) -> void:
-	if battle_template.is_empty() and kind != "village":
+	if battle_template.is_empty():
 		battle_template = BattleSceneParams.create_for_settlement(self, terrain).battle_template_id
 
 

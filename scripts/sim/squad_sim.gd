@@ -413,6 +413,9 @@ static func compute_reachable_slots(
 		safe_center = terrain.clamp_position(safe_center, 2.5)
 	if siege_layout != null:
 		safe_center = siege_layout.clamp_order_anchor(safe_center, mounted)
+	var village: VillageLayout = terrain.village_layout if terrain != null else null
+	if village != null:
+		safe_center = village.resolve_movement(safe_center, safe_center)
 
 	var slots: Array[Vector2] = compute_slots_static(safe_center, facing, cols, form_def, slot_count, mounted)
 	if slots.is_empty():
@@ -460,6 +463,10 @@ static func compute_reachable_slots(
 			if terrain != null:
 				projected = terrain.clamp_position(projected, 2.5)
 			slots[i] = projected
+
+	if village != null:
+		for i in range(slots.size()):
+			slots[i] = village.resolve_movement(slots[i], slots[i])
 
 	return slots
 

@@ -354,7 +354,7 @@ func setup_for_battle(world: BattleWorld, unit_textures: Dictionary) -> void:
 	_last_active_form = "__init__"
 	_last_siege_texts.clear()
 
-	var is_siege: bool = (world.siege_layout != null)
+	var is_siege: bool = world.siege_layout != null or world.village_layout != null
 	if _siege_bar_anchor != null:
 		_siege_bar_anchor.visible = is_siege
 	if _callout_anchor != null:
@@ -487,6 +487,18 @@ func _refresh_top_bar(world: BattleWorld, paused: bool, time_scale: float) -> vo
 
 func _refresh_siege_bar(world: BattleWorld) -> void:
 	if _siege_bar_anchor == null:
+		return
+	if world.village_layout != null:
+		var village: VillageLayout = world.village_layout
+		_siege_bar_anchor.visible = true
+		_lbl_gate.visible = false
+		var intact: int = 0
+		for barricade in village.barricades:
+			intact += int(not barricade.destroyed)
+		_set_siege_label("ladders", _lbl_ladders_count, "路障 %d/%d" % [intact, village.barricades.size()], COLOR_TEXT_MAIN)
+		_set_siege_label("keep", _lbl_keep_cap, "%s%s: %d%%" % [village.objective_name_zh, "争夺" if village.contested else "占领",
+			roundi(village.progress * 100.0)], COLOR_BORDER_GOLD)
+		_bar_keep_cap.value = village.progress * 100.0
 		return
 	if world.siege_layout == null:
 		_siege_bar_anchor.visible = false

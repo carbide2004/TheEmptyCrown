@@ -4,12 +4,13 @@ extends RefCounted
 ## Pure simulation data contract shared between TerrainHeightField, BattleSetup, BattleWorld, and BattleView.
 
 var seed: int = 104729
-var battle_mode: String = "field" # "field" | "siege"
+var battle_mode: String = "field" # "field" | "siege" | "village"
 var biome: String = "temperate" # "temperate" | "highland" | "snow" | "steppe" | "desert"
 var ruggedness: float = 0.65 # 0.0 .. 1.0
 var forest_density: float = 0.45 # 0.0 .. 1.0
 var has_river: bool = false
 var battle_template_id: String = ""
+var village_attacker_team: int = 0
 var siege_tier: int = 2 # 1 = timber fort, 2 = stone castle
 var team0_ai_tier: int = 0 # 0 = player controlled, 1..5 = AI spectator/auto-command tier
 var team1_ai_tier: int = 3 # 1..5 = enemy AI difficulty tier (default 3 = Hard)
@@ -27,6 +28,7 @@ func duplicate_params() -> BattleSceneParams:
 	copy.forest_density = clampf(forest_density, 0.0, 1.0)
 	copy.has_river = has_river
 	copy.battle_template_id = battle_template_id
+	copy.village_attacker_team = village_attacker_team
 	copy.siege_tier = clampi(siege_tier, 1, 2)
 	copy.team0_ai_tier = clampi(team0_ai_tier, 0, 5)
 	copy.team1_ai_tier = clampi(team1_ai_tier, 1, 5)
@@ -38,6 +40,10 @@ func duplicate_params() -> BattleSceneParams:
 
 func is_siege() -> bool:
 	return battle_mode == "siege"
+
+
+func is_village() -> bool:
+	return battle_mode == "village"
 
 
 static func create_field_default(seed_val: int = 104729) -> BattleSceneParams:

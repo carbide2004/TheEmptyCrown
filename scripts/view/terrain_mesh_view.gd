@@ -449,6 +449,8 @@ func _add_palisade_row(
 
 
 func _is_blocked_for_tree(terrain: TerrainHeightField, params: BattleSceneParams, x: float, z: float, is_siege: bool) -> bool:
+	if terrain.village_layout != null and terrain.village_layout.street_bounds.grow(4.0).has_point(Vector2(x, z)):
+		return true
 	if params.has_river and terrain.distance_to_river(x, z) < 7.8:
 		return true
 	if is_siege:
@@ -467,6 +469,8 @@ func _is_blocked_for_tree(terrain: TerrainHeightField, params: BattleSceneParams
 
 
 func _is_blocked_for_boulder(terrain: TerrainHeightField, params: BattleSceneParams, x: float, z: float, is_siege: bool) -> bool:
+	if terrain.village_layout != null and terrain.village_layout.street_bounds.grow(4.0).has_point(Vector2(x, z)):
+		return true
 	if params.has_river and terrain.distance_to_river(x, z) < 5.0:
 		return true
 	if is_siege:

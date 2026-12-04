@@ -440,5 +440,97 @@
     },
     "max_defenders": 140,
     "side_river_x": 58
+  },
+  "village_farm": {
+    "battle_mode": "village",
+    "settlement_kinds": ["village"],
+    "name_zh": "谷地农庄",
+    "objectives": [
+      {"id": "granary", "name_zh": "谷仓", "kind": "capture", "pos": [0, -3], "radius": 8.0, "hold_seconds": 9.0, "decay_seconds": 12.0}
+    ],
+    "street_bounds": [0, 0, 41, 35],
+    "mounted_speed_mult": 0.58,
+    "barricade_attack_reach": 2.4,
+    "barricade_damage_per_second": 6,
+    "deploy": {
+      "attacker": [
+        [0, 26], [-11, 27], [11, 27],
+        [-23, 28], [22, 28], [0, 34]
+      ],
+      "defender": [
+        [0, -8], [-8, -6], [8, -6],
+        [-14, -15], [14, -15], [0, -18]
+      ]
+    },
+    "houses": [
+      {"kind": "barn", "rect": [0, -14, 8, 5], "height": 5.6},
+      {"kind": "house", "rect": [-11, -7, 6, 4], "height": 4.9},
+      {"kind": "house", "rect": [12, -6, 6.2, 4.4], "height": 5.1},
+      {"kind": "house", "rect": [-15, 6, 6.4, 4.0], "height": 4.6},
+      {"kind": "house", "rect": [16, 5, 6.0, 4.0], "height": 4.8}
+    ],
+    "fences": [
+      [-13.8, 12, 12, 0.75], [14.5, 12, 12, 0.75], [-21, -0.5, 0.8, 14],
+      [22, -0.5, 0.8, 14], [-10, -16, 11, 0.8], [11, -16, 11, 0.8]
+    ],
+    "barricades": [
+      {"rect": [0, 12, 9, 1.2], "hp": 165}
+    ],
+    "fields": [
+      [-32, 0, 14, 23], [32, 0, 16, 26], [15, -25, 22, 10],
+      [-15, -25, 16, 10]
+    ],
+    "trees": [
+      [-22, -14], [-24, -11], [25, -12],
+      [23, -15]
+    ]
+  },
+  "village_forest_edge": {
+    "extends": "village_farm",
+    "name_zh": "林缘村寨",
+    "min_forest_density": 0.4,
+    "woods": { "centers": [[-25, -1], [-16, -24], [22, -23], [24, 10]], "radius": 5.5, "density": 0.55 },
+    "objectives": [
+      {"id": "square", "name_zh": "村中广场", "kind": "capture", "pos": [4, -5], "radius": 8.0, "hold_seconds": 9.0, "decay_seconds": 12.0}
+    ],
+    "street_bounds": [0, -3, 38, 40],
+    "deploy": {
+      "attacker": [
+        [-6, 26], [-17, 24], [6, 24],
+        [-25, 29], [18, 26], [-7, 34]
+      ],
+      "defender": [
+        [5, -10], [-6, -8], [13, -12],
+        [-14, -18], [19, -20], [2, -23]
+      ]
+    },
+    "houses": [
+      {"kind": "house", "rect": [-7, -14, 6, 4], "height": 4.8},
+      {"kind": "house", "rect": [12, -19, 6, 4], "height": 4.9},
+      {"kind": "barn", "rect": [15, -4, 8, 5], "height": 5.4},
+      {"kind": "house", "rect": [-12, 3, 6, 4], "height": 5.0},
+      {"kind": "house", "rect": [-13, -7, 6, 4], "height": 4.7},
+      {"kind": "house", "rect": [10, 9, 6, 4], "height": 4.9}
+    ],
+    "fences": [
+      [-10, 13, 9, 0.8], [10, 15, 11, 0.8], [-20, -7, 0.8, 17],
+      [21, -8, 0.8, 20], [3, -23, 12, 0.8]
+    ],
+    "barricades": [
+      {"rect": [-2.6, 13.8, 5.8, 1.2], "hp": 130},
+      {"rect": [18.5, 10, 1.2, 5.2], "hp": 130}
+    ],
+    "fields": [
+      [-28, -16, 11, 14], [28, -15, 10, 12]
+    ],
+    "trees": [
+      [-26, -8], [-27, -3], [-24, 0],
+      [-24, 6], [-25, 11], [-20, 17],
+      [-17, -21], [-12, -24], [-10, -27],
+      [-2, -29], [10, -27], [20, -25],
+      [24, -22], [25, -24], [22, 1],
+      [23, 4], [26, 6], [26, 10],
+      [20, 17], [21, 20], [27, 18]
+    ]
   }
 }

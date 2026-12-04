@@ -102,8 +102,26 @@ func update(world: Variant, dt: float) -> void:
 			TacticalAISiege.update_defense(self, world, intel, profile)
 		else:
 			TacticalAISiege.update_assault(self, world, intel, profile)
+	elif world.village_layout != null:
+		_update_village(world.village_layout as VillageLayout, intel)
 	else:
 		TacticalAIField.update(self, world, intel, profile)
+
+
+func _update_village(village: VillageLayout, intel: AITacticalIntel) -> void:
+	var attacking: bool = team == village.attacker_team
+	var face: Vector2 = Vector2.UP if attacking else Vector2.DOWN
+	for i in range(intel.own_all.size()):
+		var squad: SquadSim = intel.own_all[i]
+		var pos: Vector2 = squad.get_centroid()
+		var enemy: SquadSim = intel.find_nearest_squad(pos, intel.enemy_all)
+		var enemy_pos: Vector2 = enemy.get_centroid()
+		if pos.distance_to(enemy_pos) < (14.0 if attacking else 9.0) or squad.is_mounted():
+			squad.issue_attack(enemy.id, squad.is_mounted())
+		else:
+			var lane: float = (float(i % 3) - 1.0) * village.radius * 0.55
+			var post: Vector2 = village.goal + Vector2(lane, (float(i / 3) + 0.4) * 2.5 * face.y)
+			move_or_hold(squad, post, face, 2.5, true)
 
 
 func ensure_formation(sq: SquadSim, world: Variant, form_id: String) -> void:

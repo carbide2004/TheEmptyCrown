@@ -91,7 +91,9 @@ static func select_template(kind: String, params: BattleSceneParams, prosperity:
 			continue
 		if data.has("biomes") and not (data["biomes"] as Array).has(params.biome):
 			continue
-		var score: int = int(data.has("near_river")) + int(data.has("max_prosperity")) + int(data.has("biomes"))
+		if data.has("min_forest_density") and params.forest_density < float(data["min_forest_density"]):
+			continue
+		var score: int = int(data.has("near_river")) + int(data.has("max_prosperity")) + int(data.has("biomes")) + int(data.has("min_forest_density"))
 		if score > best_score:
 			best_score = score
 			matches.clear()

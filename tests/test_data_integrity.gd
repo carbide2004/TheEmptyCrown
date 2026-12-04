@@ -233,7 +233,7 @@ func _is_whole_int(value: Variant) -> bool:
 func _validate_battle_templates() -> void:
 	var path: String = SiegeLayout.TEMPLATES_PATH
 	var templates: Dictionary = _load_json_dict(path)
-	for standard_id: String in [SiegeLayout.STONE_STANDARD, SiegeLayout.TIMBER_STANDARD]:
+	for standard_id: String in [SiegeLayout.STONE_STANDARD, SiegeLayout.TIMBER_STANDARD, "village_farm", "village_forest_edge"]:
 		if not templates.has(standard_id):
 			_add_error("Missing standard battle template: %s" % standard_id)
 	for template_id: String in templates:
@@ -242,6 +242,9 @@ func _validate_battle_templates() -> void:
 			var parent: Dictionary = _extract_subdict(templates, String(template["extends"]), path).duplicate()
 			parent.merge(template, true)
 			template = parent
+		if template.get("battle_mode", "") == "village":
+			_validate_village_template(template, template_id)
+			continue
 		if String(template.get("battle_mode", "")) != "siege" or (template.get("settlement_kinds", []) as Array).is_empty():
 			_add_error("Battle template %s must specify siege mode and settlement kinds." % template_id)
 		var walls: Dictionary = _extract_subdict(template, "walls", path)
@@ -306,6 +309,36 @@ func _validate_battle_templates() -> void:
 	layout.sync_engine_access(engines)
 	if layout.is_any_ladder_raised() or layout.get_raised_ladder_index(false) >= 0:
 		_add_error("Lowering a ladder must close its template access slot.")
+
+
+func _validate_village_template(template: Dictionary, template_id: String) -> void:
+	var kinds: Array = template.get("settlement_kinds", []) as Array
+	var objectives: Array = template.get("objectives", []) as Array
+	if kinds != ["village"] or objectives.size() != 1 or objectives[0].get("kind", "") != "capture":
+		_add_error("Village %s needs a single capture objective and village kind." % template_id)
+		return
+	var objective: Dictionary = objectives[0] as Dictionary
+	for field: String in ["radius", "hold_seconds", "decay_seconds"]:
+		if float(objective.get(field, 0)) <= 0.0:
+			_add_error("Invalid village %s objective %s." % [template_id, field])
+	var deploy: Dictionary = _extract_subdict(template, "deploy", SiegeLayout.TEMPLATES_PATH)
+	for side: String in ["attacker", "defender"]:
+		var slots: Array = deploy.get(side, []) as Array
+		if slots.is_empty():
+			_add_error("Village %s needs %s deployment slots." % [template_id, side])
+		for point: Array in slots:
+			if point.size() != 2:
+				_add_error("Village %s has a non-planar deployment coordinate." % template_id)
+	for key: String in ["houses", "barricades"]:
+		var rows: Array = template.get(key, []) as Array
+		if rows.is_empty():
+			_add_error("Village %s needs %s." % [template_id, key])
+		for row: Dictionary in rows:
+			var rect: Array = row.get("rect", []) as Array
+			if rect.size() != 4 or float(rect[2]) <= 0.0 or float(rect[3]) <= 0.0 or float(row.get("height" if key == "houses" else "hp", 0.0)) <= 0.0:
+				_add_error("Village %s has invalid %s dimensions or durability." % [template_id, key])
+	if not (0.0 < float(template.get("mounted_speed_mult", 0.0)) and float(template["mounted_speed_mult"]) < 1.0):
+		_add_error("Village %s must slow mounted troops in its streets." % template_id)
 
 
 func _validate_garrison(garrison: Dictionary, units: Dictionary) -> void:

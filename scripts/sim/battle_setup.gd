@@ -863,6 +863,12 @@ static func _deploy_campaign_field_team(
 			var az: float = (19.0 + float(row) * 9.5) * sign_z
 			a_item["start_pos"] = _find_valid_field_spawn(terrain, Vector2(ax, az), team)
 
+	if terrain.village_layout != null:
+		var layout: VillageLayout = terrain.village_layout
+		facing = Vector2.UP if team == layout.attacker_team else Vector2.DOWN
+		for i in range(ordered.size()):
+			ordered[i]["start_pos"] = layout.deploy_pos(team, i)
+
 	# Emit squads in the EXACT player-configured order so hotkeys [1]..[9] never scramble
 	for item in ordered:
 		setup.add_squad(

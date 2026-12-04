@@ -2928,6 +2928,11 @@ func prepare_encounter_battle(
 		return null
 
 	var params: BattleSceneParams = terrain.build_battle_scene_params(player.pos, b.ai_tier)
+	if b.kind == "militia":
+		var village: CampaignSettlement = get_settlement(b.home_settlement_id)
+		if village != null:
+			params = BattleSceneParams.create_for_settlement(village, terrain)
+			params.team1_ai_tier = b.ai_tier
 	_apply_commander_ai_takeover_to_params(params, cmd_hero_id)
 	var setup: BattleSetup = BattleSetup.create_campaign_battle(
 		registry,

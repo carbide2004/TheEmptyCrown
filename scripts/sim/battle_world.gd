@@ -20,6 +20,7 @@ var terrain: TerrainHeightField
 var setup: BattleSetup
 var scene_params: BattleSceneParams = null
 var siege_layout: SiegeLayout = null
+var village_layout: VillageLayout = null
 var spatial_grid: SpatialHashGrid = SpatialHashGrid.new()
 var _combat: CombatResolver = CombatResolver.new()
 
@@ -81,6 +82,7 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 
 	terrain = TerrainHeightField.new(scene_params.seed, scene_params)
 	siege_layout = terrain.siege_layout
+	village_layout = terrain.village_layout
 	rng = RandomNumberGenerator.new()
 	rng.seed = scene_params.seed * 31 + 17
 
@@ -252,9 +254,12 @@ func spawn_squad(spec: Dictionary) -> SquadSim:
 		if siege_layout != null:
 			s.pos = siege_layout.resolve_movement(start_pos, terrain.clamp_position(s.pos, 2.5), s.mounted)
 			s.target_slot = s.pos
+		elif village_layout != null:
+			s.pos = village_layout.resolve_movement(start_pos, terrain.clamp_position(s.pos, 2.5))
+			s.target_slot = s.pos
 		all_soldiers.append(s)
 		soldier_by_id[s.id] = s
-	if siege_layout != null:
+	if siege_layout != null or village_layout != null:
 		sq.refresh_cache()
 	spatial_grid.rebuild(all_soldiers)
 	return sq
@@ -500,6 +505,11 @@ func step(dt: float) -> void:
 	# 7b. Update Siege Courtyard Capture objective
 	if siege_layout != null:
 		_step_siege_capture(clamped_dt)
+
+	if village_layout != null:
+		var broken: int = village_layout.step(clamped_dt, all_soldiers)
+		if broken > 0:
+			push_event(recent_siege_events, {"type": "village_barricade_broken"})
 
 	# 8. Check victory / defeat condition
 	_check_battle_end()
@@ -866,6 +876,8 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 		var raw_desired_pos: Vector2 = desired_pos
 		if has_siege and not engaging_close:
 			desired_pos = siege_layout.get_assault_waypoint(s.pos, desired_pos, s_mounted)
+		elif village_layout != null:
+			desired_pos = village_layout.waypoint(s.pos, desired_pos, sq_team == village_layout.attacker_team and not s_mounted)
 
 		var to_goal: Vector2 = desired_pos - s.pos
 		var dist_goal_sq: float = to_goal.length_squared()
@@ -885,6 +897,8 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 		var stam_f: float = s.stamina
 		var fat_tier: int = 0 if stam_f >= 75.0 else (1 if stam_f >= 50.0 else (2 if stam_f >= 25.0 else (3 if stam_f >= 10.0 else 4)))
 		var max_spd: float = s_base_squad_speed * SoldierSim.FATIGUE_SPEED_MULTS[fat_tier]
+		if s_mounted and village_layout != null and village_layout.is_in_streets(s.pos):
+			max_spd *= village_layout.mounted_speed_mult
 		if in_water:
 			max_spd *= 0.65
 		if forest_cover >= 0.25:
@@ -921,6 +935,8 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 				s.vel.y *= 0.2
 			if not s_mounted:
 				climbing_ladder = siege_layout.is_climbing_ladder(next_pos)
+		elif village_layout != null:
+			next_pos = village_layout.resolve_movement(s.pos, next_pos)
 		s.pos = next_pos
 		pos_sum += next_pos
 		if s.knockback.length_squared() > 0.000001:
@@ -1082,6 +1098,8 @@ func _step_routing_soldier(
 	var next_flee: Vector2 = s.pos + (s.vel + s.knockback) * dt
 	if siege_layout != null:
 		next_flee = siege_layout.resolve_movement(s.pos, next_flee, s.mounted)
+	elif village_layout != null:
+		next_flee = village_layout.resolve_movement(s.pos, next_flee)
 	s.pos = next_flee
 	s.knockback = s.knockback.lerp(Vector2.ZERO, minf(1.0, dt * 7.0))
 	if s.vel.length_squared() > 0.05:
@@ -1102,6 +1120,8 @@ func _step_stunned_soldier(s: SoldierSim, dt: float, is_mounted_unit: bool) -> v
 	var next_stun: Vector2 = terrain.clamp_position(s.pos + (s.vel + s.knockback) * dt, 2.5)
 	if siege_layout != null:
 		next_stun = siege_layout.resolve_movement(s.pos, next_stun, is_mounted_unit)
+	elif village_layout != null:
+		next_stun = village_layout.resolve_movement(s.pos, next_stun)
 	s.pos = next_stun
 	s.knockback = s.knockback.lerp(Vector2.ZERO, minf(1.0, dt * 6.0))
 
@@ -1673,6 +1693,10 @@ func _check_battle_end() -> void:
 	if siege_layout != null and siege_layout.capture_progress >= 1.0:
 		battle_over = true
 		winner_team = 0
+		return
+	if village_layout != null and village_layout.progress >= 1.0:
+		battle_over = true
+		winner_team = village_layout.attacker_team
 		return
 	var t0_fighting: int = get_team_fighting_count(0)
 	var t1_fighting: int = get_team_fighting_count(1)

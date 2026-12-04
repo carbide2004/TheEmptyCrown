@@ -21,6 +21,7 @@ const ARCHETYPE_TUTORIAL_RIDGE: String = "tutorial_ridge"
 var terrain_seed: int = 104729
 var params: BattleSceneParams = null
 var siege_layout: SiegeLayout = null
+var village_layout: VillageLayout = null
 ## Selected tactical battlefield topology archetype for this seed.
 var archetype: String = ARCHETYPE_CENTRAL_HILL
 
@@ -80,6 +81,7 @@ func init_seed(seed_value: int) -> void:
 		siege_layout = SiegeLayout.for_params(params)
 	else:
 		siege_layout = null
+	village_layout = VillageLayout.for_params(params) if params.is_village() else null
 
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = seed_value
@@ -117,6 +119,9 @@ func init_seed(seed_value: int) -> void:
 
 	_bake_height_grid()
 	_generate_forest_zones()
+	if village_layout != null and not village_layout.woods.is_empty():
+		for center: Vector2 in village_layout.woods:
+			add_forest_zone(center, village_layout.wood_radius, village_layout.wood_density)
 
 
 func get_archetype_label_zh() -> String:
@@ -514,6 +519,8 @@ func _generate_forest_zones() -> void:
 
 
 func _is_blocked_for_forest_zone(x: float, z: float, is_siege: bool) -> bool:
+	if village_layout != null and village_layout.street_bounds.grow(9.0).has_point(Vector2(x, z)):
+		return true
 	if params != null and params.has_river and distance_to_river(x, z) < 9.5:
 		return true
 	if is_siege:
@@ -627,6 +634,12 @@ func _eval_height_exact(x: float, z: float) -> float:
 			var bank: float = smoothstep(2.0, 7.8, distance_to_river(x, z))
 			h = lerpf(WATER_LEVEL - 1.2, h, bank)
 
+	if village_layout != null:
+		var clear: Rect2 = village_layout.street_bounds.grow(7.0)
+		var center: Vector2 = clear.get_center()
+		var uv: Vector2 = (Vector2(x, z) - center) / (clear.size * 0.5)
+		var flat: float = 1.0 - smoothstep(0.5, 1.25, maxf(absf(uv.x), absf(uv.y)))
+		h = lerpf(h, 0.5, flat * 0.86)
 	return h
 
 

@@ -14,6 +14,7 @@ var world: BattleWorld
 var current_params: BattleSceneParams = BattleSceneParams.create_field_default(104729)
 var terrain_view: TerrainMeshView
 var siege_castle_view: SiegeCastleView = null
+var village_view: VillageBattleView = null
 var rts_camera: RTSCamera
 var hud: BattleHUD
 var audio_view: BattleAudioView
@@ -453,6 +454,9 @@ func _start_battle_with_params(p_params: BattleSceneParams, prepared_world: Batt
 	if siege_castle_view != null:
 		siege_castle_view.queue_free()
 		siege_castle_view = null
+	if village_view != null:
+		village_view.queue_free()
+		village_view = null
 
 	_shadows_mmi = null
 	_shadows_mm = null
@@ -500,12 +504,20 @@ func _start_battle_with_params(p_params: BattleSceneParams, prepared_world: Batt
 		siege_castle_view.build_castle(world.siege_layout, world.terrain, c0_pri, c0_sec, c1_pri, c1_sec,
 			String(setup.team_factions.get(1, "greystone")))
 
+	if world.village_layout != null:
+		village_view = VillageBattleView.new()
+		village_view.name = "VillageBattleView"
+		add_child(village_view)
+		village_view.build(world.terrain)
+
 	rts_camera.terrain_ref = world.terrain
 	if world.siege_layout != null:
 		if world.siege_layout.has_wall_stage():
 			rts_camera.reset_to_overview(Vector2(0.0, -8.0), 60.0, 0.0)
 		else:
 			rts_camera.reset_to_overview(Vector2(0.0, 2.0), 46.0, 0.0)
+	elif world.village_layout != null:
+		rts_camera.reset_to_overview(Vector2(0.0, 7.0), 49.0, 0.0)
 	else:
 		rts_camera.reset_to_overview(Vector2(0.0, 22.0), 42.0, 0.0)
 	if cinematic_mode:
@@ -542,6 +554,8 @@ func _start_battle_with_params(p_params: BattleSceneParams, prepared_world: Batt
 	elif _is_campaign_battle and not GameSession.pending_battle_title.is_empty():
 		var camp_tut_tip: String = "（新手引导已战术暂停，按 Space 随时开战）" if (paused and GameSession.tutorial.active) else ""
 		var mode_name: String = "攻城战" if world.siege_layout != null else "战役遭遇战"
+		if world.village_layout != null:
+			mode_name = world.village_layout.name_zh
 		hud.show_callout("%s — %s%s%s" % [mode_name, GameSession.pending_battle_title, ai_badge, camp_tut_tip], Color(0.98, 0.84, 0.38), 3.8)
 	elif world.siege_layout != null:
 		hud.show_callout("云梯攻城战 — %s 攻打 %s%s" % [f0_name, f1_name, ai_badge], Color(0.98, 0.80, 0.36), 3.6)
@@ -879,6 +893,8 @@ func _process(delta: float) -> void:
 	if not cinematic_mode:
 		_sync_squad_banners()
 	vfx_view.sync_projectiles(world)
+	if village_view != null:
+		village_view.sync_objective()
 	if siege_castle_view != null and world.siege_layout != null:
 		siege_castle_view.sync_from_layout(world.siege_layout, delta)
 		siege_castle_view.sync_engines(world.siege_engines, world.terrain, delta)
@@ -1968,6 +1984,8 @@ func _consume_sim_events() -> void:
 		var ev_type: String = String(sev.get("type", ""))
 		var pos: Vector3 = sev.get("pos", Vector3.ZERO) as Vector3
 		match ev_type:
+			"village_barricade_broken":
+				hud.show_callout("木栅路障已破，村道开放。", UITheme.GOLD, 3.3)
 			"wall_taken":
 				hud.show_callout("城墙已夺取！守军撤向市集，攻占市集即可拿下城镇。", UITheme.GOLD, 3.6)
 			"gate_breached":
