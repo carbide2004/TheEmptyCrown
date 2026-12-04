@@ -36,6 +36,7 @@ func release_operation(world: CampaignWorld, siege: Dictionary) -> void:
 			world._set_lord_navigation_intent(lord, "patrol")
 			lord.target_pos = lord.pos
 			lord.is_moving = false
+	world.armies.finish_ai_operation(world, siege)
 
 
 func has_mission(lord_id: String) -> bool:
@@ -60,6 +61,7 @@ func daily_tick(world: CampaignWorld) -> void:
 			continue
 		var siege: Dictionary = world.sieges.start_ai_march(world, String(plan["target_id"]), plan["attacker_ids"] as Array[String])
 		if not siege.is_empty():
+			world.armies.create_ai_army(world, plan["attacker_ids"] as Array[String], String(siege["id"]))
 			_assign_defense(world, siege)
 
 
@@ -84,6 +86,8 @@ func step_lord(world: CampaignWorld, lord: CampaignParty, hours: float) -> bool:
 			_hold(world, lord, fort.id, "defend")
 		else:
 			_walk(world, lord, fort.id, "defend", fort.pos, hours)
+		return true
+	if world.armies.step_lord(world, lord, hours, fort):
 		return true
 	if world._is_directly_reachable(lord.pos, fort.pos, radius):
 		_hold(world, lord, fort.id, "besiege")
@@ -110,6 +114,10 @@ func _choose_plan(world: CampaignWorld, faction: String, cfg: Dictionary) -> Dic
 	var best: Dictionary = {}
 	var best_score: float = 0.0
 	var search: float = float(cfg["siege_search_radius"])
+	var lords_range: Array = world.rules["army"]["ai_lords"] as Array
+	var minimum: int = int(lords_range[0])
+	var maximum: int = int(lords_range[1])
+	var monarch: CampaignParty = world.get_kingdom_ruler(faction)
 	for fort in world.settlements:
 		if fort.kind == "village" or not candidates.has(fort.faction_id):
 			continue
@@ -125,15 +133,15 @@ func _choose_plan(world: CampaignWorld, faction: String, cfg: Dictionary) -> Dic
 		var defense: float = world.sieges.estimate_defender_strength(world, fort)
 		var required: float = defense * float(cfg["siege_strength_ratio"])
 		for lord in local:
-			if attackers.size() >= int(cfg["max_attack_lords"]):
+			if attackers.size() >= maximum:
 				break
 			attackers.append(lord.id)
 			power += float(props[lord.id])
 			ready += lord.get_ready_troops()
 			distance = maxf(distance, lord.pos.distance_to(fort.pos))
-			if power >= required and ready >= int(world.rules["siege"]["min_attackers"]):
+			if attackers.size() >= minimum and power >= required and ready >= int(world.rules["siege"]["min_attackers"]):
 				break
-		if attackers.is_empty() or power < required or ready < int(world.rules["siege"]["min_attackers"]):
+		if attackers.size() < minimum or power < required or ready < int(world.rules["siege"]["min_attackers"]):
 			continue
 		var value: float = fort.prosperity * (float(cfg["town_value_mult"]) if fort.kind == "town" else 1.0)
 		if fort == world.get_kingdom_capital(fort.faction_id):
@@ -141,6 +149,9 @@ func _choose_plan(world: CampaignWorld, faction: String, cfg: Dictionary) -> Dic
 		var score: float = value / ((defense + 1.0) * (1.0 + distance / search))
 		if score > best_score:
 			best_score = score
+			if monarch != null and attackers.has(monarch.id):
+				attackers.erase(monarch.id)
+				attackers.push_front(monarch.id)
 			best = {"target_id": fort.id, "attacker_ids": attackers}
 	return best
 
@@ -184,7 +195,8 @@ func _available_lords(world: CampaignWorld, faction: String) -> Array[CampaignPa
 	var available: Array[CampaignParty] = []
 	for lord in world.lords:
 		if lord.faction_id == faction and lord.is_active_on_map() and not lord.is_in_overworld_battle() \
-			and not has_mission(lord.id) and lord.rest_timer_hours <= 0.0 and not world._lord_needs_replenish(lord):
+			and not has_mission(lord.id) and not world.armies.is_assigned(lord.id) \
+			and lord.rest_timer_hours <= 0.0 and not world._lord_needs_replenish(lord):
 			available.append(lord)
 	return available
 

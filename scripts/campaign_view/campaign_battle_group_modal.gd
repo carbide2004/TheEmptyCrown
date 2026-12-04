@@ -463,6 +463,8 @@ func _refresh() -> void:
 		_lbl_ally_intel.text = "友军助战力量：%s   |   友军战力 %.0f（将由友军 AI 自主协同作战）" % [
 			"、".join(ally_parts), ally_str
 		]
+		if _campaign.armies.contains_members(my_ids) or _campaign.armies.contains_members(foe_ids):
+			_lbl_ally_intel.text += " · 军团超额编组留作后备"
 
 		var e_parts_j: PackedStringArray = PackedStringArray()
 		var e_str_j: float = 0.0
@@ -495,7 +497,7 @@ func _refresh() -> void:
 		var ally_count: int = int(preview.get("ally_count", 0))
 		var ally_strength: float = float(preview.get("ally_strength", 0.0))
 		_lbl_ally_intel.visible = ally_count > 0
-		_lbl_ally_intel.text = "友军 %d 人协同攻城，保有各自指挥。" % ally_count
+		_lbl_ally_intel.text = "友军 %d 人已到营，可协同攻城；超额编组留作后备。" % ally_count
 		_lbl_title.text = "总攻 · %s" % String(preview.get("settlement_name_zh", "围城据点"))
 		_btn_retreat.text = "返回围城营地"
 		_btn_retreat.disabled = false
@@ -514,6 +516,10 @@ func _refresh() -> void:
 		_join_blocked_reason = ""
 		_side_choice_box.visible = false
 		_lbl_ally_intel.visible = false
+		var escort: Array[CampaignParty] = _campaign.armies.nearby_lords(_campaign, p, p.pos)
+		if not escort.is_empty():
+			_lbl_ally_intel.visible = true
+			_lbl_ally_intel.text = "军团：%d 支领主部队在场，将协同作战，超额编组留作后备。" % escort.size()
 		_btn_auto.text = "坐镇指挥 · 自动结算"
 		_btn_fight.text = "亲自指挥 · 进入 3D 战场！"
 

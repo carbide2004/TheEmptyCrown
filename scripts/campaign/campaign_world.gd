@@ -80,6 +80,7 @@ var sieges: CampaignSieges = CampaignSieges.new()
 var conquest: CampaignConquest = CampaignConquest.new()
 var war_ai: CampaignWarAI = CampaignWarAI.new()
 var village_raids: CampaignVillageRaids = CampaignVillageRaids.new()
+var armies: CampaignArmies = CampaignArmies.new()
 var lord_relations: CampaignLordRelations = CampaignLordRelations.new()
 var welcome_shown: bool = false # the one-time map welcome tip has been shown for this campaign
 var intercept_target_id: String = "" # lord / caravan the player ordered to attack (bandits are always attackable)
@@ -213,6 +214,7 @@ func start_new_campaign(
 	sieges.reset()
 	war_ai.reset()
 	village_raids.reset()
+	armies.reset()
 	intercept_target_id = ""
 	_aggression_applied_for = ""
 	join_side_override = ""
@@ -1061,6 +1063,8 @@ func _step_lords(dh: float) -> void:
 			continue
 		if war_ai.step_lord(self, l, dh) or village_raids.step_lord(self, l, dh):
 			continue
+		if armies.step_lord(self, l, dh):
+			continue
 
 		# Resting & recruiting at own faction settlement
 		if l.rest_timer_hours > 0.0:
@@ -1650,6 +1654,8 @@ func start_overworld_battle(side_a_party: CampaignParty, side_b_party: CampaignP
 	side_b_party.pos = terrain.clamp_to_passable(ob.pos + Vector2(0.9, 0.0))
 
 	overworld_battles.append(ob)
+	armies.add_nearby_support(self, ob, side_a_party, "a")
+	armies.add_nearby_support(self, ob, side_b_party, "b")
 	if is_battle_spotted(ob) or side_a_party.kind == "caravan":
 		_log_event("⚠ %s 与 %s 爆发激战！可右键前往助战。" % [side_a_party.name_zh, side_b_party.name_zh], "warn")
 	return ob
@@ -2078,7 +2084,7 @@ func _process_daily_tick(day_idx: int) -> void:
 	for l in lords:
 		if l.ai_state != "exile" and l.respawn_timer_hours <= 0.0 and not l.is_in_overworld_battle():
 			l.consume_food(l.get_daily_food_need(rules), item_catalog)
-			if _lord_needs_replenish(l):
+			if not armies.is_assigned(l.id) and _lord_needs_replenish(l):
 				_set_lord_replenish_target(l)
 			if l.get_wounded_troops() > 0:
 				l.heal_wounded(maxi(1, int(ceil(float(l.get_wounded_troops()) * 0.35))))
@@ -2112,11 +2118,13 @@ func _process_daily_tick(day_idx: int) -> void:
 	# 7. Kingdom diplomacy (war / peace), captive lords, contracts, quests
 	conquest.daily_tick(self)
 	_process_kingdom_daily()
+	armies.daily_tick(self)
 	war_ai.daily_tick(self)
 	village_raids.daily_tick(self)
 
 
 func _process_weekly_payroll() -> void:
+	armies.weekly_income(self)
 	_process_kingdom_payroll()
 	garrison.record_weekly_payroll(self)
 	var mods: Dictionary = get_player_modifiers()
@@ -2933,6 +2941,14 @@ func prepare_encounter_battle(
 		team1_entries.append(e_entry)
 	if team1_entries.is_empty():
 		return null
+	var ally_support: Array[CampaignParty] = armies.nearby_lords(self, player, player.pos)
+	if not ally_support.is_empty():
+		armies.reserve_player_slots(self, team0_entries, ally_support.size())
+		team0_entries.append_array(armies.build_entries(self, ally_support, get_max_battle_squads() - armies.regular_squads(team0_entries), true))
+	var enemy_support: Array[CampaignParty] = armies.nearby_lords(self, b, b.pos)
+	if not enemy_support.is_empty():
+		enemy_support.push_front(b)
+		team1_entries = armies.build_entries(self, enemy_support, get_max_battle_squads(), false)
 
 	var defense: CampaignSettlement = village_raids.defense_village(self, b.id)
 	var params: BattleSceneParams = terrain.build_battle_scene_params(player.pos, b.ai_tier)
@@ -2967,6 +2983,8 @@ func prepare_encounter_battle(
 
 	active_battle_context = {
 		"mode": "encounter",
+		"army_battle": not ally_support.is_empty() or not enemy_support.is_empty(),
+		"army_field_enemy": not enemy_support.is_empty(),
 		"bandit_id": b.id,
 		"village_defense": defense != null,
 		"bandit_name_zh": b.name_zh,
@@ -3115,6 +3133,10 @@ func prepare_join_battle(
 	for entry in team0_entries:
 		entry["is_allied_ai"] = false
 		entry["owner_party_id"] = "player"
+	armies.add_nearby_support(self, ob, player, my_side)
+	var army_battle: bool = armies.contains_members(my_ids) or armies.contains_members(foe_ids)
+	var army_allies: Array[CampaignParty] = []
+	var army_enemies: Array[CampaignParty] = []
 
 	# Team 0 Allies (AI-controlled): Side A Lords / Caravans
 	var ally_ids: Array[String] = []
@@ -3144,6 +3166,9 @@ func prepare_join_battle(
 			af_rec["has_lord"] = true
 		ally_factions[ally.faction_id] = af_rec
 		ally_strength += ally.get_combat_strength(registry, hero_rules)
+		if army_battle:
+			army_allies.append(ally)
+			continue
 		for ah in ally.heroes:
 			if not ah.alive or ah.hp_ratio <= 0.05:
 				continue
@@ -3190,6 +3215,9 @@ func prepare_join_battle(
 		enemy_strength += en.get_combat_strength(registry, hero_rules)
 		max_enemy_ai_tier = maxi(max_enemy_ai_tier, en.ai_tier)
 		enemy_loot_mult = maxf(enemy_loot_mult, en.loot_mult)
+		if army_battle:
+			army_enemies.append(en)
+			continue
 		for eh in en.heroes:
 			if not eh.alive or eh.hp_ratio <= 0.05:
 				continue
@@ -3215,6 +3243,10 @@ func prepare_join_battle(
 			e_entry["owner_party_id"] = en.id
 			team1_entries.append(e_entry)
 
+	if army_battle:
+		armies.reserve_player_slots(self, team0_entries, army_allies.size())
+		team0_entries.append_array(armies.build_entries(self, army_allies, get_max_battle_squads() - armies.regular_squads(team0_entries), true))
+		team1_entries = armies.build_entries(self, army_enemies, get_max_battle_squads(), false)
 	if team1_entries.is_empty() or primary_enemy == null:
 		return null
 
@@ -3243,6 +3275,7 @@ func prepare_join_battle(
 
 	active_battle_context = {
 		"mode": "join_battle",
+		"army_battle": army_battle,
 		"overworld_battle_id": ob.id,
 		"player_side": my_side,
 		"enemy_kind": primary_enemy.kind,
@@ -3302,6 +3335,8 @@ func apply_battle_result(result: BattleResult, player_retreated: bool = false) -
 	var is_join_battle: bool = (String(ctx.get("mode", "encounter")) == "join_battle")
 	var defending_village: bool = bool(ctx.get("village_defense", false))
 	var siege_id: String = String(ctx.get("siege_id", ""))
+	var army_battle: bool = bool(ctx.get("army_battle", false))
+	var army_enemy: bool = bool(ctx.get("army_field_enemy", false))
 	var mods: Dictionary = get_player_modifiers()
 	var bandit_party: CampaignParty = get_ai_party(String(ctx.get("bandit_id", "")))
 	_battle_notes.clear()
@@ -3309,8 +3344,12 @@ func apply_battle_result(result: BattleResult, player_retreated: bool = false) -
 	var effective_retreat: bool = player_retreated or (result.winner_team == -1)
 	var squads: Dictionary = _aggregate_battle_squads(result)
 	var heroes_res: Dictionary = _apply_hero_battle_results(squads["player_heroes"] as Array[Dictionary], player_won, effective_retreat, mods)
-	var losses: Dictionary = _apply_troop_battle_results(squads["player_units"] as Dictionary, bandit_party, player_won, effective_retreat, mods)
-	var aftermath: Dictionary = _apply_enemy_battle_results(ctx, squads, losses, bandit_party, player_won, effective_retreat, mods)
+	var losses: Dictionary = _apply_troop_battle_results(squads["player_units"] as Dictionary, bandit_party, player_won, effective_retreat, mods, army_battle)
+	if army_enemy:
+		armies.apply_field_enemies(self, squads, player_won)
+	elif is_join_battle and army_battle and player_won:
+		armies.apply_field_enemies(self, squads, true, true)
+	var aftermath: Dictionary = _apply_enemy_battle_results(ctx, squads, losses, null if army_enemy else bandit_party, player_won, effective_retreat, mods)
 	if not siege_id.is_empty():
 		sieges.finish_assault(self, siege_id, squads, player_won)
 	else:
@@ -3320,6 +3359,8 @@ func apply_battle_result(result: BattleResult, player_retreated: bool = false) -
 	var ally_aftermath: Dictionary = {}
 	if is_join_battle:
 		ally_aftermath = _apply_allied_join_battle_aftermath(ctx, squads, player_won, effective_retreat, mods)
+	elif army_battle and siege_id.is_empty():
+		ally_aftermath["ally_casualties"] = armies.apply_field_allies(self, squads, player_won)
 	lord_relations.note_battle(self, squads, player_won, effective_retreat, not siege_id.is_empty())
 
 	# Learn-by-doing Army Command & Tactics skill XP from battle outcomes
@@ -3446,7 +3487,11 @@ func _apply_allied_join_battle_aftermath(
 	# Remove any extra Side B bandits beyond the primary bandit already handled in _apply_enemy_battle_results
 	if player_won:
 		for eid_var in enemy_ids:
-			_defeat_party_after_player_battle(get_ai_party(String(eid_var)))
+			var foe: CampaignParty = get_ai_party(String(eid_var))
+			if foe != null and bool(ctx.get("army_battle", false)) and armies.is_assigned(foe.id):
+				_finish_npc_battle_victory(foe)
+			else:
+				_defeat_party_after_player_battle(foe)
 
 	var aid_bonus_gold: int = 0
 	var aid_bonus_renown: int = 0
@@ -3495,9 +3540,7 @@ func _apply_allied_join_battle_aftermath(
 
 		if not diplomacy.player_liege.is_empty() and ally_factions_map.has(diplomacy.player_liege):
 			var m_pts: int = int(diplomacy.cfg("merit").get("join_battle_won", 6))
-			diplomacy.merit += m_pts
-			diplomacy.total_merit += m_pts
-			_battle_notes.append("随%s军作战获胜，战功 +%d" % [String(registry.get_faction(diplomacy.player_liege).get("name_zh", "")), m_pts])
+			_add_merit(m_pts, "随%s军作战获胜" % String(registry.get_faction(diplomacy.player_liege).get("name_zh", "")))
 		var morale_cap: float = get_player_morale_cap(mods)
 		player.morale = clampf(player.morale + 4.0, 0.0, morale_cap)
 		_grant_party_skill_xp("leadership", 10.0)
@@ -3535,7 +3578,10 @@ func _apply_allied_join_battle_aftermath(
 			var ally: CampaignParty = get_ai_party(aid_s)
 			if ally == null:
 				continue
-			_finish_npc_battle_defeat(ally, lead_enemy, bool(ally_hero_ko_map.get(aid_s, false)))
+			if bool(ctx.get("army_battle", false)) and armies.is_assigned(ally.id):
+				_finish_npc_battle_victory(ally)
+			else:
+				_finish_npc_battle_defeat(ally, lead_enemy, bool(ally_hero_ko_map.get(aid_s, false)))
 		if ob != null:
 			sieges.finish_overworld_relief(self, ob, "b" if String(ctx.get("player_side", "a")) == "a" else "a")
 			_remove_overworld_battle_by_id(ob.id)
@@ -3738,7 +3784,8 @@ func _apply_troop_battle_results(
 	bandit_party: CampaignParty,
 	player_won: bool,
 	player_retreated: bool,
-	mods: Dictionary
+	mods: Dictionary,
+	protect_reserves: bool = false
 ) -> Dictionary:
 	var total_killed: int = 0
 	var total_wounded: int = 0
@@ -3857,7 +3904,7 @@ func _apply_troop_battle_results(
 			"xp": xp_gain,
 		})
 
-	if defeated_flag:
+	if defeated_flag and not protect_reserves:
 		var snapshot_troops: Array[Dictionary] = player.troops.duplicate(true)
 		var camp_cap_p: float = 0.30 * retreat_loss_mult
 		var camp_des_p: float = 0.18 * retreat_loss_mult
@@ -3934,7 +3981,7 @@ func _apply_enemy_battle_results(
 			enemy_tier_sum += e_tier * e_init
 
 			var cap_n: int = 0
-			for _m in range(e_init):
+			for _m in range(int(erec["casualties"]) if bool(ctx.get("army_field_enemy", false)) else e_init):
 				if rng.randf() < cap_chance:
 					cap_n += 1
 			if cap_n > 0:
@@ -3996,6 +4043,8 @@ func _apply_enemy_battle_results(
 
 		if is_join_battle and not enemy_parties_for_rescue.is_empty():
 			for ep in enemy_parties_for_rescue:
+				if bool(ctx.get("army_battle", false)) and armies.is_assigned(ep.id):
+					continue
 				var ep_fac: String = ep.faction_id
 				var ep_tmpl: String = ep.template_id
 				var ep_is_bandit: bool = ep.kind == "bandit"
@@ -4055,7 +4104,7 @@ func _apply_enemy_battle_results(
 							var eh_max: float = maxf(1.0, float(eh_res.get("max_hp", eh_obj.get_computed_max_hp(hero_rules))))
 							var eh_rem: float = float(eh_res.get("hp_remaining", eh_max))
 							eh_obj.hp_ratio = clampf(eh_rem / eh_max, 0.20, 1.0)
-				if ep.kind != "bandit" and ep.get_ready_troops() <= 0:
+				if ep.kind != "bandit" and ep.get_ready_troops() <= 0 and not armies.is_assigned(ep.id):
 					_finish_npc_battle_defeat(ep, null, false)
 					if ep == bandit_party:
 						bandit_party = null
@@ -5492,6 +5541,7 @@ func _add_merit(pts: int, why_zh: String) -> void:
 		return
 	diplomacy.merit += pts
 	diplomacy.total_merit += pts
+	armies.add_merit(self, pts)
 	_battle_notes.append("%s，战功 +%d" % [why_zh, pts])
 
 

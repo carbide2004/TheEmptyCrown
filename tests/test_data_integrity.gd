@@ -165,6 +165,7 @@ func _init() -> void:
 		if float(raids.get(key, 0.0)) <= 0.0:
 			_add_error("rules.village_raids.%s must be positive." % key)
 	_validate_lord_dialogue()
+	_validate_army(_extract_subdict(rules, "army", CAMPAIGN_PATH))
 
 	if _errors.is_empty():
 		_print_troop_tree_summary(factions, units)
@@ -468,10 +469,24 @@ func _validate_war_ai(cfg: Dictionary) -> void:
 		var value: Variant = cfg.get(key)
 		if not _is_number(value) or float(value) <= 0.0 or float(value) > 1.0:
 			_add_error("War AI %s must be in (0, 1]." % key)
-	for key: String in ["max_concurrent_sieges_per_kingdom", "min_war_days", "recapture_cooldown_days", "max_attack_lords", "failed_siege_retry_days"]:
+	for key: String in ["max_concurrent_sieges_per_kingdom", "min_war_days", "recapture_cooldown_days", "failed_siege_retry_days"]:
 		var value: Variant = cfg.get(key)
 		if not _is_whole_int(value) or int(value) <= 0:
 			_add_error("War AI %s must be a positive integer." % key)
+
+
+func _validate_army(army: Dictionary) -> void:
+	var size: Array = army.get("ai_lords", []) as Array
+	if size.size() != 2 or int(size[0]) < 3 or int(size[1]) > 5 or int(size[0]) > int(size[1]):
+		_errors.append("Campaign army.ai_lords must describe a range within [3, 5].")
+	if String(army.get("min_rank", "")) not in ["vassal", "king"]:
+		_errors.append("Campaign army.min_rank must be vassal or king.")
+	for key: String in ["min_renown", "weekly_influence", "influence_per_merit", "siege_victory_merit", "daily_upkeep_per_lord", "player_max_lords", "summon_base_cost", "summon_max_distance", "invite_cooldown_days", "follow_distance", "follow_speed_mult", "max_troops_per_squad", "defeat_disengage_hours"]:
+		if float(army.get(key, 0.0)) <= 0.0:
+			_errors.append("Campaign army.%s must be positive." % key)
+	for key: String in ["summon_base_chance", "summon_relation_factor", "summon_distance_penalty", "summon_cost_per_distance"]:
+		if float(army.get(key, -1.0)) < 0.0 or float(army.get(key, 2.0)) > 1.0:
+			_errors.append("Campaign army.%s must be in [0, 1]." % key)
 
 
 func _validate_lord_dialogue() -> void:

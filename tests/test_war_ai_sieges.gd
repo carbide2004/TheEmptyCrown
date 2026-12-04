@@ -38,6 +38,7 @@ func _test_campaign_operation() -> void:
 	world.diplomacy.borders[CampaignDiplomacy.pair_key(ATK, DEF)] = 1
 	var roster: Array[CampaignParty] = []
 	for fid: String in [ATK, DEF]:
+		var count: int = 0
 		for lord: CampaignParty in world.lords:
 			if lord.faction_id != fid or not lord.is_active_on_map():
 				continue
@@ -46,14 +47,16 @@ func _test_campaign_operation() -> void:
 			lord.troops.clear()
 			lord.add_troops("aurelia_knight" if fid == ATK else "frostmarch_knight", 50 if fid == ATK else 35)
 			roster.append(lord)
-			break
+			count += 1
+			if count == (3 if fid == ATK else 1):
+				break
 	world.lords = roster
 	world.bandits.clear()
 	target.garrison_troops = [{"unit_id": "frostmarch_recruit", "count": 12, "wounded": 0, "xp": 0}]
 	world.war_ai.daily_tick(world)
 	var siege: Dictionary = world.sieges.get_for_settlement(target.id)
-	_check(not siege.is_empty() and siege.get("attacker_faction") == ATK,
-		"An eligible wartime lord marches on a vulnerable adjacent fort")
+	_check(not siege.is_empty() and siege.get("attacker_faction") == ATK and siege["attacker_party_ids"].size() == 3,
+		"The marshal gathers three lords to march on a vulnerable adjacent fort")
 	if siege.is_empty():
 		return
 	var id: String = String(siege["id"])

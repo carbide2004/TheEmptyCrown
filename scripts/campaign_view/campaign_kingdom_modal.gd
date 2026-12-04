@@ -8,6 +8,7 @@ signal state_changed()
 
 const TAB_REALM: String = "realm"
 const TAB_JOURNAL: String = "journal"
+const TAB_ARMY: String = "army"
 const EXTINCT_TINT: Color = Color(0.56, 0.56, 0.56)
 
 var _campaign: CampaignWorld = null
@@ -16,6 +17,7 @@ var _tab: String = TAB_REALM
 var _modal_panel: PanelContainer
 var _btn_tab_realm: Button
 var _btn_tab_journal: Button
+var _btn_tab_army: Button
 var _lbl_feedback: Label
 var _body: VBoxContainer
 
@@ -76,6 +78,12 @@ func _build_ui() -> void:
 		_refresh()
 	)
 	header.add_child(_btn_tab_realm)
+	_btn_tab_army = UITheme.make_button("军团", Vector2(102.0, 34.0), 13)
+	_btn_tab_army.pressed.connect(func() -> void:
+		_tab = TAB_ARMY
+		_refresh()
+	)
+	header.add_child(_btn_tab_army)
 	_btn_tab_journal = UITheme.make_button("任务日志 (J)", Vector2(132.0, 34.0), 13)
 	_btn_tab_journal.pressed.connect(func() -> void:
 		_tab = TAB_JOURNAL
@@ -113,11 +121,14 @@ func _refresh() -> void:
 		return
 	_style_tab(_btn_tab_realm, _tab == TAB_REALM)
 	_style_tab(_btn_tab_journal, _tab == TAB_JOURNAL)
+	_style_tab(_btn_tab_army, _tab == TAB_ARMY)
 	for ch in _body.get_children():
 		_body.remove_child(ch)
 		ch.queue_free()
 	if _tab == TAB_JOURNAL:
 		_build_journal()
+	elif _tab == TAB_ARMY:
+		_build_army()
 	else:
 		_build_realm()
 
@@ -258,6 +269,71 @@ func _build_realm() -> void:
 # ---------------------------------------------------------------------------
 # Journal tab
 # ---------------------------------------------------------------------------
+
+func _build_army() -> void:
+	var cw: CampaignWorld = _campaign
+	var armies: CampaignArmies = cw.armies
+	var army: Dictionary = armies.get_player_army(cw)
+	var members: Array = army.get("member_party_ids", []) as Array
+	var cfg: Dictionary = cw.rules["army"] as Dictionary
+	var summary: VBoxContainer = _card(UITheme.GOLD)
+	var headline: HBoxContainer = HBoxContainer.new()
+	summary.add_child(headline)
+	var title: Label = UITheme.make_label("%s　 ·　影响力 %d" % ["你的军团" if not army.is_empty() else "召集军团", armies.influence], 20, UITheme.GOLD)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	headline.add_child(title)
+	if not army.is_empty():
+		var disband: Button = UITheme.make_button("解散军团", Vector2(115, 32), 13)
+		disband.pressed.connect(func() -> void: _army_result(armies.disband_player(cw)))
+		headline.add_child(disband)
+	summary.add_child(_wrap_label("同行领主 %d/%d　·　每日消耗 %d　·　周发放 +%d，随战功增长" % [members.size(), int(cfg["player_max_lords"]), armies.daily_cost(cw), int(cfg["weekly_influence"])], 14, UITheme.TEXT_MAIN))
+	if not army.is_empty():
+		summary.add_child(_wrap_label("已到场的领主以自己的编队助战；超出上限的队伍留在后备。", 13, UITheme.TEXT_DIM))
+	var rank: Dictionary = armies.rank_check(cw)
+	if not bool(rank["ok"]):
+		summary.add_child(_wrap_label(String(rank["reason_zh"]), 14, Color(0.95, 0.63, 0.49)))
+		return
+	if not members.is_empty():
+		_body.add_child(UITheme.make_label("军团编制", 16, UITheme.GOLD))
+		for id: String in members:
+			var lord: CampaignParty = cw.get_lord(id)
+			if lord != null:
+				_build_army_row(cw, lord, true)
+	_body.add_child(UITheme.make_label("可召集的同国领主", 16, UITheme.GOLD))
+	var candidates: Array[CampaignParty] = []
+	for lord in cw.lords:
+		if lord.faction_id == cw.diplomacy.player_liege and not members.has(lord.id):
+			candidates.append(lord)
+	candidates.sort_custom(func(a: CampaignParty, b: CampaignParty) -> bool:
+		return a.pos.distance_squared_to(cw.player.pos) < b.pos.distance_squared_to(cw.player.pos)
+	)
+	for candidate in candidates:
+		_build_army_row(cw, candidate, false)
+
+
+func _build_army_row(cw: CampaignWorld, lord: CampaignParty, member: bool) -> void:
+	var check: Dictionary = cw.armies.invite_check(cw, lord)
+	var row: HBoxContainer = HBoxContainer.new()
+	_card().add_child(row)
+	var detail: VBoxContainer = VBoxContainer.new()
+	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(detail)
+	detail.add_child(UITheme.make_label(lord.name_zh.trim_suffix("的部队"), 15, UITheme.TEXT_MAIN))
+	var status: String = "已会合" if float(check["distance"]) <= float(cw.rules["ai_battle_join_radius"]) else "正赶来会合"
+	if not member:
+		status = "响应 %d%%" % roundi(float(check["chance"]) * 100.0) if bool(check["ok"]) else String(check["reason_zh"])
+	detail.add_child(UITheme.make_label("可战 %d　·　关系 %+d　·　距离 %.0f　·　%s" % [lord.get_ready_troops(), int(check["relation"]), float(check["distance"]), status], 13, UITheme.TEXT_DIM))
+	var action: Button = UITheme.make_button("解召" if member else "召集 · %d 影响力" % int(check["cost"]), Vector2(134, 34), 13)
+	action.disabled = not member and not bool(check["ok"])
+	action.pressed.connect(func() -> void:
+		_army_result(cw.armies.dismiss_member(cw, lord.id) if member else cw.armies.invite(cw, lord.id))
+	)
+	row.add_child(action)
+
+
+func _army_result(result: Dictionary) -> void:
+	_after({"ok": bool(result["ok"]), "reason": String(result.get("reason_zh", ""))}, String(result.get("text_zh", "")))
+
 
 func _build_journal() -> void:
 	var cw: CampaignWorld = _campaign

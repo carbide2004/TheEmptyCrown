@@ -1356,9 +1356,13 @@ func _refresh_standing_label(campaign: CampaignWorld) -> void:
 			enemies.append(String(campaign.registry.get_faction(e).get("name_zh", e)))
 		at_war = not enemies.is_empty()
 		label += " · 战功 %d" % dip.merit
+		label += " · 影响力 %d" % campaign.armies.influence
+		var army: Dictionary = campaign.armies.get_player_army(campaign)
+		if not army.is_empty():
+			tip.append("军团：%d 支领主部队同行 · 每日消耗 %d 影响力" % [(army["member_party_ids"] as Array).size(), campaign.armies.daily_cost(campaign)])
 		tip.append("敌国：%s" % ("、".join(enemies) if at_war else "无（和平）"))
 	if not dip.captive_lords.is_empty():
 		label += " · 俘领主 %d" % dip.captive_lords.size()
-	tip.append("按 K 查看王国局势、J 查看任务日志")
+	tip.append("按 K 查看王国局势与军团、J 查看任务日志")
 	_set_stat(_lbl_standing, label, "\n".join(tip))
 	_lbl_standing.add_theme_color_override("font_color", Color(0.98, 0.62, 0.48) if at_war else UITheme.GOLD)

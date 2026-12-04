@@ -7,7 +7,7 @@ const DEFAULT_SAVE_PATH: String = "user://empty_crown_campaign_save.json"
 const TUTORIAL_SAVE_PATH: String = "user://empty_crown_tutorial_save.json"
 const LEGACY_SAVE_PATH: String = "user://calardia_campaign_save.json"
 const WORLD_EXPANSION_SCHEMA_VERSION: int = 4
-const CURRENT_SAVE_SCHEMA_VERSION: int = 9
+const CURRENT_SAVE_SCHEMA_VERSION: int = 10
 
 
 static func get_backup_path(path: String) -> String:
@@ -66,6 +66,7 @@ static func serialize_world(world: CampaignWorld) -> Dictionary:
 		"quests": world.quests.to_dict(),
 		"lord_relations": world.lord_relations.to_dict(),
 		"village_raids": world.village_raids.to_dict(),
+		"armies": world.armies.to_dict(),
 		"sieges": world.sieges.to_dict(),
 		"intercept_target_id": world.intercept_target_id,
 		"welcome_shown": world.welcome_shown,
@@ -483,6 +484,7 @@ static func deserialize_world(
 	world.diplomacy.enabled = not world.is_tutorial_campaign
 	world.quests.load_from_dict(d.get("quests", {}) as Dictionary if d.get("quests", {}) is Dictionary else {})
 	world.lord_relations.load_from_dict(d.get("lord_relations", {}) as Dictionary)
+	world.armies.load_from_dict(d.get("armies", {}) as Dictionary)
 	_restore_village_bindings(world, canon_s_specs)
 	world.diplomacy.compute_borders(world.settlements)
 	world.intercept_target_id = String(d.get("intercept_target_id", ""))

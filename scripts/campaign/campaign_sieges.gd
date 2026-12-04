@@ -82,6 +82,7 @@ func start(world: CampaignWorld, settlement_id: String) -> Dictionary:
 	var fort: CampaignSettlement = world.get_settlement(settlement_id)
 	var siege: Dictionary = _create_record(world, fort, world.diplomacy.player_liege, [world.player.id], "camp")
 	_enter_camp(world, fort)
+	_sync_player_army(world, siege, fort)
 	world._log_event("战团在%s城外扎营，开始打造攻城梯。" % fort.name_zh, "warn")
 	return {"ok": true, "reason_zh": "", "siege_id": String(siege["id"])}
 
@@ -181,6 +182,8 @@ func _step_operation(world: CampaignWorld, siege: Dictionary, hours: float) -> v
 	var cfg: Dictionary = _rules(world)
 	var radius: float = float(cfg["camp_radius"])
 	var ai_led: bool = not _is_player_leader(world, siege)
+	if not ai_led:
+		_sync_player_army(world, siege, fort)
 	var player_here: bool = (siege["attacker_party_ids"] as Array).has(world.player.id)
 	if not String(siege.get("relief_battle_id", "")).is_empty():
 		return
@@ -372,7 +375,10 @@ func prepare_assault(
 	if attackers.is_empty():
 		return null
 	var entries: Array[Dictionary] = attackers["entries"] as Array[Dictionary]
-	entries.append_array(_build_attacking_lords(world, siege))
+	var supports: Array[CampaignParty] = _local_attacking_lords(world, siege)
+	if not supports.is_empty():
+		world.armies.reserve_player_slots(world, entries, supports.size())
+		entries.append_array(world.armies.build_entries(world, supports, world.get_max_battle_squads() - world.armies.regular_squads(entries), true))
 	var defense: Dictionary = _build_defenders(world, fort)
 	var setup: BattleSetup = _build_assault_setup(world, siege, fort, entries, defense, bonuses, String(attackers["commander_id"]))
 	world.active_battle_context = {
@@ -382,6 +388,7 @@ func prepare_assault(
 		"bandit_strength": defense["strength"],
 		"player_strength": world.player.get_combat_strength(world.registry, world.hero_rules),
 		"commander_hero_id": attackers["commander_id"],
+		"army_battle": not supports.is_empty(),
 	}
 	siege["state"] = "assaulting"
 	return setup
@@ -558,12 +565,24 @@ func _entry_strength(world: CampaignWorld, entry: Dictionary) -> float:
 
 
 func _build_attacking_lords(world: CampaignWorld, siege: Dictionary) -> Array[Dictionary]:
-	var entries: Array[Dictionary] = []
+	return world.armies.build_entries(world, _local_attacking_lords(world, siege), world.get_max_battle_squads(), true)
+
+
+func _local_attacking_lords(world: CampaignWorld, siege: Dictionary) -> Array[CampaignParty]:
+	var lords: Array[CampaignParty] = []
 	var fort: CampaignSettlement = world.get_settlement(String(siege["settlement_id"]))
 	for lord in _attacking_lords(world, siege):
 		if not lord.is_in_overworld_battle() and lord.pos.distance_to(fort.pos) <= float(_rules(world)["camp_radius"]) + 0.5:
-			_append_lord(world, entries, lord, true)
-	return entries
+			lords.append(lord)
+	return lords
+
+
+func _sync_player_army(world: CampaignWorld, siege: Dictionary, fort: CampaignSettlement) -> void:
+	var members: Array[String] = [world.player.id]
+	for lord in world.armies.nearby_lords(world, world.player, fort.pos):
+		if lord.pos.distance_to(fort.pos) <= float(_rules(world)["camp_radius"]) + 0.5:
+			members.append(lord.id)
+	siege["attacker_party_ids"] = members
 
 
 func _append_stacks(registry: DataRegistry, roster: Array[Dictionary], stacks: Array[Dictionary], owner: String) -> void:
@@ -612,6 +631,7 @@ func _capture_fort(world: CampaignWorld, siege: Dictionary, fort: CampaignSettle
 	if bool(capture["ok"]):
 		if attackers.has(world.player.id):
 			world._battle_notes.append(String(capture["message_zh"]))
+			world._add_merit(int(world.rules["army"]["siege_victory_merit"]), "攻陷%s" % fort.name_zh)
 	else:
 		_end_siege(world, siege, String(capture["reason_zh"]))
 
