@@ -23,6 +23,11 @@ signal encounter_rearguard_requested(bandit_id: String)
 signal join_fight_requested(battle_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
 signal join_auto_requested(battle_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
 signal join_decline_requested(battle_id: String)
+signal siege_attack_requested(siege_id: String)
+signal siege_quick_resolve_requested(siege_id: String)
+signal siege_lift_requested(siege_id: String)
+signal siege_fight_requested(siege_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
+signal siege_auto_requested(siege_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
 signal settlement_rest_started(settlement_id: String)
 signal modal_state_changed()
 signal tutorial_toggle_requested()
@@ -65,6 +70,17 @@ var _minimap: CampaignMinimapWidget
 var _settlement_hover: PanelContainer
 var _settlement_hover_title: Label
 var _settlement_hover_info: Label
+var _siege_id: String = ""
+var _siege_target: CampaignSettlement
+var _siege_panel: PanelContainer
+var _siege_title: Label
+var _siege_status: Label
+var _siege_progress: ProgressBar
+var _siege_attack: Button
+var _siege_auto: Button
+var _siege_marker: PanelContainer
+var _siege_marker_progress: ProgressBar
+var _siege_marker_status: Label
 var _callout_wrap: CenterContainer
 var _callout_panel: PanelContainer
 var _lbl_callout: Label
@@ -204,6 +220,23 @@ func update_settlement_hover(campaign: CampaignWorld, settlement: CampaignSettle
 	_settlement_hover.size = size
 
 
+func update_siege_marker(camera: Camera3D, terrain: CampaignTerrain) -> void:
+	if _siege_target == null or is_any_modal_open():
+		_siege_marker.hide()
+		return
+	var target: Vector2 = _siege_target.pos
+	var anchor: Vector3 = Vector3(target.x, terrain.get_height(target.x, target.y) + 3.2, target.y)
+	if camera.is_position_behind(anchor):
+		_siege_marker.hide()
+		return
+	var projected: Vector2 = camera.unproject_position(anchor)
+	var pos: Vector2 = projected + Vector2(56.0, 14.0)
+	if pos.x + _siege_marker.size.x > _root.size.x:
+		pos.x = projected.x - 56.0 - _siege_marker.size.x
+	_siege_marker.position = pos
+	_siege_marker.visible = _root.get_rect().has_point(projected)
+
+
 func show_callout(text: String, color: Color = UITheme.GOLD, duration: float = 3.0) -> void:
 	_lbl_callout.text = text
 	_lbl_callout.add_theme_color_override("font_color", color)
@@ -227,7 +260,8 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 	var cat: ItemCatalog = campaign.item_catalog
 	_last_campaign = campaign
 	_set_stat(_lbl_gold, "金 %d" % p.gold, "第纳尔（金币）：招募、购买军粮与发饷")
-	var food_days: float = p.get_food_days_remaining(campaign.rules, cat, mods, campaign.waiting_in_camp)
+	var siege: Dictionary = campaign.sieges.get_player_siege(campaign)
+	var food_days: float = p.get_food_days_remaining(campaign.rules, cat, mods, campaign.waiting_in_camp or not siege.is_empty())
 	_set_stat(_lbl_food, "军粮 %.0f 天" % floor(food_days), "按当前人数还能吃 %.1f 天；断粮会每天大幅降低士气并导致逃兵" % food_days)
 	_lbl_food.add_theme_color_override("font_color", Color(0.98, 0.45, 0.35) if food_days < 2.5 else UITheme.TEXT_MAIN)
 
@@ -259,6 +293,7 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 	_btn_speed.text = "2.5x" if campaign.time_speed > 1.5 else "1.0x"
 	_btn_camp.text = "停止扎营" if campaign.waiting_in_camp else "扎营休整"
 	_btn_stop_rest.visible = not campaign.resting_settlement_id.is_empty()
+	_refresh_siege_panel(campaign, siege)
 
 	var can_up: bool = p.has_any_upgradable_troops(campaign.registry, campaign.rules, mods)
 	var has_h_pts: bool = p.has_any_hero_progression_pending(campaign.skill_data)
@@ -348,8 +383,13 @@ func show_post_battle_debrief(debrief: Dictionary) -> void:
 	var won: bool = bool(debrief.get("victory", false))
 	var ret: bool = bool(debrief.get("retreated", false))
 	var enemy_name: String = String(debrief.get("enemy_name_zh", "盗匪"))
+	var siege_id: String = String(debrief.get("siege_id", ""))
+	var retreat_to_camp: bool = not siege_id.is_empty() and not won and not _last_campaign.sieges.get_player_siege(_last_campaign).is_empty()
 
-	if won:
+	if not siege_id.is_empty():
+		_debrief_title.text = ("攻陷 %s" if won else ("撤回营地 · %s" if ret and retreat_to_camp else "总攻失利 · %s")) % enemy_name.trim_suffix("守军")
+		_debrief_title.add_theme_color_override("font_color", UITheme.GOLD if won else UITheme.ACCENT_BAD)
+	elif won:
 		_debrief_title.text = "凯旋而归 — 击溃 %s！" % enemy_name
 		_debrief_title.add_theme_color_override("font_color", UITheme.GOLD)
 	elif ret:
@@ -395,6 +435,8 @@ func show_post_battle_debrief(debrief: Dictionary) -> void:
 	var bmsg: String = String(debrief.get("bounty_msg", ""))
 	if not bmsg.is_empty():
 		summary_lines += "\n" + bmsg
+	if not siege_id.is_empty() and not won:
+		summary_lines += "\n围城仍在继续。重新准备云梯后可再次总攻。" if retreat_to_camp else "\n围城已经解除。"
 	if bool(debrief.get("still_engaged", false)):
 		summary_lines += "\n⚠ 敌军仍紧咬不放：关闭战报后需再战，或留下断后部队才能脱身。"
 	for note_var in (debrief.get("kingdom_notes", []) as Array):
@@ -476,6 +518,7 @@ func _build_ui() -> void:
 	_build_bottom_dock()
 	_build_minimap_panel()
 	_build_settlement_hover()
+	_build_siege_panel()
 	_build_debrief_modal()
 
 	# Embedded campaign modals
@@ -523,6 +566,8 @@ func _build_ui() -> void:
 		join_auto_requested.emit(ob_id, gs, hids, cmd_id)
 	)
 	battle_group_modal.join_decline_requested.connect(func(ob_id: String) -> void: join_decline_requested.emit(ob_id))
+	battle_group_modal.siege_fight_requested.connect(siege_fight_requested.emit)
+	battle_group_modal.siege_auto_requested.connect(siege_auto_requested.emit)
 	_root.add_child(battle_group_modal)
 
 	_build_save_confirm_modal()
@@ -562,6 +607,97 @@ func _build_settlement_hover() -> void:
 	_settlement_hover_info = UITheme.make_label("", 13, UITheme.TEXT_MAIN)
 	content.add_child(_settlement_hover_title)
 	content.add_child(_settlement_hover_info)
+
+
+func _refresh_siege_panel(campaign: CampaignWorld, siege: Dictionary) -> void:
+	_siege_id = String(siege.get("id", ""))
+	_siege_target = campaign.get_settlement(String(siege["settlement_id"])) if not siege.is_empty() else null
+	_siege_panel.visible = _siege_target != null
+	if _siege_target == null:
+		return
+	var ready: bool = String(siege["state"]) == "assault_ready"
+	var progress: float = campaign.sieges.progress_ratio(siege)
+	var pct: int = floori(progress * 100.0)
+	_siege_title.text = "围城 · %s" % _siege_target.name_zh
+	_siege_status.text = "云梯就绪 · 可发起总攻" if ready else "正在打造云梯 · 准备 %d%%" % pct
+	_siege_progress.value = progress
+	_siege_marker_progress.value = progress
+	_siege_marker_status.text = "云梯就绪" if ready else "围城 %d%%" % pct
+	_siege_attack.disabled = not ready
+	_siege_auto.disabled = not ready
+
+
+func _make_siege_progress(height: float) -> ProgressBar:
+	var progress: ProgressBar = ProgressBar.new()
+	progress.max_value = 1.0
+	progress.step = 0.0
+	progress.show_percentage = false
+	progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	progress.custom_minimum_size.y = height
+	progress.add_theme_stylebox_override("background", UITheme.make_bar_bg())
+	progress.add_theme_stylebox_override("fill", UITheme.make_bar_fill(UITheme.GOLD))
+	return progress
+
+
+func _build_siege_panel() -> void:
+	_siege_marker = PanelContainer.new()
+	_siege_marker.name = "SiegeMarker"
+	_siege_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_siege_marker.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.BORDER_MUTED, 1, 4, 7.0, 4.0))
+	_siege_marker.hide()
+	_root.add_child(_siege_marker)
+	var marker_row: HBoxContainer = HBoxContainer.new()
+	marker_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_siege_marker.add_child(marker_row)
+	var icon: TextureRect = TextureRect.new()
+	icon.texture = ViewAssetUtils.load_texture("res://assets/sprites/siege/war_tent.png")
+	icon.custom_minimum_size = Vector2(34.0, 28.0)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	marker_row.add_child(icon)
+	var marker_text: VBoxContainer = VBoxContainer.new()
+	marker_text.custom_minimum_size.x = 72.0
+	marker_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	marker_text.add_theme_constant_override("separation", 2)
+	marker_row.add_child(marker_text)
+	_siege_marker_status = UITheme.make_label("", 13, UITheme.GOLD)
+	marker_text.add_child(_siege_marker_status)
+	_siege_marker_progress = _make_siege_progress(5.0)
+	marker_text.add_child(_siege_marker_progress)
+
+	_siege_panel = PanelContainer.new()
+	_siege_panel.name = "SiegeCampPanel"
+	_siege_panel.position = Vector2(14.0, 111.0)
+	_siege_panel.custom_minimum_size.x = 352.0
+	_siege_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_PANEL, UITheme.GOLD, 2, 5, 12.0, 9.0))
+	_siege_panel.hide()
+	_root.add_child(_siege_panel)
+	var content: VBoxContainer = VBoxContainer.new()
+	content.add_theme_constant_override("separation", 6)
+	_siege_panel.add_child(content)
+	_siege_title = UITheme.make_label("", 18, UITheme.GOLD)
+	content.add_child(_siege_title)
+	_siege_status = UITheme.make_label("", 14)
+	content.add_child(_siege_status)
+	_siege_progress = _make_siege_progress(9.0)
+	content.add_child(_siege_progress)
+	content.add_child(UITheme.make_label("驻扎消耗军粮。撤离营地将解除围城。", 12, UITheme.TEXT_DIM))
+	var actions: HBoxContainer = HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 6)
+	content.add_child(actions)
+	_siege_attack = UITheme.make_button("发起总攻", Vector2(112.0, 35.0), 15)
+	UITheme.apply_button_plaque(_siege_attack, Color(0.56, 0.36, 0.14))
+	_siege_attack.add_theme_color_override("font_color", UITheme.GOLD)
+	_siege_attack.pressed.connect(func() -> void: siege_attack_requested.emit(_siege_id))
+	actions.add_child(_siege_attack)
+	_siege_auto = UITheme.make_button("自动结算", Vector2(108.0, 35.0), 14)
+	_siege_auto.tooltip_text = "使用默认出战编组；自动结算时，守军占据城墙优势。"
+	_siege_auto.pressed.connect(func() -> void: siege_quick_resolve_requested.emit(_siege_id))
+	actions.add_child(_siege_auto)
+	var lift: Button = UITheme.make_button("撤围", Vector2(82.0, 35.0), 14)
+	lift.pressed.connect(func() -> void: siege_lift_requested.emit(_siege_id))
+	actions.add_child(lift)
 
 
 func _build_top_bar() -> void:

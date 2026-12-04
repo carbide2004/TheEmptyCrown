@@ -7,7 +7,7 @@ const DEFAULT_SAVE_PATH: String = "user://empty_crown_campaign_save.json"
 const TUTORIAL_SAVE_PATH: String = "user://empty_crown_tutorial_save.json"
 const LEGACY_SAVE_PATH: String = "user://calardia_campaign_save.json"
 const WORLD_EXPANSION_SCHEMA_VERSION: int = 4
-const CURRENT_SAVE_SCHEMA_VERSION: int = 5
+const CURRENT_SAVE_SCHEMA_VERSION: int = 6
 
 
 static func get_backup_path(path: String) -> String:
@@ -64,6 +64,7 @@ static func serialize_world(world: CampaignWorld) -> Dictionary:
 		"event_log": world.event_log.duplicate(true),
 		"diplomacy": world.diplomacy.to_dict(),
 		"quests": world.quests.to_dict(),
+		"sieges": world.sieges.to_dict(),
 		"intercept_target_id": world.intercept_target_id,
 		"welcome_shown": world.welcome_shown,
 	}
@@ -475,6 +476,7 @@ static func deserialize_world(
 	world.intercept_target_id = String(d.get("intercept_target_id", ""))
 	world.welcome_shown = bool(d.get("welcome_shown", true)) # older saves: the player has already been on the map
 	world.sanitize_kingdom_state()
+	world.sieges.load_from_dict(world, d.get("sieges", {}) as Dictionary)
 	if migrated_living:
 		world._log_event("旧版存档已平滑升级：六国领主大军与跨城商队已启程驰骋穹下大陆！", "gold")
 	elif coords_shifted or migrated_v011_world:

@@ -156,6 +156,7 @@ func _init() -> void:
 	var campaign: Dictionary = _load_json_dict(CAMPAIGN_PATH)
 	var rules: Dictionary = _extract_subdict(campaign, "rules", CAMPAIGN_PATH)
 	_validate_garrison(_extract_subdict(rules, "garrison", CAMPAIGN_PATH), units)
+	_validate_siege(_extract_subdict(rules, "siege", CAMPAIGN_PATH))
 
 	if _errors.is_empty():
 		_print_troop_tree_summary(factions, units)
@@ -277,6 +278,33 @@ func _validate_garrison(garrison: Dictionary, units: Dictionary) -> void:
 				break
 		if not found:
 			_add_error("Garrison roster override '%s' must have troops in a configured tier." % sid)
+
+
+func _validate_siege(siege: Dictionary) -> void:
+	if siege.is_empty():
+		_add_error("Missing rules.siege in campaign_world.json.")
+		return
+	for key: String in ["camp_radius", "prep_speed_per_100_troops", "auto_resolve_defender_mult"]:
+		var value: Variant = siege.get(key)
+		if not _is_number(value) or float(value) <= 0.0:
+			_add_error("Siege %s must be positive." % key)
+	for key: String in ["defender_attrition_per_day", "failed_assault_prep_ratio"]:
+		var value: Variant = siege.get(key)
+		if not _is_number(value) or float(value) < 0.0 or float(value) >= 1.0:
+			_add_error("Siege %s must be a fraction in [0, 1)." % key)
+	for key: String in ["min_attackers", "max_assault_defenders"]:
+		var value: Variant = siege.get(key)
+		if not _is_whole_int(value) or int(value) <= 0:
+			_add_error("Siege %s must be a positive integer." % key)
+	var prep_hours: Dictionary = _extract_subdict(siege, "prep_hours", CAMPAIGN_PATH)
+	for kind: String in ["town", "castle"]:
+		var hours: Variant = prep_hours.get(kind)
+		if not _is_number(hours) or float(hours) <= 0.0:
+			_add_error("Siege prep_hours.%s must be positive." % kind)
+	var bonus: Dictionary = _extract_subdict(siege, "assault_defender_bonus", CAMPAIGN_PATH)
+	var morale: Variant = bonus.get("morale")
+	if not _is_number(morale) or float(morale) < 0.0:
+		_add_error("Siege defender morale bonus must be nonnegative.")
 
 
 func _validate_factions(factions: Dictionary) -> void:

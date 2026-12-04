@@ -27,7 +27,7 @@ const BANNER_TEX_DIR: String = "res://assets/textures/cinematic/banner_"
 const TEX_STONE_PATH: String = "res://assets/textures/castle_stone.png"
 const TEX_WOOD_PATH: String = "res://assets/textures/castle_wood.png"
 
-var settlement_nodes: Dictionary = {} # settlement_id -> Dictionary {root, label}
+var settlement_nodes: Dictionary = {} # settlement_id -> Dictionary {root, label, faction_id}
 var landmark_nodes: Dictionary = {} # landmark_id -> Dictionary {root, label, data}
 var _stone_mat: StandardMaterial3D
 var _wood_mat: StandardMaterial3D
@@ -177,6 +177,13 @@ func refresh_settlement_badges(campaign: CampaignWorld) -> void:
 		if not settlement_nodes.has(s.id):
 			continue
 		var rec: Dictionary = settlement_nodes[s.id] as Dictionary
+		if rec["faction_id"] != s.faction_id:
+			var old: Node3D = rec["root"] as Node3D
+			var parent: Node = old.get_parent()
+			parent.remove_child(old)
+			old.queue_free()
+			_build_settlement_miniature(campaign, s, parent, load(BANNER_SHADER_PATH) as Shader)
+			rec = settlement_nodes[s.id] as Dictionary
 		var lbl: Label3D = rec["label"] as Label3D
 		if s.kind == "village":
 			var r_tag: String = " [招%d]" % s.recruits_available if s.recruits_available > 0 else ""
@@ -1037,76 +1044,81 @@ func _build_settlement_miniatures(campaign: CampaignWorld) -> void:
 	var banner_shader: Shader = load(BANNER_SHADER_PATH) as Shader
 
 	for s in campaign.settlements:
-		var node: Node3D = Node3D.new()
-		node.name = "Settlement_" + s.id
-		var gy: float = campaign.terrain.get_height(s.pos.x, s.pos.y)
-		node.position = Vector3(s.pos.x, gy, s.pos.y)
-		s_root.add_child(node)
-
-		var fdef: Dictionary = campaign.registry.get_faction(s.faction_id)
-		var f_pri: Color = Color.from_string(String(fdef.get("primary_color", "#9E2A2B")), Color(0.62, 0.16, 0.17))
-		var f_sec: Color = Color.from_string(String(fdef.get("secondary_color", "#D4A338")), Color(0.90, 0.78, 0.42))
-		var biome: String = campaign.terrain.get_biome(s.pos.x, s.pos.y)
-		var seed_v: int = hash(s.id)
-		# Face the gate / village square roughly toward the map centre
-		var yaw: float = atan2(-s.pos.x, -s.pos.y) + float(seed_v % 7) * 0.05
-
-		var mesh: ArrayMesh
-		var label_y: float = 3.2
-		var banner_at: Vector3 = Vector3.ZERO
-		var pole_h: float = 1.6
-		if s.kind == "town":
-			mesh = MapMiniatures.build_town(f_pri, biome, seed_v)
-			label_y = 6.2
-			banner_at = Vector3(0.75, 0.0, 0.35)
-			pole_h = 3.1
-		elif s.kind == "castle":
-			mesh = MapMiniatures.build_castle(f_pri, biome, seed_v)
-			label_y = 6.0
-			banner_at = Vector3(-0.15, 2.7, -0.2)
-			pole_h = 1.4
-		else:
-			mesh = MapMiniatures.build_village(f_pri, biome, seed_v)
-			label_y = 4.3
-			banner_at = Vector3(0.35, 0.0, 0.35)
-			pole_h = 1.7
-		var model: MeshInstance3D = MeshInstance3D.new()
-		model.name = "Miniature"
-		model.mesh = mesh
-		model.material_override = _mini_mat
-		model.rotation.y = yaw
-		model.scale = Vector3.ONE * (1.2 if s.kind == "town" else (1.25 if s.kind == "castle" else 1.55))
-		node.add_child(model)
-		_add_banner(node, model.transform * banner_at, pole_h, s.faction_id, f_pri, banner_shader, float(seed_v % 100) * 0.07)
-
-		var lbl: Label3D = Label3D.new()
-		lbl.name = "NameLabel"
-		lbl.text = s.name_zh
-		lbl.position = Vector3(0.0, label_y, 0.0)
-		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.no_depth_test = true
-		# Screen-space size (≈19 / 16 / 14 px at 900p) so names stay readable at every zoom;
-		# the visibility ranges below still thin them out on the zoomed-out overview.
-		lbl.fixed_size = true
-		lbl.pixel_size = 0.00039 if s.kind == "town" else (0.00040 if s.kind == "castle" else 0.00038)
-		lbl.font_size = 44 if s.kind == "town" else (34 if s.kind == "castle" else 26)
-		lbl.outline_size = 9
-		lbl.outline_modulate = Color(0.06, 0.05, 0.04, 0.95)
-		lbl.modulate = f_sec.lerp(Color.WHITE, 0.35) if s.kind != "village" else Color(0.92, 0.90, 0.82)
-		lbl.render_priority = 4 if s.kind == "town" else (2 if s.kind == "castle" else 0)
-		lbl.outline_render_priority = lbl.render_priority - 1
-		# Distance-based LOD so town labels stay crisp and uncluttered even at 720p
-		lbl.visibility_range_end = 560.0 if s.kind == "town" else (165.0 if s.kind == "castle" else 92.0)
-		lbl.visibility_range_end_margin = 20.0
-		lbl.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		node.add_child(lbl)
-
-		settlement_nodes[s.id] = {
-			"root": node,
-			"label": lbl,
-		}
-
+		_build_settlement_miniature(campaign, s, s_root, banner_shader)
 	refresh_settlement_badges(campaign)
+
+
+func _build_settlement_miniature(campaign: CampaignWorld, s: CampaignSettlement, s_root: Node, banner_shader: Shader) -> void:
+	var node: Node3D = Node3D.new()
+	node.name = "Settlement_" + s.id
+	var gy: float = campaign.terrain.get_height(s.pos.x, s.pos.y)
+	node.position = Vector3(s.pos.x, gy, s.pos.y)
+	s_root.add_child(node)
+
+	var fdef: Dictionary = campaign.registry.get_faction(s.faction_id)
+	var f_pri: Color = Color.from_string(String(fdef.get("primary_color", "#9E2A2B")), Color(0.62, 0.16, 0.17))
+	var f_sec: Color = Color.from_string(String(fdef.get("secondary_color", "#D4A338")), Color(0.90, 0.78, 0.42))
+	var biome: String = campaign.terrain.get_biome(s.pos.x, s.pos.y)
+	var seed_v: int = hash(s.id)
+	# Face the gate / village square roughly toward the map centre
+	var yaw: float = atan2(-s.pos.x, -s.pos.y) + float(seed_v % 7) * 0.05
+
+	var mesh: ArrayMesh
+	var label_y: float = 3.2
+	var banner_at: Vector3 = Vector3.ZERO
+	var pole_h: float = 1.6
+	if s.kind == "town":
+		mesh = MapMiniatures.build_town(f_pri, biome, seed_v)
+		label_y = 6.2
+		banner_at = Vector3(0.75, 0.0, 0.35)
+		pole_h = 3.1
+	elif s.kind == "castle":
+		mesh = MapMiniatures.build_castle(f_pri, biome, seed_v)
+		label_y = 6.0
+		banner_at = Vector3(-0.15, 2.7, -0.2)
+		pole_h = 1.4
+	else:
+		mesh = MapMiniatures.build_village(f_pri, biome, seed_v)
+		label_y = 4.3
+		banner_at = Vector3(0.35, 0.0, 0.35)
+		pole_h = 1.7
+	var model: MeshInstance3D = MeshInstance3D.new()
+	model.name = "Miniature"
+	model.mesh = mesh
+	model.material_override = _mini_mat
+	model.rotation.y = yaw
+	model.scale = Vector3.ONE * (1.2 if s.kind == "town" else (1.25 if s.kind == "castle" else 1.55))
+	node.add_child(model)
+	_add_banner(node, model.transform * banner_at, pole_h, s.faction_id, f_pri, banner_shader, float(seed_v % 100) * 0.07)
+
+	var lbl: Label3D = Label3D.new()
+	lbl.name = "NameLabel"
+	lbl.text = s.name_zh
+	lbl.position = Vector3(0.0, label_y, 0.0)
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	# Screen-space size (≈19 / 16 / 14 px at 900p) so names stay readable at every zoom;
+	# the visibility ranges below still thin them out on the zoomed-out overview.
+	lbl.fixed_size = true
+	lbl.pixel_size = 0.00039 if s.kind == "town" else (0.00040 if s.kind == "castle" else 0.00038)
+	lbl.font_size = 44 if s.kind == "town" else (34 if s.kind == "castle" else 26)
+	lbl.outline_size = 9
+	lbl.outline_modulate = Color(0.06, 0.05, 0.04, 0.95)
+	lbl.modulate = f_sec.lerp(Color.WHITE, 0.35) if s.kind != "village" else Color(0.92, 0.90, 0.82)
+	lbl.render_priority = 4 if s.kind == "town" else (2 if s.kind == "castle" else 0)
+	lbl.outline_render_priority = lbl.render_priority - 1
+	# Distance-based LOD so town labels stay crisp and uncluttered even at 720p
+	lbl.visibility_range_end = 560.0 if s.kind == "town" else (165.0 if s.kind == "castle" else 92.0)
+	lbl.visibility_range_end_margin = 20.0
+	lbl.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	node.add_child(lbl)
+
+	settlement_nodes[s.id] = {
+		"root": node,
+		"label": lbl,
+		"faction_id": s.faction_id,
+	}
+
 
 
 var _shared_pole_meshes: Dictionary = {} # pole_h_key -> CylinderMesh

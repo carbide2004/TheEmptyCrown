@@ -11,7 +11,8 @@ static func simulate(
 	registry: DataRegistry,
 	mods: Dictionary,
 	player_morale: float,
-	rng: RandomNumberGenerator
+	rng: RandomNumberGenerator,
+	defender_power_mult: float = 1.0
 ) -> BattleResult:
 	var tac_power_mult: float = float(mods.get("auto_resolve_power_mult", 1.0))
 	var tac_loss_mult: float = float(mods.get("auto_resolve_loss_mult", 1.0))
@@ -133,7 +134,7 @@ static func simulate(
 
 	# 1. Unified army-level outcome & loss ratios (strictly invariant to squad splitting)
 	var roll_p: float = p_power * tac_power_mult * rng.randf_range(0.88, 1.12) * clampf(0.85 + player_morale * 0.003, 0.75, 1.15)
-	var roll_e: float = e_power * rng.randf_range(0.88, 1.12)
+	var roll_e: float = e_power * defender_power_mult * rng.randf_range(0.88, 1.12)
 	var p_wins: bool = roll_p >= roll_e
 
 	var res: BattleResult = BattleResult.new()

@@ -11,6 +11,7 @@ static var active_campaign: RefCounted = null # CampaignWorld instance when in c
 static var pending_battle_setup: BattleSetup = null
 static var pending_battle_title: String = ""
 static var pending_enemy_name: String = ""
+static var pending_siege_id: String = ""
 static var last_battle_result: BattleResult = null
 static var last_battle_retreated: bool = false
 static var saved_camera_focus: Vector2 = Vector2(-30.0, 2.0)
@@ -30,6 +31,7 @@ static func start_skirmish_mode() -> void:
 	pending_battle_setup = null
 	pending_battle_title = ""
 	pending_enemy_name = ""
+	pending_siege_id = ""
 	last_battle_result = null
 	last_battle_retreated = false
 	tutorial.stop_tutorial(false)
@@ -41,6 +43,7 @@ static func start_tutorial_skirmish_mode() -> void:
 	pending_battle_setup = null
 	pending_battle_title = "新手战场指挥演练"
 	pending_enemy_name = "阿什兰劫掠队"
+	pending_siege_id = ""
 	last_battle_result = null
 	last_battle_retreated = false
 	tutorial.start_battle_tutorial()
@@ -53,6 +56,7 @@ static func start_campaign_mode(campaign_world: RefCounted) -> void:
 	pending_battle_setup = null
 	pending_battle_title = ""
 	pending_enemy_name = ""
+	pending_siege_id = ""
 	last_battle_result = null
 	last_battle_retreated = false
 	saved_camera_pitch = 0.0
@@ -67,7 +71,8 @@ static func enter_campaign_battle(
 	cam_focus: Vector2,
 	cam_dist: float,
 	cam_yaw: float,
-	cam_pitch: float = 0.0
+	cam_pitch: float = 0.0,
+	siege_id: String = ""
 ) -> void:
 	mode = "campaign_battle"
 	is_tutorial_skirmish = false
@@ -75,6 +80,7 @@ static func enter_campaign_battle(
 	pending_battle_setup = setup
 	pending_enemy_name = enemy_name
 	pending_battle_title = battle_title
+	pending_siege_id = siege_id
 	last_battle_result = null
 	last_battle_retreated = false
 	saved_camera_focus = cam_focus
@@ -98,8 +104,9 @@ static func is_campaign_battle() -> bool:
 static func consume_battle_return() -> Dictionary:
 	if mode != "campaign_return":
 		return {}
-	var payload: Dictionary = {"result": last_battle_result, "retreated": last_battle_retreated}
+	var payload: Dictionary = {"result": last_battle_result, "retreated": last_battle_retreated, "siege_id": pending_siege_id}
 	mode = "campaign"
+	pending_siege_id = ""
 	last_battle_result = null
 	last_battle_retreated = false
 	return payload
@@ -112,6 +119,7 @@ static func clear_all() -> void:
 	pending_battle_setup = null
 	pending_battle_title = ""
 	pending_enemy_name = ""
+	pending_siege_id = ""
 	last_battle_result = null
 	last_battle_retreated = false
 	saved_camera_pitch = 0.0

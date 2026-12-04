@@ -224,6 +224,11 @@ func _setup_scene_nodes() -> void:
 	hud.join_fight_requested.connect(_on_join_battle_fight)
 	hud.join_auto_requested.connect(_on_join_battle_auto_resolve)
 	hud.join_decline_requested.connect(_on_join_battle_decline)
+	hud.siege_attack_requested.connect(_on_siege_attack_requested)
+	hud.siege_lift_requested.connect(_on_siege_lift_requested)
+	hud.siege_fight_requested.connect(_on_siege_fight)
+	hud.siege_auto_requested.connect(_on_siege_auto)
+	hud.siege_quick_resolve_requested.connect(func(siege_id: String) -> void: _on_siege_auto(siege_id))
 	hud.settlement_rest_started.connect(_on_settlement_rest_started)
 	hud.modal_state_changed.connect(_on_modal_state_changed)
 	hud.tutorial_toggle_requested.connect(_on_tutorial_toggle)
@@ -267,6 +272,7 @@ func _process(delta: float) -> void:
 		hud.refresh_hud(campaign, cam_rig.focus_xz)
 		map_mesh.refresh_settlement_badges(campaign)
 		_update_settlement_hover()
+	hud.update_siege_marker(cam_rig.camera, campaign.terrain)
 
 
 func _update_settlement_hover() -> void:
@@ -351,6 +357,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					hud.kingdom_modal.close_modal()
 				elif hud.settlement_modal.visible:
 					hud.settlement_modal.close_modal()
+				elif hud.battle_group_modal.is_siege_assault_open():
+					hud.battle_group_modal.close_modal()
 				elif hud.is_debrief_open():
 					hud.close_debrief()
 				elif not hud.is_any_modal_open():
@@ -1225,6 +1233,59 @@ func _on_settlement_rest_started(_settlement_id: String) -> void:
 	campaign.time_paused = false
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
 	hud.show_callout("战团正在城镇旅店休养伤员（点击顶部「结束休养」可随时启程）", UITheme.GOLD, 3.0)
+
+
+func _on_siege_lift_requested(siege_id: String) -> void:
+	var result: Dictionary = campaign.sieges.lift(campaign, siege_id)
+	if bool(result["ok"]):
+		hud.show_callout("已撤围。", UITheme.GOLD)
+	else:
+		hud.show_callout(String(result["reason_zh"]), UITheme.ACCENT_BAD)
+	hud.refresh_hud(campaign, cam_rig.focus_xz)
+
+
+func _on_siege_attack_requested(siege_id: String) -> void:
+	var preview: Dictionary = campaign.sieges.get_assault_preview(campaign, siege_id)
+	if not bool(preview["ok"]):
+		hud.show_callout(String(preview["reason_zh"]), UITheme.ACCENT_BAD)
+		return
+	hud.battle_group_modal.open_siege_assault(campaign, siege_id, _unit_textures)
+	hud.sync_tutorial_overlay()
+
+
+func _on_siege_fight(siege_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String) -> void:
+	var setup: BattleSetup = campaign.prepare_siege_assault(siege_id, groups, hero_ids, commander_hero_id, true)
+	if setup == null:
+		hud.show_callout("无法总攻。至少需要一支可战部队或一名英雄。", UITheme.ACCENT_BAD)
+		return
+	hud.battle_group_modal.close_modal()
+	var name_zh: String = String(setup.team_display_names[1])
+	GameSession.tutorial.on_enter_battle_from_campaign()
+	GameSession.enter_campaign_battle(
+		campaign, setup, name_zh, "攻城总攻 · %s" % name_zh,
+		cam_rig.focus_xz, cam_rig.distance, cam_rig.yaw_rad, cam_rig.pitch_offset_deg, siege_id
+	)
+	_enter_tactical_battle()
+
+
+func _on_siege_auto(
+	siege_id: String,
+	groups: Array[Dictionary] = [],
+	hero_ids: Array[String] = [],
+	commander_hero_id: String = ""
+) -> void:
+	var before: Vector2 = campaign.player.pos
+	var explicit_heroes: bool = not hero_ids.is_empty() or not commander_hero_id.is_empty() or not groups.is_empty()
+	var preview: Dictionary = campaign.sieges.get_assault_preview(campaign, siege_id)
+	if not bool(preview["ok"]):
+		hud.show_callout(String(preview["reason_zh"]), UITheme.ACCENT_BAD)
+		return
+	var debrief: Dictionary = campaign.resolve_auto_siege(siege_id, groups, hero_ids, commander_hero_id, explicit_heroes)
+	if debrief.is_empty():
+		hud.show_callout("无法自动结算。至少需要一支可战部队或一名英雄。", UITheme.ACCENT_BAD)
+		return
+	hud.battle_group_modal.close_modal()
+	_finish_auto_resolve(debrief, before)
 
 
 func _on_encounter_fight(

@@ -30,6 +30,17 @@
       "intel_scouting_min": 75,
       "intel_tier_ratios": [0.33, 0.66]
     },
+    "siege": {
+      "camp_radius": 3.5,
+      "prep_hours": {"town": 48, "castle": 30},
+      "prep_speed_per_100_troops": 1.0,
+      "defender_attrition_per_day": 0.02,
+      "min_attackers": 20,
+      "assault_defender_bonus": {"morale": 10},
+      "max_assault_defenders": 120,
+      "auto_resolve_defender_mult": 1.4,
+      "failed_assault_prep_ratio": 0.5
+    },
     "town_rest_cost_per_day": 25,
     "encounter_radius": 3.4,
     "retreat": {

@@ -76,6 +76,7 @@ var event_log: Array[Dictionary] = []
 var diplomacy: CampaignDiplomacy = CampaignDiplomacy.new()
 var quests: CampaignQuests = CampaignQuests.new()
 var garrison: CampaignGarrison = CampaignGarrison.new()
+var sieges: CampaignSieges = CampaignSieges.new()
 var welcome_shown: bool = false # the one-time map welcome tip has been shown for this campaign
 var intercept_target_id: String = "" # lord / caravan the player ordered to attack (bandits are always attackable)
 var _aggression_applied_for: String = "" # transient: party id whose attack penalty was already applied this encounter
@@ -204,6 +205,7 @@ func start_new_campaign(
 	diplomacy.reset_for_new_campaign()
 	diplomacy.enabled = true
 	quests.reset()
+	sieges.reset()
 	intercept_target_id = ""
 	_aggression_applied_for = ""
 	join_side_override = ""
@@ -498,7 +500,8 @@ func is_time_flowing() -> bool:
 		return false
 	if not pending_encounter_bandit_id.is_empty() or not pending_join_battle_id.is_empty() or not pending_settlement_id.is_empty():
 		return false
-	return player.is_moving or waiting_in_camp or (not resting_settlement_id.is_empty())
+	return player.is_moving or waiting_in_camp or not resting_settlement_id.is_empty() \
+		or String(sieges.get_player_siege(self).get("state", "")) == "camp"
 
 
 func get_time_status_zh() -> String:
@@ -516,6 +519,10 @@ func get_time_status_zh() -> String:
 		return "扎营休整中"
 	if player != null and player.is_moving:
 		return "行军推进中 (%.1fx)" % time_speed
+	if player != null:
+		match String(sieges.get_player_siege(self).get("state", "")):
+			"camp": return "围城备战中"
+			"assault_ready": return "云梯就绪"
 	return "原地静止（时间暂停）"
 
 
@@ -743,7 +750,10 @@ func stop_resting() -> void:
 
 
 func step(real_dt: float) -> void:
-	if real_dt <= 0.0 or not is_time_flowing():
+	if real_dt <= 0.0 or player == null:
+		return
+	if not is_time_flowing():
+		sieges.validate_player_camp(self)
 		return
 	var clamped_dt: float = minf(real_dt, 0.10)
 	var dh: float = clamped_dt * HOURS_PER_REAL_SECOND * time_speed
@@ -759,8 +769,9 @@ func step(real_dt: float) -> void:
 
 	if player.is_moving:
 		_step_player_movement(dh)
-		if not pending_join_battle_id.is_empty() or not pending_settlement_id.is_empty() or not pending_encounter_bandit_id.is_empty():
-			return
+	sieges.step(self, dh)
+	if not pending_join_battle_id.is_empty() or not pending_settlement_id.is_empty() or not pending_encounter_bandit_id.is_empty():
+		return
 
 	if not resting_settlement_id.is_empty():
 		_step_town_rest(dh)
@@ -1118,6 +1129,7 @@ func _step_lords(dh: float) -> void:
 								stop_player()
 								waiting_in_camp = false
 								pending_encounter_bandit_id = l.id
+								sieges.note_lord_attack(self, l)
 								_log_event("⚠ %s 向我军发起攻击！" % l.name_zh, "danger")
 								return
 
@@ -1923,9 +1935,10 @@ func _remove_overworld_battle_by_id(battle_id: String) -> void:
 
 func _process_daily_tick(day_idx: int) -> void:
 	var mods: Dictionary = get_player_modifiers()
+	var camping: bool = waiting_in_camp or not sieges.get_player_siege(self).is_empty()
 
 	# 1. Food consumption & Bannerlord food-variety morale update
-	var food_need: float = player.get_daily_food_need(rules, mods, waiting_in_camp)
+	var food_need: float = player.get_daily_food_need(rules, mods, camping)
 	var varieties_before: int = player.get_food_variety_count(item_catalog)
 	var variety_bonus: float = player.get_food_morale_bonus(item_catalog, mods)
 	var fed: bool = player.consume_food(food_need, item_catalog)
@@ -2014,6 +2027,7 @@ func _process_daily_tick(day_idx: int) -> void:
 		if s.kind == "town" and s.offered_bounty.is_empty():
 			if active_bounty.is_empty() or String(active_bounty.get("issuer_settlement_id", "")) != s.id:
 				s.offered_bounty = _generate_town_bounty(s)
+	sieges.daily_tick(self)
 	garrison.daily_tick(self, day_idx)
 
 	# 5. Replenish roaming bandits gently, maintain real NPC supplies & heal active Lords/Caravans
@@ -2734,6 +2748,7 @@ func retreat_with_rearguard(bandit_id: String) -> Dictionary:
 
 
 func _break_away_from(b: CampaignParty) -> void:
+	sieges.finish_relief(self, b.id, false)
 	pending_encounter_bandit_id = ""
 	retreat_failed_bandit_id = ""
 	_aggression_applied_for = ""
@@ -3213,6 +3228,7 @@ func apply_battle_result(result: BattleResult, player_retreated: bool = false) -
 		return {}
 
 	var is_join_battle: bool = (String(ctx.get("mode", "encounter")) == "join_battle")
+	var siege_id: String = String(ctx.get("siege_id", ""))
 	var mods: Dictionary = get_player_modifiers()
 	var bandit_party: CampaignParty = get_ai_party(String(ctx.get("bandit_id", "")))
 	_battle_notes.clear()
@@ -3222,6 +3238,10 @@ func apply_battle_result(result: BattleResult, player_retreated: bool = false) -
 	var heroes_res: Dictionary = _apply_hero_battle_results(squads["player_heroes"] as Array[Dictionary], player_won, effective_retreat, mods)
 	var losses: Dictionary = _apply_troop_battle_results(squads["player_units"] as Dictionary, bandit_party, player_won, effective_retreat, mods)
 	var aftermath: Dictionary = _apply_enemy_battle_results(ctx, squads, losses, bandit_party, player_won, effective_retreat, mods)
+	if not siege_id.is_empty():
+		sieges.finish_assault(self, siege_id, squads, player_won)
+	else:
+		sieges.finish_relief(self, String(ctx.get("bandit_id", "")), player_won)
 	var ally_aftermath: Dictionary = {}
 	if is_join_battle:
 		ally_aftermath = _apply_allied_join_battle_aftermath(ctx, squads, player_won, effective_retreat, mods)
@@ -3276,6 +3296,7 @@ func apply_battle_result(result: BattleResult, player_retreated: bool = false) -
 		"hero_reports": heroes_res["reports"],
 		"per_unit": losses["per_unit"],
 		"is_allied_battle": is_join_battle,
+		"siege_id": siege_id,
 		"ally_name_zh": String(ctx.get("ally_name_zh", "")),
 		"ally_casualties": int(ally_aftermath.get("ally_casualties", 0)),
 		"aid_bonus_gold": int(ally_aftermath.get("aid_bonus_gold", 0)),
@@ -4138,13 +4159,35 @@ func resolve_auto_battle(
 	return _execute_auto_resolve_setup(setup)
 
 
-func _execute_auto_resolve_setup(setup: BattleSetup) -> Dictionary:
+func prepare_siege_assault(
+	siege_id: String,
+	player_groups_raw: Array[Dictionary] = [],
+	deployed_hero_ids_raw: Array[String] = [],
+	commander_hero_id_raw: String = "",
+	use_explicit_heroes: bool = false
+) -> BattleSetup:
+	return sieges.prepare_assault(self, siege_id, player_groups_raw, deployed_hero_ids_raw, commander_hero_id_raw, use_explicit_heroes)
+
+
+func resolve_auto_siege(
+	siege_id: String,
+	player_groups_raw: Array[Dictionary] = [],
+	deployed_hero_ids_raw: Array[String] = [],
+	commander_hero_id_raw: String = "",
+	use_explicit_heroes: bool = false
+) -> Dictionary:
+	var setup: BattleSetup = prepare_siege_assault(siege_id, player_groups_raw, deployed_hero_ids_raw, commander_hero_id_raw, use_explicit_heroes)
+	return _execute_auto_resolve_setup(setup, sieges.auto_resolve_defender_mult(self)) if setup != null else {}
+
+
+func _execute_auto_resolve_setup(setup: BattleSetup, defender_mult: float = 1.0) -> Dictionary:
 	var res: BattleResult = CampaignAutoResolver.simulate(
 		setup,
 		registry,
 		get_player_modifiers(),
 		player.morale if player != null else 60.0,
-		rng
+		rng,
+		defender_mult
 	)
 	return apply_battle_result(res, false)
 

@@ -271,6 +271,9 @@ func _build_fortified_body(mods: Dictionary) -> void:
 		)
 		tab_hb.add_child(btn)
 
+	if _town_tab == "market" or _town_tab == "overview":
+		_build_siege_action()
+
 	match _town_tab:
 		"market": _build_town_market_tab(mods)
 		"tavern": _build_town_tavern_tab(mods)
@@ -280,6 +283,43 @@ func _build_fortified_body(mods: Dictionary) -> void:
 		"overview":
 			_build_castle_body()
 			_build_affairs_section()
+
+
+func _build_siege_action() -> void:
+	var s: CampaignSettlement = _settlement
+	if not _campaign.is_faction_hostile_to_player(s.faction_id):
+		return
+	var active: Dictionary = _campaign.sieges.get_player_siege(_campaign)
+	var is_here: bool = active.get("settlement_id", "") == s.id
+	var check: Dictionary = _campaign.sieges.start_check(_campaign, s.id)
+	var can_start: bool = bool(check.get("ok", false))
+	var card: PanelContainer = PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 1, 5, 12.0, 8.0))
+	_body_container.add_child(card)
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	card.add_child(row)
+	var text: VBoxContainer = VBoxContainer.new()
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(text)
+	text.add_child(UITheme.make_label("敌方据点 · " + _campaign.garrison.intel_text(_campaign, s), 15, UITheme.GOLD))
+	var description: String = "你的部队正在城外扎营。" if is_here else ("扎营准备云梯，期间会消耗军粮。" if can_start else String(check.get("reason_zh", "")))
+	text.add_child(UITheme.make_label(description, 13, UITheme.TEXT_DIM))
+	var btn: Button = UITheme.make_button("返回围城营地" if is_here else "扎营围城", Vector2(152.0, 40.0), 15)
+	btn.disabled = not (is_here or can_start)
+	btn.tooltip_text = description
+	if not btn.disabled:
+		UITheme.apply_button_plaque(btn, Color(0.56, 0.36, 0.14))
+		btn.add_theme_color_override("font_color", UITheme.GOLD)
+	btn.pressed.connect(func() -> void:
+		if not is_here:
+			var result: Dictionary = _campaign.sieges.start(_campaign, s.id)
+			if not bool(result.get("ok", false)):
+				_set_feedback(String(result.get("reason_zh", "")))
+				return
+		close_modal()
+	)
+	row.add_child(btn)
 
 
 func _build_garrison_tab(mods: Dictionary) -> void:

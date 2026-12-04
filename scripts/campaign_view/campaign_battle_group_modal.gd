@@ -12,6 +12,8 @@ signal rearguard_requested(bandit_id: String)
 signal join_fight_requested(battle_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
 signal join_auto_requested(battle_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
 signal join_decline_requested(battle_id: String)
+signal siege_fight_requested(siege_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
+signal siege_auto_requested(siege_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
 
 const FORMATION_OPTS: Array[Array] = [
 	["line", "方阵"],
@@ -23,6 +25,7 @@ const FORMATION_OPTS: Array[Array] = [
 var _campaign: CampaignWorld = null
 var _bandit: CampaignParty = null
 var _overworld_battle: OverworldBattle = null
+var _siege_id: String = ""
 var _unit_textures: Dictionary = {}
 var _groups: Array[Dictionary] = []
 var _selected_group_idx: int = -1
@@ -70,26 +73,33 @@ func _ready() -> void:
 
 
 func open_encounter(campaign: CampaignWorld, bandit: CampaignParty, unit_textures: Dictionary) -> void:
-	_campaign = campaign
 	_bandit = bandit
 	_overworld_battle = null
-	_unit_textures = unit_textures
-	_max_squads = campaign.get_max_battle_squads()
-	_max_heroes = campaign.get_max_deployed_heroes()
-	_groups = campaign.get_initial_battle_groups_for_player()
-	var h_init: Dictionary = campaign.get_initial_battle_heroes_for_player()
-	_deployed_hero_ids = (h_init["hero_ids"] as Array[String]).duplicate()
-	_commander_hero_id = String(h_init.get("commander_id", ""))
-	_set_detail_open(false)
-	_refresh()
-	visible = true
+	_siege_id = ""
+	_open_for_campaign(campaign, unit_textures)
 
 
 func open_join_battle(campaign: CampaignWorld, ob: OverworldBattle, unit_textures: Dictionary) -> void:
-	_campaign = campaign
 	_bandit = null
 	_overworld_battle = ob
+	_siege_id = ""
 	campaign.join_side_override = ""
+	_open_for_campaign(campaign, unit_textures)
+
+
+func open_siege_assault(campaign: CampaignWorld, siege_id: String, unit_textures: Dictionary) -> void:
+	_bandit = null
+	_overworld_battle = null
+	_siege_id = siege_id
+	_open_for_campaign(campaign, unit_textures)
+
+
+func is_siege_assault_open() -> bool:
+	return visible and not _siege_id.is_empty()
+
+
+func _open_for_campaign(campaign: CampaignWorld, unit_textures: Dictionary) -> void:
+	_campaign = campaign
 	_unit_textures = unit_textures
 	_max_squads = campaign.get_max_battle_squads()
 	_max_heroes = campaign.get_max_deployed_heroes()
@@ -353,6 +363,8 @@ func _build_ui() -> void:
 		if _overworld_battle != null:
 			visible = false
 			join_decline_requested.emit(_overworld_battle.id)
+		elif not _siege_id.is_empty():
+			close_modal()
 		elif _bandit != null:
 			retreat_requested.emit(_bandit.id)
 	)
@@ -372,6 +384,8 @@ func _build_ui() -> void:
 		if not _groups.is_empty() or not _deployed_hero_ids.is_empty():
 			if _overworld_battle != null:
 				join_auto_requested.emit(_overworld_battle.id, _groups.duplicate(true), _deployed_hero_ids.duplicate(), _commander_hero_id)
+			elif not _siege_id.is_empty():
+				siege_auto_requested.emit(_siege_id, _groups.duplicate(true), _deployed_hero_ids.duplicate(), _commander_hero_id)
 			elif _bandit != null:
 				auto_resolve_requested.emit(_bandit.id, _groups.duplicate(true), _deployed_hero_ids.duplicate(), _commander_hero_id)
 	)
@@ -384,6 +398,8 @@ func _build_ui() -> void:
 		if not _groups.is_empty() or not _deployed_hero_ids.is_empty():
 			if _overworld_battle != null:
 				join_fight_requested.emit(_overworld_battle.id, _groups.duplicate(true), _deployed_hero_ids.duplicate(), _commander_hero_id)
+			elif not _siege_id.is_empty():
+				siege_fight_requested.emit(_siege_id, _groups.duplicate(true), _deployed_hero_ids.duplicate(), _commander_hero_id)
 			elif _bandit != null:
 				fight_requested.emit(_bandit.id, _groups.duplicate(true), _deployed_hero_ids.duplicate(), _commander_hero_id)
 	)
@@ -393,7 +409,7 @@ func _build_ui() -> void:
 func _refresh() -> void:
 	if _campaign == null or _campaign.player == null:
 		return
-	if _bandit == null and _overworld_battle == null:
+	if _bandit == null and _overworld_battle == null and _siege_id.is_empty():
 		return
 	var p: CampaignParty = _campaign.player
 	var reg: DataRegistry = _campaign.registry
@@ -469,6 +485,24 @@ func _refresh() -> void:
 		_btn_retreat.disabled = false
 		_btn_rearguard.visible = false
 		_lbl_retreat_info.visible = false
+	elif not _siege_id.is_empty():
+		var preview: Dictionary = _campaign.sieges.get_assault_preview(_campaign, _siege_id)
+		_join_blocked_reason = "" if bool(preview.get("ok", false)) else String(preview.get("reason_zh", "无法发起总攻"))
+		_side_choice_box.visible = false
+		_lbl_ally_intel.visible = false
+		_lbl_title.text = "总攻 · %s" % String(preview.get("settlement_name_zh", "围城据点"))
+		_btn_retreat.text = "返回围城营地"
+		_btn_retreat.disabled = false
+		_btn_rearguard.visible = false
+		_btn_auto.text = "坐镇攻城 · 自动结算"
+		_btn_fight.text = "亲自率军 · 登城！"
+		_set_odds(deployed_str, float(preview.get("defender_strength", 0.0)), "我方出战 %.0f" % deployed_str)
+		_lbl_enemy_intel.text = String(preview.get("defender_intel_zh", ""))
+		if int(preview.get("reserve_count", 0)) > 0:
+			_lbl_enemy_intel.text += "   ·   部分守军留作后备"
+		_lbl_terrain_intel.text = String(preview.get("terrain_zh", ""))
+		_lbl_retreat_info.visible = true
+		_lbl_retreat_info.text = "自动结算时，守军占据城墙优势。" if _join_blocked_reason.is_empty() else _join_blocked_reason
 	else:
 		_join_blocked_reason = ""
 		_side_choice_box.visible = false
@@ -531,14 +565,15 @@ func _refresh() -> void:
 			for h in living_h:
 				_add_hero_deploy_card(h)
 
-	var feat: Dictionary = _campaign.get_encounter_terrain_preview(_overworld_battle.pos if _overworld_battle != null else null)
-	var biome_zh: String = _biome_label_zh(String(feat.get("biome", "temperate")))
-	_lbl_terrain_intel.text = "当地战场环境：%s   ·   起伏 %.0f%%   ·   林木 %.0f%%   ·   %s" % [
-		biome_zh,
-		float(feat.get("ruggedness", 0.5)) * 100.0,
-		float(feat.get("forest_density", 0.4)) * 100.0,
-		"临近河谷渡口" if bool(feat.get("has_river", false)) else "开阔地形",
-	]
+	if _siege_id.is_empty():
+		var feat: Dictionary = _campaign.get_encounter_terrain_preview(_overworld_battle.pos if _overworld_battle != null else null)
+		var biome_zh: String = _biome_label_zh(String(feat.get("biome", "temperate")))
+		_lbl_terrain_intel.text = "当地战场环境：%s   ·   起伏 %.0f%%   ·   林木 %.0f%%   ·   %s" % [
+			biome_zh,
+			float(feat.get("ruggedness", 0.5)) * 100.0,
+			float(feat.get("forest_density", 0.4)) * 100.0,
+			"临近河谷渡口" if bool(feat.get("has_river", false)) else "开阔地形",
+		]
 
 	# Compute assigned counts per unit_id (across both single-unit and mixed squads)
 	var assigned: Dictionary = {}
