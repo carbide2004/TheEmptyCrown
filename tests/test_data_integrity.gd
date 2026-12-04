@@ -160,6 +160,7 @@ func _init() -> void:
 	_validate_conquest(_extract_subdict(rules, "conquest", CAMPAIGN_PATH), campaign.get("settlements", []) as Array)
 	_validate_war_ai(_extract_subdict(rules, "war_ai", CAMPAIGN_PATH))
 	_validate_battle_templates()
+	_validate_lord_dialogue()
 
 	if _errors.is_empty():
 		_print_troop_tree_summary(factions, units)
@@ -434,6 +435,24 @@ func _validate_war_ai(cfg: Dictionary) -> void:
 		var value: Variant = cfg.get(key)
 		if not _is_whole_int(value) or int(value) <= 0:
 			_add_error("War AI %s must be a positive integer." % key)
+
+
+func _validate_lord_dialogue() -> void:
+	var heroes: Dictionary = _load_json_dict("res://data/heroes.json")
+	var traits: Array[String] = ["honor", "valor", "greed", "mercy"]
+	for lord: Dictionary in (heroes.get("kingdom_lords", []) as Array):
+		var persona: Dictionary = lord.get("personality", {}) as Dictionary
+		for trait_id in traits:
+			var score: Variant = persona.get(trait_id)
+			if (not (score is float or score is int)) or float(score) < -2.0 or float(score) > 2.0 or float(score) != roundf(float(score)):
+				_errors.append("Lord %s personality.%s must be an integer in [-2, 2]." % [lord["id"], trait_id])
+	var dialogue: Dictionary = _load_json_dict("res://data/lord_dialogue.json")
+	var rules: Dictionary = _extract_subdict(dialogue, "rules", "lord_dialogue.json")
+	for key: String in ["gift_gold", "gift_cooldown_days", "battle_ally_win", "released", "quest_done", "challenge_power_ratio", "exchange_price_mult"]:
+		if float(rules.get(key, 0.0)) <= 0.0:
+			_errors.append("lord_dialogue rules.%s must be positive." % key)
+	for section: String in ["labels", "greetings", "rumors", "orders", "responses", "reasons"]:
+		_extract_subdict(dialogue, section, "lord_dialogue.json")
 
 
 func _validate_factions(factions: Dictionary) -> void:

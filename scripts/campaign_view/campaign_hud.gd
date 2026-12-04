@@ -39,6 +39,7 @@ signal kingdom_modal_requested(tab: String)
 var party_modal: CampaignPartyModal
 var character_modal: CampaignCharacterModal
 var kingdom_modal: CampaignKingdomModal
+var lord_dialogue_modal: CampaignLordDialogueModal
 var _lbl_standing: Label
 var settlement_modal: CampaignSettlementModal
 var battle_group_modal: CampaignBattleGroupModal
@@ -170,6 +171,7 @@ func is_any_modal_open() -> bool:
 		(party_modal != null and party_modal.visible)
 		or (character_modal != null and character_modal.visible)
 		or (kingdom_modal != null and kingdom_modal.visible)
+		or (lord_dialogue_modal != null and lord_dialogue_modal.visible)
 		or (settlement_modal != null and settlement_modal.visible)
 		or (battle_group_modal != null and battle_group_modal.visible)
 		or (_debrief_backdrop != null and _debrief_backdrop.visible)
@@ -559,6 +561,10 @@ func _build_ui() -> void:
 	kingdom_modal.state_changed.connect(func() -> void: modal_state_changed.emit())
 	kingdom_modal.closed.connect(func() -> void: modal_state_changed.emit())
 	_root.add_child(kingdom_modal)
+	lord_dialogue_modal = CampaignLordDialogueModal.new()
+	lord_dialogue_modal.name = "CampaignLordDialogueModal"
+	lord_dialogue_modal.finished.connect(func() -> void: modal_state_changed.emit())
+	_root.add_child(lord_dialogue_modal)
 
 	settlement_modal = CampaignSettlementModal.new()
 	settlement_modal.name = "CampaignSettlementModal"
@@ -847,7 +853,7 @@ func _build_controls_hint_and_bounty() -> void:
 	_root.add_child(hint_panel)
 
 	var hlbl: Label = UITheme.make_label(
-		"右键：行军 / 进城 / 追击 / 助战  |  左键拖拽或 Q/E：旋转  |  滚轮：缩放  |  WASD：平移  |  Space：扎营  |  F：回中  |  H：显示/隐藏本提示",
+		"右键：行军 / 进城 / 交谈 / 追击 / 助战  |  Alt+右键：敌前交涉  |  Ctrl+右键：强攻  |  滚轮：缩放  |  WASD：平移  |  Space：扎营  |  F：回中  |  H：提示",
 		11, UITheme.TEXT_DIM
 	)
 	hlbl.mouse_filter = Control.MOUSE_FILTER_IGNORE

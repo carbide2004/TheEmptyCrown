@@ -124,27 +124,28 @@ func _rand_range_arr(world: CampaignWorld, arr_v: Variant, fallback: int) -> int
 	return fallback
 
 
-func _giver_name(world: CampaignWorld, s: CampaignSettlement) -> String:
-	if s.kind == "town" and not s.notable.is_empty():
-		return String(s.notable.get("name_zh", "城中名士"))
-	if s.kind == "village":
-		return "%s村长" % s.name_zh
-	var lord: CampaignParty = world.find_lord_for_settlement(s)
+func _giver_name(s: CampaignSettlement, lord: CampaignParty) -> String:
 	if lord != null:
 		var lh: CampaignHero = lord.get_primary_lord_hero()
 		if lh != null:
 			return lh.name_zh
+	if s.kind == "town" and not s.notable.is_empty():
+		return String(s.notable.get("name_zh", "城中名士"))
+	if s.kind == "village":
+		return "%s村长" % s.name_zh
 	return "%s守将" % s.name_zh
 
 
 func _build_quest(world: CampaignWorld, t_id: String, s: CampaignSettlement, day: int) -> Dictionary:
 	var t: Dictionary = templates()[t_id] as Dictionary
+	var giver: CampaignParty = world.find_lord_for_settlement(s) if s.kind == "castle" or t_id.begins_with("lord_") or t_id.begins_with("war_") else null
 	var q: Dictionary = {
 		"id": "q_%d" % next_seq,
 		"type": t_id,
 		"giver_settlement_id": s.id,
 		"giver_faction_id": s.faction_id,
-		"giver_name_zh": _giver_name(world, s),
+		"giver_name_zh": _giver_name(s, giver),
+		"giver_lord_id": giver.id if giver != null else "",
 		"target_settlement_id": s.id,
 		"days": int(t.get("days", 10)),
 		"deadline_day": 0,
@@ -299,6 +300,7 @@ func _finish(world: CampaignWorld, q: Dictionary, result: String, day: int) -> D
 	var out: Dictionary = {"ok": true, "result": result}
 	if result == "done":
 		completed_count += 1
+		world.lord_relations.note_quest(String(q.get("giver_lord_id", "")))
 		var gold: int = int(q.get("reward_gold", 0))
 		var ren: int = int(q.get("reward_renown", 0))
 		var rel: int = int(q.get("reward_relation", 0))

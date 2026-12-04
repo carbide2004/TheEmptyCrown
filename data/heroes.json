@@ -1385,6 +1385,7 @@
   "kingdom_lords": [
     {
       "id": "lord_aurelia_1",
+      "personality": {"honor": 2, "valor": 1, "greed": 0, "mercy": 0},
       "name_zh": "奥德里克王",
       "title_zh": "国王 · 金狮城",
       "clan_zh": "奥瑞克王室",
@@ -1486,6 +1487,7 @@
     },
     {
       "id": "lord_aurelia_2",
+      "personality": {"honor": 1, "valor": 2, "greed": -1, "mercy": 0},
       "name_zh": "加雷斯伯爵",
       "title_zh": "晨光边境侯 · 晨光堡",
       "clan_zh": "晨光家",
@@ -1585,6 +1587,7 @@
     },
     {
       "id": "lord_aurelia_3",
+      "personality": {"honor": 0, "valor": -1, "greed": 1, "mercy": 2},
       "name_zh": "梅瑞尔王太后",
       "title_zh": "太后 · 十二柱堡",
       "clan_zh": "奥瑞克王室",
@@ -1680,6 +1683,7 @@
     },
     {
       "id": "lord_aurelia_4",
+      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
       "name_zh": "于连亲王",
       "title_zh": "王弟 · 白隼堡",
       "clan_zh": "奥瑞克王室",
@@ -1779,6 +1783,7 @@
     },
     {
       "id": "lord_aurelia_5",
+      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 0},
       "name_zh": "埃莫里伯爵",
       "title_zh": "河渡伯爵 · 河渡堡",
       "clan_zh": "晨光家旁支",
@@ -1874,6 +1879,7 @@
     },
     {
       "id": "lord_aurelia_6",
+      "personality": {"honor": 2, "valor": 0, "greed": 0, "mercy": 1},
       "name_zh": "于格·瓦朗",
       "title_zh": "关守 · 狮口关",
       "clan_zh": "瓦朗家",
@@ -1969,6 +1975,7 @@
     },
     {
       "id": "lord_aurelia_7",
+      "personality": {"honor": 0, "valor": -1, "greed": 2, "mercy": 0},
       "name_zh": "伊莎波·德·布伦",
       "title_zh": "行会会长 · 布伦城",
       "clan_zh": "布伦公社",
@@ -2064,6 +2071,7 @@
     },
     {
       "id": "lord_aurelia_8",
+      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 1},
       "name_zh": "克莱芒丝女伯爵",
       "title_zh": "拉韦讷女伯爵 · 拉韦讷",
       "clan_zh": "拉韦讷家",
@@ -2159,6 +2167,7 @@
     },
     {
       "id": "lord_greystone_1",
+      "personality": {"honor": 1, "valor": 0, "greed": 2, "mercy": 0},
       "name_zh": "乌尔斯·哈尔德",
       "title_zh": "本年执政官 · 格雷石城",
       "clan_zh": "石桌谷",
@@ -2256,6 +2265,7 @@
     },
     {
       "id": "lord_greystone_2",
+      "personality": {"honor": -1, "valor": 1, "greed": 2, "mercy": -1},
       "name_zh": "瓦莱里奥·施坦",
       "title_zh": "佣兵大队长 · 鹰巢关",
       "clan_zh": "鹰谷",
@@ -2355,6 +2365,7 @@
     },
     {
       "id": "lord_greystone_3",
+      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
       "name_zh": "戈特弗里德",
       "title_zh": "募兵官 · 铁桥镇",
       "clan_zh": "鹰谷",
@@ -2450,6 +2461,7 @@
     },
     {
       "id": "lord_greystone_4",
+      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 1},
       "name_zh": "莉泽尔",
       "title_zh": "守城匠会大匠 · 铁炉镇",
       "clan_zh": "铁谷",
@@ -2549,6 +2561,7 @@
     },
     {
       "id": "lord_greystone_5",
+      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 0},
       "name_zh": "马库斯·贝尔",
       "title_zh": "前执政官 · 血峡堡",
       "clan_zh": "血峡谷",
@@ -2644,6 +2657,7 @@
     },
     {
       "id": "lord_greystone_6",
+      "personality": {"honor": 1, "valor": 1, "greed": 0, "mercy": 1},
       "name_zh": "安娜·伦茨",
       "title_zh": "关守 · 盐道关",
       "clan_zh": "盐谷",
@@ -2739,6 +2753,7 @@
     },
     {
       "id": "lord_greystone_7",
+      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
       "name_zh": "老约斯特",
       "title_zh": "杉谷议员 · 誓约塔",
       "clan_zh": "杉谷",
@@ -2834,6 +2849,7 @@
     },
     {
       "id": "lord_greystone_8",
+      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
       "name_zh": "鲁埃迪",
       "title_zh": "枪阵队长 · 铁锤要塞",
       "clan_zh": "泉谷",
@@ -2929,6 +2945,7 @@
     },
     {
       "id": "lord_valgard_1",
+      "personality": {"honor": 2, "valor": 2, "greed": -1, "mercy": 0},
       "name_zh": "斯蒂纳尔",
       "title_zh": "峡湾王 · 沃尔港",
       "clan_zh": "鲸氏",
@@ -3026,6 +3043,7 @@
     },
     {
       "id": "lord_valgard_2",
+      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 0},
       "name_zh": "比约恩",
       "title_zh": "狼氏酋长 · 霜狼堡",
       "clan_zh": "狼氏",
@@ -3121,6 +3139,7 @@
     },
     {
       "id": "lord_valgard_3",
+      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 0},
       "name_zh": "西格丽德",
       "title_zh": "掌誓长老 · 石环集",
       "clan_zh": "共治",
@@ -3216,6 +3235,7 @@
     },
     {
       "id": "lord_valgard_4",
+      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 0},
       "name_zh": "埃纳尔",
       "title_zh": "浪氏少主 · 浪卫湾寨",
       "clan_zh": "浪氏",
@@ -3311,6 +3331,7 @@
     },
     {
       "id": "lord_valgard_5",
+      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 0},
       "name_zh": "吉丽德",
       "title_zh": "鸦氏女酋 · 鸦岬寨",
       "clan_zh": "鸦氏",
@@ -3406,6 +3427,7 @@
     },
     {
       "id": "lord_valgard_6",
+      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 0},
       "name_zh": "托尔维",
       "title_zh": "石氏酋长 · 断崖寨",
       "clan_zh": "石氏",
@@ -3501,6 +3523,7 @@
     },
     {
       "id": "lord_valgard_7",
+      "personality": {"honor": 0, "valor": 0, "greed": 2, "mercy": 0},
       "name_zh": "布兰德",
       "title_zh": "港主 · 鲸骨港",
       "clan_zh": "鲸氏旁支",
@@ -3596,6 +3619,7 @@
     },
     {
       "id": "lord_valgard_8",
+      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 1},
       "name_zh": "哈尔瓦德",
       "title_zh": "守冢长老 · 船冢堡",
       "clan_zh": "浪氏",
@@ -3691,6 +3715,7 @@
     },
     {
       "id": "lord_frostmarch_1",
+      "personality": {"honor": 2, "valor": 1, "greed": -1, "mercy": 0},
       "name_zh": "雅罗米尔大公",
       "title_zh": "大公 · 北霜城",
       "clan_zh": "大公家",
@@ -3792,6 +3817,7 @@
     },
     {
       "id": "lord_frostmarch_2",
+      "personality": {"honor": 2, "valor": 0, "greed": 0, "mercy": 0},
       "name_zh": "拉多斯",
       "title_zh": "军功伯爵 · 寒松堡",
       "clan_zh": "军功新贵",
@@ -3887,6 +3913,7 @@
     },
     {
       "id": "lord_frostmarch_3",
+      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
       "name_zh": "斯维亚托",
       "title_zh": "世子 · 紫杉镇",
       "clan_zh": "大公家",
@@ -3986,6 +4013,7 @@
     },
     {
       "id": "lord_frostmarch_4",
+      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 0},
       "name_zh": "博格丹",
       "title_zh": "首席法吏 · 石碑城",
       "clan_zh": "法吏直辖",
@@ -4081,6 +4109,7 @@
     },
     {
       "id": "lord_frostmarch_5",
+      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 0},
       "name_zh": "卡佳",
       "title_zh": "军功男爵 · 冰原哨",
       "clan_zh": "军功新贵",
@@ -4176,6 +4205,7 @@
     },
     {
       "id": "lord_frostmarch_6",
+      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 1},
       "name_zh": "米罗斯拉夫",
       "title_zh": "渡口守将 · 白桦渡堡",
       "clan_zh": "军功新贵",
@@ -4271,6 +4301,7 @@
     },
     {
       "id": "lord_frostmarch_7",
+      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
       "name_zh": "维雅莎女伯爵",
       "title_zh": "旧贵族首领 · 雪冠堡",
       "clan_zh": "旧贵族",
@@ -4366,6 +4397,7 @@
     },
     {
       "id": "lord_frostmarch_8",
+      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
       "name_zh": "季米特尔",
       "title_zh": "狼林伯爵 · 狼林堡",
       "clan_zh": "旧贵族",
@@ -4465,6 +4497,7 @@
     },
     {
       "id": "lord_ashland_1",
+      "personality": {"honor": 1, "valor": 2, "greed": 0, "mercy": -1},
       "name_zh": "博尔赤大汗",
       "title_zh": "大汗 · 赤原大帐",
       "clan_zh": "金帐",
@@ -4562,6 +4595,7 @@
     },
     {
       "id": "lord_ashland_2",
+      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
       "name_zh": "诺颜·巴彦",
       "title_zh": "风峡万户 · 风峡堡",
       "clan_zh": "风峡部",
@@ -4661,6 +4695,7 @@
     },
     {
       "id": "lord_ashland_3",
+      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
       "name_zh": "乌兰",
       "title_zh": "汗长子 · 东门营",
       "clan_zh": "金帐",
@@ -4760,6 +4795,7 @@
     },
     {
       "id": "lord_ashland_4",
+      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
       "name_zh": "帖斯",
       "title_zh": "东都监造官 · 东都",
       "clan_zh": "金帐家臣",
@@ -4855,6 +4891,7 @@
     },
     {
       "id": "lord_ashland_5",
+      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
       "name_zh": "哈达",
       "title_zh": "赤狼部首领 · 红岩营",
       "clan_zh": "赤狼部",
@@ -4950,6 +4987,7 @@
     },
     {
       "id": "lord_ashland_6",
+      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 1},
       "name_zh": "巴尔斯",
       "title_zh": "守石长老 · 石人坡",
       "clan_zh": "赤狼部",
@@ -5049,6 +5087,7 @@
     },
     {
       "id": "lord_ashland_7",
+      "personality": {"honor": 0, "valor": 1, "greed": 1, "mercy": 0},
       "name_zh": "琪琪格",
       "title_zh": "女那颜 · 烽火台",
       "clan_zh": "后族",
@@ -5148,6 +5187,7 @@
     },
     {
       "id": "lord_ashland_8",
+      "personality": {"honor": 0, "valor": 1, "greed": 1, "mercy": 0},
       "name_zh": "萨仁",
       "title_zh": "集主 · 千马集",
       "clan_zh": "白毡部",
@@ -5247,6 +5287,7 @@
     },
     {
       "id": "lord_solari_1",
+      "personality": {"honor": 2, "valor": 1, "greed": 0, "mercy": 1},
       "name_zh": "阿兹拉克苏丹",
       "title_zh": "苏丹 · 日轮圣城",
       "clan_zh": "阿兹拉克门",
@@ -5348,6 +5389,7 @@
     },
     {
       "id": "lord_solari_2",
+      "personality": {"honor": 0, "valor": 2, "greed": 0, "mercy": 0},
       "name_zh": "阿米尔·萨利赫",
       "title_zh": "沙关统帅 · 沙关堡",
       "clan_zh": "阿兹拉克门",
@@ -5447,6 +5489,7 @@
     },
     {
       "id": "lord_solari_3",
+      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
       "name_zh": "卡穆兰",
       "title_zh": "学营总教头 · 金铠学营",
       "clan_zh": "学营",
@@ -5546,6 +5589,7 @@
     },
     {
       "id": "lord_solari_4",
+      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
       "name_zh": "巴克尔",
       "title_zh": "埃米尔 · 蝎尾堡",
       "clan_zh": "穆尼尔门",
@@ -5645,6 +5689,7 @@
     },
     {
       "id": "lord_solari_5",
+      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
       "name_zh": "穆尼尔",
       "title_zh": "老埃米尔 · 金穹堡",
       "clan_zh": "穆尼尔门",
@@ -5744,6 +5789,7 @@
     },
     {
       "id": "lord_solari_6",
+      "personality": {"honor": 0, "valor": 0, "greed": 1, "mercy": 0},
       "name_zh": "扎赫拉",
       "title_zh": "女埃米尔 · 北驿堡",
       "clan_zh": "扎赫拉门",
@@ -5839,6 +5885,7 @@
     },
     {
       "id": "lord_solari_7",
+      "personality": {"honor": 0, "valor": 0, "greed": 2, "mercy": 0},
       "name_zh": "法丽达",
       "title_zh": "总商 · 琉璃港",
       "clan_zh": "商人",
@@ -5934,6 +5981,7 @@
     },
     {
       "id": "lord_solari_8",
+      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 0},
       "name_zh": "伊德里斯",
       "title_zh": "日晷大祭司 · 晷城",
       "clan_zh": "日轮教",
@@ -6029,6 +6077,7 @@
     },
     {
       "id": "lord_crownlands_1",
+      "personality": {"honor": 2, "valor": 1, "greed": -2, "mercy": 1},
       "name_zh": "安塞姆",
       "title_zh": "戟卫长 · 持戟门",
       "clan_zh": "王廷戟卫",

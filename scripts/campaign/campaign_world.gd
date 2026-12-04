@@ -79,6 +79,7 @@ var garrison: CampaignGarrison = CampaignGarrison.new()
 var sieges: CampaignSieges = CampaignSieges.new()
 var conquest: CampaignConquest = CampaignConquest.new()
 var war_ai: CampaignWarAI = CampaignWarAI.new()
+var lord_relations: CampaignLordRelations = CampaignLordRelations.new()
 var welcome_shown: bool = false # the one-time map welcome tip has been shown for this campaign
 var intercept_target_id: String = "" # lord / caravan the player ordered to attack (bandits are always attackable)
 var _aggression_applied_for: String = "" # transient: party id whose attack penalty was already applied this encounter
@@ -145,7 +146,7 @@ func load_static_data(p_registry: DataRegistry = null) -> bool:
 		return false
 	if not quests.load_data():
 		return false
-	return true
+	return lord_relations.load_data(lord_templates)
 
 
 func get_settlement_dignitaries(settlement_id: String) -> Array[Dictionary]:
@@ -207,6 +208,7 @@ func start_new_campaign(
 	diplomacy.reset_for_new_campaign()
 	diplomacy.enabled = true
 	quests.reset()
+	lord_relations.reset()
 	sieges.reset()
 	war_ai.reset()
 	intercept_target_id = ""
@@ -504,7 +506,7 @@ func get_days_until_payroll() -> int:
 func is_time_flowing() -> bool:
 	if player == null or time_paused:
 		return false
-	if not pending_encounter_bandit_id.is_empty() or not pending_join_battle_id.is_empty() or not pending_settlement_id.is_empty():
+	if not pending_encounter_bandit_id.is_empty() or not pending_join_battle_id.is_empty() or not pending_settlement_id.is_empty() or not lord_relations.pending_lord_id.is_empty():
 		return false
 	return player.is_moving or waiting_in_camp or not resting_settlement_id.is_empty() \
 		or String(sieges.get_player_siege(self).get("state", "")) == "camp"
@@ -540,6 +542,7 @@ func order_move_to(world_xz: Vector2) -> void:
 	resting_settlement_id = ""
 	pending_settlement_id = ""
 	intercept_target_id = ""
+	lord_relations.approach_id = ""
 	var clamped: Vector2 = terrain.clamp_to_passable(world_xz)
 	player.target_pos = clamped
 	player.target_party_id = ""
@@ -558,6 +561,7 @@ func order_interact_settlement(settlement_id: String) -> void:
 	waiting_in_camp = false
 	resting_settlement_id = ""
 	intercept_target_id = ""
+	lord_relations.approach_id = ""
 	var interact_r: float = float(rules.get("settlement_interact_radius", 4.2))
 	if _is_directly_reachable(player.pos, s.pos, interact_r):
 		stop_player()
@@ -615,6 +619,7 @@ func order_intercept_party(party_id: String, force: bool = false) -> Dictionary:
 		order_join_overworld_battle(b.active_battle_id)
 		return {"ok": true, "joined_battle": true}
 	intercept_target_id = b.id if b.kind != "bandit" else ""
+	lord_relations.approach_id = ""
 	time_paused = false
 	waiting_in_camp = false
 	resting_settlement_id = ""
@@ -650,12 +655,27 @@ func order_follow_party(party_id: String) -> void:
 	if tgt.is_in_overworld_battle():
 		order_join_overworld_battle(tgt.active_battle_id)
 		return
+	_follow_nearby_party(tgt)
+
+
+func order_talk_to_lord(lord_id: String) -> Dictionary:
+	var check: Dictionary = lord_relations.approach_check(self, lord_id)
+	if not bool(check["ok"]):
+		return check
+	var lord: CampaignParty = get_lord(lord_id)
+	_follow_nearby_party(lord)
+	lord_relations.approach_id = lord.id
+	return {"ok": true, "arrived": lord_relations.try_arrival(self, lord)}
+
+
+func _follow_nearby_party(tgt: CampaignParty) -> void:
 	time_paused = false
 	waiting_in_camp = false
 	resting_settlement_id = ""
 	pending_settlement_id = ""
 	intercept_target_id = ""
-	player.target_party_id = party_id
+	lord_relations.approach_id = ""
+	player.target_party_id = tgt.id
 	player.target_settlement_id = ""
 	player.target_battle_id = ""
 	player.target_pos = tgt.pos
@@ -678,6 +698,7 @@ func order_join_overworld_battle(battle_id: String) -> void:
 	resting_settlement_id = ""
 	pending_settlement_id = ""
 	intercept_target_id = ""
+	lord_relations.approach_id = ""
 	var join_r: float = float(rules.get("ai_battle_join_radius", 4.4))
 	if _is_directly_reachable(player.pos, ob.pos, join_r):
 		stop_player()
@@ -717,6 +738,7 @@ func stop_player() -> void:
 	player.target_settlement_id = ""
 	player.target_battle_id = ""
 	player.nav_path.clear()
+	lord_relations.approach_id = ""
 
 
 func set_waiting_in_camp(enabled: bool) -> void:
@@ -776,7 +798,7 @@ func step(real_dt: float) -> void:
 	if player.is_moving:
 		_step_player_movement(dh)
 	sieges.step(self, dh)
-	if not pending_join_battle_id.is_empty() or not pending_settlement_id.is_empty() or not pending_encounter_bandit_id.is_empty():
+	if not pending_join_battle_id.is_empty() or not pending_settlement_id.is_empty() or not pending_encounter_bandit_id.is_empty() or not lord_relations.pending_lord_id.is_empty():
 		return
 
 	if not resting_settlement_id.is_empty():
@@ -833,6 +855,8 @@ func _step_player_movement(dh: float) -> void:
 			chasing_party = null
 		else:
 			player.target_pos = chasing_party.pos
+			if lord_relations.try_arrival(self, chasing_party):
+				return
 			if _is_attack_target(chasing_party):
 				var enc_r_pre: float = float(rules.get("encounter_radius", 3.4))
 				if _is_directly_reachable(player.pos, chasing_party.pos, enc_r_pre):
@@ -909,6 +933,8 @@ func _step_player_movement(dh: float) -> void:
 			stop_player()
 			pending_join_battle_id = arr_ob.id
 			return
+	if chasing_party != null and lord_relations.try_arrival(self, chasing_party):
+		return
 	if chasing_party != null and _is_attack_target(chasing_party):
 		var enc_r_post: float = float(rules.get("encounter_radius", 3.4))
 		if _is_directly_reachable(player.pos, chasing_party.pos, enc_r_post):
@@ -1125,7 +1151,7 @@ func _step_lords(dh: float) -> void:
 							best_score = score_o
 							best_b = o
 				# A hostile player warband is fair game too
-				if not player_safe and player.encounter_cooldown <= 0.0 and is_party_hostile_to_player(l):
+				if not player_safe and player.encounter_cooldown <= 0.0 and lord_relations.approach_id != l.id and is_party_hostile_to_player(l):
 					var d2_p: float = l.pos.distance_squared_to(player.pos)
 					if d2_p <= vision_r2:
 						if player_str < 0.0:
@@ -3269,6 +3295,7 @@ func apply_battle_result(result: BattleResult, player_retreated: bool = false) -
 	var ally_aftermath: Dictionary = {}
 	if is_join_battle:
 		ally_aftermath = _apply_allied_join_battle_aftermath(ctx, squads, player_won, effective_retreat, mods)
+	lord_relations.note_battle(self, squads, player_won, effective_retreat, not siege_id.is_empty())
 
 	# Learn-by-doing Army Command & Tactics skill XP from battle outcomes
 	_award_battle_command_skill_xp(ctx, squads, losses, player_won, effective_retreat)
@@ -5489,6 +5516,7 @@ func _defeat_party_after_player_battle(p: CampaignParty) -> void:
 				var cc: Dictionary = diplomacy.cfg("captivity")
 				var chance: float = float(cc.get("base_capture_chance", 0.4)) + float(cc.get("vassal_capture_bonus", 0.15))
 				captured = rng.randf() < chance
+			lord_relations.note_defeated(p.id, captured)
 			_defeat_lord(p, false)
 			player.renown += 4
 			if at_war:
@@ -5562,6 +5590,7 @@ func release_captive_lord(idx: int) -> Dictionary:
 	if idx < 0 or idx >= diplomacy.captive_lords.size():
 		return {"ok": false, "reason": "没有这名俘虏"}
 	var c: Dictionary = _free_captive(idx, 12.0)
+	lord_relations.note_released(String(c["party_id"]))
 	var fid: String = String(c.get("faction_id", ""))
 	var gain: int = int(diplomacy.cfg("player_hostility").get("release_lord_relation_gain", 12))
 	var now_rel: int = change_faction_relation(fid, gain)

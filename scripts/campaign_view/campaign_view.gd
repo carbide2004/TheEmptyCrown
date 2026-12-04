@@ -345,7 +345,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_H:
 				hud.toggle_controls_hint()
 			KEY_ESCAPE:
-				if hud.is_callout_visible():
+				if hud.lord_dialogue_modal.visible:
+					hud.lord_dialogue_modal.close_modal()
+				elif hud.is_callout_visible():
 					hud.dismiss_callout()
 				elif hud.is_save_confirm_open():
 					hud.close_tutorial_save_confirm()
@@ -370,7 +372,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
-			_handle_order_click(mb.position, mb.ctrl_pressed)
+			_handle_order_click(mb.position, mb.ctrl_pressed, mb.alt_pressed)
 		elif mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
 			# Short left-click that began on the map (not HUD) without rotating drag stops the warband cleanly
 			if cam_rig.consume_lmb_map_click():
@@ -379,7 +381,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				campaign.stop_resting()
 
 
-func _handle_order_click(screen_pos: Vector2, force_attack: bool = false) -> void:
+func _handle_order_click(screen_pos: Vector2, force_attack: bool = false, parley: bool = false) -> void:
 	# Closest screen-space hit among spotted battles, bandits, allies, and settlements,
 	# with a gentle priority bias toward active battles/bandits when overlapping tightly.
 	var vision_r: float = campaign.get_player_vision_radius()
@@ -447,6 +449,15 @@ func _handle_order_click(screen_pos: Vector2, force_attack: bool = false) -> voi
 			return
 		# Hostile lord / caravan (or Ctrl+right-click on a neutral): intercept and attack
 		var hostile_p: bool = campaign.is_party_hostile_to_player(picked_ally)
+		if picked_ally.kind == "lord" and not force_attack and (parley or (not hostile_p and not campaign.is_tutorial_campaign)):
+			var audience: Dictionary = campaign.order_talk_to_lord(picked_ally.id)
+			if bool(audience["ok"]):
+				if not bool(audience["arrived"]):
+					hud.show_callout("前往与%s交谈" % picked_ally.name_zh.trim_suffix("的部队"), UITheme.GOLD, 2.2)
+				_check_pending_campaign_triggers()
+			else:
+				hud.show_callout(String(audience["reason_zh"]), UITheme.GOLD, 2.2)
+			return
 		if hostile_p or force_attack:
 			var ir: Dictionary = campaign.order_intercept_party(picked_ally.id, force_attack)
 			if bool(ir.get("ok", false)) and not bool(ir.get("needs_force", false)):
@@ -564,6 +575,13 @@ func _check_pending_campaign_triggers() -> void:
 			hud.sync_tutorial_overlay()
 			return
 		campaign.pending_encounter_bandit_id = ""
+	if not campaign.lord_relations.pending_lord_id.is_empty():
+		var lord: CampaignParty = campaign.get_lord(campaign.lord_relations.pending_lord_id)
+		campaign.lord_relations.pending_lord_id = ""
+		if lord != null and lord.is_active_on_map():
+			hud.dismiss_callout()
+			hud.lord_dialogue_modal.open_for_lord(campaign, lord, _unit_textures)
+			return
 	if not campaign.pending_settlement_id.is_empty():
 		var s: CampaignSettlement = campaign.get_settlement(campaign.pending_settlement_id)
 		campaign.pending_settlement_id = ""
