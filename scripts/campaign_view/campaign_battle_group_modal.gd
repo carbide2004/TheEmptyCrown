@@ -595,7 +595,7 @@ func _refresh() -> void:
 
 	if defense != null:
 		var template: Dictionary = SiegeLayout.get_template(defense.battle_template)
-		_lbl_terrain_intel.text = "%s · 守住村道与中心据点" % String(template["name_zh"])
+		_lbl_terrain_intel.text = "%s · 守住村道与中心据点" % String(template.get("name_zh", "村庄战场"))
 	elif _siege_id.is_empty():
 		var feat: Dictionary = _campaign.get_encounter_terrain_preview(_overworld_battle.pos if _overworld_battle != null else null)
 		var biome_zh: String = _biome_label_zh(String(feat.get("biome", "temperate")))

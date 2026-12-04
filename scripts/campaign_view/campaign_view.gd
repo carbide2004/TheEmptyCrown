@@ -751,9 +751,7 @@ func _create_party_token_node(party: CampaignParty, is_player: bool) -> Dictiona
 	base.position = Vector3(0.0, 0.14, 0.0)
 	var bmat: StandardMaterial3D = StandardMaterial3D.new()
 	# Painted wooden base (matte, desaturated faction tint) rather than glossy coloured plastic.
-	var base_col: Color = Color(0.62, 0.48, 0.24) if is_player else Color.from_string(party.color_hex, Color(0.50, 0.38, 0.34))
-	var bh: float = base_col.h
-	bmat.albedo_color = Color.from_hsv(bh, minf(base_col.s, 0.55 if is_lord_p else 0.45), clampf(base_col.v * 0.85, 0.2, 0.68))
+	bmat.albedo_color = _token_base_color(party, is_player)
 	bmat.albedo_texture = ViewAssetUtils.load_texture(PaintedPanelStyle.GRAIN_PATH)
 	bmat.metallic = 0.0
 	bmat.roughness = 1.0
@@ -797,8 +795,23 @@ func _create_party_token_node(party: CampaignParty, is_player: bool) -> Dictiona
 		"root": root,
 		"sprite": sp,
 		"label": lbl,
+		"base_material": bmat,
+		"color_hex": party.color_hex,
 		"lead_uid": lead_uid,
 	}
+
+
+static func _token_base_color(party: CampaignParty, is_player: bool) -> Color:
+	var color: Color = Color(0.62, 0.48, 0.24) if is_player else Color.from_string(party.color_hex, Color(0.50, 0.38, 0.34))
+	return Color.from_hsv(color.h, minf(color.s, 0.55 if party.kind == "lord" else 0.45), clampf(color.v * 0.85, 0.2, 0.68))
+
+
+static func _sync_token_base_color(party: CampaignParty, token: Dictionary) -> void:
+	if String(token["color_hex"]) == party.color_hex:
+		return
+	token["color_hex"] = party.color_hex
+	var material: StandardMaterial3D = token["base_material"] as StandardMaterial3D
+	material.albedo_color = _token_base_color(party, false)
 
 
 func _sync_player_token(_delta: float) -> void:
@@ -944,6 +957,7 @@ func _sync_lord_tokens(_delta: float, vision_radius_override: float = -1.0, refr
 		_sync_party_token_transform(l, rec, bob, cam_right_xz)
 
 		if refresh_meta or newly_created or became_visible:
+			_sync_token_base_color(l, rec)
 			var fcol: Color = _get_faction_label_color(l.faction_id)
 			var l_hostile: bool = campaign.is_party_hostile_to_player(l)
 			lbl.modulate = Color(1.0, 0.72, 0.34) if l.is_in_overworld_battle() else (Color(1.0, 0.40, 0.34) if l_hostile else fcol)
@@ -963,6 +977,10 @@ func _sync_lord_tokens(_delta: float, vision_radius_override: float = -1.0, refr
 				tag = " [解围]"
 			elif l.ai_state == "defend":
 				tag = " [守城]"
+			elif l.ai_state == "raiding":
+				tag = " [劫掠中]"
+			elif l.ai_state == "raid_march":
+				tag = " [奔袭]"
 			elif l_hostile:
 				tag = " [敌]"
 			elif l.ai_state == "replenish":
@@ -997,6 +1015,7 @@ func _sync_caravan_tokens(_delta: float, vision_radius_override: float = -1.0, r
 		_sync_party_token_transform(c, rec, bob, cam_right_xz)
 
 		if refresh_meta or newly_created or became_visible:
+			_sync_token_base_color(c, rec)
 			var tag: String = ""
 			if c.is_in_overworld_battle():
 				tag = " [遇袭求援!]"

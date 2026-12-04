@@ -5,6 +5,7 @@ extends SceneTree
 var _out: String = "build/_shots/campaign_siege"
 var _size: Vector2i = Vector2i(1280, 720)
 var _allied: bool = false
+var _defense: bool = false
 
 
 func _initialize() -> void:
@@ -16,6 +17,8 @@ func _initialize() -> void:
 			_size = Vector2i(int(dims[0]), int(dims[1]))
 		elif arg == "--allied":
 			_allied = true
+		elif arg == "--defense":
+			_defense = true
 	_run.call_deferred()
 
 
@@ -187,6 +190,15 @@ func _run() -> void:
 		lord.encounter_cooldown = 72.0
 
 	var fort: CampaignSettlement = cw.get_settlement("frostmarch_keep_1")
+	if _defense:
+		for candidate: CampaignSettlement in cw.settlements:
+			if candidate.kind == "castle" and candidate.faction_id == "aurelia":
+				fort = candidate
+				break
+		var attacker: CampaignParty = cw.get_lord("lord_frostmarch_1")
+		var defense: Dictionary = cw.sieges.start_ai_march(cw, fort.id, [attacker.id])
+		if not _expect(not defense.is_empty(), "未能创建友方城堡遭围场景"):
+			return
 	var initial_faction: String = fort.faction_id
 	cw.player.pos = fort.pos + Vector2(0.5, 2.6)
 	GameSession.start_campaign_mode(cw)
@@ -201,6 +213,13 @@ func _run() -> void:
 		await _capture_allied_siege(cw, view, fort, approach)
 		return
 	_click(view.cam_rig.camera.unproject_position(approach), MOUSE_BUTTON_RIGHT)
+	if _defense:
+		await process_frame
+		if not _press(view.hud.settlement_modal, "查看围城战况"):
+			return
+		await _shot("friendly_fort_under_siege")
+		quit(0)
+		return
 	await _shot("01_settlement_siege_choice")
 	if not _press(view.hud.settlement_modal, "扎营围城"):
 		return

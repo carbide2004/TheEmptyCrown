@@ -111,6 +111,8 @@ func _refresh() -> void:
 		_choices[key].text = relations.option_label(key)
 		_choices[key].disabled = false
 		_choices[key].tooltip_text = ""
+	var contact: Dictionary = relations._nearby_check(_campaign, _lord.id)
+	_set_option("rumors", contact)
 	var hearing: Dictionary = relations.gift_check(_campaign, _lord.id)
 	_set_option("gift", hearing)
 	_set_option("challenge", relations.challenge_check(_campaign, _lord.id))
@@ -124,7 +126,7 @@ func _refresh() -> void:
 	invite.text = "邀其归顺"
 	_invite_hint.hide()
 	if invite.visible:
-		var offer: Dictionary = relations.defection_check(_campaign, _lord.id)
+		var offer: Dictionary = relations.defection_check(_campaign, _lord.id) if bool(contact["ok"]) else contact
 		_set_option("invite", offer)
 		_invite_hint.text = invite.tooltip_text
 		_invite_hint.visible = invite.disabled and not _invite_hint.text.is_empty()
