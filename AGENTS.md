@@ -34,5 +34,10 @@ Six original factions inspired by Mount & Blade 1 (Warband):
 - When modifying art or adding units, follow the `art-pipeline` and `add-unit-type` skills in `.agents/skills/`.
 
 ## 5. Verification Discipline
-- After editing GDScript files, run a headless script/project check when Godot CLI is available.
+- After editing GDScript files, run the parallel headless test runner (`pwsh -File tools/run_tests.ps1 -Mode fast`; use `-Mode full -FuzzActions 100` before major releases).
 - Before claiming a combat balance change works, run the headless battle verification script in `tests/`.
+
+## 6. Collaboration, Git & Release Workflow
+- **Context & Subagent Delegation**: Implement large or multi-module features via a dedicated subagent (`invoke_subagent`) to avoid crowding the main conversation context; handle small fixes and minor features directly in the main session.
+- **Git Discipline**: Commit changes locally in clean, logical batches (including tracked `.gd.uid` files when adding scripts). **Never** run `git push` — the user pushes manually.
+- **Major Version Auto-Packaging**: On every major/milestone version, automatically bump the main menu version footer (`scripts/view/main_menu_view.gd`), update `export_presets.cfg`, create an annotated git tag (`vX.Y.Z`), and export `build/TheEmptyCrown_vX.Y.Z.exe` via Godot CLI. Do not re-package for isolated minor bug fixes unless requested.
