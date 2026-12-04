@@ -97,7 +97,8 @@ func dismiss_member(world: CampaignWorld, lord_id: String) -> Dictionary:
 	var army: Dictionary = get_player_army(world)
 	if not _members(army).has(lord_id):
 		return _denied("该领主不在你的军团中。")
-	_remove_member(world, army, lord_id)
+	world.sieges.detach_lord(world, lord_id)
+	detach_lord(world, lord_id)
 	return {"ok": true, "text_zh": "已解除该领主的召集。"}
 
 
@@ -105,6 +106,8 @@ func disband_player(world: CampaignWorld) -> Dictionary:
 	var army: Dictionary = get_player_army(world)
 	if army.is_empty():
 		return _denied("当前没有军团。")
+	for id: String in _members(army).duplicate():
+		world.sieges.detach_lord(world, id)
 	_disband(world, army)
 	world._log_event("你的军团已经解散。", "info")
 	return {"ok": true, "text_zh": "军团已解散。"}
@@ -121,6 +124,8 @@ func create_ai_army(world: CampaignWorld, attacker_ids: Array[String], siege_id:
 
 func finish_ai_operation(world: CampaignWorld, siege: Dictionary) -> void:
 	var attackers: Array = siege["attacker_party_ids"] as Array
+	if attackers.is_empty():
+		return
 	var army: Dictionary = army_for_party(String(attackers[0]))
 	if not army.is_empty() and String(army.get("siege_id", "")) == String(siege["id"]):
 		_disband(world, army)
@@ -170,7 +175,7 @@ func nearby_lords(world: CampaignWorld, party: CampaignParty, origin: Vector2) -
 		if id == party.id or id == world.player.id:
 			continue
 		var lord: CampaignParty = world.get_lord(id)
-		if lord != null and lord.is_active_on_map() and not lord.is_in_overworld_battle() \
+		if lord != null and lord.faction_id == String(army["faction_id"]) and lord.is_active_on_map() and not lord.is_in_overworld_battle() \
 			and world._is_directly_reachable(lord.pos, origin, float(world.rules["ai_battle_join_radius"])):
 			nearby.append(lord)
 	return nearby
@@ -196,6 +201,7 @@ func daily_tick(world: CampaignWorld) -> void:
 		for id: String in _members(army).duplicate():
 			var member: CampaignParty = world.get_lord(id)
 			if member == null or not member.is_active_on_map() or member.faction_id != String(army["faction_id"]):
+				world.sieges.detach_lord(world, id)
 				_remove_member(world, army, id)
 	var player_army: Dictionary = get_player_army(world)
 	if player_army.is_empty():
@@ -208,6 +214,7 @@ func daily_tick(world: CampaignWorld) -> void:
 	var members: Array = _members(player_army)
 	var leaving: String = String(members.back())
 	var lord: CampaignParty = world.get_lord(leaving)
+	world.sieges.detach_lord(world, leaving)
 	_remove_member(world, player_army, leaving)
 	world._log_event("军团影响力不足，%s率部离队。" % _lord_name(lord), "warn")
 
@@ -269,33 +276,40 @@ func apply_field_allies(world: CampaignWorld, squads: Dictionary, won: bool) -> 
 	var ally_heroes: Dictionary = squads["ally_heroes_by_party"] as Dictionary
 	var losses: int = _apply_units(world, ally_losses, 0.45 if won else 0.25)
 	_apply_heroes(world, ally_heroes)
+	var participants: Dictionary = ally_losses.duplicate()
+	participants.merge(ally_heroes)
+	for id: String in participants:
+		var lord: CampaignParty = world.get_lord(id)
+		if lord != null and lord.get_ready_troops() <= 0:
+			world._defeat_lord(lord, _hero_fell(ally_heroes, id))
 	return losses
 
 
-func apply_field_enemies(world: CampaignWorld, squads: Dictionary, won: bool, assigned_only: bool = false) -> void:
-	var units: Dictionary = squads["enemy_units_by_party"] as Dictionary
-	var heroes: Dictionary = squads["enemy_heroes_by_party"] as Dictionary
-	if assigned_only:
-		units = units.duplicate()
-		heroes = heroes.duplicate()
-		for id: String in units.keys() + heroes.keys():
-			if not is_assigned(id):
-				units.erase(id)
-				heroes.erase(id)
-	_apply_units(world, units, 0.0)
-	_apply_heroes(world, heroes)
-	if not won:
-		return
-	var ids: Dictionary = {}
-	for id: String in units.keys() + heroes.keys():
-		ids[id] = true
-	for id: String in ids:
+func field_enemy_parties(world: CampaignWorld, squads: Dictionary) -> Array[CampaignParty]:
+	var participants: Dictionary = (squads["enemy_units_by_party"] as Dictionary).duplicate()
+	participants.merge(squads["enemy_heroes_by_party"] as Dictionary)
+	var parties: Array[CampaignParty] = []
+	for id: String in participants:
 		var enemy: CampaignParty = world.get_lord(id)
-		if enemy != null and enemy.is_active_on_map():
-			enemy.encounter_cooldown = float(_rules(world)["defeat_disengage_hours"])
-			var away: Vector2 = world.player.pos.direction_to(enemy.pos)
-			if not away.is_zero_approx():
-				enemy.pos = world._step_safely_from(enemy.pos, away, float(world.rules["encounter_radius"]))
+		if enemy != null:
+			parties.append(enemy)
+	return parties
+
+
+func apply_field_enemies(world: CampaignWorld, squads: Dictionary) -> void:
+	_apply_units(world, squads["enemy_units_by_party"] as Dictionary, 0.0)
+	var heroes: Dictionary = squads["enemy_heroes_by_party"] as Dictionary
+	_apply_heroes(world, heroes)
+	for enemy: CampaignParty in field_enemy_parties(world, squads):
+		if enemy.get_ready_troops() <= 0:
+			world._defeat_lord(enemy, _hero_fell(heroes, enemy.id))
+
+
+func _hero_fell(heroes: Dictionary, id: String) -> bool:
+	for row: Dictionary in (heroes.get(id, []) as Array):
+		if int(row.get("casualties", 0)) > 0:
+			return true
+	return false
 
 
 func to_dict() -> Dictionary:
@@ -305,14 +319,65 @@ func to_dict() -> Dictionary:
 func load_from_dict(saved: Dictionary) -> void:
 	reset()
 	influence = int(saved.get("influence", 0))
-	for army: Dictionary in (saved.get("armies", {}) as Dictionary).values():
+	for row: Variant in (saved.get("armies", {}) as Dictionary).values():
+		if not row is Dictionary:
+			continue
+		var army: Dictionary = row as Dictionary
 		var members: Array[String] = []
-		members.assign(army.get("member_party_ids", []) as Array)
-		var restored: Dictionary = _create(String(army["leader_party_id"]), String(army["faction_id"]), members)
+		var saved_members: Variant = army.get("member_party_ids", [])
+		if saved_members is Array:
+			for member: Variant in saved_members:
+				if member is String:
+					members.append(member)
+		var restored: Dictionary = _create(String(army.get("leader_party_id", "")), String(army.get("faction_id", "")), members)
 		restored["siege_id"] = String(army.get("siege_id", ""))
 	var invitations: Dictionary = saved.get("last_invite_day", {}) as Dictionary
 	for id: String in invitations:
 		_last_invite_day[id] = int(invitations[id])
+
+
+func sanitize_loaded(world: CampaignWorld) -> void:
+	_army_by_party.clear()
+	for army: Dictionary in _armies.values():
+		var id: String = String(army["id"])
+		var leader_id: String = String(army["leader_party_id"])
+		var faction: String = String(army["faction_id"])
+		var player_led: bool = leader_id == world.player.id
+		var leader: CampaignParty = _get_party(world, leader_id)
+		var siege_id: String = String(army.get("siege_id", ""))
+		var siege: Dictionary = world.sieges.get_by_id(siege_id)
+		var attackers: Array = siege.get("attacker_party_ids", []) as Array
+		var siege_attached: bool = world.sieges.is_active_operation(siege) and attackers.has(leader_id) \
+			and String(siege.get("attacker_faction", "")) == faction
+		var expected_faction: String = world.diplomacy.player_liege if player_led else (leader.faction_id if leader != null else "")
+		if leader == null or not leader.is_active_on_map() or faction != expected_faction \
+			or not world.diplomacy.is_kingdom(faction) or _army_by_party.has(leader_id) \
+			or (player_led and not world.diplomacy.has_fief_rights()) or (not player_led and not siege_attached):
+			_armies.erase(id)
+			continue
+		var members: Array[String] = []
+		for member_id: String in _members(army):
+			var lord: CampaignParty = world.get_lord(member_id)
+			if lord != null and lord.is_active_on_map() and lord.faction_id == faction \
+				and member_id != leader_id and not members.has(member_id) and not _army_by_party.has(member_id) \
+				and (player_led or attackers.has(member_id)):
+				members.append(member_id)
+		if player_led and members.is_empty():
+			_armies.erase(id)
+			continue
+		var restored: Dictionary = _create(leader_id, faction, members)
+		if siege_attached:
+			restored["siege_id"] = siege_id
+
+
+func detach_lord(world: CampaignWorld, lord_id: String) -> void:
+	var army: Dictionary = army_for_party(lord_id)
+	if army.is_empty():
+		return
+	if String(army["leader_party_id"]) == lord_id:
+		_disband(world, army)
+	else:
+		_remove_member(world, army, lord_id)
 
 
 func _create(leader: String, faction: String, members: Array[String]) -> Dictionary:
@@ -333,7 +398,7 @@ func _add_member(army: Dictionary, lord: CampaignParty) -> void:
 func _remove_member(world: CampaignWorld, army: Dictionary, id: String) -> void:
 	_members(army).erase(id)
 	_release_lord(world, id)
-	if _members(army).is_empty():
+	if _members(army).is_empty() and String(army["leader_party_id"]) == world.player.id:
 		_disband(world, army)
 
 
@@ -346,6 +411,7 @@ func _disband(world: CampaignWorld, army: Dictionary) -> void:
 
 func _release_lord(world: CampaignWorld, id: String) -> void:
 	_army_by_party.erase(id)
+	world.war_ai.release_lord(world, id)
 	var lord: CampaignParty = world.get_lord(id)
 	if lord != null and lord.ai_state in ["army_gather", "army_follow"]:
 		world._set_lord_navigation_intent(lord, "patrol")

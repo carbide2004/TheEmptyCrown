@@ -208,7 +208,7 @@ func launch_caravan(world: CampaignWorld, town: CampaignSettlement) -> Dictionar
 		"id": id,
 		"name_zh": "你的商队 %s" % id.get_slice("_", 2),
 		"faction_id": caravan_faction(world),
-		"color_hex": world.player.color_hex,
+		"color_hex": caravan_color(world),
 		"home_settlement_id": town.id,
 		"target_guards": int(cfg["guards"]),
 		"pack_animals": int(cfg["pack_animals"]),
@@ -224,6 +224,10 @@ func launch_caravan(world: CampaignWorld, town: CampaignSettlement) -> Dictionar
 func caravan_faction(world: CampaignWorld) -> String:
 	var liege: String = world.diplomacy.player_liege
 	return liege if world.diplomacy.is_kingdom(liege) else "mercenaries"
+
+
+func caravan_color(world: CampaignWorld) -> String:
+	return String(world.registry.get_faction(caravan_faction(world)).get("primary_color", world.player.color_hex))
 
 
 func caravan_can_visit(world: CampaignWorld, town: CampaignSettlement) -> bool:

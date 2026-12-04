@@ -42,6 +42,7 @@ var workshop_last_profit: int = 0
 var market_stock: Dictionary = {}
 ## item_id -> int equilibrium/target stock for this town's regional economy
 var market_target_stock: Dictionary = {}
+var _market_culture: String = ""
 ## Tavern mercenaries: [{"unit_id": String, "count": int, "cost_per_unit": int}]
 var tavern_mercenaries: Array[Dictionary] = []
 ## Named Tavern NPC Heroes waiting for hire in this town
@@ -65,6 +66,7 @@ static func create_from_spec(
 	s.name_en = String(spec.get("name_en", s.id))
 	s.kind = String(spec.get("kind", "village"))
 	s.faction_id = String(spec.get("faction_id", "aurelia"))
+	s._market_culture = registry.faction_culture(s.faction_id)
 	s.owner_lord_id = String(spec.get("owner_lord_id", ""))
 	s.bound_to = String(spec.get("bound_to", ""))
 	s.battle_template = String(spec.get("battle_template", ""))
@@ -109,6 +111,7 @@ func get_garrison_total() -> int:
 
 func change_faction(registry: DataRegistry, new_faction: String) -> void:
 	faction_id = new_faction
+	_market_culture = registry.faction_culture(new_faction)
 	recruits_unit_id = _find_faction_t1_unit(registry, new_faction)
 
 
@@ -136,13 +139,14 @@ func restock_town(
 ) -> void:
 	if catalog != null and catalog.is_loaded():
 		var is_neutral_hub: bool = (faction_id == "crownlands" or faction_id == "whitegull")
+		var culture: String = registry.faction_culture(faction_id)
 		for item in catalog.items_list:
 			var iid: String = String(item.get("id", ""))
 			var cat: String = String(item.get("category", "food"))
 			var producers: Array = item.get("producer_factions", []) as Array
 			var consumers: Array = item.get("consumer_factions", []) as Array
-			var is_prod: bool = producers.has(faction_id)
-			var is_cons: bool = consumers.has(faction_id)
+			var is_prod: bool = producers.has(culture)
+			var is_cons: bool = consumers.has(culture)
 
 			var target: int = int(market_target_stock.get(iid, 0))
 			if full_reset or target <= 0:
@@ -268,9 +272,10 @@ func get_item_local_price_float(item_spec: Dictionary, catalog: ItemCatalog, sto
 	var producers: Array = item_spec.get("producer_factions", []) as Array
 	var consumers: Array = item_spec.get("consumer_factions", []) as Array
 	var regional_mult: float = 1.0
-	if producers.has(faction_id):
+	var culture: String = faction_id if _market_culture.is_empty() else _market_culture
+	if producers.has(culture):
 		regional_mult = float(irules.get("market_producer_price_mult", 0.78))
-	elif consumers.has(faction_id):
+	elif consumers.has(culture):
 		regional_mult = float(irules.get("market_consumer_price_mult", 1.24))
 
 	var target: int = maxi(1, int(market_target_stock.get(iid, 8)))
@@ -405,13 +410,15 @@ func to_dict() -> Dictionary:
 	}
 
 
-static func from_dict(d: Dictionary) -> CampaignSettlement:
+static func from_dict(d: Dictionary, registry: DataRegistry = null) -> CampaignSettlement:
 	var s: CampaignSettlement = CampaignSettlement.new()
 	s.id = String(d.get("id", ""))
 	s.name_zh = String(d.get("name_zh", s.id))
 	s.name_en = String(d.get("name_en", s.id))
 	s.kind = String(d.get("kind", "village"))
 	s.faction_id = String(d.get("faction_id", "aurelia"))
+	if registry != null:
+		s._market_culture = registry.faction_culture(s.faction_id)
 	s.owner_lord_id = String(d.get("owner_lord_id", ""))
 	s.bound_to = String(d.get("bound_to", ""))
 	s.last_capture_day = int(d.get("last_capture_day", -1))

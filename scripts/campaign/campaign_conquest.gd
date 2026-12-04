@@ -74,7 +74,7 @@ func transfer_settlement(
 	var cfg: Dictionary = world.rules["conquest"] as Dictionary
 	# Undeployed defenders and the wounded leave with their own lord, retaining headcount and experience.
 	var former_lord: CampaignParty = world.find_lord_for_settlement(fort)
-	if former_lord != null:
+	if fort.owner_lord_id != world.player.id and former_lord != null and former_lord.is_active_on_map():
 		for stack in fort.garrison_troops:
 			former_lord.add_troops(String(stack["unit_id"]), int(stack["count"]), int(stack["wounded"]), int(stack["xp"]))
 
@@ -95,6 +95,9 @@ func transfer_settlement(
 	if cause == "player_siege":
 		world.change_faction_relation(old_faction, int(cfg["relation_penalty_capture"]))
 	world.fief_economy.on_settlement_captured(world, fort)
+	world.stop_hostile_town_rest(fort)
+	world.village_raids.cancel_invalid(world)
+	world.quests.cancel_invalid(world, world.get_current_day())
 	var name_zh: String = String(world.registry.get_faction(new_faction).get("name_zh", new_faction))
 	var village_note: String = "，%d 座附属村庄一同易主" % villages if villages > 0 else ""
 	var owner_note: String = "，封给你管辖" if new_owner == world.player.id else ""
@@ -163,7 +166,12 @@ func _relocate_lords(world: CampaignWorld, fallen: CampaignSettlement, old_facti
 
 
 func _eliminate(world: CampaignWorld, fid: String) -> void:
+	if world.diplomacy.player_liege == fid:
+		world.armies.disband_player(world)
 	world.diplomacy.eliminate_kingdom(fid)
+	for i: int in range(world.diplomacy.captive_lords.size() - 1, -1, -1):
+		if String(world.diplomacy.captive_lords[i].get("faction_id", "")) == fid:
+			world.diplomacy.captive_lords.remove_at(i)
 	for village in world.settlements:
 		if village.faction_id != fid or village.kind != "village":
 			continue
@@ -174,6 +182,8 @@ func _eliminate(world: CampaignWorld, fid: String) -> void:
 			world.fief_economy.on_settlement_captured(world, village)
 	for party: CampaignParty in world.lords + world.caravans:
 		if party.faction_id == fid and not party.is_player_caravan():
+			if party.kind == "lord":
+				world.clear_lord_campaign_operations(party.id)
 			party.ai_state = "exile"
 			party.home_settlement_id = ""
 			party.active_battle_id = ""
@@ -190,11 +200,17 @@ func _eliminate(world: CampaignWorld, fid: String) -> void:
 		world.pending_encounter_bandit_id = ""
 		world.retreat_failed_bandit_id = ""
 	world.sieges.cancel_for_kingdom(world, fid)
+	world.village_raids.cancel_invalid(world)
+	world.quests.cancel_invalid(world, world.get_current_day())
 	world.quests.on_kingdom_extinct(world, fid, world.get_current_day())
 	if world.diplomacy.player_liege == fid:
 		world._pay_out_merit()
 		release_player_fiefs(world)
 		world.diplomacy.set_status("free", "", world.get_current_day())
+		if world.player.faction_id == fid and fid == CampaignCrown.REALM_ID:
+			world.player.faction_id = world.registry.faction_culture(fid)
+			world.player.color_hex = String(world.registry.get_faction(world.player.faction_id).get("secondary_color", world.player.color_hex))
+		world.sync_player_caravan_allegiance()
 		world._log_event("效忠的王国已经灭亡，战团恢复自由身。", "warn")
 	var faction_name: String = String(world.registry.get_faction(fid).get("name_zh", fid))
 	var message: String = "%s失去最后一处城池，领主流亡，王国灭亡。" % faction_name

@@ -768,6 +768,8 @@ func start_resting_in_town(settlement_id: String) -> Dictionary:
 	var s: CampaignSettlement = get_settlement(settlement_id)
 	if s == null or s.kind != "town":
 		return {"ok": false, "reason": "只能在城镇旅店休整"}
+	if is_faction_hostile_to_player(s.faction_id):
+		return {"ok": false, "reason": "敌对城镇拒绝接待你的战团"}
 	if player.get_wounded_troops() <= 0 and not player.has_any_wounded_hero() and player.morale >= 88.0:
 		return {"ok": false, "reason": "全军士兵与英雄均状态完好，无需住店休养"}
 	var cost: int = get_effective_town_rest_cost()
@@ -969,12 +971,28 @@ func _is_attack_target(p: CampaignParty) -> bool:
 	return p != null and (p.kind == "bandit" or p.kind == "militia" or (not intercept_target_id.is_empty() and p.id == intercept_target_id))
 
 
+func stop_hostile_town_rest(town: CampaignSettlement) -> bool:
+	if resting_settlement_id != town.id or not is_faction_hostile_to_player(town.faction_id):
+		return false
+	stop_resting()
+	var away: Vector2 = town.pos.direction_to(player.pos)
+	var distance: float = float(rules["settlement_interact_radius"]) + 2.0
+	player.pos = _step_safely_from(town.pos, away, distance)
+	stop_player()
+	player.encounter_cooldown = maxf(player.encounter_cooldown, 4.8)
+	_log_event("%s现已敌对，战团撤出城外，结束休养。" % town.name_zh, "warn")
+	return true
+
+
 func _step_town_rest(dh: float) -> void:
+	var s: CampaignSettlement = get_settlement(resting_settlement_id)
+	if s == null or stop_hostile_town_rest(s):
+		stop_resting()
+		return
 	_rest_hours_accum += dh
 	if _rest_hours_accum < 24.0:
 		return
 	_rest_hours_accum -= 24.0
-	var s: CampaignSettlement = get_settlement(resting_settlement_id)
 	var mods: Dictionary = get_player_modifiers()
 	var cost: int = get_effective_town_rest_cost()
 	if player.gold < cost:
@@ -1264,6 +1282,10 @@ func _step_caravans(dh: float) -> void:
 		if owned and not fief_economy.caravan_can_visit(self, dest_town):
 			# When the route closes, move the real cargo to a safe market instead of trading at a distance.
 			dest_town = fief_economy.nearest_caravan_town(self, c.pos)
+			if dest_town != null and dest_town.id == c.caravan_origin_id \
+				and _is_directly_reachable(c.pos, dest_town.pos, interact_r):
+				caravan_buy_cargo_at_town(c, dest_town)
+				continue
 			c.caravan_dest_id = dest_town.id if dest_town != null else ""
 			c.target_settlement_id = c.caravan_dest_id
 			c.nav_path.clear()
@@ -1415,6 +1437,16 @@ func caravan_buy_cargo_at_town(caravan: CampaignParty, town: CampaignSettlement)
 	if owned and not fief_economy.caravan_can_visit(self, town):
 		return {"ok": false, "bought_units": 0, "gold_spent": 0, "dest_town_id": ""}
 
+	var destinations: Array[CampaignSettlement] = []
+	for candidate: CampaignSettlement in settlements:
+		if candidate.kind == "town" and candidate != town and (not owned or fief_economy.caravan_can_visit(self, candidate)):
+			destinations.append(candidate)
+	if owned and destinations.is_empty():
+		caravan.caravan_dest_id = ""
+		caravan.target_settlement_id = ""
+		caravan.is_moving = false
+		return {"ok": true, "bought_units": 0, "gold_spent": 0, "dest_town_id": ""}
+
 	# Replenish wounded/missing escort guards while in town
 	caravan.heal_wounded(caravan.get_wounded_troops())
 	var missing_g: int = maxi(0, caravan.target_troop_count - caravan.get_total_troops())
@@ -1440,7 +1472,7 @@ func caravan_buy_cargo_at_town(caravan: CampaignParty, town: CampaignSettlement)
 			continue
 		var target_s: int = maxi(1, int(town.market_target_stock.get(iid, 8)))
 		var producers: Array = item.get("producer_factions", []) as Array
-		var is_prod: bool = producers.has(town.faction_id)
+		var is_prod: bool = producers.has(registry.faction_culture(town.faction_id))
 		var base_p: float = maxf(1.0, float(item.get("base_price", 30)))
 		var local_p: float = town.get_item_local_price_float(item, item_catalog, stock)
 		var score: float = (float(stock) / float(target_s)) * (base_p / maxf(1.0, local_p))
@@ -1490,9 +1522,7 @@ func caravan_buy_cargo_at_town(caravan: CampaignParty, town: CampaignSettlement)
 	# Choose best destination town among the other kingdom towns
 	var best_town: CampaignSettlement = null
 	var best_val: float = -INF
-	for s in settlements:
-		if s.kind != "town" or s.id == town.id or (owned and not fief_economy.caravan_can_visit(self, s)):
-			continue
+	for s: CampaignSettlement in destinations:
 		var est_val: float = 0.0
 		for iid_var in caravan.inventory.keys():
 			var iid: String = String(iid_var)
@@ -1897,6 +1927,9 @@ func _finalize_overworld_battle(ob: OverworldBattle) -> void:
 
 
 func _finish_npc_battle_victory(party: CampaignParty, bandit_cooldown: float = 5.0) -> void:
+	if party.kind == "lord" and party.get_ready_troops() <= 0:
+		_defeat_lord(party)
+		return
 	party.active_battle_id = ""
 	match party.kind:
 		"lord":
@@ -1939,9 +1972,16 @@ func _ensure_surviving_caravan_escort(caravan: CampaignParty) -> void:
 		caravan.add_troops(g_uid, 1, 1, 0)
 
 
+func clear_lord_campaign_operations(lord_id: String) -> void:
+	village_raids.cancel_lord(self, lord_id)
+	sieges.detach_lord(self, lord_id)
+	armies.detach_lord(self, lord_id)
+
+
 func _defeat_lord(lord: CampaignParty, hero_already_ko: bool = false) -> void:
-	if lord == null:
+	if lord == null or lord.respawn_timer_hours > 0.001:
 		return
+	clear_lord_campaign_operations(lord.id)
 	lord.active_battle_id = ""
 	lord.troops.clear()
 	lord.prisoners.clear()
@@ -2941,10 +2981,6 @@ func prepare_encounter_battle(
 	var b: CampaignParty = get_ai_party(bandit_id)
 	if b == null or player == null or not b.is_active_on_map():
 		return null
-	if _aggression_applied_for != b.id:
-		_aggression_applied_for = b.id
-		_on_player_attacked_party(b)
-
 	var mods: Dictionary = get_player_modifiers()
 	var battle_bonuses: Dictionary = mods.get("battle_bonuses", {}) as Dictionary
 	var player_entries: Dictionary = _prepare_player_battle_entries(
@@ -2960,7 +2996,7 @@ func prepare_encounter_battle(
 	var enemy_groups: Array[Dictionary] = b.build_default_battle_groups(registry, 6)
 	var team1_entries: Array[Dictionary] = []
 	for bh in b.heroes:
-		if not bh.alive:
+		if not bh.alive or bh.hp_ratio <= 0.05:
 			continue
 		var b_udef: Dictionary = bh.to_battle_unit_def(registry, hero_rules)
 		team1_entries.append({
@@ -2978,16 +3014,23 @@ func prepare_encounter_battle(
 		var e_entry: Dictionary = eg.duplicate(true)
 		e_entry["is_commander"] = false
 		team1_entries.append(e_entry)
+	var enemy_support: Array[CampaignParty] = []
+	if armies.army_for_party(b.id) != armies.get_player_army(self):
+		enemy_support = armies.nearby_lords(self, b, b.pos)
+	if not enemy_support.is_empty():
+		enemy_support.push_front(b)
+		team1_entries = armies.build_entries(self, enemy_support, get_max_battle_squads(), false)
 	if team1_entries.is_empty():
 		return null
+
+	if _aggression_applied_for != b.id:
+		_aggression_applied_for = b.id
+		_on_player_attacked_party(b)
+
 	var ally_support: Array[CampaignParty] = armies.nearby_lords(self, player, player.pos)
 	if not ally_support.is_empty():
 		armies.reserve_player_slots(self, team0_entries, ally_support.size())
 		team0_entries.append_array(armies.build_entries(self, ally_support, get_max_battle_squads() - armies.regular_squads(team0_entries), true))
-	var enemy_support: Array[CampaignParty] = armies.nearby_lords(self, b, b.pos)
-	if not enemy_support.is_empty():
-		enemy_support.push_front(b)
-		team1_entries = armies.build_entries(self, enemy_support, get_max_battle_squads(), false)
 
 	var defense: CampaignSettlement = village_raids.defense_village(self, b.id)
 	var params: BattleSceneParams = terrain.build_battle_scene_params(player.pos, b.ai_tier)
@@ -3374,9 +3417,9 @@ func apply_battle_result(result: BattleResult, player_retreated: bool = false) -
 
 	var is_join_battle: bool = (String(ctx.get("mode", "encounter")) == "join_battle")
 	var defending_village: bool = bool(ctx.get("village_defense", false))
+	var defense_village: CampaignSettlement = village_raids.defense_village(self, String(ctx["bandit_id"])) if defending_village else null
 	var siege_id: String = String(ctx.get("siege_id", ""))
 	var army_battle: bool = bool(ctx.get("army_battle", false))
-	var army_enemy: bool = bool(ctx.get("army_field_enemy", false))
 	var mods: Dictionary = get_player_modifiers()
 	var bandit_party: CampaignParty = get_ai_party(String(ctx.get("bandit_id", "")))
 	_battle_notes.clear()
@@ -3385,17 +3428,14 @@ func apply_battle_result(result: BattleResult, player_retreated: bool = false) -
 	var squads: Dictionary = _aggregate_battle_squads(result)
 	var heroes_res: Dictionary = _apply_hero_battle_results(squads["player_heroes"] as Array[Dictionary], player_won, effective_retreat, mods)
 	var losses: Dictionary = _apply_troop_battle_results(squads["player_units"] as Dictionary, bandit_party, player_won, effective_retreat, mods, army_battle)
-	if army_enemy:
-		armies.apply_field_enemies(self, squads, player_won)
-	elif is_join_battle and army_battle and player_won:
-		armies.apply_field_enemies(self, squads, true, true)
-	var aftermath: Dictionary = _apply_enemy_battle_results(ctx, squads, losses, null if army_enemy else bandit_party, player_won, effective_retreat, mods)
-	if not siege_id.is_empty():
-		sieges.finish_assault(self, siege_id, squads, player_won)
-	else:
+	if siege_id.is_empty():
 		sieges.finish_relief(self, String(ctx.get("bandit_id", "")), player_won)
+	var aftermath: Dictionary = _apply_enemy_battle_results(ctx, squads, losses, bandit_party, player_won, effective_retreat, mods)
+	var siege_ally_casualties: int = 0
+	if not siege_id.is_empty():
+		siege_ally_casualties = sieges.finish_assault(self, siege_id, squads, player_won)
 	if defending_village:
-		village_raids.finish_player_defense(self, String(ctx["bandit_id"]), player_won)
+		village_raids.finish_player_defense(self, String(ctx["bandit_id"]), player_won, defense_village)
 	var ally_aftermath: Dictionary = {}
 	if is_join_battle:
 		ally_aftermath = _apply_allied_join_battle_aftermath(ctx, squads, player_won, effective_retreat, mods)
@@ -3455,7 +3495,7 @@ func apply_battle_result(result: BattleResult, player_retreated: bool = false) -
 		"is_allied_battle": is_join_battle,
 		"siege_id": siege_id,
 		"ally_name_zh": String(ctx.get("ally_name_zh", "")),
-		"ally_casualties": int(ally_aftermath.get("ally_casualties", 0)),
+		"ally_casualties": siege_ally_casualties + int(ally_aftermath.get("ally_casualties", 0)),
 		"aid_bonus_gold": int(ally_aftermath.get("aid_bonus_gold", 0)),
 		"aid_bonus_renown": int(ally_aftermath.get("aid_bonus_renown", 0)),
 		"aid_relation_gain": int(ally_aftermath.get("aid_relation_gain", 0)),
@@ -3525,15 +3565,6 @@ func _apply_allied_join_battle_aftermath(
 				if player_won:
 					ah.add_xp(45 + int(ah_res.get("kills", 0)) * 20, hero_rules)
 
-	# Remove any extra Side B bandits beyond the primary bandit already handled in _apply_enemy_battle_results
-	if player_won:
-		for eid_var in enemy_ids:
-			var foe: CampaignParty = get_ai_party(String(eid_var))
-			if foe != null and bool(ctx.get("army_battle", false)) and armies.is_assigned(foe.id):
-				_finish_npc_battle_victory(foe)
-			else:
-				_defeat_party_after_player_battle(foe)
-
 	var aid_bonus_gold: int = 0
 	var aid_bonus_renown: int = 0
 	var aid_rel_gain: int = 0
@@ -3597,6 +3628,10 @@ func _apply_allied_join_battle_aftermath(
 		_log_event("★ 助战建功：%s" % aid_msg_zh, "gold")
 	elif player_retreated:
 		# Player pulled out: keep the OverworldBattle alive if both sides still stand, else finalize it cleanly
+		for aid: String in ally_ids:
+			var ally: CampaignParty = get_lord(aid)
+			if ally != null and ally.get_ready_troops() <= 0:
+				_defeat_lord(ally)
 		var ob_still_open: bool = false
 		if ob != null:
 			_prune_stale_battle_parties(ob)
@@ -3610,7 +3645,7 @@ func _apply_allied_join_battle_aftermath(
 		var lead_enemy: CampaignParty = null
 		for eid_var in enemy_ids:
 			var en: CampaignParty = get_ai_party(String(eid_var))
-			if en != null:
+			if en != null and en.is_active_on_map():
 				if lead_enemy == null:
 					lead_enemy = en
 				_finish_npc_battle_victory(en)
@@ -3619,10 +3654,7 @@ func _apply_allied_join_battle_aftermath(
 			var ally: CampaignParty = get_ai_party(aid_s)
 			if ally == null:
 				continue
-			if bool(ctx.get("army_battle", false)) and armies.is_assigned(ally.id):
-				_finish_npc_battle_victory(ally)
-			else:
-				_finish_npc_battle_defeat(ally, lead_enemy, bool(ally_hero_ko_map.get(aid_s, false)))
+			_finish_npc_battle_defeat(ally, lead_enemy, bool(ally_hero_ko_map.get(aid_s, false)))
 		if ob != null:
 			sieges.finish_overworld_relief(self, ob, "b" if String(ctx.get("player_side", "a")) == "a" else "a")
 			_remove_overworld_battle_by_id(ob.id)
@@ -4034,17 +4066,22 @@ func _apply_enemy_battle_results(
 			boss_bonus_gold = 260
 			boss_bonus_renown = 8
 
-		var enemy_parties_for_rescue: Array[CampaignParty] = []
-		if is_join_battle:
-			for eid_var in (ctx.get("enemy_ids", []) as Array):
-				var ep: CampaignParty = get_ai_party(String(eid_var))
+		var defeated: Array[CampaignParty] = []
+		if bool(ctx.get("army_field_enemy", false)):
+			for ep: CampaignParty in armies.field_enemy_parties(self, squads):
+				defeated.append(ep)
+			if bandit_party != null and bandit_party.get_ready_troops() == 0 and not defeated.has(bandit_party):
+				defeated.append(bandit_party)
+		elif is_join_battle:
+			for eid: String in (ctx.get("enemy_ids", []) as Array):
+				var ep: CampaignParty = get_ai_party(eid)
 				if ep != null:
-					enemy_parties_for_rescue.append(ep)
+					defeated.append(ep)
 		elif bandit_party != null:
-			enemy_parties_for_rescue.append(bandit_party)
+			defeated.append(bandit_party)
 
 		var p_cap: int = player.get_party_limit(rules, mods)
-		for ep in enemy_parties_for_rescue:
+		for ep in defeated:
 			if ep.prisoners.is_empty():
 				continue
 			for pr in ep.prisoners:
@@ -4075,33 +4112,20 @@ func _apply_enemy_battle_results(
 
 		var item_capture_prob: float = clampf(0.75 * loot_share + 0.15, 0.40, 0.85)
 		var captured_map: Dictionary = {} # item_id -> int
-		for ep in enemy_parties_for_rescue:
+		for ep in defeated:
 			var got_ep: Array[Dictionary] = _loot_party_inventory(player, ep, item_capture_prob)
 			for g_it in got_ep:
 				var gid: String = String(g_it.get("item_id", ""))
 				captured_map[gid] = int(captured_map.get(gid, 0)) + int(g_it.get("count", 0))
 		captured_items = _build_item_summary_array(captured_map)
 
-		if is_join_battle and not enemy_parties_for_rescue.is_empty():
-			for ep in enemy_parties_for_rescue:
-				if bool(ctx.get("army_battle", false)) and armies.is_assigned(ep.id):
-					continue
-				var ep_fac: String = ep.faction_id
-				var ep_tmpl: String = ep.template_id
-				var ep_is_bandit: bool = ep.kind == "bandit"
-				_defeat_party_after_player_battle(ep)
-				if ep_is_bandit:
-					var b_step_msg: String = _check_bounty_progress(ep_fac, ep_tmpl)
-					if not b_step_msg.is_empty():
-						bounty_msg = b_step_msg
-		else:
-			var was_bandit: bool = bandit_party != null and bandit_party.kind == "bandit"
-			_defeat_party_after_player_battle(bandit_party)
+		for ep: CampaignParty in defeated:
+			var was_bandit: bool = ep.kind == "bandit"
+			_defeat_party_after_player_battle(ep)
 			if was_bandit:
-				bounty_msg = _check_bounty_progress(
-					String(ctx.get("bandit_region_faction", "")),
-					String(ctx.get("bandit_template_id", ""))
-				)
+				var progress: String = _check_bounty_progress(ep.faction_id, ep.template_id)
+				if not progress.is_empty():
+					bounty_msg = progress
 
 		var rescue_tag: String = ("，解救被俘士兵 %d 人" % rescued_troops) if rescued_troops > 0 else ""
 		var items_s: String = _format_captured_items_zh(captured_items, 4)
@@ -4145,7 +4169,7 @@ func _apply_enemy_battle_results(
 							var eh_max: float = maxf(1.0, float(eh_res.get("max_hp", eh_obj.get_computed_max_hp(hero_rules))))
 							var eh_rem: float = float(eh_res.get("hp_remaining", eh_max))
 							eh_obj.hp_ratio = clampf(eh_rem / eh_max, 0.20, 1.0)
-				if ep.kind != "bandit" and ep.get_ready_troops() <= 0 and not armies.is_assigned(ep.id):
+				if ep.kind != "bandit" and ep.get_ready_troops() <= 0:
 					_finish_npc_battle_defeat(ep, null, false)
 					if ep == bandit_party:
 						bandit_party = null
@@ -4155,6 +4179,16 @@ func _apply_enemy_battle_results(
 						bandit_party = null
 				elif not player_retreated:
 					ep.encounter_cooldown = 5.0
+		elif bool(ctx.get("army_field_enemy", false)):
+			var enemies: Array[CampaignParty] = armies.field_enemy_parties(self, squads)
+			armies.apply_field_enemies(self, squads)
+			var surviving_lead: CampaignParty = null
+			for ep: CampaignParty in enemies:
+				if ep.is_active_on_map():
+					ep.encounter_cooldown = 5.0
+					if surviving_lead == null or ep == bandit_party:
+						surviving_lead = ep
+			bandit_party = surviving_lead
 		elif bandit_party != null:
 			for e_uid_var in e_by_unit.keys():
 				var e_uid: String = String(e_uid_var)
@@ -4201,7 +4235,7 @@ func _apply_enemy_battle_results(
 
 		if player.get_total_troops() <= 0:
 			regrouped = true
-			var safe_town: CampaignSettlement = _find_nearest_town(player.pos)
+			var safe_town: CampaignSettlement = _find_nearest_town(player.pos, true)
 			if safe_town != null:
 				regroup_town_zh = safe_town.name_zh
 				player.pos = terrain.clamp_to_passable(safe_town.pos + Vector2(0.0, 5.0))
@@ -5142,11 +5176,11 @@ func _find_faction_town(fid: String) -> CampaignSettlement:
 	return settlements[0] if not settlements.is_empty() else null
 
 
-func _find_nearest_town(from_pos: Vector2) -> CampaignSettlement:
+func _find_nearest_town(from_pos: Vector2, accessible_only: bool = false) -> CampaignSettlement:
 	var best: CampaignSettlement = null
 	var best_d: float = INF
 	for s in settlements:
-		if s.kind != "town":
+		if s.kind != "town" or (accessible_only and is_faction_hostile_to_player(s.faction_id)):
 			continue
 		var d: float = s.pos.distance_to(from_pos)
 		if d < best_d:
@@ -5233,11 +5267,11 @@ func is_party_hostile_to_player(p: CampaignParty) -> bool:
 		return true
 	if is_tutorial_campaign:
 		return false
-	return diplomacy.is_faction_hostile_to_player(p.faction_id, get_faction_relation(p.faction_id))
+	return diplomacy.is_faction_hostile_to_player(p.faction_id, get_faction_relation(p.faction_id), get_current_day())
 
 
 func is_faction_hostile_to_player(fid: String) -> bool:
-	return not is_tutorial_campaign and diplomacy.is_faction_hostile_to_player(fid, get_faction_relation(fid))
+	return not is_tutorial_campaign and diplomacy.is_faction_hostile_to_player(fid, get_faction_relation(fid), get_current_day())
 
 
 func _is_war_hostility_only(fid: String) -> bool:
@@ -5305,6 +5339,9 @@ func get_kingdom_strengths() -> Dictionary:
 	for l in lords:
 		if out.has(l.faction_id) and l.is_active_on_map():
 			out[l.faction_id] = float(out[l.faction_id]) + l.get_combat_strength(registry, hero_rules)
+	if player != null and out.has(diplomacy.player_liege):
+		var liege: String = diplomacy.player_liege
+		out[liege] = float(out[liege]) + player.get_combat_strength(registry, hero_rules)
 	return out
 
 
@@ -5368,6 +5405,8 @@ func announce_war(aggressor: String, defender: String, why_zh: String) -> void:
 
 func announce_peace(a: String, b: String, res: Dictionary) -> void:
 	sieges.cancel_between(self, a, b)
+	village_raids.cancel_invalid(self)
+	quests.cancel_invalid(self, get_current_day())
 	var an: String = String(registry.get_faction(a).get("name_zh", a))
 	var bn: String = String(registry.get_faction(b).get("name_zh", b))
 	var payer: String = String(res.get("payer", ""))
@@ -5504,12 +5543,22 @@ func get_rank_check(rank: String, fid: String) -> Dictionary:
 	return {"ok": false, "reason": "未知身份"}
 
 
+func sync_player_caravan_allegiance() -> void:
+	var faction: String = fief_economy.caravan_faction(self)
+	var color: String = fief_economy.caravan_color(self)
+	for caravan: CampaignParty in caravans:
+		if caravan.is_player_caravan():
+			caravan.faction_id = faction
+			caravan.color_hex = color
+
+
 func sign_mercenary_contract(fid: String) -> Dictionary:
 	var chk: Dictionary = get_rank_check("mercenary", fid)
 	if not bool(chk.get("ok", false)):
 		return chk
 	var day: int = get_current_day()
 	diplomacy.set_status("mercenary", fid, day)
+	sync_player_caravan_allegiance()
 	diplomacy.contract_until_day = day + int(diplomacy.rank_cfg("mercenary").get("contract_days", 30))
 	var enemies: PackedStringArray = PackedStringArray()
 	for e in diplomacy.get_enemies(fid):
@@ -5528,6 +5577,7 @@ func end_mercenary_contract() -> Dictionary:
 	var early: bool = get_current_day() < diplomacy.contract_until_day
 	_pay_out_merit()
 	diplomacy.set_status("free", "", get_current_day())
+	sync_player_caravan_allegiance()
 	if early and pen > 0:
 		change_faction_relation(fid, -pen)
 	_log_event("解除了与%s的雇佣合同%s。" % [String(registry.get_faction(fid).get("name_zh", fid)), ("（提前解约，关系 -%d）" % pen) if early else ""], "info")
@@ -5541,6 +5591,7 @@ func swear_vassal_oath(fid: String) -> Dictionary:
 	var day: int = get_current_day()
 	_pay_out_merit()
 	diplomacy.set_status("vassal", fid, day)
+	sync_player_caravan_allegiance()
 	# Fief: the healthiest village of the realm, nearest the capital
 	var cap: CampaignSettlement = get_kingdom_capital(fid)
 	var best: CampaignSettlement = null
@@ -5567,8 +5618,10 @@ func renounce_vassal() -> Dictionary:
 	var fid: String = diplomacy.player_liege
 	var pen: int = int(diplomacy.rank_cfg("vassal").get("renounce_relation_penalty", 20))
 	_pay_out_merit()
+	armies.disband_player(self)
 	conquest.release_player_fiefs(self)
 	diplomacy.set_status("free", "", get_current_day())
+	sync_player_caravan_allegiance()
 	change_faction_relation(fid, -pen)
 	_log_event("你背弃誓言，交还采邑，脱离了%s（关系 -%d）。" % [String(registry.get_faction(fid).get("name_zh", fid)), pen], "warn")
 	return {"ok": true}
@@ -5603,7 +5656,10 @@ func _on_player_attacked_party(p: CampaignParty) -> void:
 	var fname: String = String(registry.get_faction(fid).get("name_zh", fid))
 	if fid == diplomacy.player_liege:
 		var bpen: int = int(ph.get("betray_liege_relation_penalty", 40))
+		armies.disband_player(self)
+		conquest.release_player_fiefs(self)
 		diplomacy.set_status("free", "", get_current_day())
+		sync_player_caravan_allegiance()
 		change_faction_relation(fid, -bpen)
 		_log_event("⚠ 你对自己效忠的%s拔剑相向！誓约破裂，关系 -%d。" % [fname, bpen], "danger")
 		return
@@ -6006,6 +6062,8 @@ func sanitize_kingdom_state() -> void:
 		var fief: CampaignSettlement = get_settlement(sid)
 		if fief == null or fief.faction_id != diplomacy.player_liege:
 			diplomacy.fief_ids.erase(sid)
+			if fief != null and fief.owner_lord_id == player.id:
+				fief.owner_lord_id = ""
 	if get_ai_party(intercept_target_id) == null:
 		intercept_target_id = ""
 	for i in range(bandits.size() - 1, -1, -1):
