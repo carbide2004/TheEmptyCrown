@@ -168,6 +168,10 @@ func _init() -> void:
 	_validate_lord_dialogue()
 	_validate_army(_extract_subdict(rules, "army", CAMPAIGN_PATH))
 	_validate_fief_economy(rules, units)
+	var registry: DataRegistry = DataRegistry.new()
+	var encyclopedia: CampaignEncyclopedia = CampaignEncyclopedia.new()
+	if not registry.load_all() or not encyclopedia.configure(registry):
+		_add_error("Invalid encyclopedia content: %s" % str(encyclopedia.get_diagnostics()))
 
 	if _errors.is_empty():
 		_print_troop_tree_summary(factions, units)

@@ -1,0 +1,893 @@
+{
+  "schema_version": 1,
+  "rules": {
+    "personality_reveal_relation": 20,
+    "last_seen_stale_days": 7,
+    "intel_garrison_bands": [
+      30,
+      80,
+      140
+    ],
+    "chronicle_max": 600
+  },
+  "categories": [
+    {
+      "id": "hero",
+      "name_zh": "人物"
+    },
+    {
+      "id": "clan",
+      "name_zh": "家族"
+    },
+    {
+      "id": "kingdom",
+      "name_zh": "王国与势力"
+    },
+    {
+      "id": "settlement",
+      "name_zh": "据点"
+    },
+    {
+      "id": "unit",
+      "name_zh": "兵种"
+    },
+    {
+      "id": "concept",
+      "name_zh": "概念与史料"
+    }
+  ],
+  "kingdom_lore": {
+    "aurelia": {
+      "sections": [
+        {
+          "title_zh": "金狮王室与西方粮仓",
+          "body_zh": "开国君主次子奥瑞克受封西方平原。旧帝国倚此供粮，也由此征调重甲骑兵。奥瑞恩先王贝朗与赫里克先后任护冕公；赫里克在[[concept:broken_feast]]暴毙后，[[hero:lord_aurelia_1|奥德里克王]]誓查父王死因，将矛头指向霜原。"
+        },
+        {
+          "title_zh": "十二重臣与自治行会",
+          "body_zh": "王权受十二重臣制衡，[[hero:lord_aurelia_3|梅瑞尔王太后]]主持[[settlement:aurelia_keep_3]]的议事。[[settlement:aurelia_town_2]]的弩手行会出资守城，以军役换取自治特许。封建骑士与城镇行会皆为王国支柱，却对征税、兵役与王室债务各有主张。"
+        }
+      ]
+    },
+    "greystone": {
+      "sections": [
+        {
+          "title_zh": "七谷立誓",
+          "body_zh": "格雷石原是帝国西南铁矿区。帝历214年，七谷矿民起事，凭长柄兵器在[[concept:blood_gorge]]击溃来镇压的奥瑞恩重骑。七谷各推代表组成谷议会，按年轮选执政官。今岁执政官为[[hero:lord_greystone_1|乌尔斯·哈尔德]]。"
+        },
+        {
+          "title_zh": "枪、弩与雇佣契约",
+          "body_zh": "山隘狭窄，骑兵不易展开，七谷遂形成长枪方阵与重弩并用的传统。[[settlement:greystone_town_2]]的[[concept:fortification_guild]]以造守城器械为祖训。外派佣兵带回财富，也助长土地兼并；谷议会上，农户派与佣兵派为此争论。"
+        }
+      ]
+    },
+    "valgard": {
+      "sections": [
+        {
+          "title_zh": "浪卫与欠饷簿",
+          "body_zh": "北海峡湾诸族从未被帝国彻底征服，却曾凭海俸远赴塞莱斯成为亲卫「浪卫」。帝历402年海俸断绝，浪卫携重甲与盾墙操典归乡。氏族在[[settlement:valgard_town_2]]保存欠饷簿，将沿海劫掠称为讨债。"
+        },
+        {
+          "title_zh": "五族共议",
+          "body_zh": "鲸氏、狼氏、鸦氏、石氏、浪氏在石环会共议大事，战时推举峡湾王统率舰队。[[hero:lord_valgard_1|斯蒂纳尔]]筹谋迫使帝廷还饷，年轻领主希望夺地定居，老酋长则倾向掠获后返乡。海岛与冻岸难以养马，瓦尔加以重装盾步兵、投斧手和弓手作战。"
+        }
+      ]
+    },
+    "frostmarch": {
+      "sections": [
+        {
+          "title_zh": "北方边侯与白桦渡",
+          "body_zh": "霜原起于防御北方林海的旧帝国边侯国。帝历455年，斯维托在[[concept:birch_ford_battle]]以长弓与地势击退日轮重骑，继任护冕公。公国首府[[settlement:frostmarch_citadel]]今日仍为大公与法吏执政中枢。"
+        },
+        {
+          "title_zh": "军功田令",
+          "body_zh": "塞维林使平民得以凭战功授田免役。旧贵族杀害塞维林后，新大公仍保留法令；[[hero:lord_frostmarch_1|雅罗米尔大公]]坚持维护新法，[[hero:lord_frostmarch_2|拉多斯]]等寒门领主因战功受封。[[settlement:frostmarch_town_2]]的法碑犹在，东北雪岭的旧势力却未消失。"
+        }
+      ]
+    },
+    "ashland": {
+      "sections": [
+        {
+          "title_zh": "东都旧土",
+          "body_zh": "帝历398年，卓尔汗攻焚陪都[[settlement:ashland_town_2]]。阿什兰其后控制东都故地，并借被废皇后阿尔泰娅的血脉主张正统。帝历609年，[[hero:lord_ashland_1|博尔赤大汗]]重整诸部，主持修缮东都旧墙。"
+        },
+        {
+          "title_zh": "大帐、金册与诸部",
+          "body_zh": "各部首领在大帐会推举大汗。后族守护阿尔泰娅陵与金册，守旧部落则反对以定居称帝取代游牧旧俗。草原部众善控弦驰马，弓骑袭扰、枪骑侧击是其主要打法。[[settlement:ashland_ordu]]为汗庭，[[settlement:ashland_town_3]]的马市长通六国。"
+        }
+      ]
+    },
+    "solari": {
+      "sections": [
+        {
+          "title_zh": "金铠兵变与日轮历",
+          "body_zh": "旧帝国南方香料与绿洲行省的敕奴骑兵于帝历340年推翻总督，统领自立苏丹。从此日轮拒奉帝历，自用日轮历；帝历501年，萨伊夫曾兵临王畿索取平礼盟书。参见[[concept:gold_armor_coup]]与[[concept:day_sun_faith]]。"
+        },
+        {
+          "title_zh": "骑兵学营和埃米尔家门",
+          "body_zh": "苏丹由各大埃米尔推举，并非世袭；马穆鲁克子嗣也不得承袭军籍。[[hero:lord_solari_1|阿兹拉克苏丹]]看重商路稳定，而学营战将、老埃米尔与[[settlement:solari_town_2]]的商界各在争取话语权。日轮重骑担任破阵，沙漠弓手、散兵与重盾步兵提供支援。"
+        }
+      ]
+    },
+    "crownlands": {
+      "sections": [
+        {
+          "title_zh": "王畿仅存的土地",
+          "body_zh": "帝室直辖只余[[settlement:caelis_capital]]、[[settlement:crownlands_keep_1]]与三村。年仅十四的[[hero:dig_ioran_iv]]保有祭祀、册封与颁历之名；实际政务由[[hero:dig_selwyn]]主持，帝廷靠卖爵与过境税维持开销。"
+        },
+        {
+          "title_zh": "守渡戟卫",
+          "body_zh": "[[hero:lord_crownlands_1|安塞姆]]率帝廷最后一支直属戟卫守持戟门及塞莱斯周边，并不对外征伐。宰相希望诸国互相牵制，拖延护冕公产生，以维持帝廷的回旋余地。[[concept:empty_crown|护冕公之位]]的空缺仍牵动六国。"
+        }
+      ]
+    },
+    "whitegull": {
+      "sections": [
+        {
+          "title_zh": "白鸥同盟与自由港",
+          "body_zh": "暮海西岸的[[settlement:whitegull_port]]在护冕时期购得免服兵役的自治特许。白鸥同盟商绅推举[[hero:dig_octavia|奥塔维娅]]为港督，承接北海与中土的转口货贸。各国密使、游说家与自由佣兵在此往来，港督严守中立。"
+        }
+      ]
+    },
+    "mercenaries": {
+      "sections": [
+        {
+          "title_zh": "契约而非封臣义务",
+          "body_zh": "各国城镇酒馆和[[kingdom:whitegull]]有验看雇佣军与签订短约的机会。自由佣兵来自不同地方，不受共同王室支配；剑盾、重弩与骑兵可补足本国兵树空缺。正文参见[[concept:sellsword_contracts|七谷佣兵契约]]及[[concept:wages_supply|军饷与补给]]。"
+        }
+      ]
+    },
+    "outlaws": {
+      "sections": [
+        {
+          "title_zh": "流寇并非同一政权",
+          "body_zh": "逃亡佃农、溃散乡勇、失地骑士、违约佣兵、沿海私掠者与草原流散骑手各有来路。他们虽同为匪帮，并非由同一领主统辖。沿途匪帮的武装也随地区而异：沿海有投斧海寇，草原则常见弓骑劫掠。参见[[concept:bandit_origins]]。"
+        }
+      ]
+    }
+  },
+  "clan_lore": {},
+  "unit_notes": {
+    "aurelia_levy": "临时征召的农兵，适合补充守备与战线人数。让他们依托盾兵作战，别单独迎接成队骑兵。",
+    "aurelia_militia": "可以守住浅窄正面，也能填补老兵之间的空档。此后可转入盾步或轻弩路线。",
+    "aurelia_footman": "披甲持盾的步兵，适合护住射手和推进攻城梯队。在这里可以继续强化步阵，也能转为骑兵。",
+    "aurelia_skirmisher": "轻装弩手，适合在步阵之后对披甲目标射击。遭到接近时保护距离，比让他们硬扛近战更有用。",
+    "aurelia_infantry": "厚甲与较强盾防使其适合顶住正面攻势。用他们托住战线，把追击与突破交给机动力更强的部队。",
+    "aurelia_man_at_arms": "骑兵支系的披甲冲击手，能顶着零散箭矢从侧翼接敌。遇到整齐枪阵，应重新选取方向。",
+    "aurelia_crossbowman": "较轻弩手更擅长持续施压和穿透护甲。以高地或步阵保护射线，能迫使对方离开有利位置。",
+    "aurelia_sergeant": "步兵路线的最终守线力量，适合压住城门、梯口及野战正面。较弱的机动使其需要队友照应侧翼。",
+    "aurelia_knight": "金狮军的突击重骑，能在开阔地迅速集中冲击。让步兵先牵制长枪阵，再择虚弱侧翼投入。",
+    "aurelia_marksman": "弩手路线的终段，长射程与破甲适合点射重甲步骑。需要留出射界和弹药，避免被骑兵贴住。",
+    "greystone_tribesman": "七谷的基础军役兵，适合守要道和为后续兵种补员。可沿长枪或弩手路线训练。",
+    "greystone_spearman": "正面反骑价值高于同阶的普通步兵。适合把守缺口，以枪尖迎住冲锋。",
+    "greystone_crossbowman": "较早可用的重甲对策，擅长借步兵掩护隔线射击。进入肉搏前宜重新拉开距离。",
+    "greystone_trained_spearman": "更长的兵刃使其能阻拦试图正面冲入的骑兵。后续可选有盾守线或更专注于反骑的长枪。",
+    "greystone_trained_crossbowman": "破甲性能胜过初级弩手，可威胁披甲骑兵及步兵。在宽阔射界下更容易集中同一目标。",
+    "greystone_veteran_spearman": "在盾防和反骑间取长，可顶住一定的远程压制。适合与无大盾的长枪阵并列护住侧翼。",
+    "greystone_pikeman": "七谷的强力反骑部队，长枪宜在骑兵抵达前展开。盾防不足时不宜独自暴露在弩手射界里。",
+    "greystone_veteran_crossbowman": "发射穿甲效果较好的弩矢，擅长从高地和两翼压制重甲。保留前方步阵掩护，勿让敌骑绕过。",
+    "greystone_sergeant": "塔盾军士擅长防住正面箭雨，亦能照应长枪队的侧翼。更适合坚守和推进，而非追击轻骑。",
+    "greystone_halberdier": "重戟适合在狭路抵住骑兵，也能伤及披甲步兵。盾防较弱，部署时最好安排塔盾在旁。",
+    "greystone_sharpshooter": "七谷弩手路线的终段，长射程和高破甲适合干扰敌方重装单位。别让近战黏住，以免浪费射击优势。",
+    "valgard_recruit": "峡湾的基础步兵，可向盾步或弓手训练。早期宜与老兵混合，以免薄甲新兵先行溃散。",
+    "valgard_footman": "是瓦尔加盾步队列的初成骨架，适合靠近密集步阵维持正面。不能依赖本国骑兵及时反击绕袭。",
+    "valgard_huntsman": "轻装猎手在步阵后或侧面提供弓箭支援。护甲薄，不宜承担军阵最前的一线。",
+    "valgard_warrior": "带少量投斧的盾步兵，可在接战前打击对方前列。投斧用尽后仍适合在盾阵内稳稳推进。",
+    "valgard_archer": "在战线侧后布置，可用持续箭射干扰对方。瓦尔加没有正规骑兵，他们更需要盾兵保护。",
+    "valgard_veteran": "披甲掠袭者兼有盾墙与近距离投斧，适合接近后先削弱对手。强行追击游骑并非所长。",
+    "valgard_veteran_archer": "瓦尔加弓系的终段，有较好的射程和弹药。宜在盾步兵牵制后从斜侧打击暴露的目标。",
+    "valgard_huscarl": "有厚甲、大盾和投斧，适合充作峡湾步军的前列。保持纵队相互照应，比争相追逐轻装敌军有效。",
+    "frostmarch_recruit": "霜原的基础征召兵，可作为步阵与长弓支系的补员。宜让老兵挡住首轮冲撞。",
+    "frostmarch_footman": "带盾的霜原步兵，负责维持箭队前方安全。后续可转向弓手，或沿老兵路线继续服役。",
+    "frostmarch_archer": "具备良好射程的早期弓手，适合凭林缘和高差提供箭射。骑兵突入后不宜让其自行近战。",
+    "frostmarch_veteran": "能持盾护住射手的中坚步兵，可转向战斧或骑兵。保护远程部队前侧时比独自冲锋更可靠。",
+    "frostmarch_longbowman": "善用长距离与持续箭射，在便于展宽的高地尤见效果。需要事先留出退路和反骑屏障。",
+    "frostmarch_infantry": "长柄战斧擅长迎击披甲敌人，也能阻遏骑兵。正面盾防较弱，宜避开持续重弩射击。",
+    "frostmarch_horseman": "用于侧翼冲击和接应远程队伍的披甲骑兵。雪地作战仍需斟酌路线，别从狭口硬撞长枪。",
+    "frostmarch_marksman": "霜原长弓支系的终段，善以射程与高频箭射消耗对手。弹药留给目标明确、射界清楚的时机。",
+    "frostmarch_guard": "精锐战斧兵能对重甲造成有效伤害。可近身压住来袭骑兵，但抵近前最好先由盾兵遮住敌射手。",
+    "frostmarch_knight": "用于长弓阵两翼的重甲突击骑兵。在开阔地破阵、追击都有用，避免顶着反骑阵强冲。",
+    "ashland_tribesman": "阿什兰的徒步基础兵，能帮忙守营与填线。训练后很快跨入草原游骑路线。",
+    "ashland_skirmisher": "便于保持距离的初级弓骑，适合引动敌军并从侧面射击。护甲较轻，不宜迎着长弓和重弩久停。",
+    "ashland_horseman": "用于追击和绕侧的轻型枪骑，能分向弓骑或强力枪骑训练。面对严整步阵时宜保留速度。",
+    "ashland_horse_archer": "在开阔地边移动边施压，迫使缓慢步兵频繁转向。坡谷或狭窄地块会限制其发挥。",
+    "ashland_steppe_lancer": "以速度和枪尖集中冲击，宜打对方的缺口而非久缠。压住后排后可拉开距离准备下一次攻入。",
+    "ashland_veteran_horse_archer": "阿什兰弓骑路线的终段，擅长绕射与引动敌阵。仍需顾及弹药与射程，别在正面同重弩站射。",
+    "ashland_lancer": "草原枪骑路线的终段，适合从侧后打入已被弓骑牵动的阵线。别让昂贵的精锐陷入长枪丛。",
+    "solari_recruit": "绿洲征召的基础兵，适合补守备与护商。需经训练才能成为可靠的盾兵或远程兵。",
+    "solari_footman": "可以持盾维持基础步阵，并为弓兵与骑兵争取机动时间。后续可进散兵或盾步线路。",
+    "solari_skirmisher": "除了弓射，还可在近距离投标枪。适合从侧翼骚扰；一旦被重骑贴上，应尽快靠回支援线。",
+    "solari_veteran_footman": "有盾与标枪，能够在接战前压制对方前队。可继续强化步阵，或转向马队。",
+    "solari_archer": "绿洲和沙海道路上的常备弓手，适合从侧后射击。自身装备不适合硬挡冲锋。",
+    "solari_infantry": "披甲盾兵，适合把守射手前线，接敌前也可掷出标枪。制住敌军后，让马队从侧翼奔袭。",
+    "solari_horseman": "擅长在开阔地发动冲击，是进阶马穆鲁克重骑的来源。宜挑散开的队伍，不宜撞入长枪方阵。",
+    "solari_master_archer": "日轮弓手支系的终段，能远距离提供较稳定的压制。可同重骑配合，把对方引离有利地形。",
+    "solari_guard": "盾、甲与标枪能同时支撑坚守和近距离压制。适合守城门或作为重骑冲击之后的前线支援。",
+    "solari_mamluke": "由学营传统造就的重甲突击骑兵，强在集中的第一轮冲锋。让散兵和弓手先打乱枪阵，再选择进路。",
+    "crownlands_guard": "王畿戟卫支系的起点。长柄武器擅长守桥、守路口和反骑，开阔地仍需有人护住其侧翼。",
+    "crownlands_halberdier": "帝廷直属的长戟步兵，适合在狭路中克制冲骑。盾防不及重盾军，避免在宽阔射界里久站。",
+    "crownlands_imperial_halberdier": "王畿戟卫的精锐，重甲长戟兼顾挡骑与破甲。最宜紧跟步阵，不宜追击快马。",
+    "merc_watchman": "可在酒馆寻到的基础盾手，便于临时补齐现成战力。可走剑盾或弩手路线。",
+    "merc_swordsman": "较可靠的契约制盾步兵，可护弩手与营地。进一步训练后可转为重步或轻骑。",
+    "merc_crossbowman": "用雇来的弩手快速补足缺少远程火力的战团。让他们凭高处或盾阵压制披甲敌人。",
+    "merc_heavy_infantry": "适合战线缺人时补上的披甲步兵，盾防能减轻正面压力。计算雇用与军饷后再大量招募。",
+    "merc_heavy_crossbowman": "佣兵弩手路线的终段，穿甲强于基础佣兵弩手。在自身缺少精锐射手时可作现成补充。",
+    "merc_cavalry": "轻骑之名并不意味着适合与成排枪兵久战，侧击与追击更合适。骑兵的后续维持成本较高。",
+    "merc_hired_blade": "佣兵盾步路线的终段，适合作前列主力和后备。久战时务必核算契约军的周薪。",
+    "merc_knight": "披甲精锐、冲击力强，可补上本国缺乏的重骑。应挑选短促冲击，而非使其被长柄兵群围困。",
+    "outlaw_looter": "武装寒薄的流寇，较擅长以人数拦截落单旅人。正规的盾阵或弓弩可以较容易遏止其近身。",
+    "outlaw_brigand": "比流寇更可靠的盾步兵，能撑住小规模遭遇战，仍不适合正面抵挡重骑。",
+    "outlaw_forger": "逃散长戟手擅长把守狭道，也能威胁轻骑。从开阔侧翼或远程施压，可避免直撞其兵刃。",
+    "outlaw_forest_poacher": "薄甲的林中弓手，善在掩护下骚扰行旅。被盾阵推进或骑兵接近时容易失去优势。",
+    "outlaw_forest_bandit": "能在林缘保持较长射程的匪帮弓手。其兵种支脉能升为落草骑士，遇敌时留意该队骑兵。",
+    "outlaw_black_knight": "林莽匪帮中少见的披甲冲骑，能撕开松散的弓箭手队列。布置长枪与正面屏障可使其难以得手。",
+    "outlaw_mountain_bandit": "能在山道伏击行商的匪帮盾步兵。对其控守的隘道宜先侦察，避免只用一支单薄队伍进入。",
+    "outlaw_mountain_crossbow": "山匪重弩穿甲不俗，能威胁硬闯山道的披甲部队。用地势或盾兵缩短被射击的时间。",
+    "outlaw_oathbreaker_pikeman": "撕约出逃的长枪手仍擅挡骑，常可在山道狭口形成局部优势。可先用射手迫使他们转向。",
+    "outlaw_oathbreaker_veteran": "山匪枪系的重戟终段，反骑与破甲都较强。尽量用远程或正面盾兵钳制，不要从窄道直冲。",
+    "outlaw_sea_novice": "北海私掠队的基础盾兵，适合随同老海寇守住近战线。远离其队友后威胁较小。",
+    "outlaw_sea_raider": "持盾并可投斧，进入短距战斗前便能造成伤害。宜在其靠近前利用弓弩压制。",
+    "outlaw_waveguard_raider": "北海私兵的重装投斧步兵，近战威胁大于普通海寇。重弩和从侧翼施压更有利。",
+    "outlaw_tundra_bandit": "来自霜原林海的轻装弓匪，擅用地形争取射击距离。组织紧密的推进可夺去其掩护。",
+    "outlaw_tundra_poacher": "比普通冻原响马更能持续远射，常会在林边消耗敌军。可用盾兵掩护从侧向接近。",
+    "outlaw_sable_raider": "旧贵族私兵中的突击骑手，适合袭扰散乱队伍。长枪与不易迂回的地形能限制其发挥。",
+    "outlaw_steppe_bandit": "用弓在马背上袭扰行商，宜用远距射击或障碍限制游走。短兵徒步很难追上。",
+    "outlaw_steppe_raider": "比一般马贼更耐战，擅在侧面骑射并拉开距离。不要让整条战线随它一起转向。",
+    "outlaw_ruins_outrider": "东都旧地的精锐弓骑，善在开阔处牵引对手。可把看护重点放在射手与补给队的薄弱侧面。",
+    "outlaw_desert_bandit": "轻装的沙地冲击骑手，常从宽阔侧翼袭向行旅。立稳枪阵即可削弱其速度优势。",
+    "outlaw_desert_raider": "可在短距离投标枪后入阵的轻骑，擅抓与主力分离的目标。别让单独小队陪它来回追逐。",
+    "outlaw_scorpion_marauder": "沙海匪骑的终段，标枪与贴身冲击均有威胁。用较长兵器护住阵面，才能防住侧袭。"
+  },
+  "concepts": [
+    {
+      "id": "continental_origins",
+      "group": "lore",
+      "title_zh": "穹下与穹顶帝国",
+      "aliases": [
+        "穹下大陆",
+        "帝国开国"
+      ],
+      "body_zh": "大陆旧称「穹下」，出自苍天如穹顶覆地的古信仰。帝历元年，伊奥兰一世统一诸部，在[[settlement:caelis_capital]]加冕，颁布首部帝历并修筑通往四方的古驿道。帝国日后以分封统领边区，六国陆续从这些边区长成。今日旧帝尚保祭祀、册封、颁历之名，却无力号令六国。"
+    },
+    {
+      "id": "imperial_calendar",
+      "group": "lore",
+      "title_zh": "帝历与颁朔",
+      "aliases": [
+        "帝历",
+        "正朔",
+        "颁历",
+        "岁首祭典"
+      ],
+      "body_zh": "帝历以伊奥兰一世加冕为元年，战役从帝历612年开始。每年冬至，旧帝在[[settlement:caelis_capital]]举行岁首祭典，颁行来年的历法。「奉正朔」表示仍承认帝国的名分，并不等同于服从其兵令。六国有五国奉帝历；[[kingdom:solari]]独行[[concept:day_sun_faith|日轮历]]。"
+    },
+    {
+      "id": "age_of_enfeoffment",
+      "group": "lore",
+      "title_zh": "六边分封",
+      "aliases": [
+        "分封时期",
+        "帝国六边"
+      ],
+      "body_zh": "帝历30至180年间，帝廷将西方粮仓交予奥瑞克，在西南设铁山矿监，在北方设霜边侯，东方兴建陪都[[settlement:ashland_town_2]]，南方则置绿洲行省。北海氏族按年受海俸，供亲卫[[concept:sea_stipend|浪卫]]。六边当初奉帝廷兵粮之命，各地军制与政体日后分道而行。"
+    },
+    {
+      "id": "blood_gorge",
+      "group": "lore",
+      "title_zh": "石桌誓约与血峡之战",
+      "aliases": [
+        "石桌誓约",
+        "血峡之战",
+        "石桌",
+        "七谷起事"
+      ],
+      "body_zh": "帝历214年，西南七谷矿民在石桌立誓，起事杀矿监。来平叛的[[kingdom:aurelia]]重骑进入血峡，败于矿民的长柄兵器；七谷因而独立为[[kingdom:greystone]]。[[settlement:greystone_keep_4]]守着旧战场一带，[[hero:lord_aurelia_2|加雷斯伯爵]]与格雷石强硬派至今未忘此役。"
+    },
+    {
+      "id": "gold_armor_coup",
+      "group": "lore",
+      "title_zh": "金铠兵变",
+      "aliases": [
+        "金铠政变",
+        "南方行省",
+        "敕奴"
+      ],
+      "body_zh": "帝历340年，旧帝国南方行省中由总督购入、训练的敕奴骑兵发动兵变。其统领推翻总督，自立为苏丹，并废除帝历、改行日轮历。此后[[kingdom:solari]]由诸埃米尔推举统治者，侍卫军籍不传子嗣，每代重新选拔训练。武力既立新政，也使南方另有历法与名分。"
+    },
+    {
+      "id": "fall_of_east_capital",
+      "group": "lore",
+      "title_zh": "东都之焚",
+      "aliases": [
+        "东都大火",
+        "东都残垣",
+        "东都旧墙"
+      ],
+      "body_zh": "帝历398年，帝君瓦伦二世废黜草原皇后阿尔泰娅及其子。皇后之父卓尔汗攻焚陪都[[settlement:ashland_town_2]]，瓦伦二世战死，西方诸侯护送新帝退守塞莱斯。帝廷由此失去东方财赋；[[kingdom:ashland]]据东都故地，凭皇后血脉主张正统。旧墙至今仍见残垣。"
+    },
+    {
+      "id": "sea_stipend",
+      "group": "lore",
+      "title_zh": "海俸断绝与浪卫归乡",
+      "aliases": [
+        "海俸",
+        "浪卫",
+        "欠饷簿",
+        "船冢"
+      ],
+      "body_zh": "帝历402年，帝廷无力续发浪卫军饷，亲卫遂解散返乡，将帝国甲胄与步阵操典带回北海。归乡者在今[[settlement:valgard_keep_4]]一带登岸，[[settlement:valgard_keep_5]]供奉着旧甲。氏族在[[settlement:valgard_town_2]]保管欠饷簿，称后来的沿海劫掠为向帝廷讨债。"
+    },
+    {
+      "id": "first_caelis_council",
+      "group": "lore",
+      "title_zh": "首次塞莱斯会盟",
+      "aliases": [
+        "塞莱斯会盟",
+        "贝朗",
+        "护冕时期"
+      ],
+      "body_zh": "帝历412年，诸国在[[settlement:caelis_capital]]会盟，奥瑞恩王贝朗获任首位护冕公，合诸侯之兵东出抗御草原骑兵。旧帝仍保冕号，较强的诸侯代为会盟与统率军队。贝朗在西方取得的盟主声望，后来成为金狮王室争夺[[concept:empty_crown|护冕公位]]的依据。"
+    },
+    {
+      "id": "birch_ford_battle",
+      "group": "lore",
+      "title_zh": "白桦渡之战",
+      "aliases": [
+        "白桦渡",
+        "霜溪战事",
+        "斯维托"
+      ],
+      "body_zh": "帝历455年，日轮重骑沿霜溪北进，霜原公斯维托以长弓手凭借地形击溃来军，继任护冕公。古战场在霜原南境，今有[[settlement:frostmarch_keep_4]]扼守渡口。这场胜利使[[kingdom:frostmarch]]跻身强国，也使它与[[kingdom:solari]]结下长久宿怨。"
+    },
+    {
+      "id": "sellsword_contracts",
+      "group": "lore",
+      "title_zh": "七谷佣兵契约",
+      "aliases": [
+        "七谷佣兵",
+        "出山受雇",
+        "格雷石枪兵"
+      ],
+      "body_zh": "帝历470年，[[kingdom:greystone]]谷议会准许七谷子弟受雇出山。善结枪阵的佣兵逐渐成为诸国争相延揽的战力，外来财富也加剧七谷内的贫富分化。[[settlement:greystone_town_3]]的公证人经手多国军约；[[hero:lord_greystone_2|瓦莱里奥]]代表佣兵豪门，执政官则力主约束外派。"
+    },
+    {
+      "id": "caelis_city_parley",
+      "group": "lore",
+      "title_zh": "塞莱斯城下之议",
+      "aliases": [
+        "驻兵坡",
+        "平礼盟书",
+        "萨伊夫"
+      ],
+      "body_zh": "帝历501年，日轮苏丹萨伊夫兵临[[settlement:caelis_capital]]南郊，在驻兵坡扎营，遣使索取平礼盟书而非藩属名号。帝廷宰相以礼法周旋，诸侯援军渐近，苏丹整军南撤。此行未获西方正式承认，却证明[[kingdom:solari]]有能力以军势逼问帝国礼法。"
+    },
+    {
+      "id": "merit_edict",
+      "group": "lore",
+      "title_zh": "塞维林新法与军功田令",
+      "aliases": [
+        "军功田令",
+        "塞维林",
+        "法碑",
+        "军功授田"
+      ],
+      "body_zh": "帝历588年，霜原法相塞维林推行军功田令，平民得凭战功授田免役。老公爵死后，旧贵族在[[settlement:frostmarch_town_2]]外害死塞维林，新大公却保留法令。自耕农长弓手遂为常备主力。碑场尚存，新法也仍受盘踞雪岭的旧贵族抵制。"
+    },
+    {
+      "id": "broken_feast",
+      "group": "lore",
+      "title_zh": "碎盟之宴",
+      "aliases": [
+        "毒酒",
+        "十二柱厅",
+        "赫里克",
+        "帝历606年"
+      ],
+      "body_zh": "帝历606年，第六任护冕公、奥瑞恩王赫里克在[[settlement:caelis_capital]]十二柱厅的会盟宴中暴毙。毒酒之说流传至今，死因未定。诸侯不欢而散，此后无人继任；[[hero:dig_novius|大历官诺维乌斯]]是当晚司仪，[[hero:comp_cassian|卡西安]]曾在宴会期间值守。"
+    },
+    {
+      "id": "empty_crown",
+      "group": "lore",
+      "title_zh": "空冕与无护之年",
+      "aliases": [
+        "空冕",
+        "护冕公",
+        "冕帝",
+        "无护之年"
+      ],
+      "body_zh": "旧帝王冠仍在塞莱斯，能代帝廷会盟征伐的护冕公却自帝历606年起空悬。曾为帝国边区的诸国依旧通使、经商，也各自扩军。[[kingdom:crownlands]]的[[hero:dig_selwyn|宰相塞尔温]]借六国互相牵制维持余地；争夺护冕公位成为乱世的一条出路。"
+    },
+    {
+      "id": "ashland_golden_register",
+      "group": "lore",
+      "title_zh": "博尔赤重整诸部",
+      "aliases": [
+        "大帐会",
+        "金册",
+        "阿尔泰娅陵",
+        "东都正统"
+      ],
+      "body_zh": "帝历609年，[[hero:lord_ashland_1|博尔赤大汗]]结束草原内乱，重整部落并修缮[[settlement:ashland_town_2]]旧墙。他以阿尔泰娅的血脉与金册主张东方正统。后族看护陵寝，金册藏于[[settlement:ashland_keep_4]]；守旧部落却更愿延续游牧与劫掠。东门山彼侧的[[settlement:aurelia_keep_5]]因此日益吃紧。"
+    },
+    {
+      "id": "crownlands_remnant",
+      "group": "lore",
+      "title_zh": "王畿与帝廷",
+      "aliases": [
+        "塞莱斯王畿",
+        "帝都",
+        "北渡",
+        "王廷戟卫"
+      ],
+      "body_zh": "[[kingdom:crownlands]]仅余塞莱斯河中游的一城一关三村。幼帝[[hero:dig_ioran_iv]]尚有祭祀、册封与颁历之名，实权多在宰相手中。[[hero:lord_crownlands_1|戟卫长安塞姆]]守持戟门和北渡口，不随诸侯远征。东郊祭谷、南渡古碑与冬至鸣钟，仍保留往昔帝廷礼俗。"
+    },
+    {
+      "id": "whitegull_league",
+      "group": "lore",
+      "title_zh": "白鸥同盟",
+      "aliases": [
+        "白鸥港",
+        "自由港",
+        "自治特许",
+        "港督"
+      ],
+      "body_zh": "护冕时期，暮海西岸的良港出重金购得免服兵役的自治特许。[[settlement:whitegull_port]]由商绅组成的白鸥同盟共治，现推[[hero:dig_octavia]]为港督。此地承接北海与中土转口贸易，也是密使、佣兵和[[concept:schools_of_thought|游说家]]聚会之所。港督坚持做生意而不选边。"
+    },
+    {
+      "id": "schools_of_thought",
+      "group": "lore",
+      "title_zh": "旧礼、法度与游说家",
+      "aliases": [
+        "旧礼派",
+        "法度派",
+        "游说家",
+        "会盟"
+      ],
+      "body_zh": "旧礼派兴于王畿与奥瑞恩，愿以塞莱斯会盟与护冕制度约束诸国；霜原法度派则主张不问出身，凭律法与军功授田授爵。奔走酒馆与宫廷的游说家未必同调，有人撮合弱国制强，有人倚强国分利。[[hero:comp_irina|伊琳娜]]与[[hero:comp_merrick|梅里克]]各有其经历。"
+    },
+    {
+      "id": "fortification_guild",
+      "group": "lore",
+      "title_zh": "守城匠会",
+      "aliases": [
+        "铁炉匠会",
+        "守城匠",
+        "铁炉镇"
+      ],
+      "body_zh": "格雷石守城匠会以「只造守械，不接攻城器订单」为祖训。[[hero:lord_greystone_4|大匠莉泽尔]]在[[settlement:greystone_town_2]]恪守会规；同伴[[hero:comp_garrick|铁手加里克]]因替外邦绘制攻城图被除名。祖训约束匠人的生计，也塑造铁炉镇重城防、重机匣的名声。"
+    },
+    {
+      "id": "dome_faith",
+      "group": "lore",
+      "title_zh": "穹顶信仰",
+      "aliases": [
+        "穹顶",
+        "天命",
+        "塞莱斯颁历"
+      ],
+      "body_zh": "此信仰以天如穹顶覆地为喻，认为旧帝代管天命所授的历法。即使王畿失去号令天下的兵力，仍有五国继续沿用塞莱斯的正朔。冬至岁首祭典因而兼有信仰与政治的意味；奉历之国仍可各自行军、会盟与争取封号。参见[[concept:imperial_calendar]]。"
+    },
+    {
+      "id": "day_sun_faith",
+      "group": "lore",
+      "title_zh": "日轮教与日轮历",
+      "aliases": [
+        "日轮教",
+        "日轮历",
+        "晷城"
+      ],
+      "body_zh": "日轮教认为太阳自行运转计时，历法并不需要来自君主的授予，因而为日轮拒奉帝历提供依据。[[settlement:solari_town_3]]以巨型日晷与观星台推算日轮历，教团由[[hero:lord_solari_8|日晷大祭司伊德里斯]]领衔。历法之争也关乎日轮能否与塞莱斯平礼往还。"
+    },
+    {
+      "id": "tide_ancestor_faith",
+      "group": "lore",
+      "title_zh": "潮祖信仰",
+      "aliases": [
+        "潮祖",
+        "石环誓言",
+        "船葬",
+        "石环会"
+      ],
+      "body_zh": "北海峡湾相信亡者终将乘舟归海；人在石环前立下的誓约不得违背。历代浪卫船葬之地在[[settlement:valgard_keep_5]]附近，石环会则在[[settlement:valgard_town_2]]保存欠饷簿并裁断氏族纠纷。此信仰支持氏族共治，也让讨饷之约在族内历代相传。"
+    },
+    {
+      "id": "open_sky_faith",
+      "group": "lore",
+      "title_zh": "无垠天与金册",
+      "aliases": [
+        "无垠天",
+        "草原祭天",
+        "金册"
+      ],
+      "body_zh": "阿什兰信长天无顶，大汗之权直承苍天，不待塞莱斯册授。金册标识汗庭所授名分，与旧帝的封号并不相同。[[settlement:ashland_keep_5|石人坡]]是诸部祭祖议战之处，阿尔泰娅陵一带则由后族守护。金册与帝历的分歧见[[concept:ashland_golden_register]]。"
+    },
+    {
+      "id": "bandit_origins",
+      "group": "lore",
+      "title_zh": "流寇、私兵与私掠",
+      "aliases": [
+        "流寇",
+        "匪帮",
+        "黑貂骑",
+        "废都游骑",
+        "私掠"
+      ],
+      "body_zh": "大陆的匪帮各有来路：奥瑞恩有失地骑士所结的森林强盗，格雷石有违约佣兵，北海有不服石环会的私掠长舟。霜原黑貂骑是部分旧贵族豢养的私兵；废都游骑自称护陵，阻挠东都修城。人物可查[[hero:boss_sable_lord|黑貂·格列布]]与[[hero:boss_nameless|无名者]]。"
+    },
+    {
+      "id": "morale",
+      "group": "mechanic",
+      "title_zh": "士气与溃逃",
+      "aliases": [
+        "军心",
+        "溃败",
+        "指挥官光环"
+      ],
+      "body_zh": "士气影响队伍能否继续战斗。伤亡、受到侧背压力或失去指挥官都可能动摇军心；队伍一旦溃逃，即不再按正常命令作战。让主帅留在能照应战线的位置，以未受冲击的编队保护侧翼，并及时投入后备。大地图上的部队士气还受粮食与军饷影响，见[[concept:wages_supply]]。"
+    },
+    {
+      "id": "formation",
+      "group": "mechanic",
+      "title_zh": "队形与站位",
+      "aliases": [
+        "阵型",
+        "阵形",
+        "盾墙",
+        "楔阵",
+        "散阵",
+        "方阵"
+      ],
+      "body_zh": "队形决定士兵的间距与正面宽度。盾墙适合迎住正面攻击，散阵适合给远程队列留出射击空间，楔形适合骑兵集中冲击，方阵便于步兵有序接敌。换阵需要让士兵重新站位，临敌之际不宜来回切换。可先让步兵稳住战线，再从侧面调动骑兵，参见[[concept:counters]]。"
+    },
+    {
+      "id": "counters",
+      "group": "mechanic",
+      "title_zh": "兵种克制",
+      "aliases": [
+        "步骑弓",
+        "反骑",
+        "破甲",
+        "克制"
+      ],
+      "body_zh": "长枪与长戟适合在正面阻截骑兵，尤其是[[unit:greystone_pikeman]]一类反骑专长单位；盾兵能为后列弓弩争取射击时间。重甲能减轻部分伤害，但破甲较强的弩箭仍是威胁。骑兵宜从空旷的侧翼切入，避开已经排列整齐的长柄兵器。兵种页与队形页可配合查看，见[[concept:formation]]。"
+    },
+    {
+      "id": "wages_supply",
+      "group": "mechanic",
+      "title_zh": "军饷与补给",
+      "aliases": [
+        "薪资",
+        "周薪",
+        "粮草",
+        "断粮",
+        "后勤"
+      ],
+      "body_zh": "战团每 {rules.payroll_interval_days} 天发一次军饷；招募精锐前，要算上军粮与直辖驻军的长期费用。断粮和欠饷都会损伤大地图士气，长期困乏时士兵可能逃散。口粮种类充足能帮助维持军心。路远时先确认粮食余量与负载；找一座可入内的城镇补货，通常比拖着重载队伍继续远行稳妥。"
+    },
+    {
+      "id": "garrison",
+      "group": "mechanic",
+      "title_zh": "驻军与调兵",
+      "aliases": [
+        "城防",
+        "驻守",
+        "存兵",
+        "取兵",
+        "驻军薪资"
+      ],
+      "body_zh": "城镇与城堡都有驻军。普通城镇、城堡的基础上限分别为 {rules.garrison.cap.town} 和 {rules.garrison.cap.castle}，兵营可提高容量。只能在自己直辖的据点存取士兵，所属王国的其他领主不会开放名册调兵。直辖驻军仍需支付军饷；围城会截断常规补员，见[[concept:siege]]、[[concept:fief_economy]]。"
+    },
+    {
+      "id": "siege",
+      "group": "mechanic",
+      "title_zh": "围城与总攻",
+      "aliases": [
+        "围城",
+        "扎营",
+        "营地",
+        "总攻",
+        "解围"
+      ],
+      "body_zh": "效忠的王国须已经与目标开战，战团也要有足够可战兵力（至少 {rules.siege.min_attackers} 名）才能发动围城。城镇与城堡的基础准备分别是 {rules.siege.prep_hours.town} 和 {rules.siege.prep_hours.castle} 小时，人数、城墙与战场条件会改变实际进度。敌国援军可能发起解围野战。准备妥当后，再决定亲自率军或自动结算。"
+    },
+    {
+      "id": "siege_engines",
+      "group": "mechanic",
+      "title_zh": "云梯、城门与夺旗",
+      "aliases": [
+        "攻城器械",
+        "云梯",
+        "破门",
+        "市集夺旗",
+        "墙头目标"
+      ],
+      "body_zh": "云梯为步兵与射手开辟登城道路；骑兵不能跟随登梯，要等城门被攻破后从地面入城。不同战场的城防不同：一些城堡只有单一内院目标，大城还要先控制城墙，再争夺市集。等待登城时可用弓弩压制守军，留出步兵进路。营地准备与援军见[[concept:siege]]。"
+    },
+    {
+      "id": "village_raids",
+      "group": "mechanic",
+      "title_zh": "村庄劫掠与救援",
+      "aliases": [
+        "洗劫",
+        "焚村",
+        "民兵",
+        "劫村",
+        "守村"
+      ],
+      "body_zh": "村庄劫掠会使村庄暂时无法正常招募或交付部分事务，且会损伤繁荣与相关关系。敌国领主也可能前来劫掠；及时赶到可支援村民。实际交战时，民兵依托村屋、路障与中心目标固守，骑兵绕开狭巷更易机动。附属村庄的归属可查对应据点和[[concept:kingdom_extinction]]。"
+    },
+    {
+      "id": "influence_armies",
+      "group": "mechanic",
+      "title_zh": "影响力与军团",
+      "aliases": [
+        "集结",
+        "元帅",
+        "影响力",
+        "集团军"
+      ],
+      "body_zh": "军团把多支领主部队编入同一指挥。资深封臣须有至少 {rules.army.min_renown} 点声望，方可花影响力邀请同国领主；能否响应取决于私交和距离。受命领主需要实际赶来会合；每名领主每日消耗 {rules.army.daily_upkeep_per_lord} 点影响力，不足时会逐步解散。近处的部队可协同野战与围城。"
+    },
+    {
+      "id": "fief_economy",
+      "group": "mechanic",
+      "title_zh": "封地建设与工坊",
+      "aliases": [
+        "封地",
+        "建筑队列",
+        "工坊",
+        "城墙",
+        "兵营",
+        "磨坊"
+      ],
+      "body_zh": "在自己的封地可支付费用排入建筑工程，项目按次序完工。城墙提高围城难度，兵营扩充驻军，集市和磨坊可改善财税或繁荣；遭围或遭劫时可能停工。城镇里也能购买工坊，收益会随原料供给、成品需求和当地局势变化。失守会中断建设，工坊也可能被没收。"
+    },
+    {
+      "id": "relations_personality",
+      "group": "mechanic",
+      "title_zh": "私交、性格与交涉",
+      "aliases": [
+        "关系",
+        "好感",
+        "领主对话",
+        "礼物",
+        "俘虏",
+        "性格"
+      ],
+      "body_zh": "个人关系不同于对王国的关系。协同作战、完成领主委托、送礼或释放俘虏，都可能改变私交。不同领主对礼物、宽赦和挑战的反应不同；交谈可以了解军情，合适时也可交换贵族俘虏。召集军团和劝说领主时，先看对方与你的私交；参见[[concept:influence_armies]]。"
+    },
+    {
+      "id": "kingdom_extinction",
+      "group": "mechanic",
+      "title_zh": "据点归属与王国灭亡",
+      "aliases": [
+        "易主",
+        "换旗",
+        "附属村庄",
+        "领主流亡",
+        "灭国"
+      ],
+      "body_zh": "攻陷一处城镇或城堡后，其附属村庄通常随之改旗。原有领主失去据点会撤往本国其余城池；玩家若失去直辖封地，也将失去该地收益与管理权。王国失去最后一处城镇或城堡后灭亡，旧有战争与和约终止，原领主流亡。地图之外的王国条目仍可供查阅其历史。"
+    },
+    {
+      "id": "independence",
+      "group": "mechanic",
+      "title_zh": "宣布独立与封臣治理",
+      "aliases": [
+        "建国",
+        "独立",
+        "国号",
+        "国王",
+        "册封",
+        "策反"
+      ],
+      "body_zh": "拥有至少一处自己的城镇或城堡，才能独立建立王国，选定国号与旗色。带入的封地及下辖村庄易帜，新王国将与前宗主开战。君主可分封同伴，和私交良好的外邦领主交涉，也能自行宣战或求和。停战受最短交战时限与实际赔款约束，不是无代价的避战手段。"
+    },
+    {
+      "id": "endings",
+      "group": "mechanic",
+      "title_zh": "统一、拥立与护冕公",
+      "aliases": [
+        "终局",
+        "统一大陆",
+        "拥立共主",
+        "加冕护冕公"
+      ],
+      "body_zh": "战役有数种终局。自立君主可凭控制足够多城镇统一大陆；封臣也可辅佐所属王国完成统一，但须取得足以领先本国诸侯的声望。完成塞莱斯会盟主线后，直辖或统治的城池、与外邦保持的友好关系可以开启护冕公终局。达成后会记录当时局势，仍可继续游玩。"
+    },
+    {
+      "id": "recruiting",
+      "group": "mechanic",
+      "title_zh": "征募与晋升",
+      "aliases": [
+        "招募",
+        "升级",
+        "兵树",
+        "酒馆雇佣"
+      ],
+      "body_zh": "村庄通常供应其当前所属势力的基础兵种，具体名额取决于当地情况。酒馆亦可雇到不同来历的佣兵。士兵积累经验后，可花费金钱并从已有晋升路线中选择；骑兵路线可能更昂贵。先在兵种页查清升级方向，再决定是补前线、射手，还是组建骑兵。"
+    },
+    {
+      "id": "caravan_trade",
+      "group": "mechanic",
+      "title_zh": "商队与跨城贸易",
+      "aliases": [
+        "商队",
+        "跑商",
+        "特产",
+        "贸易",
+        "转口"
+      ],
+      "body_zh": "城镇供需不同，盛产的货物在缺货之地常有较好的价差；沿途时间、护卫和载重同样会影响经营。玩家可由城镇组建私有商队，筹备货本与护卫。商队会寻找可通行的市场并结算实际售出利润，若遭劫损失可能难以挽回；开战后先检查沿线城市关系。"
+    },
+    {
+      "id": "disengaging",
+      "group": "mechanic",
+      "title_zh": "脱离遭遇与断后",
+      "aliases": [
+        "撤退",
+        "断后",
+        "突围",
+        "弃辎重"
+      ],
+      "body_zh": "大地图遭遇时，可比较双方力量、速度与地形，判断敌军是否追击。首次尝试失败后，敌人可能咬住后队，不能反复尝试免费撤退；有可用士兵时，可留下断后部队争取主力脱离。战斗中的撤离也不会抹去已经付出的伤亡或消除地图上的追兵。"
+    },
+    {
+      "id": "wounded_troops",
+      "group": "mechanic",
+      "title_zh": "伤员、休整与医疗",
+      "aliases": [
+        "伤兵",
+        "住店",
+        "治伤",
+        "战后休整"
+      ],
+      "body_zh": "战斗中伤兵会留在战团，却不能立即再次出战。原地扎营或入城休整有助于恢复可战兵力；医疗角色、口粮和战后的总体状态也值得关注。驻军可接收伤员，但只能在直辖据点操作。判断下一场战事能调动多少人时，应看可战数而非总兵力。"
+    }
+  ],
+  "trait_labels": {
+    "honor": {
+      "1": "守信",
+      "2": "重荣誉",
+      "-2": "轻诺背约",
+      "-1": "圆滑"
+    },
+    "valor": {
+      "1": "勇敢",
+      "2": "悍勇",
+      "-2": "怯战",
+      "-1": "慎战"
+    },
+    "greed": {
+      "1": "好利",
+      "2": "贪财",
+      "-2": "淡泊财货",
+      "-1": "重义轻财"
+    },
+    "mercy": {
+      "1": "仁厚",
+      "2": "宽仁",
+      "-2": "冷酷",
+      "-1": "严苛"
+    }
+  },
+  "aliases": {
+    "kingdom:aurelia": [
+      "奥瑞恩",
+      "金狮王国",
+      "金狮"
+    ],
+    "kingdom:greystone": [
+      "格雷石",
+      "七谷联盟",
+      "七谷"
+    ],
+    "kingdom:valgard": [
+      "瓦尔加",
+      "石环会",
+      "峡湾氏族"
+    ],
+    "kingdom:frostmarch": [
+      "霜原",
+      "北方公国"
+    ],
+    "kingdom:ashland": [
+      "阿什兰",
+      "大帐诸部",
+      "金帐"
+    ],
+    "kingdom:solari": [
+      "日轮",
+      "苏丹国"
+    ],
+    "kingdom:crownlands": [
+      "王畿",
+      "塞莱斯王畿",
+      "帝廷"
+    ],
+    "kingdom:whitegull": [
+      "白鸥",
+      "自由港",
+      "白鸥同盟"
+    ],
+    "kingdom:mercenaries": [
+      "佣兵",
+      "契约佣兵"
+    ],
+    "kingdom:outlaws": [
+      "匪帮",
+      "盗匪"
+    ],
+    "settlement:caelis_capital": [
+      "帝都",
+      "塞莱斯城",
+      "十二柱厅"
+    ],
+    "settlement:whitegull_port": [
+      "白鸥自由港"
+    ],
+    "settlement:aurelia_capital": [
+      "奥瑞恩王都",
+      "金狮宫"
+    ],
+    "settlement:aurelia_keep_5": [
+      "东门山",
+      "东关飞地"
+    ],
+    "settlement:ashland_town_2": [
+      "东方陪都",
+      "东都残垣"
+    ],
+    "settlement:frostmarch_town_2": [
+      "塞维林碑场",
+      "法碑"
+    ],
+    "hero:dig_ioran_iv": [
+      "旧帝",
+      "冕帝"
+    ],
+    "hero:dig_selwyn": [
+      "塞尔温",
+      "韦恩宰相"
+    ],
+    "hero:dig_novius": [
+      "大历官"
+    ],
+    "hero:lord_aurelia_1": [
+      "奥德里克",
+      "金狮王"
+    ],
+    "hero:lord_greystone_1": [
+      "乌尔斯",
+      "格雷石执政官"
+    ],
+    "hero:lord_frostmarch_1": [
+      "雅罗米尔",
+      "霜原大公"
+    ],
+    "hero:lord_ashland_1": [
+      "博尔赤",
+      "大汗"
+    ],
+    "hero:lord_solari_1": [
+      "阿兹拉克",
+      "日轮苏丹"
+    ],
+    "hero:comp_barret": [
+      "巴雷特",
+      "退伍教官"
+    ],
+    "unit:aurelia_knight": [
+      "奥瑞恩重骑",
+      "金狮骑士"
+    ],
+    "unit:greystone_halberdier": [
+      "格雷石重戟",
+      "重戟卫队"
+    ],
+    "unit:solari_mamluke": [
+      "马穆鲁克",
+      "日轮重骑"
+    ]
+  }
+}

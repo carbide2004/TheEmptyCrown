@@ -210,6 +210,7 @@ func _setup_scene_nodes() -> void:
 	hud.stop_rest_requested.connect(_on_stop_rest_requested)
 	hud.party_modal_requested.connect(_open_party_modal)
 	hud.kingdom_modal_requested.connect(_open_kingdom_modal)
+	hud.encyclopedia_requested.connect(_on_encyclopedia_requested)
 	hud.character_modal_requested.connect(_open_character_modal)
 	hud.focus_player_requested.connect(_focus_on_player)
 	hud.save_requested.connect(_on_save_requested)
@@ -301,6 +302,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventKey:
 		var kev: InputEventKey = event as InputEventKey
+		if hud.encyclopedia_modal.visible:
+			if kev.pressed and not kev.echo and kev.keycode in [KEY_ESCAPE, KEY_N]:
+				hud.encyclopedia_modal.close_modal()
+				get_viewport().set_input_as_handled()
+			return
 		if hud.ending_modal.visible:
 			if kev.pressed and not kev.echo and kev.keycode == KEY_ESCAPE:
 				hud.ending_modal.continue_campaign()
@@ -340,6 +346,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					hud.kingdom_modal.open_modal(campaign, want_tab)
 				elif not hud.is_any_modal_open():
 					_open_kingdom_modal(want_tab)
+			KEY_N:
+				_on_encyclopedia_requested("")
+				get_viewport().set_input_as_handled()
 			KEY_F:
 				if not hud.is_any_modal_open():
 					_focus_on_player()
@@ -1212,6 +1221,11 @@ func _open_party_modal() -> void:
 func _open_kingdom_modal(tab: String = CampaignKingdomModal.TAB_REALM) -> void:
 	campaign.stop_player()
 	hud.kingdom_modal.open_modal(campaign, tab)
+
+
+func _on_encyclopedia_requested(entry_key: String) -> void:
+	if not hud.is_any_modal_open():
+		hud.open_encyclopedia(entry_key)
 
 
 func _open_character_modal(hero_id: String = "") -> void:

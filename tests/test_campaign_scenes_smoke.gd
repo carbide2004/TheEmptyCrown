@@ -175,6 +175,8 @@ func _test_scene_load_and_lifecycle() -> void:
 			"hidden=%s ally=%s settle=%s foot=%s" % [str(resting_hidden), str(ally_hit_rest["target"]), str(settle_hit_lbl["target"]), str(foot_hit)]
 		)
 
+		_test_encyclopedia_modal(cv)
+
 		var groups: Array[Dictionary] = cv.campaign.get_initial_battle_groups_for_player()
 		var setup_locked_check: BattleSetup = cv.campaign.prepare_encounter_battle(b0.id, groups)
 		_check("Lv.1 commander locks campaign battle AI takeover (<25 tactics)", setup_locked_check != null and setup_locked_check.scene_params.team0_ai_takeover_tier == 0, "expected tier 0")
@@ -417,3 +419,47 @@ func _test_scene_load_and_lifecycle() -> void:
 		click_ok = (after_click != next_before) and (after_silent == after_click)
 	_check("UIAudio autoload loads click SFX, hooks buttons & obeys silent opt-out", click_ok, "ui_audio=%s streams=%d" % [str(ui_audio), ui_streams.size()])
 	GameSession.clear_all()
+
+func _test_encyclopedia_modal(view: CampaignView) -> void:
+	var modal: CampaignEncyclopediaModal = view.hud.encyclopedia_modal
+	var key: InputEventKey = InputEventKey.new()
+	key.keycode = KEY_N
+	key.pressed = true
+	view._unhandled_input(key)
+	_check("N opens the campaign encyclopedia", modal.visible and view.hud.is_any_modal_open())
+	var clock: float = view.campaign.campaign_hours
+	view.campaign.set_waiting_in_camp(true)
+	view._process(0.13)
+	_check("The encyclopedia pauses the map", is_equal_approx(view.campaign.campaign_hours, clock))
+	key.keycode = KEY_ESCAPE
+	view._unhandled_input(key)
+	view._process(0.13)
+	_check("Escape closes the encyclopedia and restores map time", not modal.visible and view.campaign.campaign_hours > clock)
+	view.campaign.set_waiting_in_camp(false)
+
+	var entry: Button = view.hud.find_child("EncyclopediaButton", true, false) as Button
+	if entry != null:
+		entry.pressed.emit()
+	_check("The encyclopedia opens from the campaign action row", modal.visible)
+	var model: CampaignEncyclopedia = CampaignEncyclopedia.new()
+	model.configure(view.campaign.registry)
+	var opened: bool = true
+	for category: Dictionary in model.get_categories():
+		var entries: Array[Dictionary] = model.get_entries(String(category.get("id", "")))
+		if entries.is_empty():
+			continue
+		var row: Dictionary = entries.front()
+		var first: String = String(row.get("key", ""))
+		modal.open_entry(first)
+		opened = opened and modal.current_entry_key() == first
+	_check("The first entry in each encyclopedia category renders", opened)
+	modal.open_entry("settlement:aurelia_capital")
+	modal.open_entry("kingdom:aurelia")
+	modal.go_back()
+	_check("Encyclopedia navigation returns to the previous page", modal.current_entry_key() == "settlement:aurelia_capital")
+	modal.close_modal()
+	view._open_kingdom_modal()
+	key.keycode = KEY_N
+	view._unhandled_input(key)
+	_check("N does not replace an existing campaign modal", not modal.visible and view.hud.kingdom_modal.visible)
+	view.hud.kingdom_modal.close_modal()

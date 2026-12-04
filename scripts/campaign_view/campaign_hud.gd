@@ -35,6 +35,7 @@ signal tutorial_helper_requested(action_id: String)
 signal tutorial_finished(track: String)
 signal bounty_abandon_requested()
 signal kingdom_modal_requested(tab: String)
+signal encyclopedia_requested(entry_key: String)
 
 var party_modal: CampaignPartyModal
 var character_modal: CampaignCharacterModal
@@ -68,6 +69,7 @@ var _btn_bounty_abandon: Button
 var _bounty_abandon_armed: bool = false
 var _event_vbox: VBoxContainer
 var _log_scroll: ScrollContainer
+var encyclopedia_modal: CampaignEncyclopediaModal
 var _minimap: CampaignMinimapWidget
 var _settlement_hover: PanelContainer
 var _settlement_hover_title: Label
@@ -167,9 +169,15 @@ func is_save_confirm_open() -> bool:
 	return _save_confirm_backdrop != null and _save_confirm_backdrop.visible
 
 
+func open_encyclopedia(entry_key: String = "") -> void:
+	if _last_campaign != null:
+		encyclopedia_modal.open_modal(_last_campaign, entry_key)
+
+
 func is_any_modal_open() -> bool:
 	return (
-		(party_modal != null and party_modal.visible)
+		(encyclopedia_modal != null and encyclopedia_modal.visible)
+		or (party_modal != null and party_modal.visible)
 		or (character_modal != null and character_modal.visible)
 		or (kingdom_modal != null and kingdom_modal.visible)
 		or (lord_dialogue_modal != null and lord_dialogue_modal.visible)
@@ -319,9 +327,9 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 
 	var can_up: bool = p.has_any_upgradable_troops(campaign.registry, campaign.rules, mods)
 	var has_h_pts: bool = p.has_any_hero_progression_pending(campaign.skill_data)
-	_btn_party.text = "⬆ 部队与升级! (P)" if can_up else "部队与行囊 (P)"
+	_btn_party.text = "↑ 部队 (P)" if can_up else "部队 (P)"
 	_btn_party.add_theme_color_override("font_color", Color(0.58, 0.96, 0.56) if can_up else UITheme.TEXT_MAIN)
-	_btn_character.text = "★ 技能加点! (C)" if has_h_pts else "角色技能 (C)"
+	_btn_character.text = "★ 角色 (C)" if has_h_pts else "角色 (C)"
 	_btn_character.add_theme_color_override("font_color", Color(0.58, 0.96, 0.56) if has_h_pts else UITheme.TEXT_MAIN)
 
 	# Bounty tracker badge
@@ -622,6 +630,15 @@ func _build_ui() -> void:
 	)
 	tut_layer.add_child(tutorial_panel)
 
+	var encyclopedia_layer: CanvasLayer = CanvasLayer.new()
+	encyclopedia_layer.name = "EncyclopediaLayer"
+	encyclopedia_layer.layer = 16
+	add_child(encyclopedia_layer)
+	encyclopedia_modal = CampaignEncyclopediaModal.new()
+	encyclopedia_modal.name = "Encyclopedia"
+	encyclopedia_modal.visibility_changed.connect(func() -> void: modal_state_changed.emit())
+	encyclopedia_layer.add_child(encyclopedia_modal)
+
 
 func _build_settlement_hover() -> void:
 	_settlement_hover = PanelContainer.new()
@@ -861,7 +878,7 @@ func _build_controls_hint_and_bounty() -> void:
 	_root.add_child(hint_panel)
 
 	var hlbl: Label = UITheme.make_label(
-		"右键：行军 / 进城 / 交谈 / 追击 / 助战  |  Alt+右键：敌前交涉  |  Ctrl+右键：强攻  |  滚轮：缩放  |  WASD：平移  |  Space：扎营  |  F：回中  |  H：提示",
+		"右键：行军 / 进城 / 交谈 / 追击 / 助战  |  Alt+右键：敌前交涉  |  Ctrl+右键：强攻  |  滚轮：缩放  |  WASD：平移  |  Space：扎营  |  F：回中  |  N：百科  |  H：提示",
 		11, UITheme.TEXT_DIM
 	)
 	hlbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -940,7 +957,7 @@ func _build_bottom_dock() -> void:
 	dock_vb.anchor_bottom = 1.0
 	dock_vb.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	dock_vb.offset_left = 14.0
-	dock_vb.offset_right = 820.0
+	dock_vb.offset_right = 784.0
 	dock_vb.offset_top = -174.0
 	dock_vb.offset_bottom = -14.0
 	dock_vb.alignment = BoxContainer.ALIGNMENT_END
@@ -982,47 +999,56 @@ func _build_bottom_dock() -> void:
 
 	# Action buttons row
 	var btn_hb: HBoxContainer = HBoxContainer.new()
-	btn_hb.add_theme_constant_override("separation", 8)
+	btn_hb.name = "CampaignActions"
+	btn_hb.add_theme_constant_override("separation", 6)
 	dock_vb.add_child(btn_hb)
 
-	_btn_party = UITheme.make_button("部队与行囊 (P)", Vector2(142.0, 38.0), 13)
+	_btn_party = UITheme.make_button("部队 (P)", Vector2(102.0, 38.0), 13)
 	_btn_party.pressed.connect(func() -> void: party_modal_requested.emit())
 	btn_hb.add_child(_btn_party)
 
-	_btn_character = UITheme.make_button("角色技能 (C)", Vector2(128.0, 38.0), 13)
+	_btn_character = UITheme.make_button("角色 (C)", Vector2(90.0, 38.0), 13)
 	_btn_character.pressed.connect(func() -> void: character_modal_requested.emit(""))
 	btn_hb.add_child(_btn_character)
 
-	var btn_kingdom: Button = UITheme.make_button("王国 (K)", Vector2(92.0, 38.0), 13)
+	var btn_kingdom: Button = UITheme.make_button("王国 (K)", Vector2(76.0, 38.0), 13)
 	btn_kingdom.tooltip_text = "六国战局、你的身份（雇佣兵/封臣）、俘虏的领主"
 	btn_kingdom.pressed.connect(func() -> void: kingdom_modal_requested.emit(CampaignKingdomModal.TAB_REALM))
 	btn_hb.add_child(btn_kingdom)
 
-	var btn_journal: Button = UITheme.make_button("任务 (J)", Vector2(92.0, 38.0), 13)
+	var btn_journal: Button = UITheme.make_button("任务 (J)", Vector2(76.0, 38.0), 13)
 	btn_journal.tooltip_text = "主线「空冕：护冕之路」与进行中的委托"
 	btn_journal.pressed.connect(func() -> void: kingdom_modal_requested.emit(CampaignKingdomModal.TAB_JOURNAL))
 	btn_hb.add_child(btn_journal)
 
-	var btn_focus: Button = UITheme.make_button("回中视角 (F)", Vector2(114.0, 38.0), 12)
+	var btn_encyclopedia: Button = UITheme.make_button("百科 (N)", Vector2(86.0, 38.0), 13)
+	btn_encyclopedia.name = "EncyclopediaButton"
+	btn_encyclopedia.tooltip_text = "查阅人物、王国、兵种与战役史料"
+	btn_encyclopedia.pressed.connect(func() -> void: encyclopedia_requested.emit(""))
+	btn_hb.add_child(btn_encyclopedia)
+
+	var btn_focus: Button = UITheme.make_button("回中 (F)", Vector2(78.0, 38.0), 12)
 	btn_focus.pressed.connect(func() -> void: focus_player_requested.emit())
 	btn_hb.add_child(btn_focus)
 
-	var btn_save: Button = UITheme.make_button("保存 (F5)", Vector2(102.0, 38.0), 12)
+	var btn_save: Button = UITheme.make_button("保存 (F5)", Vector2(88.0, 38.0), 12)
 	btn_save.pressed.connect(func() -> void: save_requested.emit())
 	btn_hb.add_child(btn_save)
 
-	_btn_tutorial = UITheme.make_button("教程", Vector2(82.0, 38.0), 12)
+	_btn_tutorial = UITheme.make_button("教程", Vector2(62.0, 38.0), 12)
 	_btn_tutorial.tooltip_text = "开启或关闭大世界战役新手实操指引"
 	_btn_tutorial.pressed.connect(func() -> void: tutorial_toggle_requested.emit())
 	btn_hb.add_child(_btn_tutorial)
 
-	var btn_menu: Button = UITheme.make_button("返回主菜单", Vector2(112.0, 38.0), 12)
+	var btn_menu: Button = UITheme.make_button("菜单", Vector2(58.0, 38.0), 12)
+	btn_menu.tooltip_text = "返回主菜单"
 	btn_menu.pressed.connect(func() -> void: main_menu_requested.emit())
 	btn_hb.add_child(btn_menu)
 
 
 func _build_minimap_panel() -> void:
 	var panel: PanelContainer = PanelContainer.new()
+	panel.name = "CampaignMinimapPanel"
 	panel.anchor_left = 1.0
 	panel.anchor_right = 1.0
 	panel.anchor_top = 1.0
