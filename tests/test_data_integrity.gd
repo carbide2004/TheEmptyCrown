@@ -263,10 +263,24 @@ func _validate_battle_templates() -> void:
 		var objectives: Array = template.get("objectives", []) as Array
 		if objectives.is_empty():
 			_add_error("Missing capture objective in %s." % template_id)
+		var wall_count: int = 0
+		var capture_count: int = 0
 		for objective: Dictionary in objectives:
+			if objective.get("kind", "") == "capture":
+				capture_count += 1
+			elif objective.get("kind", "") == "wall":
+				wall_count += 1
 			for field: String in ["radius", "hold_seconds", "decay_seconds"]:
 				if float(objective.get(field, 0.0)) <= 0.0:
 					_add_error("Invalid objective %s in %s." % [field, template_id])
+		if capture_count != 1 or int(template.get("max_defenders", 0)) <= 0:
+			_add_error("Template %s needs a single final objective and a positive defender cap." % template_id)
+		if (template.get("settlement_kinds", []) as Array).has("town"):
+			if wall_count < 2 or ladders.size() < 6 or not bool(gate.get("breachable", false)):
+				_add_error("Town %s needs two wall sections, six ladders, and a breachable gate." % template_id)
+			for field: String in ["hp", "attack_radius", "damage_per_infantry_second"]:
+				if float(gate.get(field, 0.0)) <= 0.0:
+					_add_error("Invalid town gate field %s in %s." % [field, template_id])
 		var deploy: Dictionary = _extract_subdict(template, "deploy", path)
 		for side: String in ["attacker", "defender"]:
 			var side_slots: Dictionary = _extract_subdict(deploy, side, path)

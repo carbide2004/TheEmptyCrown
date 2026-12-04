@@ -25,6 +25,7 @@ var _att_secondary: Color = DEFAULT_ATT_SECONDARY
 
 var _stone_mat: StandardMaterial3D
 var _stone_dark_mat: StandardMaterial3D
+var _outer_mat: StandardMaterial3D
 var _timber_mat: StandardMaterial3D
 var _gate_wood_mat: StandardMaterial3D
 var _iron_mat: StandardMaterial3D
@@ -43,6 +44,8 @@ var _courtyard_y: float = 5.5
 # Animated castle components
 var _tower_pennants: Array[Node3D] = []
 
+var _gate_doors: Node3D
+var _wall_posts: Array[Label3D] = []
 var _keep_flag_pivot: Node3D
 var _keep_flag_mat: StandardMaterial3D
 var _keep_ring_mesh: MeshInstance3D
@@ -67,7 +70,8 @@ func build_castle(
 	att_primary: Color = DEFAULT_ATT_PRIMARY,
 	att_secondary: Color = DEFAULT_ATT_SECONDARY,
 	def_primary: Color = DEFAULT_DEF_PRIMARY,
-	def_secondary: Color = DEFAULT_DEF_SECONDARY
+	def_secondary: Color = DEFAULT_DEF_SECONDARY,
+	defender_id: String = ""
 ) -> void:
 	for child in get_children():
 		child.queue_free()
@@ -77,6 +81,7 @@ func build_castle(
 	_def_primary = def_primary
 	_def_secondary = def_secondary
 	_tower_pennants.clear()
+	_wall_posts.clear()
 	_engine_visuals.clear()
 	_last_keep_text = ""
 	_anim_time = 0.0
@@ -85,6 +90,12 @@ func build_castle(
 	_courtyard_y = siege.courtyard_y
 
 	_init_materials_and_assets()
+	var palette: Dictionary = siege.props.get("faction_stone_tints", {}) as Dictionary
+	if palette.has(defender_id):
+		var faction_tint: Color = Color(String(palette[defender_id]))
+		_stone_mat.albedo_color *= faction_tint
+		_stone_dark_mat.albedo_color *= faction_tint
+	_outer_mat = _timber_mat if siege.wall_surface == "timber" else _stone_mat
 
 	var wall_top: float = siege.wall_top_y + 0.04
 	var court_y: float = siege.courtyard_y
@@ -101,7 +112,7 @@ func build_castle(
 		var inside: float = gate_x + side * gate_edge
 		var outer: float = side * siege.wall_half_width
 		_add_stone_box("FrontWall" + wall_name, Vector3((inside + outer) * 0.5, wall_y, siege.wall_center_z),
-			Vector3(absf(outer - inside), wall_height, wall_depth), _stone_mat, true)
+			Vector3(absf(outer - inside), wall_height, wall_depth), _outer_mat, true)
 		var deck_inner: float = gate_x + side * (siege.gate_half_width + 2.5)
 		var deck_outer: float = outer - side * 3.5
 		_add_stone_box(wall_name + "WallTimberDeck", Vector3((deck_inner + deck_outer) * 0.5, wall_top + 0.03, siege.wall_center_z - 0.2),
@@ -111,7 +122,7 @@ func build_castle(
 	var arch_bot: float = siege.wall_top_y - 0.3
 	var arch_top: float = wall_top + 1.55
 	_add_stone_box("GatehouseLintel", Vector3(gate_x, (arch_bot + arch_top) * 0.5, siege.wall_center_z),
-		Vector3(siege.gate_half_width * 2.0 + 0.6, arch_top - arch_bot, wall_depth + 0.4), _stone_mat, true)
+		Vector3(siege.gate_half_width * 2.0 + 0.6, arch_top - arch_bot, wall_depth + 0.4), _outer_mat, true)
 	_add_stone_box("GatehouseArchTrim", Vector3(gate_x, arch_bot + 0.22, siege.wall_front_z + 0.15),
 		Vector3(gate_edge * 2.0 + 0.6, 0.55, 0.55), _stone_dark_mat, false)
 
@@ -131,10 +142,10 @@ func build_castle(
 	var side_x: float = (siege.side_wall_inner_x + siege.side_wall_outer_x) * 0.5
 	var side_z: float = (siege.rear_wall_back_z + siege.wall_center_z) * 0.5
 	var side_size: Vector3 = Vector3(siege.side_wall_outer_x - siege.side_wall_inner_x, wall_height, siege.wall_center_z - siege.rear_wall_back_z)
-	_add_stone_box("WestCurtainWall", Vector3(-side_x, wall_y, side_z), side_size, _stone_mat, true)
-	_add_stone_box("EastCurtainWall", Vector3(side_x, wall_y, side_z), side_size, _stone_mat, true)
+	_add_stone_box("WestCurtainWall", Vector3(-side_x, wall_y, side_z), side_size, _outer_mat, true)
+	_add_stone_box("EastCurtainWall", Vector3(side_x, wall_y, side_z), side_size, _outer_mat, true)
 	_add_stone_box("RearCurtainWall", Vector3(0.0, wall_y, siege.rear_wall_z),
-		Vector3(2.0 * siege.side_wall_outer_x, wall_height, siege.rear_wall_front_z - siege.rear_wall_back_z), _stone_mat, true)
+		Vector3(2.0 * siege.side_wall_outer_x, wall_height, siege.rear_wall_front_z - siege.rear_wall_back_z), _outer_mat, true)
 
 	var mz: float = siege.rear_wall_back_z + 3.5
 	var side_merlon_x: float = siege.side_wall_outer_x - 0.35
@@ -168,6 +179,19 @@ func build_castle(
 		siege.ramp_inner_z, siege.wall_back_z, court_y, wall_top)
 	_build_sealed_main_gate(siege, court_y)
 	_build_keep_capture_objective(siege, court_y)
+	for zone: Dictionary in siege.wall_objectives:
+		var pos: Vector2 = zone["center"] as Vector2
+		var label: Label3D = Label3D.new()
+		label.position = Vector3(pos.x, wall_top + 4.8, pos.y)
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.no_depth_test = true
+		label.font_size = 41
+		label.outline_size = 12
+		label.fixed_size = true
+		label.pixel_size = 0.00045
+		label.modulate = Color(1.0, 0.80, 0.45)
+		add_child(label)
+		_wall_posts.append(label)
 	_build_courtyard_houses(siege.props["houses"] as Array, court_y)
 	_build_siege_camp_props(siege.props, terrain)
 
@@ -204,6 +228,14 @@ func sync_from_layout(siege: SiegeLayout, delta: float) -> void:
 	if siege == null:
 		return
 	_anim_time += delta
+	if _gate_doors != null:
+		_gate_doors.visible = not siege.is_gate_breached()
+	for i in range(_wall_posts.size()):
+		_wall_posts[i].visible = not siege.wall_taken and not labels_hidden
+		var section: String = String(siege.wall_objectives[i]["name_zh"])
+		_wall_posts[i].text = "%s %d%%" % [section, roundi(siege.wall_capture_progress[i] * 100.0)]
+	if _keep_ring_mesh != null:
+		_keep_ring_mesh.visible = siege.can_capture_keep() and not labels_hidden
 
 	# 1. Fluttering Watchtower Pennants
 	for i in range(_tower_pennants.size()):
@@ -239,7 +271,14 @@ func sync_from_layout(siege: SiegeLayout, delta: float) -> void:
 		_keep_ring_mesh.scale = Vector3(r_pulse, 0.32, r_pulse)
 
 	var pct: int = int(round(prog * 100.0))
-	var keep_txt: String = "主堡争夺中 %d%%" % pct if siege.capture_contested else ("主堡已占领!" if pct >= 100 else "主堡旗帜 %d%%" % pct)
+	var label_name: String = siege.objective_name_zh
+	var keep_txt: String = "%s旗帜 %d%%" % [label_name, pct]
+	if not siege.can_capture_keep():
+		keep_txt = "市集 · 先夺取城墙"
+	elif siege.capture_contested:
+		keep_txt = "%s争夺中 %d%%" % [label_name, pct]
+	elif pct >= 100:
+		keep_txt = "%s已占领!" % label_name
 	if keep_txt != _last_keep_text and _keep_label != null:
 		_last_keep_text = keep_txt
 		_keep_label.text = keep_txt
@@ -438,7 +477,7 @@ func _build_watchtower(
 	is_gate_tower: bool
 ) -> void:
 	# Main stone shaft
-	_add_stone_box(node_name, Vector3(pos_xz.x, 0.5 * (base_y + top_y), pos_xz.z), Vector3(footprint.x, top_y - base_y, footprint.y), _stone_mat, true)
+	_add_stone_box(node_name, Vector3(pos_xz.x, 0.5 * (base_y + top_y), pos_xz.z), Vector3(footprint.x, top_y - base_y, footprint.y), _outer_mat, true)
 	# Overhanging stone parapet cornice cap
 	var cap_w: float = footprint.x + 0.75
 	var cap_d: float = footprint.y + 0.75
@@ -514,7 +553,7 @@ func _build_merlons_multimesh(transforms: Array[Transform3D]) -> void:
 	var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
 	mmi.name = "CastleMerlonsMultiMesh"
 	mmi.multimesh = mm
-	mmi.material_override = _stone_mat
+	mmi.material_override = _outer_mat
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mmi)
 
@@ -575,6 +614,7 @@ func _build_sealed_main_gate(siege: SiegeLayout, court_y: float) -> void:
 	gate_root.name = "SealedMainGate"
 	gate_root.position = Vector3(siege.gate_pos.x, court_y, siege.gate_pos.y)
 	add_child(gate_root)
+	_gate_doors = gate_root
 
 	var door_w: float = siege.gate_passage_half_width + 0.12
 	var door_h: float = siege.wall_top_y - court_y - 0.28
@@ -704,7 +744,7 @@ func _build_keep_capture_objective(siege: SiegeLayout, court_y: float) -> void:
 	_keep_label.modulate = Color(0.76, 0.94, 0.80)
 	_keep_label.pixel_size = 0.014
 	_keep_label.position = Vector3(fp.x, _keep_flag_base_y + pole_h + 1.4, fp.y)
-	_keep_label.text = "主堡旗帜 0%"
+	_keep_label.text = "%s旗帜 0%%" % siege.objective_name_zh
 	_last_keep_text = _keep_label.text
 	add_child(_keep_label)
 	_keep_label.visible = not labels_hidden

@@ -1516,7 +1516,7 @@ func _step_siege_systems(dt: float) -> void:
 	if siege_layout == null:
 		return
 
-	# Step all 4 Assault Ladders
+	# Step the assault ladders
 	for eng in siege_engines:
 		eng.hit_flash = maxf(0.0, eng.hit_flash - dt * 4.5)
 		if not eng.alive:
@@ -1527,6 +1527,24 @@ func _step_siege_systems(dt: float) -> void:
 
 	# Sync live raised ladder access corridors into SiegeLayout
 	siege_layout.sync_engine_access(siege_engines)
+	if siege_layout.gate_hp > 0.0:
+		_step_siege_gate(dt)
+
+
+func _step_siege_gate(dt: float) -> void:
+	var radius_sq: float = siege_layout.gate_attack_radius * siege_layout.gate_attack_radius
+	var gate: Vector2 = siege_layout.gate_pos
+	var attackers: int = 0
+	for soldier: SoldierSim in all_soldiers:
+		if soldier.team == 0 and soldier.alive and not soldier.exited_map and not soldier.routing and not soldier.mounted \
+				and soldier.stun_timer <= 0.0 and soldier.pos.y > siege_layout.wall_front_z \
+				and soldier.pos.distance_squared_to(gate) < radius_sq:
+			attackers += 1
+	if attackers == 0:
+		return
+	siege_layout.gate_hp = maxf(0.0, siege_layout.gate_hp - float(attackers) * siege_layout.gate_damage_per_infantry_second * dt)
+	if siege_layout.is_gate_breached():
+		push_event(recent_siege_events, {"type": "gate_breached", "pos": Vector3(gate.x, siege_layout.courtyard_y, gate.y), "team": 0})
 
 
 func _step_ladder_engine(eng: SiegeEngineSim, dt: float) -> void:
@@ -1595,6 +1613,9 @@ func _step_ladder_engine(eng: SiegeEngineSim, dt: float) -> void:
 func _step_siege_capture(dt: float) -> void:
 	if siege_layout == null:
 		return
+	if not siege_layout.can_capture_keep():
+		_step_wall_capture(dt)
+		return
 	var r2: float = siege_layout.capture_radius * siege_layout.capture_radius
 	var flag_p: Vector2 = siege_layout.flag_pos
 	var att_n: int = 0
@@ -1619,6 +1640,33 @@ func _step_siege_capture(dt: float) -> void:
 		siege_layout.capture_progress = maxf(0.0, siege_layout.capture_progress - dt / siege_layout.capture_decay_seconds)
 
 
+func _step_wall_capture(dt: float) -> void:
+	for i in range(siege_layout.wall_objectives.size()):
+		var objective: Dictionary = siege_layout.wall_objectives[i]
+		var center: Vector2 = objective["center"] as Vector2
+		var radius_sq: float = pow(float(objective["radius"]), 2.0)
+		var attackers: int = 0
+		var defenders: int = 0
+		for soldier: SoldierSim in all_soldiers:
+			if not soldier.alive or soldier.exited_map or soldier.routing or not siege_layout.is_on_rampart(soldier.pos):
+				continue
+			if soldier.pos.distance_squared_to(center) <= radius_sq:
+				if soldier.team == 0:
+					attackers += 1
+				elif soldier.team == 1:
+					defenders += 1
+		var hold: float = siege_layout.wall_capture_progress[i]
+		if attackers > defenders:
+			hold = minf(1.0, hold + dt / float(objective["hold_seconds"]))
+		else:
+			hold = maxf(0.0, hold - dt / float(objective["decay_seconds"]))
+		siege_layout.wall_capture_progress[i] = hold
+		if hold >= 1.0:
+			siege_layout.wall_taken = true
+			push_event(recent_siege_events, {"type": "wall_taken", "pos": Vector3(center.x, siege_layout.wall_top_y, center.y), "team": 0})
+			return
+
+
 func _check_battle_end() -> void:
 	if hold_battle_end:
 		return
@@ -1632,6 +1680,12 @@ func _check_battle_end() -> void:
 		battle_over = true
 		winner_team = -1
 	elif t1_fighting <= 0:
+		# The city remains contested until its objective falls. An all-mounted warband
+		# cannot claim a wall walk and wins on eliminating the garrison instead.
+		if siege_layout != null and siege_layout.has_wall_stage():
+			for squad: SquadSim in squads:
+				if squad.team == 0 and not squad.is_mounted() and squad.get_fighting_count() > 0:
+					return
 		battle_over = true
 		winner_team = 0
 	elif t0_fighting <= 0:

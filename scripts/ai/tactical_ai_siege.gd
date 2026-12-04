@@ -11,6 +11,10 @@ static func update_defense(ai: Variant, world: Variant, intel: AITacticalIntel, 
 	var form_skill: int = int(profile.get("formation_skill", 2))
 	var focus_skill: int = int(profile.get("ranged_focus_fire", 2))
 
+	if siege.has_wall_stage() and siege.wall_taken:
+		_defend_market(ai, intel, siege)
+		return
+
 	# Classify attacker threats across Courtyard, West Rampart/Ladders, and East Rampart/Ladders
 	var courtyard_enemies: Array[SquadSim] = []
 	var west_wall_enemies: Array[SquadSim] = []
@@ -181,6 +185,18 @@ static func update_defense(ai: Variant, world: Variant, intel: AITacticalIntel, 
 		_ensure_keep_guard(world, intel, siege, courtyard_enemies)
 
 
+static func _defend_market(ai: Variant, intel: AITacticalIntel, siege: SiegeLayout) -> void:
+	for i in range(intel.own_all.size()):
+		var squad: SquadSim = intel.own_all[i]
+		var pos: Vector2 = squad.get_centroid()
+		var enemy: SquadSim = intel.find_nearest_squad(pos, intel.enemy_all)
+		if siege.is_inside_courtyard(pos) and siege.is_inside_courtyard(enemy.get_centroid()) and pos.distance_to(enemy.get_centroid()) < 12.0:
+			squad.issue_attack(enemy.id, false)
+		else:
+			var post: Vector2 = siege.flag_pos + Vector2((float(i % 3) - 1.0) * 6.0, -float(i / 3) * 3.0)
+			ai.move_or_hold(squad, post, Vector2.DOWN, 3.0, true)
+
+
 static func _ensure_keep_guard(world: Variant, intel: AITacticalIntel, siege: SiegeLayout, intruders: Array[SquadSim]) -> void:
 	var threat_r: float = siege.capture_radius + 10.0
 	var threat: SquadSim = null
@@ -212,6 +228,28 @@ static func _ensure_keep_guard(world: Variant, intel: AITacticalIntel, siege: Si
 		return
 	var dest: Vector2 = siege.flag_pos + (threat.get_centroid() - siege.flag_pos).normalized() * 2.5
 	best.issue_move(dest, (threat.get_centroid() - dest).normalized())
+
+
+static func capture_empty_town(world: Variant, intel: AITacticalIntel, siege: SiegeLayout) -> void:
+	for squad: SquadSim in intel.own_all:
+		if not siege.can_capture_keep():
+			if squad.is_mounted():
+				continue
+			if not siege.is_any_ladder_raised():
+				var nearest: SiegeEngineSim = null
+				var best_distance: float = INF
+				for engine: SiegeEngineSim in world.siege_engines:
+					if engine.alive and engine.kind == SiegeEngineSim.Kind.LADDER:
+						var distance: float = squad.get_centroid().distance_squared_to(engine.pos)
+						if distance < best_distance:
+							best_distance = distance
+							nearest = engine
+				if nearest != null:
+					world.command_squad_to_engine(squad.id, nearest.id)
+			else:
+				squad.issue_move(siege.get_wall_post(squad.get_centroid().x), Vector2.UP)
+		else:
+			squad.issue_move(siege.flag_pos, Vector2.UP)
 
 
 static func update_assault(ai: Variant, world: Variant, intel: AITacticalIntel, profile: Dictionary) -> void:
@@ -286,7 +324,13 @@ static func update_assault(ai: Variant, world: Variant, intel: AITacticalIntel, 
 		ai.move_or_hold(hasq, desired_h, face_e if face_e.length_squared() > 0.001 else Vector2(0.0, -1.0), 4.0, false)
 
 	for csq in intel.own_cavalry:
-		ai.move_or_hold(csq, csq.get_centroid(), Vector2(0.0, -1.0), 4.0, false)
+		var pos: Vector2 = csq.get_centroid()
+		if siege.is_gate_breached() and not siege.is_inside_courtyard(pos):
+			csq.issue_move(siege.flag_pos, Vector2.UP)
+		elif siege.is_gate_breached():
+			csq.issue_attack(intel.find_nearest_squad(pos, intel.enemy_all).id, true)
+		else:
+			ai.move_or_hold(csq, pos, Vector2.UP, 4.0, false)
 
 	# 3. Infantry & Pikes: Ladder Assault -> Rampart Clearance -> Courtyard Keep Capture
 	var m_idx: int = 0
@@ -295,6 +339,11 @@ static func update_assault(ai: Variant, world: Variant, intel: AITacticalIntel, 
 			m_idx += 1
 			continue
 		var mpos: Vector2 = msq.get_centroid()
+		if m_idx == 0 and melee_squads.size() > 1 and siege.gate_hp > 0.0 and mpos.y > siege.wall_front_z and not siege.is_climbing_ladder(mpos):
+			msq.issue_move(siege.get_gate_attack_pos(), Vector2.UP)
+			m_idx += 1
+			continue
+		var objective: Vector2 = siege.flag_pos if siege.can_capture_keep() else siege.get_wall_post(mpos.x)
 		if form_skill >= 2 and msq.get_effective_shield_block() >= 0.35 and mpos.y > siege.wall_front_z + 1.0:
 			# Raise shield wall while approaching through defender crossbow volleys!
 			ai.ensure_formation(msq, world, "shield_wall")
@@ -306,7 +355,7 @@ static func update_assault(ai: Variant, world: Variant, intel: AITacticalIntel, 
 			if mpos.distance_to(tgt.get_centroid()) < 14.0 and siege.is_inside_courtyard(tgt.get_centroid()):
 				msq.issue_attack(tgt.id, false)
 			else:
-				msq.issue_move(siege.flag_pos, Vector2(0.0, -1.0))
+				msq.issue_move(objective, Vector2.UP)
 			m_idx += 1
 			continue
 
@@ -318,7 +367,7 @@ static func update_assault(ai: Variant, world: Variant, intel: AITacticalIntel, 
 			if not dive_flag and siege.is_on_rampart(tpos) and ((mpos.x - siege.gate_pos.x) * (tpos.x - siege.gate_pos.x) > 0.0) and mpos.distance_to(tpos) < 16.0:
 				msq.issue_attack(tgt.id, false)
 			else:
-				msq.issue_move(siege.flag_pos, Vector2(0.0, -1.0))
+				msq.issue_move(objective, Vector2.UP)
 			m_idx += 1
 			continue
 
@@ -328,14 +377,14 @@ static func update_assault(ai: Variant, world: Variant, intel: AITacticalIntel, 
 			if not siege.is_any_ladder_raised():
 				world.command_squad_to_engine(msq.id, all_ladders[0].id)
 			else:
-				msq.issue_move(siege.flag_pos, Vector2(0.0, -1.0))
+				msq.issue_move(objective, Vector2.UP)
 		elif siege_skill >= 3 and all_ladders.size() == siege.ladder_xs.size():
 			# Tier 4–5 spread the first wave across the full ladder line.
 			var target_lad: SiegeEngineSim = all_ladders[m_idx % all_ladders.size()]
 			if not target_lad.is_ladder_raised():
 				world.command_squad_to_engine(msq.id, target_lad.id)
 			else:
-				msq.issue_move(siege.flag_pos, Vector2(0.0, -1.0))
+				msq.issue_move(objective, Vector2.UP)
 		else:
 			var go_west: bool = mpos.x < siege.gate_pos.x
 			var wing_lads: Array[SiegeEngineSim] = west_ladders if go_west else east_ladders
@@ -353,7 +402,7 @@ static func update_assault(ai: Variant, world: Variant, intel: AITacticalIntel, 
 						best_lad = wing_lads[i]
 				world.command_squad_to_engine(msq.id, best_lad.id)
 			else:
-				msq.issue_move(siege.flag_pos, Vector2(0.0, -1.0))
+				msq.issue_move(objective, Vector2.UP)
 		m_idx += 1
 
 

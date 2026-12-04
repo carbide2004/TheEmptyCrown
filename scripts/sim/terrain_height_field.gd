@@ -354,6 +354,18 @@ func river_center_z(x: float) -> float:
 	return _river_z_offset + 5.2 * sin(x * 0.042 + _phase_a) + 2.0 * cos(x * 0.092 + _phase_b)
 
 
+func has_side_river() -> bool:
+	return siege_layout != null and siege_layout.side_river_x != 0.0
+
+
+func river_center_x(z: float) -> float:
+	return siege_layout.side_river_x + 1.8 * sin(z * 0.075 + _phase_a)
+
+
+func distance_to_river(x: float, z: float) -> float:
+	return absf(x - river_center_x(z)) if has_side_river() else absf(z - river_center_z(x))
+
+
 func get_water_level() -> float:
 	return WATER_LEVEL
 
@@ -361,7 +373,7 @@ func get_water_level() -> float:
 func is_in_water(x: float, z: float) -> bool:
 	if params == null or not params.has_river:
 		return false
-	if siege_layout != null and z < siege_layout.approach_min_z - 3.0:
+	if siege_layout != null and not has_side_river() and z < siege_layout.approach_min_z - 3.0:
 		return false
 	return get_height(x, z) < (WATER_LEVEL - 0.04)
 
@@ -502,7 +514,7 @@ func _generate_forest_zones() -> void:
 
 
 func _is_blocked_for_forest_zone(x: float, z: float, is_siege: bool) -> bool:
-	if params != null and params.has_river and absf(z - river_center_z(x)) < 9.5:
+	if params != null and params.has_river and distance_to_river(x, z) < 9.5:
 		return true
 	if is_siege:
 		if siege_layout.is_in_prop_exclusion(x, z, 2.0):
@@ -600,9 +612,8 @@ func _eval_height_exact(x: float, z: float) -> float:
 	var h: float = h_hills + h_valley + undul_1 + undul_2 + undul_3 + edge_rise
 
 	# 7. Optional Fordable Valley River carving (~8m wide shallow riverbed at WATER_LEVEL = -1.6m)
-	if params != null and params.has_river:
-		var r_z: float = river_center_z(x)
-		var dist_river: float = absf(z - r_z)
+	if params != null and params.has_river and not has_side_river():
+		var dist_river: float = distance_to_river(x, z)
 		if dist_river < 8.5:
 			var bank_t: float = clampf((dist_river - 2.4) / 4.6, 0.0, 1.0)
 			bank_t = bank_t * bank_t * (3.0 - 2.0 * bank_t)
@@ -612,6 +623,9 @@ func _eval_height_exact(x: float, z: float) -> float:
 	# 8. Siege fortress plateau, elevated battlements, gate causeway, and assault ramps
 	if siege_layout != null:
 		h = siege_layout.get_height_override(x, z, h)
+		if has_side_river() and params.has_river:
+			var bank: float = smoothstep(2.0, 7.8, distance_to_river(x, z))
+			h = lerpf(WATER_LEVEL - 1.2, h, bank)
 
 	return h
 

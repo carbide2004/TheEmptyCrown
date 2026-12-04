@@ -91,6 +91,7 @@ var _last_ai_takeover_tier: int = -1
 # Siege mode compact status bar (shown only when world.siege_layout != null)
 var _siege_bar_anchor: CenterContainer
 var _lbl_ladders_count: Label
+var _lbl_gate: Label
 var _lbl_keep_cap: Label
 var _bar_keep_cap: ProgressBar
 var _last_siege_texts: Dictionary = {}
@@ -497,10 +498,21 @@ func _refresh_siege_bar(world: BattleWorld) -> void:
 	var raised_cnt: int = siege.ladders_raised_count
 	_set_siege_label("ladders", _lbl_ladders_count, "已架云梯: %d / %d" % [raised_cnt, siege.ladder_xs.size()], Color(1.0, 0.86, 0.36) if raised_cnt > 0 else COLOR_TEXT_MAIN)
 
-	var cap_pct: int = int(round(siege.capture_progress * 100.0))
-	var keep_txt: String = "主堡争夺: %d%%" % cap_pct if siege.capture_contested else "主堡占领: %d%%" % cap_pct
-	_set_siege_label("keep", _lbl_keep_cap, keep_txt, Color(1.0, 0.78, 0.32) if (siege.capture_contested or cap_pct >= 50) else COLOR_BORDER_GOLD)
-	_bar_keep_cap.value = siege.capture_progress * 100.0
+	var progress: float = siege.capture_progress
+	var title: String = siege.objective_name_zh + ("争夺" if siege.capture_contested else "占领")
+	if not siege.can_capture_keep():
+		progress = float(siege.wall_capture_progress.max())
+		title = "城墙夺取"
+	var cap_pct: int = roundi(progress * 100.0)
+	_set_siege_label("keep", _lbl_keep_cap, "%s: %d%%" % [title, cap_pct],
+		Color(1.0, 0.78, 0.32) if (siege.capture_contested or cap_pct >= 50) else COLOR_BORDER_GOLD)
+	_bar_keep_cap.value = progress * 100.0
+
+	_lbl_gate.visible = siege.gate_max_hp > 0.0
+	if _lbl_gate.visible:
+		var gate_pct: int = ceili(siege.gate_hp / siege.gate_max_hp * 100.0)
+		var gate_text: String = "城门已破" if siege.is_gate_breached() else "城门 %d%% · 步兵靠近破门" % gate_pct
+		_set_siege_label("gate", _lbl_gate, gate_text, COLOR_BORDER_GOLD)
 
 
 func _refresh_action_bar(world: BattleWorld, selected_ids: Array[int]) -> void:
@@ -987,6 +999,9 @@ func _build_siege_status_bar() -> void:
 	_bar_keep_cap.custom_minimum_size = Vector2(110.0, 10.0)
 	_bar_keep_cap.value = 0.0
 	hb.add_child(_bar_keep_cap)
+	_lbl_gate = _make_label("", 13, COLOR_BORDER_GOLD)
+	_lbl_gate.visible = false
+	hb.add_child(_lbl_gate)
 
 
 func _set_siege_label(key: String, lbl: Label, text: String, col: Color) -> void:

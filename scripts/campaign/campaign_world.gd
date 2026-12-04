@@ -233,6 +233,8 @@ func start_new_campaign(
 	garrison.init_garrisons(self)
 
 	terrain.configure(campaign_data.get("map_bounds", {}) as Dictionary, pad_positions)
+	for s: CampaignSettlement in settlements:
+		s.resolve_battle_template(terrain)
 
 	# Generate initial mercenary bounty at each town & populate unique tavern NPC companions
 	for s in settlements:

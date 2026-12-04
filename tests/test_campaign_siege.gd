@@ -91,7 +91,7 @@ func _test_assault() -> void:
 	stationed.target_settlement_id = target.id
 	stationed.rest_timer_hours = 12.0
 	stationed.ai_state = "rest"
-	var cap: int = int(world.rules["siege"]["max_assault_defenders"])
+	var cap: int = int(SiegeLayout.get_template(target.battle_template)["max_defenders"])
 	var opener: Dictionary = world.sieges.start(world, target.id)
 	if not bool(opener.get("ok", false)):
 		_check(false, "Assault fixture siege starts: %s" % str(opener))

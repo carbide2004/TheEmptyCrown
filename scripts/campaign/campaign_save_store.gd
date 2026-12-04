@@ -288,6 +288,14 @@ static func deserialize_world(
 		if not saved_garrisons.has(s.id):
 			world.garrison.init_garrison(world, s)
 	world.terrain.configure(world.campaign_data.get("map_bounds", {}) as Dictionary, pads)
+	var authored_templates: Dictionary = {}
+	for spec: Dictionary in canon_s_specs:
+		if spec.has("battle_template"):
+			authored_templates[String(spec["id"])] = String(spec["battle_template"])
+	for s: CampaignSettlement in world.settlements:
+		if s.battle_template.is_empty():
+			s.battle_template = String(authored_templates.get(s.id, ""))
+			s.resolve_battle_template(world.terrain)
 
 	var p_dict: Dictionary = d.get("player", {}) as Dictionary
 	if p_dict.is_empty():

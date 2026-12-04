@@ -346,7 +346,9 @@ func get_assault_preview(world: CampaignWorld, siege_id: String) -> Dictionary:
 	preview["defender_strength"] = float(defense["strength"]) * auto_resolve_defender_mult(world)
 	preview["ally_count"] = ally_count
 	preview["ally_strength"] = ally_strength
-	preview["terrain_zh"] = "城墙 · 云梯登城 · 夺取内院"
+	var template: Dictionary = SiegeLayout.get_template(fort.battle_template)
+	preview["terrain_zh"] = "%s · %s" % [String(template.get("name_zh", "城堡")),
+		"夺取城墙 → 攻占市集；亦可派步兵破门" if fort.kind == "town" else "云梯登城 → 夺取主堡"]
 	preview["defender_intel_zh"] = world.garrison.intel_text(world, fort)
 	return preview
 
@@ -387,7 +389,7 @@ func prepare_assault(
 
 func _build_assault_setup(world: CampaignWorld, siege: Dictionary, fort: CampaignSettlement, entries: Array[Dictionary],
 	defense: Dictionary, bonuses: Dictionary, commander_id: String = "") -> BattleSetup:
-	var params: BattleSceneParams = BattleSceneParams.create_siege_default(maxi(1, fort.id.hash() & 0x7fffffff))
+	var params: BattleSceneParams = BattleSceneParams.create_for_settlement(fort, world.terrain)
 	world._apply_commander_ai_takeover_to_params(params, commander_id)
 	var setup: BattleSetup = BattleSetup.create_campaign_battle(
 		world.registry, params, String(siege["attacker_faction"]), entries,
@@ -521,7 +523,8 @@ func _build_defenders(world: CampaignWorld, fort: CampaignSettlement) -> Diction
 	var total: int = 0
 	for entry in roster:
 		total += int(entry["count"])
-	var count: int = mini(total, int(_rules(world)["max_assault_defenders"]))
+	var template: Dictionary = SiegeLayout.get_template(fort.battle_template)
+	var count: int = mini(total, int(template.get("max_defenders", _rules(world)["max_assault_defenders"])))
 	var scale: float = float(count) / float(maxi(1, total))
 	var running: int = 0
 	var deployed: int = 0
@@ -682,7 +685,8 @@ func _create_record(world: CampaignWorld, fort: CampaignSettlement, attacker: St
 	var siege: Dictionary = {
 		"id": id, "settlement_id": fort.id, "attacker_faction": attacker, "defender_faction": fort.faction_id,
 		"attacker_party_ids": attackers.duplicate(), "started_hour": world.campaign_hours,
-		"prep_hours_required": float((_rules(world)["prep_hours"] as Dictionary)[fort.kind]),
+		"prep_hours_required": float((_rules(world)["prep_hours"] as Dictionary)[fort.kind]) \
+			* float(SiegeLayout.get_template(fort.battle_template).get("prep_hours_mult", 1.0)),
 		"prep_progress": 0.0, "state": state, "relief_party_id": "", "relief_battle_id": "",
 	}
 	_records[id] = siege

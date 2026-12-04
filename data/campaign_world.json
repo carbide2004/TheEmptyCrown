@@ -515,6 +515,7 @@
     },
     {
       "id": "greystone_city",
+      "battle_template": "town_walled_river",
       "name_zh": "格雷石城",
       "name_en": "Greystone",
       "kind": "town",

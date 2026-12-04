@@ -22,22 +22,10 @@
       "breachable": false
     },
     "ladders": [
-      {
-        "x": -23,
-        "name_zh": "西云梯·左"
-      },
-      {
-        "x": -17,
-        "name_zh": "西云梯·右"
-      },
-      {
-        "x": 17,
-        "name_zh": "东云梯·左"
-      },
-      {
-        "x": 23,
-        "name_zh": "东云梯·右"
-      }
+      {"x": -23, "name_zh": "西云梯·左"},
+      {"x": -17, "name_zh": "西云梯·右"},
+      {"x": 17, "name_zh": "东云梯·左"},
+      {"x": 23, "name_zh": "东云梯·右"}
     ],
     "ladder_access": {
       "start_z": -12.0,
@@ -46,25 +34,12 @@
       "hp": 600.0
     },
     "inner_stairs": [
-      {
-        "x_min": -24.5,
-        "x_max": -15.5
-      },
-      {
-        "x_min": 15.5,
-        "x_max": 24.5
-      }
+      {"x_min": -24.5, "x_max": -15.5},
+      {"x_min": 15.5, "x_max": 24.5}
     ],
     "stair_inner_z": -28.0,
     "objectives": [
-      {
-        "id": "keep",
-        "kind": "capture",
-        "pos": [0, -34],
-        "radius": 12,
-        "hold_seconds": 12,
-        "decay_seconds": 16
-      }
+      {"id": "keep", "kind": "capture", "pos": [0, -34], "radius": 12, "hold_seconds": 12, "decay_seconds": 16}
     ],
     "approach": {
       "min_order_z": 2,
@@ -73,98 +48,397 @@
     "deploy": {
       "attacker": {
         "melee": [
-          [-20, 6],
-          [20, 6],
-          [-10, 11.5],
-          [10, 11.5],
-          [-28, 14],
-          [28, 14]
+          [-20, 6], [20, 6], [-10, 11.5],
+          [10, 11.5], [-28, 14], [28, 14]
         ],
         "ranged": [
-          [0, 14],
-          [-14, 16.5],
-          [14, 16.5],
-          [-24, 19],
-          [24, 19],
-          [0, 21]
+          [0, 14], [-14, 16.5], [14, 16.5],
+          [-24, 19], [24, 19], [0, 21]
         ],
         "mounted": [
-          [-18, 18],
-          [18, 18],
-          [-30, 22],
-          [30, 22],
-          [-8, 24],
-          [8, 24]
+          [-18, 18], [18, 18], [-30, 22],
+          [30, 22], [-8, 24], [8, 24]
         ],
         "demo": [
-          [-10, 11.5],
-          [-20, 6],
-          [20, 6],
-          [6, 4],
-          [0, 13.5]
+          [-10, 11.5], [-20, 6], [20, 6],
+          [6, 4], [0, 13.5]
         ]
       },
       "defender": {
         "melee": [
-          [-20, -18],
-          [20, -18],
-          [0, -28],
-          [0, -34.5],
-          [-10, -30],
-          [10, -30]
+          [-20, -18], [20, -18], [0, -28],
+          [0, -34.5], [-10, -30], [10, -30]
         ],
         "ranged": [
-          [-11.5, -18],
-          [11.5, -18],
-          [-31, -18],
-          [31, -18],
-          [-8, -29],
-          [8, -29]
+          [-11.5, -18], [11.5, -18], [-31, -18],
+          [31, -18], [-8, -29], [8, -29]
         ],
         "mounted": [
-          [-14, -32],
-          [14, -32],
-          [-24, -35],
-          [24, -35],
-          [-8, -37],
-          [8, -37]
+          [-14, -32], [14, -32], [-24, -35],
+          [24, -35], [-8, -37], [8, -37]
         ],
         "demo": [
-          [-11.5, -18],
-          [11.5, -18],
-          [-20, -18],
-          [20, -18],
-          [0, -28],
-          [0, -34.5]
+          [-11.5, -18], [11.5, -18], [-20, -18],
+          [20, -18], [0, -28], [0, -34.5]
         ]
       }
     },
     "props": {
       "houses": [
-        [-36.5, -33.0, 7.2, false],
-        [-33.5, -39.5, 6.5, true],
-        [-27.2, -43.2, 6.1, false],
-        [36.5, -33.0, 7.4, true],
-        [33.5, -39.5, 6.6, false],
-        [27.2, -43.2, 6.2, true]
+        [-36.5, -33.0, 7.2, false], [-33.5, -39.5, 6.5, true], [-27.2, -43.2, 6.1, false],
+        [36.5, -33.0, 7.4, true], [33.5, -39.5, 6.6, false], [27.2, -43.2, 6.2, true]
       ],
       "tents": [
-        [-24.0, 38.0, 4.6, false],
-        [2.0, 41.0, 4.8, true],
-        [24.0, 37.5, 4.5, false]
+        [-24.0, 38.0, 4.6, false], [2.0, 41.0, 4.8, true], [24.0, 37.5, 4.5, false]
       ],
       "palisades": [
-        [-7.5, 10.5],
-        [-4.5, 9.95],
-        [-1.5, 10.5],
-        [1.5, 9.95],
-        [4.5, 10.5],
-        [7.5, 9.95]
-      ]
-    }
+        [-7.5, 10.5], [-4.5, 9.95], [-1.5, 10.5],
+        [1.5, 9.95], [4.5, 10.5], [7.5, 9.95]
+      ],
+      "faction_stone_tints": {
+        "valgard": "#A9AAA3",
+        "solari": "#F8CD90",
+        "frostmarch": "#DCE9ED",
+        "ashland": "#CAA176"
+      }
+    },
+    "name_zh": "标准石堡",
+    "max_defenders": 100
   },
   "castle_timber_standard": {
     "extends": "castle_stone_standard",
-    "fort_material": "timber"
+    "fort_material": "timber",
+    "name_zh": "标准木堡"
+  },
+  "castle_timber_frontier": {
+    "extends": "castle_stone_standard",
+    "name_zh": "边陲木栅堡",
+    "fort_material": "timber",
+    "wall_surface": "timber",
+    "walls": {
+      "front_z": -15.0,
+      "back_z": -21.0,
+      "half_width": 44.0,
+      "top_y": 8.4,
+      "courtyard_y": 4.0,
+      "side_inner_x": 42.0,
+      "side_outer_x": 46.0,
+      "rear_front_z": -46.0,
+      "rear_back_z": -50.0
+    },
+    "max_defenders": 82,
+    "prep_hours_mult": 0.8,
+    "max_prosperity": 0.98
+  },
+  "castle_hill": {
+    "extends": "castle_stone_standard",
+    "name_zh": "坡地石堡",
+    "walls": {
+      "front_z": -20,
+      "back_z": -26,
+      "half_width": 44.0,
+      "top_y": 13.0,
+      "courtyard_y": 7.4,
+      "side_inner_x": 42.0,
+      "side_outer_x": 46.0,
+      "rear_front_z": -50,
+      "rear_back_z": -54
+    },
+    "gate": {
+      "x": 0.0,
+      "z": -20.5,
+      "half_width": 5.0,
+      "passage_half_width": 4.4,
+      "breachable": false
+    },
+    "ladder_access": {
+      "start_z": -17.0,
+      "approach_z": -15.5,
+      "half_width": 2.2,
+      "hp": 600.0
+    },
+    "stair_inner_z": -34,
+    "glacis_depth": 32,
+    "side_slope": [25, 43, 14],
+    "objectives": [
+      {"id": "keep", "kind": "capture", "pos": [0, -39], "radius": 12, "hold_seconds": 12, "decay_seconds": 16}
+    ],
+    "deploy": {
+      "attacker": {
+        "melee": [
+          [-20, 12], [20, 12], [-10, 17.5],
+          [10, 17.5], [-28, 20], [28, 20]
+        ],
+        "ranged": [
+          [0, 20], [-14, 22.5], [14, 22.5],
+          [-24, 25], [24, 25], [0, 27]
+        ],
+        "mounted": [
+          [-18, 24], [18, 24], [-30, 28],
+          [30, 28], [-8, 30], [8, 30]
+        ],
+        "demo": [
+          [-10, 17.5], [-20, 12], [20, 12],
+          [6, 10], [0, 19.5]
+        ]
+      },
+      "defender": {
+        "melee": [
+          [-20, -23], [20, -23], [0, -33],
+          [0, -39.5], [-10, -35], [10, -35]
+        ],
+        "ranged": [
+          [-11.5, -23], [11.5, -23], [-31, -23],
+          [31, -23], [-8, -34], [8, -34]
+        ],
+        "mounted": [
+          [-14, -37], [14, -37], [-24, -40],
+          [24, -40], [-8, -42], [8, -42]
+        ],
+        "demo": [
+          [-11.5, -23], [11.5, -23], [-20, -23],
+          [20, -23], [0, -33], [0, -39.5]
+        ]
+      }
+    },
+    "props": {
+      "houses": [
+        [-34, -40, 7.2, false], [-28, -45, 6.1, false], [34, -40, 7.4, true],
+        [28, -45, 6.2, true]
+      ],
+      "tents": [
+        [-24.0, 38.0, 4.6, false], [2.0, 41.0, 4.8, true], [24.0, 37.5, 4.5, false]
+      ],
+      "palisades": [
+        [-7.5, 10.5], [-4.5, 9.95], [-1.5, 10.5],
+        [1.5, 9.95], [4.5, 10.5], [7.5, 9.95]
+      ],
+      "faction_stone_tints": {
+        "valgard": "#A9AAA3",
+        "solari": "#F8CD90",
+        "frostmarch": "#DCE9ED",
+        "ashland": "#CAA176"
+      }
+    },
+    "biomes": ["highland", "snow"],
+    "max_defenders": 100,
+    "prep_hours_mult": 1.1
+  },
+  "town_walled_plain": {
+    "extends": "castle_stone_standard",
+    "name_zh": "平原城镇",
+    "settlement_kinds": ["town"],
+    "near_river": false,
+    "walls": {
+      "front_z": -15.0,
+      "back_z": -21.0,
+      "half_width": 51,
+      "top_y": 12.1,
+      "courtyard_y": 5.6,
+      "side_inner_x": 49,
+      "side_outer_x": 53,
+      "rear_front_z": -57,
+      "rear_back_z": -61
+    },
+    "gate": {
+      "x": 0.0,
+      "z": -15.5,
+      "half_width": 5.0,
+      "passage_half_width": 4.4,
+      "breachable": true,
+      "hp": 520,
+      "attack_radius": 5.6,
+      "damage_per_infantry_second": 7
+    },
+    "ladders": [
+      {"x": -36, "name_zh": "西云梯·左"},
+      {"x": -26, "name_zh": "西云梯·中"},
+      {"x": -16, "name_zh": "西云梯·右"},
+      {"x": 16, "name_zh": "东云梯·左"},
+      {"x": 26, "name_zh": "东云梯·中"},
+      {"x": 36, "name_zh": "东云梯·右"}
+    ],
+    "objectives": [
+      {"id": "west_wall", "kind": "wall", "pos": [-24, -18], "radius": 14, "hold_seconds": 6, "decay_seconds": 9, "name_zh": "西城墙"},
+      {"id": "east_wall", "kind": "wall", "pos": [23, -18], "radius": 14, "hold_seconds": 6, "decay_seconds": 9, "name_zh": "东城墙"},
+      {"id": "market", "kind": "capture", "pos": [0, -43], "radius": 12, "hold_seconds": 10, "decay_seconds": 16}
+    ],
+    "deploy": {
+      "attacker": {
+        "melee": [
+          [-20, 6], [20, 6], [-10, 11.5],
+          [10, 11.5], [-28, 14], [28, 14]
+        ],
+        "ranged": [
+          [0, 14], [-14, 16.5], [14, 16.5],
+          [-24, 19], [24, 19], [0, 21]
+        ],
+        "mounted": [
+          [-18, 18], [18, 18], [-30, 22],
+          [30, 22], [-8, 24], [8, 24]
+        ],
+        "demo": [
+          [-10, 11.5], [-20, 6], [20, 6],
+          [6, 4], [0, 13.5]
+        ]
+      },
+      "defender": {
+        "melee": [
+          [-20, -18], [20, -18], [0, -28],
+          [0, -34.5], [-10, -30], [10, -30]
+        ],
+        "ranged": [
+          [-11.5, -18], [11.5, -18], [-31, -18],
+          [31, -18], [-8, -29], [8, -29]
+        ],
+        "mounted": [
+          [-14, -32], [14, -32], [-24, -35],
+          [24, -35], [-8, -37], [8, -37]
+        ],
+        "demo": [
+          [-11.5, -18], [11.5, -18], [-20, -18],
+          [20, -18], [0, -28], [0, -34.5]
+        ]
+      }
+    },
+    "props": {
+      "houses": [
+        [-29, -35, 7.6, false], [-20, -38, 7.6, true], [27, -35, 7.6, true],
+        [18, -38, 7.6, false], [-33, -48, 7.6, false], [-22, -51, 7.6, true],
+        [32, -48, 7.6, true], [21, -51, 7.6, false]
+      ],
+      "tents": [
+        [-24.0, 38.0, 4.6, false], [2.0, 41.0, 4.8, true], [24.0, 37.5, 4.5, false]
+      ],
+      "palisades": [
+        [-7.5, 10.5], [-4.5, 9.95], [-1.5, 10.5],
+        [1.5, 9.95], [4.5, 10.5], [7.5, 9.95]
+      ],
+      "faction_stone_tints": {
+        "valgard": "#A9AAA3",
+        "solari": "#F8CD90",
+        "frostmarch": "#DCE9ED",
+        "ashland": "#CAA176"
+      },
+      "house_blockers": [
+        [-29, -35, 6.8, 4.0], [-20, -38, 6.8, 4.0], [27, -35, 6.8, 4.0],
+        [18, -38, 6.8, 4.0], [-33, -48, 6.8, 4.0], [-22, -51, 6.8, 4.0],
+        [32, -48, 6.8, 4.0], [21, -51, 6.8, 4.0]
+      ]
+    },
+    "approach": {
+      "min_order_z": 2,
+      "prop_exclusion": [-56, -63, 57, 37]
+    },
+    "max_defenders": 140
+  },
+  "town_walled_river": {
+    "extends": "castle_stone_standard",
+    "name_zh": "临河城镇",
+    "settlement_kinds": ["town"],
+    "near_river": true,
+    "walls": {
+      "front_z": -15.0,
+      "back_z": -21.0,
+      "half_width": 45,
+      "top_y": 12.1,
+      "courtyard_y": 5.6,
+      "side_inner_x": 43,
+      "side_outer_x": 47,
+      "rear_front_z": -57,
+      "rear_back_z": -61
+    },
+    "gate": {
+      "x": 0.0,
+      "z": -15.5,
+      "half_width": 5.0,
+      "passage_half_width": 4.4,
+      "breachable": true,
+      "hp": 520,
+      "attack_radius": 5.6,
+      "damage_per_infantry_second": 7
+    },
+    "ladders": [
+      {"x": -33, "name_zh": "西云梯·左"},
+      {"x": -25, "name_zh": "西云梯·中"},
+      {"x": -17, "name_zh": "西云梯·右"},
+      {"x": 14, "name_zh": "东云梯·左"},
+      {"x": 21, "name_zh": "东云梯·中"},
+      {"x": 28, "name_zh": "东云梯·右"}
+    ],
+    "objectives": [
+      {"id": "west_wall", "kind": "wall", "pos": [-24, -18], "radius": 14, "hold_seconds": 6, "decay_seconds": 9, "name_zh": "西城墙"},
+      {"id": "east_wall", "kind": "wall", "pos": [23, -18], "radius": 14, "hold_seconds": 6, "decay_seconds": 9, "name_zh": "东城墙"},
+      {"id": "market", "kind": "capture", "pos": [0, -43], "radius": 12, "hold_seconds": 10, "decay_seconds": 16}
+    ],
+    "deploy": {
+      "attacker": {
+        "melee": [
+          [-24, 6], [16, 6], [-14, 11.5],
+          [6, 11.5], [-32, 14], [24, 14]
+        ],
+        "ranged": [
+          [-4, 14], [-18, 16.5], [10, 16.5],
+          [-28, 19], [20, 19], [-4, 21]
+        ],
+        "mounted": [
+          [-22, 18], [14, 18], [-34, 22],
+          [26, 22], [-12, 24], [4, 24]
+        ],
+        "demo": [
+          [-14, 11.5], [-24, 6], [16, 6],
+          [2, 4], [-4, 13.5]
+        ]
+      },
+      "defender": {
+        "melee": [
+          [-20, -18], [20, -18], [0, -28],
+          [0, -34.5], [-10, -30], [10, -30]
+        ],
+        "ranged": [
+          [-11.5, -18], [11.5, -18], [-31, -18],
+          [31, -18], [-8, -29], [8, -29]
+        ],
+        "mounted": [
+          [-14, -32], [14, -32], [-24, -35],
+          [24, -35], [-8, -37], [8, -37]
+        ],
+        "demo": [
+          [-11.5, -18], [11.5, -18], [-20, -18],
+          [20, -18], [0, -28], [0, -34.5]
+        ]
+      }
+    },
+    "props": {
+      "houses": [
+        [-29, -35, 7.6, false], [-20, -38, 7.6, true], [27, -35, 7.6, true],
+        [18, -38, 7.6, false], [-33, -48, 7.6, false], [-22, -51, 7.6, true],
+        [32, -48, 7.6, true], [21, -51, 7.6, false]
+      ],
+      "tents": [
+        [-24.0, 38.0, 4.6, false], [2.0, 41.0, 4.8, true], [24.0, 37.5, 4.5, false]
+      ],
+      "palisades": [
+        [-7.5, 10.5], [-4.5, 9.95], [-1.5, 10.5],
+        [1.5, 9.95], [4.5, 10.5], [7.5, 9.95]
+      ],
+      "faction_stone_tints": {
+        "valgard": "#A9AAA3",
+        "solari": "#F8CD90",
+        "frostmarch": "#DCE9ED",
+        "ashland": "#CAA176"
+      },
+      "house_blockers": [
+        [-29, -35, 6.8, 4.0], [-20, -38, 6.8, 4.0], [27, -35, 6.8, 4.0],
+        [18, -38, 6.8, 4.0], [-33, -48, 6.8, 4.0], [-22, -51, 6.8, 4.0],
+        [32, -48, 6.8, 4.0], [21, -51, 6.8, 4.0]
+      ]
+    },
+    "approach": {
+      "min_order_z": 2,
+      "prop_exclusion": [-56, -63, 51, 37]
+    },
+    "max_defenders": 140,
+    "side_river_x": 58
   }
 }

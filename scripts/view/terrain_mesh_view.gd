@@ -186,7 +186,8 @@ func _build_river_water_mesh(terrain: TerrainHeightField, biome: String) -> Mesh
 			var u: float = float(ix) / float(segs_x)
 			var wx: float = lerpf(-half_x, half_x, u)
 			var wz: float = terrain.river_center_z(wx) + local_z
-			positions[idx] = Vector3(wx, water_y, wz)
+			positions[idx] = Vector3(terrain.river_center_x(wx) - local_z, water_y, wx) if terrain.has_side_river() \
+				else Vector3(wx, water_y, wz)
 			normals[idx] = Vector3.UP
 			uvs[idx] = Vector2(u * 12.0, v)
 			idx += 1
@@ -334,7 +335,7 @@ func _scatter_batched_props(terrain: TerrainHeightField, params: BattleScenePara
 			continue
 		var slope: float = terrain.get_slope(bx, bz)
 		var is_outer: bool = maxf(absf(bx), absf(bz)) > 48.0
-		var near_river_bank: bool = params.has_river and absf(bz - terrain.river_center_z(bx)) >= 5.2 and absf(bz - terrain.river_center_z(bx)) <= 9.2
+		var near_river_bank: bool = params.has_river and terrain.distance_to_river(bx, bz) >= 5.2 and terrain.distance_to_river(bx, bz) <= 9.2
 		if slope < 0.14 and not is_outer and not near_river_bank:
 			continue
 		var by: float = terrain.get_height(bx, bz)
@@ -355,7 +356,7 @@ func _scatter_batched_props(terrain: TerrainHeightField, params: BattleScenePara
 			break
 		var gx: float = rng.randf_range(-half + 1.0, half - 1.0)
 		var gz: float = rng.randf_range(-half + 1.0, half - 1.0)
-		if params.has_river and absf(gz - terrain.river_center_z(gx)) < 5.6:
+		if params.has_river and terrain.distance_to_river(gx, gz) < 5.6:
 			continue
 		if is_siege and terrain.siege_layout.is_in_structure_footprint(gx, gz):
 			continue
@@ -437,7 +438,7 @@ func _add_palisade_row(
 	for i in range(count):
 		var t: float = float(i) / float(maxi(1, count - 1)) if count > 1 else 0.5
 		var p: Vector2 = start_p.lerp(end_p, t)
-		if params.has_river and absf(p.y - terrain.river_center_z(p.x)) < 5.5:
+		if params.has_river and terrain.distance_to_river(p.x, p.y) < 5.5:
 			continue
 		var y: float = terrain.get_height(p.x, p.y)
 		# palisade_stake is prop_medium (370/512 ~= 0.72 height) -> 3.05m canvas = ~2.2m visual height
@@ -448,7 +449,7 @@ func _add_palisade_row(
 
 
 func _is_blocked_for_tree(terrain: TerrainHeightField, params: BattleSceneParams, x: float, z: float, is_siege: bool) -> bool:
-	if params.has_river and absf(z - terrain.river_center_z(x)) < 7.8:
+	if params.has_river and terrain.distance_to_river(x, z) < 7.8:
 		return true
 	if is_siege:
 		# Keep entire castle, courtyard, glacis, ramps, and southern attacker approach open
@@ -466,7 +467,7 @@ func _is_blocked_for_tree(terrain: TerrainHeightField, params: BattleSceneParams
 
 
 func _is_blocked_for_boulder(terrain: TerrainHeightField, params: BattleSceneParams, x: float, z: float, is_siege: bool) -> bool:
-	if params.has_river and absf(z - terrain.river_center_z(x)) < 5.0:
+	if params.has_river and terrain.distance_to_river(x, z) < 5.0:
 		return true
 	if is_siege:
 		if terrain.siege_layout.is_in_prop_exclusion(x, z, 0.0):

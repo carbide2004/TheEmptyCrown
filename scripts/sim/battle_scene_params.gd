@@ -62,3 +62,13 @@ static func create_siege_default(seed_val: int = 204811) -> BattleSceneParams:
 	p.has_river = false
 	p.siege_tier = 2
 	return p
+
+
+static func create_for_settlement(settlement: CampaignSettlement, terrain: CampaignTerrain) -> BattleSceneParams:
+	var params: BattleSceneParams = terrain.build_battle_scene_params(settlement.pos, 3, maxi(1, settlement.id.hash() & 0x7fffffff))
+	params.battle_template_id = SiegeLayout.select_template(settlement.kind, params, settlement.prosperity, settlement.battle_template)
+	var template: Dictionary = SiegeLayout.get_template(params.battle_template_id)
+	if not template.is_empty():
+		params.battle_mode = String(template["battle_mode"])
+		params.has_river = bool(template.get("near_river", false))
+	return params

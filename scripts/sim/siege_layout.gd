@@ -8,6 +8,19 @@ const TIMBER_STANDARD: String = "castle_timber_standard"
 static var _templates: Dictionary = {}
 
 var fort_material: String
+var wall_surface: String
+var side_river_x: float
+var glacis_depth: float
+var side_slope: Vector3
+var gate_hp: float
+var gate_max_hp: float
+var gate_attack_radius: float
+var gate_damage_per_infantry_second: float
+var house_blockers: Array[Rect2] = []
+var wall_objectives: Array[Dictionary] = []
+var wall_capture_progress: Array[float] = []
+var wall_taken: bool = false
+var objective_name_zh: String = "主堡"
 var courtyard_y: float
 var wall_top_y: float
 var wall_front_z: float
@@ -52,15 +65,45 @@ var capture_attacker_count: int = 0
 var capture_defender_count: int = 0
 
 
-static func for_params(params: BattleSceneParams) -> SiegeLayout:
+static func get_template(template_id: String) -> Dictionary:
 	if _templates.is_empty():
 		_templates = JSON.parse_string(FileAccess.get_file_as_string(TEMPLATES_PATH)) as Dictionary
-	var fallback: String = TIMBER_STANDARD if params.siege_tier == 1 else STONE_STANDARD
-	var data: Dictionary = _templates.get(params.battle_template_id, _templates[fallback]) as Dictionary
+	var data: Dictionary = _templates.get(template_id, {}) as Dictionary
 	if data.has("extends"):
 		var parent: Dictionary = (_templates[String(data["extends"])] as Dictionary).duplicate()
 		parent.merge(data, true)
-		data = parent
+		return parent
+	return data
+
+
+static func select_template(kind: String, params: BattleSceneParams, prosperity: float, explicit_id: String = "") -> String:
+	if (get_template(explicit_id).get("settlement_kinds", []) as Array).has(kind):
+		return explicit_id
+	var best_score: int = -1
+	var matches: Array[String] = []
+	for id: String in _templates:
+		var data: Dictionary = get_template(id)
+		if not (data.get("settlement_kinds", []) as Array).has(kind) or id == TIMBER_STANDARD:
+			continue
+		if data.has("near_river") and bool(data["near_river"]) != params.has_river:
+			continue
+		if data.has("max_prosperity") and prosperity > float(data["max_prosperity"]):
+			continue
+		if data.has("biomes") and not (data["biomes"] as Array).has(params.biome):
+			continue
+		var score: int = int(data.has("near_river")) + int(data.has("max_prosperity")) + int(data.has("biomes"))
+		if score > best_score:
+			best_score = score
+			matches.clear()
+		if score == best_score:
+			matches.append(id)
+	return "" if matches.is_empty() else matches[params.seed % matches.size()]
+
+
+static func for_params(params: BattleSceneParams) -> SiegeLayout:
+	var data: Dictionary = get_template(params.battle_template_id)
+	if data.is_empty():
+		data = get_template(TIMBER_STANDARD if params.siege_tier == 1 else STONE_STANDARD)
 	return from_template(data)
 
 
@@ -82,6 +125,11 @@ static func from_template(data: Dictionary) -> SiegeLayout:
 	layout.gate_pos = Vector2(float(gate["x"]), float(gate["z"]))
 	layout.gate_half_width = float(gate["half_width"])
 	layout.gate_passage_half_width = float(gate["passage_half_width"])
+	if bool(gate.get("breachable", false)):
+		layout.gate_max_hp = float(gate["hp"])
+		layout.gate_hp = layout.gate_max_hp
+		layout.gate_attack_radius = float(gate["attack_radius"])
+		layout.gate_damage_per_infantry_second = float(gate["damage_per_infantry_second"])
 	var stairs: Array = data["inner_stairs"] as Array
 	layout.west_ramp_x_min = float(stairs[0]["x_min"])
 	layout.west_ramp_x_max = float(stairs[0]["x_max"])
@@ -107,14 +155,31 @@ static func from_template(data: Dictionary) -> SiegeLayout:
 	layout.approach_min_z = float(approach["min_order_z"])
 	layout.deploy = data["deploy"] as Dictionary
 	layout.props = data["props"] as Dictionary
+	for spec: Array in layout.props.get("house_blockers", []) as Array:
+		var center: Vector2 = Vector2(float(spec[0]), float(spec[1]))
+		var size: Vector2 = Vector2(float(spec[2]), float(spec[3]))
+		layout.house_blockers.append(Rect2(center - size * 0.5, size))
+	layout.side_river_x = float(data.get("side_river_x", 0.0))
+	layout.glacis_depth = float(data.get("glacis_depth", 24.0))
+	if data.has("side_slope"):
+		var slope: Array = data["side_slope"] as Array
+		layout.side_slope = Vector3(float(slope[0]), float(slope[1]), float(slope[2]))
+	layout.wall_surface = String(data.get("wall_surface", "stone"))
 	layout.fort_material = String(data["fort_material"])
 	layout.objectives = data["objectives"] as Array
-	var objective: Dictionary = layout.objectives[0] as Dictionary
-	var pos: Array = objective["pos"] as Array
-	layout.flag_pos = Vector2(float(pos[0]), float(pos[1]))
-	layout.capture_radius = float(objective["radius"])
-	layout.capture_hold_seconds = float(objective["hold_seconds"])
-	layout.capture_decay_seconds = float(objective["decay_seconds"])
+	for objective: Dictionary in layout.objectives:
+		var pos: Array = objective["pos"] as Array
+		if String(objective["kind"]) == "wall":
+			var wall_zone: Dictionary = objective.duplicate()
+			wall_zone["center"] = Vector2(float(pos[0]), float(pos[1]))
+			layout.wall_objectives.append(wall_zone)
+			layout.wall_capture_progress.append(0.0)
+			continue
+		layout.flag_pos = Vector2(float(pos[0]), float(pos[1]))
+		layout.capture_radius = float(objective["radius"])
+		layout.capture_hold_seconds = float(objective["hold_seconds"])
+		layout.capture_decay_seconds = float(objective["decay_seconds"])
+		layout.objective_name_zh = "市集" if String(objective["id"]) == "market" else "主堡"
 	return layout
 
 
@@ -226,10 +291,85 @@ func is_in_structure_footprint(x: float, z: float) -> bool:
 	return false
 
 
+func is_gate_breached() -> bool:
+	return gate_max_hp > 0.0 and gate_hp <= 0.0
+
+
+func get_gate_attack_pos() -> Vector2:
+	return Vector2(gate_pos.x, wall_front_z + gate_attack_radius * 0.45)
+
+
+func _in_open_gate(pos: Vector2) -> bool:
+	return is_gate_breached() and absf(pos.x - gate_pos.x) <= gate_passage_half_width \
+		and pos.y > wall_back_z - 1.9 and pos.y < wall_front_z + 0.9
+
+
+func has_wall_stage() -> bool:
+	return not wall_objectives.is_empty()
+
+
+func can_capture_keep() -> bool:
+	return not has_wall_stage() or wall_taken
+
+
+func get_wall_post(x: float) -> Vector2:
+	var best: Vector2 = flag_pos
+	var dist: float = INF
+	for objective: Dictionary in wall_objectives:
+		var center: Vector2 = objective["center"] as Vector2
+		if absf(x - center.x) < dist:
+			best = center
+			dist = absf(x - center.x)
+	return best
+
+
+func _clear_house_walls(prev: Vector2, pos: Vector2) -> Vector2:
+	for rect in house_blockers:
+		pos = _push_out_of_box(prev, pos, rect.position.x, rect.end.x, rect.position.y, rect.end.y)
+	return pos
+
+
+func _courtyard_waypoint(from: Vector2, goal: Vector2) -> Vector2:
+	for obstacle in house_blockers:
+		var rect: Rect2 = obstacle.grow(1.0)
+		var west: Vector2 = rect.position
+		var east: Vector2 = rect.end
+		var next: Vector2 = goal
+		var path_cost: float = INF
+		# Cast against the actual walls; choose a corner of the expanded rectangle for clearance.
+		var nw: Vector2 = Vector2(obstacle.position.x, obstacle.position.y)
+		var se: Vector2 = obstacle.end
+		var ne: Vector2 = Vector2(se.x, nw.y)
+		var sw: Vector2 = Vector2(nw.x, se.y)
+		if Geometry2D.segment_intersects_segment(from, goal, nw, ne) == null \
+				and Geometry2D.segment_intersects_segment(from, goal, sw, se) == null \
+				and Geometry2D.segment_intersects_segment(from, goal, nw, sw) == null \
+				and Geometry2D.segment_intersects_segment(from, goal, ne, se) == null:
+			continue
+		for corner: Vector2 in [west, Vector2(east.x, west.y), Vector2(west.x, east.y), east]:
+			var center: Vector2 = obstacle.get_center()
+			if (west.x == corner.x and from.x > obstacle.end.x) or (east.x == corner.x and from.x < obstacle.position.x):
+				if (from.y - center.y) * (corner.y - center.y) < 0.0:
+					continue
+			if (west.y == corner.y and from.y > obstacle.end.y) or (east.y == corner.y and from.y < obstacle.position.y):
+				if (from.x - center.x) * (corner.x - center.x) < 0.0:
+					continue
+			if from.distance_squared_to(corner) < 0.7:
+				continue
+			var cost: float = from.distance_to(corner) + corner.distance_to(goal)
+			if cost < path_cost:
+				path_cost = cost
+				next = corner
+		return next
+	return goal
+
+
 func clamp_order_anchor(pos: Vector2, mounted: bool) -> Vector2:
 	## Projects a tactical move anchor out of solid walls and the sealed gatehouse
 	## into the nearest walkable zone (rampart, courtyard, or outer battlefield).
-	var p: Vector2 = pos
+	var p: Vector2 = _clear_house_walls(pos, pos)
+	if _in_open_gate(p):
+		return p
 	if mounted:
 		return _resolve_mounted_movement(p, p)
 	if is_on_rampart(p) or is_inside_courtyard(p) or _is_on_inner_stair(p) or is_climbing_ladder(p):
@@ -251,13 +391,16 @@ func project_formation_slot(anchor: Vector2, slot: Vector2, mounted: bool) -> Ve
 	## Unlike single-step resolve_movement(), deep formations (e.g. wedge/column) can never
 	## tunnel across the solid curtain wall into the courtyard or spill off a rampart deck.
 	var p: Vector2 = slot
+	if _in_open_gate(anchor):
+		p.x = clampf(p.x, gate_pos.x - gate_passage_half_width, gate_pos.x + gate_passage_half_width)
+		return p
 	if mounted:
 		if is_inside_courtyard(anchor):
 			p.x = clampf(p.x, -side_wall_inner_x + 0.8, side_wall_inner_x - 0.8)
 			p.y = clampf(p.y, rear_wall_front_z + 0.4, wall_back_z - 0.2)
 			p = _push_out_of_box(anchor, p, west_ramp_x_min - 0.2, west_ramp_x_max + 0.2, ramp_inner_z + 0.8, wall_back_z + 0.2)
 			p = _push_out_of_box(anchor, p, east_ramp_x_min - 0.2, east_ramp_x_max + 0.2, ramp_inner_z + 0.8, wall_back_z + 0.2)
-			return p
+			return _clear_house_walls(anchor, p)
 		return _push_out_of_box(anchor, p, -side_wall_outer_x - 0.2, side_wall_outer_x + 0.2, rear_wall_back_z - 0.2, wall_front_z + 0.2)
 
 	if is_on_rampart(anchor):
@@ -272,7 +415,7 @@ func project_formation_slot(anchor: Vector2, slot: Vector2, mounted: bool) -> Ve
 		if p.y > ramp_inner_z + 2.2 and p.y < wall_back_z:
 			p = _push_out_of_box(anchor, p, west_ramp_x_min, west_ramp_x_max, ramp_inner_z + 2.2, wall_back_z + 0.2)
 			p = _push_out_of_box(anchor, p, east_ramp_x_min, east_ramp_x_max, ramp_inner_z + 2.2, wall_back_z + 0.2)
-		return p
+		return _clear_house_walls(anchor, p)
 
 	if _is_on_inner_stair(anchor):
 		var is_west_s: bool = anchor.x < gate_pos.x
@@ -296,6 +439,8 @@ func resolve_movement(prev_pos: Vector2, next_pos: Vector2, mounted: bool) -> Ve
 	## Enforces solid stone curtain walls, sealed fortified main gatehouse,
 	## raised Assault Ladder corridors, and symmetric West/East inner courtyard stairs.
 	var p: Vector2 = next_pos
+	if _in_open_gate(p):
+		return p
 
 	if mounted:
 		return _resolve_mounted_movement(prev_pos, p)
@@ -355,7 +500,7 @@ func resolve_movement(prev_pos: Vector2, next_pos: Vector2, mounted: bool) -> Ve
 				pass
 			else:
 				p.y = wall_back_z - 0.2
-		return p
+		return _clear_house_walls(prev_pos, p)
 
 	# 5. Started on Outer Battlefield (South, Flanks, or North outside castle)
 	# Block against solid Side & Rear curtain walls
@@ -384,13 +529,22 @@ func _resolve_mounted_movement(prev_pos: Vector2, p: Vector2) -> Vector2:
 	if is_inside_courtyard(prev_pos):
 		p.x = clampf(p.x, -side_wall_inner_x + 0.8, side_wall_inner_x - 0.8)
 		p.y = maxf(p.y, rear_wall_front_z + 0.4)
-	return p
+	return _clear_house_walls(prev_pos, p)
 
 
 func get_assault_waypoint(from_pos: Vector2, target_pos: Vector2, mounted: bool) -> Vector2:
 	## Routes around the curtain wall via live ladders and courtyard stairs.
 	## Attackers targeting any enemy on the battlements or courtyard automatically route to the
 	## nearest raised (or nearest raisable) ladder!
+
+	var inside: bool = is_inside_courtyard(from_pos)
+	var target_inside: bool = is_inside_courtyard(target_pos)
+	if inside and target_inside and not house_blockers.is_empty():
+		return _courtyard_waypoint(from_pos, target_pos)
+	if is_gate_breached() and target_inside and not inside and not is_on_rampart(from_pos) and not is_climbing_ladder(from_pos):
+		if from_pos.y > wall_front_z + 0.6 and absf(from_pos.x - gate_pos.x) > gate_passage_half_width - 0.8:
+			return Vector2(gate_pos.x, wall_front_z + 2.0)
+		return Vector2(gate_pos.x, wall_back_z - 2.2)
 
 	# Case 1: Unit is south of wall (or climbing a ladder) trying to reach battlements or courtyard
 	if (from_pos.y > wall_front_z or is_climbing_ladder(from_pos)) and not is_on_rampart(from_pos) and target_pos.y < wall_front_z - 0.2:
@@ -491,9 +645,13 @@ func get_height_override(x: float, z: float, base_h: float) -> float:
 	var box_dist: float = sqrt(dx_box * dx_box + dz_box * dz_box)
 
 	var damped_base: float = clampf(base_h * 0.55, -2.5, 4.2)
-	var t_glacis: float = clampf(box_dist / 24.0, 0.0, 1.0)
+	var t_glacis: float = clampf(box_dist / glacis_depth, 0.0, 1.0)
 	t_glacis = t_glacis * t_glacis * (3.0 - 2.0 * t_glacis)
 	var plateau_h: float = lerpf(courtyard_y, damped_base, t_glacis)
+	if side_slope.z > 0.0 and z > wall_front_z and z < side_slope.z:
+		var side_blend: float = clampf(minf(x - side_slope.x, side_slope.y - x) / 4.0, 0.0, 1.0)
+		var slope_t: float = (side_slope.z - z) / (side_slope.z - wall_front_z)
+		plateau_h = lerpf(plateau_h, lerpf(damped_base, courtyard_y, slope_t), side_blend)
 
 	# Gentle stone approach causeway leading up to the fortified Gatehouse
 	if gate_dx <= gate_half_width + 2.5 and z > wall_front_z and z <= approach_min_z + 2.0:

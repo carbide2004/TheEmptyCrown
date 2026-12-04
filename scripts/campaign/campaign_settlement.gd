@@ -15,6 +15,7 @@ var bound_to: String = "" # Villages follow their parent town or castle when it 
 var last_capture_day: int = -1
 var pos: Vector2 = Vector2.ZERO
 var prosperity: float = 1.0
+var battle_template: String = ""
 var region_zh: String = ""
 var description_zh: String = ""
 ## Town local notable from worldbuilding bible: {"name_zh": String, "role_zh": String, "rumor_zh": String}
@@ -60,6 +61,7 @@ static func create_from_spec(
 	s.faction_id = String(spec.get("faction_id", "aurelia"))
 	s.owner_lord_id = String(spec.get("owner_lord_id", ""))
 	s.bound_to = String(spec.get("bound_to", ""))
+	s.battle_template = String(spec.get("battle_template", ""))
 	s.pos = Vector2(float(spec.get("x", 0.0)), float(spec.get("z", 0.0)))
 	s.prosperity = float(spec.get("prosperity", 1.0))
 	s.region_zh = String(spec.get("region_zh", ""))
@@ -85,6 +87,11 @@ static func create_from_spec(
 	elif s.kind == "town":
 		s.restock_town(registry, catalog, rng, true, rules)
 	return s
+
+
+func resolve_battle_template(terrain: CampaignTerrain) -> void:
+	if battle_template.is_empty() and kind != "village":
+		battle_template = BattleSceneParams.create_for_settlement(self, terrain).battle_template_id
 
 
 func get_garrison_total() -> int:
@@ -367,6 +374,7 @@ func to_dict() -> Dictionary:
 		"owner_lord_id": owner_lord_id,
 		"bound_to": bound_to,
 		"last_capture_day": last_capture_day,
+		"battle_template": battle_template,
 		"garrison_troops": garrison_troops.duplicate(true),
 		"garrison_last_weekly_wage": garrison_last_weekly_wage,
 		"pos": [pos.x, pos.y],
@@ -397,6 +405,7 @@ static func from_dict(d: Dictionary) -> CampaignSettlement:
 	s.owner_lord_id = String(d.get("owner_lord_id", ""))
 	s.bound_to = String(d.get("bound_to", ""))
 	s.last_capture_day = int(d.get("last_capture_day", -1))
+	s.battle_template = String(d.get("battle_template", ""))
 	s.garrison_troops = CampaignParty.troop_stacks_from_dict(d.get("garrison_troops", []) as Array)
 	s.garrison_last_weekly_wage = int(d.get("garrison_last_weekly_wage", 0))
 	var pos_arr: Array = d.get("pos", [0.0, 0.0]) as Array

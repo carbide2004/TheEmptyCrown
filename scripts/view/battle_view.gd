@@ -497,11 +497,15 @@ func _start_battle_with_params(p_params: BattleSceneParams, prepared_world: Batt
 		siege_castle_view.name = "SiegeCastleView"
 		siege_castle_view.labels_hidden = cinematic_mode
 		add_child(siege_castle_view)
-		siege_castle_view.build_castle(world.siege_layout, world.terrain, c0_pri, c0_sec, c1_pri, c1_sec)
+		siege_castle_view.build_castle(world.siege_layout, world.terrain, c0_pri, c0_sec, c1_pri, c1_sec,
+			String(setup.team_factions.get(1, "greystone")))
 
 	rts_camera.terrain_ref = world.terrain
 	if world.siege_layout != null:
-		rts_camera.reset_to_overview(Vector2(0.0, 2.0), 46.0, 0.0)
+		if world.siege_layout.has_wall_stage():
+			rts_camera.reset_to_overview(Vector2(0.0, -8.0), 60.0, 0.0)
+		else:
+			rts_camera.reset_to_overview(Vector2(0.0, 2.0), 46.0, 0.0)
 	else:
 		rts_camera.reset_to_overview(Vector2(0.0, 22.0), 42.0, 0.0)
 	if cinematic_mode:
@@ -537,7 +541,8 @@ func _start_battle_with_params(p_params: BattleSceneParams, prepared_world: Batt
 		hud.show_callout("新手战场指挥演练%s" % pause_tip, Color(0.66, 0.96, 0.68), 4.2)
 	elif _is_campaign_battle and not GameSession.pending_battle_title.is_empty():
 		var camp_tut_tip: String = "（新手引导已战术暂停，按 Space 随时开战）" if (paused and GameSession.tutorial.active) else ""
-		hud.show_callout("战役遭遇战 — %s%s%s" % [GameSession.pending_battle_title, ai_badge, camp_tut_tip], Color(0.98, 0.84, 0.38), 3.8)
+		var mode_name: String = "攻城战" if world.siege_layout != null else "战役遭遇战"
+		hud.show_callout("%s — %s%s%s" % [mode_name, GameSession.pending_battle_title, ai_badge, camp_tut_tip], Color(0.98, 0.84, 0.38), 3.8)
 	elif world.siege_layout != null:
 		hud.show_callout("云梯攻城战 — %s 攻打 %s%s" % [f0_name, f1_name, ai_badge], Color(0.98, 0.80, 0.36), 3.6)
 	else:
@@ -1963,6 +1968,10 @@ func _consume_sim_events() -> void:
 		var ev_type: String = String(sev.get("type", ""))
 		var pos: Vector3 = sev.get("pos", Vector3.ZERO) as Vector3
 		match ev_type:
+			"wall_taken":
+				hud.show_callout("城墙已夺取！守军撤向市集，攻占市集即可拿下城镇。", UITheme.GOLD, 3.6)
+			"gate_breached":
+				hud.show_callout("城门已破！步骑可从城门突入。", UITheme.GOLD, 3.3)
 			"ladder_raised":
 				vfx_view.spawn_ground_ring(Vector3(pos.x, pos.y + 0.18, pos.z), Color(1.0, 0.84, 0.32), 4.6, 0.78)
 				if hud != null:

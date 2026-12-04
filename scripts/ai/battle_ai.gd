@@ -89,7 +89,12 @@ func update(world: Variant, dt: float) -> void:
 	_timer = decision_interval
 
 	var intel: AITacticalIntel = AITacticalIntel.build(world, team, allied_only)
-	if intel.enemy_all.is_empty() or intel.own_all.is_empty():
+	if intel.own_all.is_empty():
+		return
+	if intel.enemy_all.is_empty():
+		var siege: SiegeLayout = world.siege_layout as SiegeLayout
+		if team == 0 and siege != null and siege.has_wall_stage():
+			TacticalAISiege.capture_empty_town(world, intel, siege)
 		return
 
 	if world.siege_layout != null:

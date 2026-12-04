@@ -370,6 +370,14 @@ func _draw_siege_overlay(c: Control, sz: Vector2, siege: SiegeLayout, pulse: flo
 		var l_col: Color = Color(1.0, 0.86, 0.30, 0.95) if raised else Color(0.55, 0.42, 0.28, 0.85)
 		c.draw_line(p_bot, p_top, l_col, 2.6 if raised else 1.8, true)
 
+	if siege.is_gate_breached():
+		c.draw_circle(world_to_map(siege.gate_pos, sz), 3.5, Color(0.55, 0.88, 0.52), true)
+	if not siege.can_capture_keep():
+		for i in range(siege.wall_objectives.size()):
+			var post: Vector2 = world_to_map(siege.wall_objectives[i]["center"] as Vector2, sz)
+			c.draw_circle(post, 4.5, UITheme.GOLD, false, 1.5)
+		return
+
 	# Courtyard Keep Flag capture circle
 	var fp: Vector2 = world_to_map(siege.flag_pos, sz)
 	var rad_px: float = (siege.capture_radius / (WORLD_HALF * 2.0)) * sz.x
