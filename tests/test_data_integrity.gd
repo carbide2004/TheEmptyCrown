@@ -157,6 +157,7 @@ func _init() -> void:
 	var rules: Dictionary = _extract_subdict(campaign, "rules", CAMPAIGN_PATH)
 	_validate_garrison(_extract_subdict(rules, "garrison", CAMPAIGN_PATH), units)
 	_validate_siege(_extract_subdict(rules, "siege", CAMPAIGN_PATH))
+	_validate_conquest(_extract_subdict(rules, "conquest", CAMPAIGN_PATH), campaign.get("settlements", []) as Array)
 	_validate_battle_templates()
 
 	if _errors.is_empty():
@@ -370,6 +371,39 @@ func _validate_siege(siege: Dictionary) -> void:
 	var morale: Variant = bonus.get("morale")
 	if not _is_number(morale) or float(morale) < 0.0:
 		_add_error("Siege defender morale bonus must be nonnegative.")
+
+
+func _validate_conquest(conquest: Dictionary, settlements: Array) -> void:
+	for key: String in ["prosperity_loss_on_capture", "garrison_left_ratio"]:
+		var value: Variant = conquest.get(key)
+		if not _is_number(value) or float(value) <= 0.0 or float(value) >= 1.0:
+			_add_error("Conquest %s must be in (0, 1)." % key)
+	var penalty: Variant = conquest.get("relation_penalty_capture")
+	if not _is_whole_int(penalty) or int(penalty) >= 0 or int(penalty) < -100:
+		_add_error("Conquest relation_penalty_capture must be a negative relation adjustment.")
+	if conquest.get("owner_pick") != "attacker_lord_or_king":
+		_add_error("Conquest must allocate captured forts to the attacker or ruler.")
+	var scores: Dictionary = _extract_subdict(conquest, "war_score_capture", CAMPAIGN_PATH)
+	for kind: String in ["town", "castle"]:
+		var score: Variant = scores.get(kind)
+		if not _is_whole_int(score) or int(score) <= 0:
+			_add_error("Conquest war_score_capture.%s must be a positive integer." % kind)
+	var forts: Dictionary = {}
+	var bindings: Dictionary = {}
+	for site: Dictionary in settlements:
+		if site["kind"] in ["town", "castle"]:
+			forts[site["id"]] = site
+	for site: Dictionary in settlements:
+		if site["kind"] != "village":
+			continue
+		var fort_id: String = String(site.get("bound_to", ""))
+		var fort: Dictionary = forts.get(fort_id, {}) as Dictionary
+		if fort.is_empty() or fort["faction_id"] != site["faction_id"]:
+			_add_error("Village %s must be bound to a fort of its own faction." % site["id"])
+			continue
+		bindings[fort_id] = int(bindings.get(fort_id, 0)) + 1
+		if int(bindings[fort_id]) > (3 if fort["kind"] == "town" else 2):
+			_add_error("Fort %s has too many bound villages." % fort_id)
 
 
 func _validate_factions(factions: Dictionary) -> void:

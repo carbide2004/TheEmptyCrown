@@ -182,7 +182,7 @@ func get_primary_lord_hero() -> CampaignHero:
 
 
 func is_active_on_map() -> bool:
-	return respawn_timer_hours <= 0.001 and (get_total_troops() > 0 or not get_living_heroes().is_empty())
+	return ai_state != "exile" and respawn_timer_hours <= 0.001 and (get_total_troops() > 0 or not get_living_heroes().is_empty())
 
 
 func is_in_overworld_battle() -> bool:

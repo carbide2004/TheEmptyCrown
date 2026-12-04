@@ -64,6 +64,7 @@ func start(world: CampaignWorld, settlement_id: String) -> Dictionary:
 		"id": id,
 		"settlement_id": settlement_id,
 		"attacker_faction": world.diplomacy.player_liege,
+		"defender_faction": fort.faction_id,
 		"attacker_party_ids": [world.player.id],
 		"started_hour": world.campaign_hours,
 		"prep_hours_required": float((cfg["prep_hours"] as Dictionary)[fort.kind]),
@@ -157,6 +158,14 @@ func finish_relief(world: CampaignWorld, party_id: String, player_won: bool) -> 
 	siege["relief_party_id"] = ""
 	if not player_won:
 		_end_siege(world, siege, "援军冲破了包围，围城解除。")
+
+
+func cancel_for_kingdom(world: CampaignWorld, fid: String) -> void:
+	for siege in _records.values():
+		if not _is_active(siege):
+			continue
+		if fid in [String(siege["attacker_faction"]), String(siege.get("defender_faction", ""))]:
+			_end_siege(world, siege, "参战王国已经灭亡，围城解除。")
 
 
 func note_lord_attack(world: CampaignWorld, lord: CampaignParty) -> void:
@@ -270,6 +279,9 @@ func load_from_dict(world: CampaignWorld, saved: Dictionary) -> void:
 	_next_id = int(saved.get("next_id", 1))
 	_records.assign((saved.get("records", {}) as Dictionary).duplicate(true))
 	for siege in _records.values():
+		if not siege.has("defender_faction"):
+			var fort: CampaignSettlement = world.get_settlement(String(siege["settlement_id"]))
+			siege["defender_faction"] = fort.faction_id if fort != null else ""
 		if String(siege["state"]) == "assaulting":
 			siege["state"] = "assault_ready" # Tactical scenes are not part of a campaign save.
 	var active: Dictionary = get_player_siege(world)
@@ -358,25 +370,23 @@ func _stationed(lord: CampaignParty, fort: CampaignSettlement) -> bool:
 
 
 func _capture_fort(world: CampaignWorld, siege: Dictionary, fort: CampaignSettlement) -> void:
-	var old_faction: String = fort.faction_id
-	fort.faction_id = String(siege["attacker_faction"])
-	fort.recruits_unit_id = CampaignSettlement._find_faction_t1_unit(world.registry, fort.faction_id)
+	var attackers: Array = siege["attacker_party_ids"] as Array
+	var leader: String = String(attackers[0])
+	var player_led: bool = leader == world.player.id
+	var owner: String = "" if player_led and world.diplomacy.player_status != "vassal" else leader
 	siege["state"] = "fallen"
-	world.diplomacy.compute_borders(world.settlements)
-	for lord in world.lords:
-		if lord.faction_id == old_faction and lord.target_settlement_id == fort.id:
-			lord.rest_timer_hours = 0.0
-			world._set_lord_replenish_target(lord)
-	var name_zh: String = String(world.registry.get_faction(fort.faction_id).get("name_zh", fort.faction_id))
-	var message: String = "%s攻陷了%s！" % [name_zh, fort.name_zh]
-	world.diplomacy.log_event(world.get_current_day(), message, "good")
-	world._log_event(message, "gold")
-	world._battle_notes.append(message)
+	var capture: Dictionary = world.transfer_settlement(fort.id, String(siege["attacker_faction"]), owner, "player_siege" if player_led else "siege")
+	if bool(capture["ok"]):
+		if attackers.has(world.player.id):
+			world._battle_notes.append(String(capture["message_zh"]))
+	else:
+		_end_siege(world, siege, String(capture["reason_zh"]))
 
 
 func _at_war(world: CampaignWorld, siege: Dictionary, fort: CampaignSettlement) -> bool:
 	var attacker: String = String(siege["attacker_faction"])
-	return world.diplomacy.player_liege == attacker and world.diplomacy.is_at_war(attacker, fort.faction_id)
+	return world.diplomacy.player_liege == attacker and fort.faction_id == String(siege["defender_faction"]) \
+		and world.diplomacy.is_at_war(attacker, fort.faction_id)
 
 
 func _is_active(siege: Dictionary) -> bool:

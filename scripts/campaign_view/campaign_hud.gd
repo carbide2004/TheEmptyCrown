@@ -205,6 +205,14 @@ func update_settlement_hover(campaign: CampaignWorld, settlement: CampaignSettle
 	var faction: Dictionary = campaign.registry.get_faction(settlement.faction_id)
 	_settlement_hover_title.text = settlement.name_zh
 	var info: String = String(faction.get("name_zh", settlement.faction_id))
+	var fort: CampaignSettlement = campaign.get_settlement(settlement.bound_to)
+	if fort != null:
+		info += "\n隶属：" + fort.name_zh
+	var owner: String = campaign.get_settlement_owner_name(settlement)
+	if not owner.is_empty():
+		info += "\n领主：" + owner
+		if settlement.owner_lord_id == campaign.player.id:
+			info += "（你）"
 	var intel: String = campaign.garrison.intel_text(campaign, settlement)
 	if not intel.is_empty():
 		info += "\n" + intel
@@ -283,9 +291,13 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 	if pris_n > 0:
 		party_txt += " · 俘虏 %d" % pris_n
 	_set_stat(_lbl_party, party_txt, "士兵人数 / 带兵上限（声望越高上限越大）；伤兵不能出战，在城镇休养或随时间恢复。英雄 %d 名不占名额" % p.get_living_heroes().size())
-	var wage: int = p.get_weekly_wage(campaign.registry, campaign.rules, mods)
+	var garrison_wage: int = campaign.garrison.player_weekly_wage(campaign)
+	var wage: int = p.get_weekly_wage(campaign.registry, campaign.rules, mods) + garrison_wage
 	var pay_days: int = campaign.get_days_until_payroll()
-	_set_stat(_lbl_payroll, "发饷 %d 天后 · %d 金" % [pay_days, wage], "每 7 天自动支付全军周薪；金币不足会拖欠，士气骤降")
+	var payroll_tip: String = "每 7 天自动支付全军周薪；金币不足会拖欠，士气骤降"
+	if garrison_wage > 0:
+		payroll_tip += "\n其中驻军周薪 %d 第纳尔" % garrison_wage
+	_set_stat(_lbl_payroll, "发饷 %d 天后 · %d 金" % [pay_days, wage], payroll_tip)
 	_lbl_payroll.add_theme_color_override("font_color", Color(0.98, 0.45, 0.35) if wage > p.gold else UITheme.TEXT_DIM)
 	_refresh_standing_label(campaign)
 

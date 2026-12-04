@@ -29,6 +29,7 @@ const TEX_WOOD_PATH: String = "res://assets/textures/castle_wood.png"
 
 var settlement_nodes: Dictionary = {} # settlement_id -> Dictionary {root, label, faction_id}
 var landmark_nodes: Dictionary = {} # landmark_id -> Dictionary {root, label, data}
+var _realm_labels: Dictionary[String, Label3D] = {}
 var _stone_mat: StandardMaterial3D
 var _wood_mat: StandardMaterial3D
 var _gold_mat: StandardMaterial3D
@@ -89,6 +90,7 @@ func build_world_map(campaign: CampaignWorld) -> void:
 	# 7. Landmarks + cartographic labels
 	_build_outdoor_landmarks(campaign)
 	_build_kingdom_realm_labels(campaign)
+	refresh_settlement_badges(campaign)
 
 
 func build_menu_diorama(registry: DataRegistry) -> void:
@@ -173,6 +175,8 @@ func build_menu_diorama(registry: DataRegistry) -> void:
 
 
 func refresh_settlement_badges(campaign: CampaignWorld) -> void:
+	for fid in _realm_labels:
+		_realm_labels[fid].visible = not campaign.diplomacy.is_extinct(fid)
 	for s in campaign.settlements:
 		if not settlement_nodes.has(s.id):
 			continue
@@ -1045,7 +1049,6 @@ func _build_settlement_miniatures(campaign: CampaignWorld) -> void:
 
 	for s in campaign.settlements:
 		_build_settlement_miniature(campaign, s, s_root, banner_shader)
-	refresh_settlement_badges(campaign)
 
 
 func _build_settlement_miniature(campaign: CampaignWorld, s: CampaignSettlement, s_root: Node, banner_shader: Shader) -> void:
@@ -1252,6 +1255,7 @@ func _build_kingdom_realm_labels(campaign: CampaignWorld) -> void:
 
 func _build_kingdom_realm_labels_from_terrain(terrain: CampaignTerrain, registry: DataRegistry) -> void:
 	## Cartographic map-style watermarks for Realms, Seas, Mountain Ranges & Major Rivers.
+	_realm_labels.clear()
 	var labels_cfg: Dictionary = terrain.map_labels
 	var realms: Array = labels_cfg.get("realms", []) as Array
 	for r_var in realms:
@@ -1273,6 +1277,7 @@ func _build_kingdom_realm_labels_from_terrain(terrain: CampaignTerrain, registry
 		var fcol: Color = Color.from_string(String(fdef.get("secondary_color", "#D4A338")), Color(0.92, 0.84, 0.58))
 		lbl.modulate = Color(fcol.r, fcol.g, fcol.b, 0.66)
 		add_child(lbl)
+		_realm_labels[fid] = lbl
 
 	var seas: Array = labels_cfg.get("seas", []) as Array
 	for s_var in seas:

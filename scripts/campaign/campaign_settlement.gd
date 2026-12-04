@@ -11,6 +11,7 @@ var name_en: String = ""
 var kind: String = "village" # "town" | "castle" | "village"
 var faction_id: String = "aurelia"
 var owner_lord_id: String = ""
+var bound_to: String = "" # Villages follow their parent town or castle when it changes hands.
 var pos: Vector2 = Vector2.ZERO
 var prosperity: float = 1.0
 var region_zh: String = ""
@@ -57,6 +58,7 @@ static func create_from_spec(
 	s.kind = String(spec.get("kind", "village"))
 	s.faction_id = String(spec.get("faction_id", "aurelia"))
 	s.owner_lord_id = String(spec.get("owner_lord_id", ""))
+	s.bound_to = String(spec.get("bound_to", ""))
 	s.pos = Vector2(float(spec.get("x", 0.0)), float(spec.get("z", 0.0)))
 	s.prosperity = float(spec.get("prosperity", 1.0))
 	s.region_zh = String(spec.get("region_zh", ""))
@@ -89,6 +91,11 @@ func get_garrison_total() -> int:
 	for stack in garrison_troops:
 		total += int(stack["count"])
 	return total
+
+
+func change_faction(registry: DataRegistry, new_faction: String) -> void:
+	faction_id = new_faction
+	recruits_unit_id = _find_faction_t1_unit(registry, new_faction)
 
 
 func get_garrison_ready() -> int:
@@ -350,13 +357,14 @@ func to_dict() -> Dictionary:
 	for h in tavern_companions:
 		comp_arr.append(h.to_dict())
 	return {
-		"schema_version": 3,
+		"schema_version": 4,
 		"id": id,
 		"name_zh": name_zh,
 		"name_en": name_en,
 		"kind": kind,
 		"faction_id": faction_id,
 		"owner_lord_id": owner_lord_id,
+		"bound_to": bound_to,
 		"garrison_troops": garrison_troops.duplicate(true),
 		"garrison_last_weekly_wage": garrison_last_weekly_wage,
 		"pos": [pos.x, pos.y],
@@ -385,6 +393,7 @@ static func from_dict(d: Dictionary) -> CampaignSettlement:
 	s.kind = String(d.get("kind", "village"))
 	s.faction_id = String(d.get("faction_id", "aurelia"))
 	s.owner_lord_id = String(d.get("owner_lord_id", ""))
+	s.bound_to = String(d.get("bound_to", ""))
 	s.garrison_troops = CampaignParty.troop_stacks_from_dict(d.get("garrison_troops", []) as Array)
 	s.garrison_last_weekly_wage = int(d.get("garrison_last_weekly_wage", 0))
 	var pos_arr: Array = d.get("pos", [0.0, 0.0]) as Array

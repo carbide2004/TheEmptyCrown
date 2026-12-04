@@ -211,7 +211,7 @@ func _test_vassal_capture_and_ransom() -> void:
 	var lim0: int = cw.player.get_party_limit(cw.rules, cw.get_player_modifiers())
 	var r: Dictionary = cw.swear_vassal_oath("aurelia")
 	_check("Swear fealty as a vassal", bool(r.get("ok", false)) and cw.diplomacy.player_status == "vassal", str(r))
-	var fief: CampaignSettlement = cw.get_settlement(cw.diplomacy.fief_settlement_id)
+	var fief: CampaignSettlement = cw.get_settlement(cw.diplomacy.fief_ids[0] if not cw.diplomacy.fief_ids.is_empty() else "")
 	_check("Vassal receives an Aurelian village fief", fief != null and fief.faction_id == "aurelia" and fief.kind == "village")
 	_check("Vassal party-size bonus applies", cw.player.get_party_limit(cw.rules, cw.get_player_modifiers()) >= lim0 + 12)
 
@@ -442,7 +442,7 @@ func _test_save_round_trip() -> void:
 	var ok: bool = cw2.load_from_dict(d, _reg)
 	_check("Save round-trip loads", ok)
 	_check("Wars survive save/load", cw2.diplomacy.is_at_war("aurelia", "frostmarch"))
-	_check("Vassal standing survives save/load", cw2.diplomacy.player_status == "vassal" and cw2.diplomacy.player_liege == "aurelia" and cw2.diplomacy.fief_settlement_id == cw.diplomacy.fief_settlement_id)
+	_check("Vassal standing survives save/load", cw2.diplomacy.player_status == "vassal" and cw2.diplomacy.player_liege == "aurelia" and cw2.diplomacy.fief_ids == cw.diplomacy.fief_ids)
 	_check("Captive lord survives save/load", cw2.diplomacy.is_lord_captive(f.id) and cw2.get_lord(f.id).respawn_timer_hours > 0.0)
 	_check("Raid state survives save/load", cw2.is_settlement_raided(cw2.get_settlement(v.id)))
 	_check("Quests survive save/load", cw2.quests.active.size() == 1 and cw2.quests.main_stage == 2)

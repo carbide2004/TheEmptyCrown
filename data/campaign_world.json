@@ -41,6 +41,13 @@
       "auto_resolve_defender_mult": 1.4,
       "failed_assault_prep_ratio": 0.5
     },
+    "conquest": {
+      "prosperity_loss_on_capture": 0.25,
+      "garrison_left_ratio": 0.3,
+      "war_score_capture": {"town": 30, "castle": 18},
+      "relation_penalty_capture": -15,
+      "owner_pick": "attacker_lord_or_king"
+    },
     "town_rest_cost_per_day": 25,
     "encounter_radius": 3.4,
     "retreat": {
@@ -223,6 +230,7 @@
     },
     {
       "id": "crownlands_vil_1",
+      "bound_to": "caelis_capital",
       "name_zh": "东郊村",
       "name_en": "Eastfield",
       "kind": "village",
@@ -235,6 +243,7 @@
     },
     {
       "id": "crownlands_vil_2",
+      "bound_to": "caelis_capital",
       "name_zh": "南渡村",
       "name_en": "Southford",
       "kind": "village",
@@ -247,6 +256,7 @@
     },
     {
       "id": "crownlands_vil_3",
+      "bound_to": "crownlands_keep_1",
       "name_zh": "钟楼村",
       "name_en": "Bellwatch",
       "kind": "village",
@@ -387,6 +397,7 @@
     },
     {
       "id": "aurelia_vil_1",
+      "bound_to": "aurelia_capital",
       "name_zh": "麦浪村",
       "name_en": "Wheatvale",
       "kind": "village",
@@ -399,6 +410,7 @@
     },
     {
       "id": "aurelia_vil_2",
+      "bound_to": "aurelia_keep_3",
       "name_zh": "橡树村",
       "name_en": "Oakhollow",
       "kind": "village",
@@ -411,6 +423,7 @@
     },
     {
       "id": "aurelia_vil_3",
+      "bound_to": "aurelia_town_3",
       "name_zh": "风车村",
       "name_en": "Millbrook",
       "kind": "village",
@@ -423,6 +436,7 @@
     },
     {
       "id": "aurelia_vil_4",
+      "bound_to": "aurelia_town_3",
       "name_zh": "葡萄坡",
       "name_en": "Vinehill",
       "kind": "village",
@@ -435,6 +449,7 @@
     },
     {
       "id": "aurelia_vil_5",
+      "bound_to": "aurelia_keep_1",
       "name_zh": "骑士田",
       "name_en": "Knightstead",
       "kind": "village",
@@ -447,6 +462,7 @@
     },
     {
       "id": "aurelia_vil_6",
+      "bound_to": "aurelia_town_2",
       "name_zh": "箭羽村",
       "name_en": "Fletchton",
       "kind": "village",
@@ -459,6 +475,7 @@
     },
     {
       "id": "aurelia_vil_7",
+      "bound_to": "aurelia_capital",
       "name_zh": "蜂蜡村",
       "name_en": "Beeswax",
       "kind": "village",
@@ -471,6 +488,7 @@
     },
     {
       "id": "aurelia_vil_8",
+      "bound_to": "aurelia_keep_4",
       "name_zh": "鹅渡村",
       "name_en": "Gooseford",
       "kind": "village",
@@ -594,6 +612,7 @@
     },
     {
       "id": "greystone_vil_4",
+      "bound_to": "greystone_city",
       "name_zh": "誓石村",
       "name_en": "Oathstone",
       "kind": "village",
@@ -606,6 +625,7 @@
     },
     {
       "id": "greystone_vil_1",
+      "bound_to": "greystone_town_2",
       "name_zh": "石矿村",
       "name_en": "Quarryton",
       "kind": "village",
@@ -618,6 +638,7 @@
     },
     {
       "id": "greystone_vil_5",
+      "bound_to": "greystone_town_2",
       "name_zh": "炭窑村",
       "name_en": "Charcoalton",
       "kind": "village",
@@ -630,6 +651,7 @@
     },
     {
       "id": "greystone_vil_6",
+      "bound_to": "greystone_town_2",
       "name_zh": "羊铃村",
       "name_en": "Bellflock",
       "kind": "village",
@@ -642,6 +664,7 @@
     },
     {
       "id": "greystone_vil_3",
+      "bound_to": "greystone_city",
       "name_zh": "苍杉村",
       "name_en": "Pinecliff",
       "kind": "village",
@@ -654,6 +677,7 @@
     },
     {
       "id": "greystone_vil_2",
+      "bound_to": "greystone_keep_2",
       "name_zh": "山泉村",
       "name_en": "Clearwell",
       "kind": "village",
@@ -666,6 +690,7 @@
     },
     {
       "id": "greystone_vil_7",
+      "bound_to": "greystone_keep_3",
       "name_zh": "牧泉村",
       "name_en": "Pasturespring",
       "kind": "village",
@@ -678,6 +703,7 @@
     },
     {
       "id": "greystone_vil_8",
+      "bound_to": "greystone_keep_5",
       "name_zh": "盐井村",
       "name_en": "Saltwell",
       "kind": "village",
@@ -801,6 +827,7 @@
     },
     {
       "id": "valgard_vil_1",
+      "bound_to": "valgard_harbor",
       "name_zh": "松湾村",
       "name_en": "Firthpine",
       "kind": "village",
@@ -813,6 +840,7 @@
     },
     {
       "id": "valgard_vil_2",
+      "bound_to": "valgard_harbor",
       "name_zh": "铁桨村",
       "name_en": "Ironoar",
       "kind": "village",
@@ -825,6 +853,7 @@
     },
     {
       "id": "valgard_vil_3",
+      "bound_to": "valgard_harbor",
       "name_zh": "长舟村",
       "name_en": "Longship Bay",
       "kind": "village",
@@ -837,6 +866,7 @@
     },
     {
       "id": "valgard_vil_4",
+      "bound_to": "valgard_town_2",
       "name_zh": "刻石湾",
       "name_en": "Runecove",
       "kind": "village",
@@ -849,6 +879,7 @@
     },
     {
       "id": "valgard_vil_5",
+      "bound_to": "valgard_town_3",
       "name_zh": "鲱鱼湾",
       "name_en": "Herringvik",
       "kind": "village",
@@ -861,6 +892,7 @@
     },
     {
       "id": "valgard_vil_6",
+      "bound_to": "valgard_keep_1",
       "name_zh": "泥炭村",
       "name_en": "Peatstead",
       "kind": "village",
@@ -873,6 +905,7 @@
     },
     {
       "id": "valgard_vil_7",
+      "bound_to": "valgard_keep_1",
       "name_zh": "海豹礁",
       "name_en": "Sealreef",
       "kind": "village",
@@ -885,6 +918,7 @@
     },
     {
       "id": "valgard_vil_8",
+      "bound_to": "valgard_keep_2",
       "name_zh": "桦皮村",
       "name_en": "Birchbark",
       "kind": "village",
@@ -1008,6 +1042,7 @@
     },
     {
       "id": "frostmarch_vil_4",
+      "bound_to": "frostmarch_town_2",
       "name_zh": "新垦村",
       "name_en": "Newfield",
       "kind": "village",
@@ -1020,6 +1055,7 @@
     },
     {
       "id": "frostmarch_vil_3",
+      "bound_to": "frostmarch_town_2",
       "name_zh": "冰溪村",
       "name_en": "Icebrook",
       "kind": "village",
@@ -1032,6 +1068,7 @@
     },
     {
       "id": "frostmarch_vil_5",
+      "bound_to": "frostmarch_town_3",
       "name_zh": "紫杉林",
       "name_en": "Yewgrove",
       "kind": "village",
@@ -1044,6 +1081,7 @@
     },
     {
       "id": "frostmarch_vil_6",
+      "bound_to": "frostmarch_citadel",
       "name_zh": "雪橇渡",
       "name_en": "Sledgeford",
       "kind": "village",
@@ -1056,6 +1094,7 @@
     },
     {
       "id": "frostmarch_vil_7",
+      "bound_to": "frostmarch_citadel",
       "name_zh": "蜂林村",
       "name_en": "Beewood",
       "kind": "village",
@@ -1068,6 +1107,7 @@
     },
     {
       "id": "frostmarch_vil_1",
+      "bound_to": "frostmarch_keep_5",
       "name_zh": "白桦村",
       "name_en": "Birchsnow",
       "kind": "village",
@@ -1080,6 +1120,7 @@
     },
     {
       "id": "frostmarch_vil_2",
+      "bound_to": "frostmarch_keep_2",
       "name_zh": "猎熊村",
       "name_en": "Bearhunt",
       "kind": "village",
@@ -1092,6 +1133,7 @@
     },
     {
       "id": "frostmarch_vil_8",
+      "bound_to": "frostmarch_citadel",
       "name_zh": "貂皮村",
       "name_en": "Sablepelt",
       "kind": "village",
@@ -1215,6 +1257,7 @@
     },
     {
       "id": "ashland_vil_1",
+      "bound_to": "ashland_ordu",
       "name_zh": "牧马村",
       "name_en": "Steppeherd",
       "kind": "village",
@@ -1227,6 +1270,7 @@
     },
     {
       "id": "ashland_vil_4",
+      "bound_to": "ashland_town_3",
       "name_zh": "铁匠营",
       "name_en": "Smithcamp",
       "kind": "village",
@@ -1239,6 +1283,7 @@
     },
     {
       "id": "ashland_vil_2",
+      "bound_to": "ashland_ordu",
       "name_zh": "赤草村",
       "name_en": "Redgrass",
       "kind": "village",
@@ -1251,6 +1296,7 @@
     },
     {
       "id": "ashland_vil_5",
+      "bound_to": "ashland_keep_5",
       "name_zh": "鹰猎村",
       "name_en": "Falconry",
       "kind": "village",
@@ -1263,6 +1309,7 @@
     },
     {
       "id": "ashland_vil_6",
+      "bound_to": "ashland_town_3",
       "name_zh": "白毡村",
       "name_en": "Whitefelt",
       "kind": "village",
@@ -1275,6 +1322,7 @@
     },
     {
       "id": "ashland_vil_7",
+      "bound_to": "ashland_keep_4",
       "name_zh": "盐湖营地",
       "name_en": "Saltlake Camp",
       "kind": "village",
@@ -1287,6 +1335,7 @@
     },
     {
       "id": "ashland_vil_3",
+      "bound_to": "ashland_town_2",
       "name_zh": "孤泉村",
       "name_en": "Lonespring",
       "kind": "village",
@@ -1299,6 +1348,7 @@
     },
     {
       "id": "ashland_vil_8",
+      "bound_to": "ashland_keep_4",
       "name_zh": "牧陵村",
       "name_en": "Tombwatch",
       "kind": "village",
@@ -1422,6 +1472,7 @@
     },
     {
       "id": "solari_vil_1",
+      "bound_to": "solari_keep_3",
       "name_zh": "椰枣绿洲",
       "name_en": "Datepalm",
       "kind": "village",
@@ -1434,6 +1485,7 @@
     },
     {
       "id": "solari_vil_4",
+      "bound_to": "solari_oasis",
       "name_zh": "骆驼泉",
       "name_en": "Camel Spring",
       "kind": "village",
@@ -1446,6 +1498,7 @@
     },
     {
       "id": "solari_vil_3",
+      "bound_to": "solari_keep_3",
       "name_zh": "商队驿村",
       "name_en": "Caravanserai",
       "kind": "village",
@@ -1458,6 +1511,7 @@
     },
     {
       "id": "solari_vil_2",
+      "bound_to": "solari_keep_2",
       "name_zh": "琥珀井村",
       "name_en": "Amberwell",
       "kind": "village",
@@ -1470,6 +1524,7 @@
     },
     {
       "id": "solari_vil_5",
+      "bound_to": "solari_town_3",
       "name_zh": "乳香村",
       "name_en": "Frankincense",
       "kind": "village",
@@ -1482,6 +1537,7 @@
     },
     {
       "id": "solari_vil_6",
+      "bound_to": "solari_town_2",
       "name_zh": "盐滩村",
       "name_en": "Saltflats",
       "kind": "village",
@@ -1494,6 +1550,7 @@
     },
     {
       "id": "solari_vil_7",
+      "bound_to": "solari_town_2",
       "name_zh": "白砂村",
       "name_en": "Whitesand",
       "kind": "village",
@@ -1506,6 +1563,7 @@
     },
     {
       "id": "solari_vil_8",
+      "bound_to": "solari_town_3",
       "name_zh": "靛蓝村",
       "name_en": "Indigo Oasis",
       "kind": "village",

@@ -316,6 +316,8 @@ func _finish(world: CampaignWorld, q: Dictionary, result: String, day: int) -> D
 		if not fid.is_empty():
 			world.change_faction_relation(fid, -pen)
 		world._log_event("委托失败「%s」：期限已过，关系 -%d。" % [title, pen], "warn")
+	elif result == "lapsed":
+		world._log_event("相关王国已灭亡，委托「%s」作废。" % title, "info")
 	else:
 		world._log_event("放弃了委托「%s」。" % title, "info")
 	if not String(q.get("party_id", "")).is_empty() and result != "done":
@@ -374,6 +376,19 @@ static func _remove_prisoners(p: CampaignParty, count: int) -> void:
 # ---------------------------------------------------------------------------
 # Progress hooks (called by CampaignWorld)
 # ---------------------------------------------------------------------------
+
+func on_kingdom_extinct(world: CampaignWorld, fid: String, day: int) -> void:
+	for sid: String in offers.keys():
+		if _references_kingdom(offers[sid] as Dictionary, fid):
+			offers.erase(sid)
+	for q: Dictionary in active.duplicate():
+		if _references_kingdom(q, fid):
+			_finish(world, q, "lapsed", day)
+
+
+func _references_kingdom(quest: Dictionary, fid: String) -> bool:
+	return String(quest.get("giver_faction_id", "")) == fid or String(quest.get("enemy_faction_id", "")) == fid
+
 
 func on_party_defeated(world: CampaignWorld, party_id: String, kind: String, faction_id: String, day: int) -> void:
 	for q in active.duplicate():
@@ -465,7 +480,8 @@ func advance_main(world: CampaignWorld, day: int) -> void:
 	var rel_all: int = int(st.get("reward_relation_all", 0))
 	if rel_all != 0:
 		for k in world.diplomacy.kingdoms:
-			world.change_faction_relation(k, rel_all)
+			if world.diplomacy.is_kingdom(k):
+				world.change_faction_relation(k, rel_all)
 	world._log_event("【主线·%s】%s" % [String(st.get("title_zh", "")), String(st.get("done_zh", ""))], "gold")
 	main_stage += 1
 	var nxt: Dictionary = current_stage()
@@ -491,11 +507,11 @@ func present_letter(world: CampaignWorld, s: CampaignSettlement, day: int) -> Di
 	world.change_faction_relation(fid, int(st.get("reward_relation", 30)))
 	var fname: String = String(world.registry.get_faction(fid).get("name_zh", fid))
 	var extra: String = ""
-	if fid == "aurelia":
+	if fid == "aurelia" and world.diplomacy.is_kingdom("frostmarch"):
 		if world.diplomacy.declare_war("aurelia", "frostmarch", day, "密函坐实霜原旧贵族涉案"):
 			world.announce_war("aurelia", "frostmarch", "密函坐实霜原旧贵族涉案")
 		extra = "奥德里克王拍案而起，誓向霜原讨还血债。"
-	elif fid == "frostmarch":
+	elif fid == "frostmarch" and world.diplomacy.is_kingdom("aurelia"):
 		world.change_faction_relation("aurelia", -10)
 		if world.diplomacy.is_at_war("aurelia", "frostmarch"):
 			var res: Dictionary = world.diplomacy.make_peace("aurelia", "frostmarch", day)

@@ -994,7 +994,7 @@ func _build_affairs_section() -> void:
 	# --- Court: contract / fealty (kingdom towns & castles) ---
 	if s.kind != "village" and dip.is_kingdom(s.faction_id) and not cw.is_tutorial_campaign:
 		var fname: String = String(cw.registry.get_faction(s.faction_id).get("name_zh", s.faction_id))
-		var lord: CampaignParty = cw.find_lord_for_settlement(s)
+		var lord: CampaignParty = cw.get_lord(s.owner_lord_id)
 		var host: String = "王廷" if cw.get_kingdom_capital(s.faction_id) == s else "领主厅"
 		var enemies: PackedStringArray = PackedStringArray()
 		for e in dip.get_enemies(s.faction_id):
@@ -1031,13 +1031,21 @@ func _build_affairs_section() -> void:
 				func() -> void:
 					var r: Dictionary = cw.quests.present_letter(cw, s, cw.get_current_day())
 					_after_affair(r, String(r.get("text_zh", "密函已呈交。"))), true)
+		var owner: String = cw.get_settlement_owner_name(s)
+		if s.owner_lord_id == cw.player.id:
+			owner += "（你）"
 		if lord != null and lord.get_primary_lord_hero() != null:
-			var lh: CampaignHero = lord.get_primary_lord_hero()
 			var where: String = "坐镇于此" if lord.is_active_on_map() and lord.pos.distance_to(s.pos) < 8.0 else ("出征在外" if lord.is_active_on_map() else ("身陷囹圄" if dip.is_lord_captive(lord.id) else "重整兵马中"))
-			vb.add_child(UITheme.make_label("领主：%s（Lv.%d）· %s · 兵力 %d" % [lh.name_zh, lh.level, where, lord.get_total_troops()], 12, UITheme.TEXT_DIM))
+			vb.add_child(UITheme.make_label("领主：%s · %s · 兵力 %d" % [owner, where, lord.get_total_troops()], 12, UITheme.TEXT_DIM))
+		elif not owner.is_empty():
+			vb.add_child(UITheme.make_label("领地归属：%s" % owner, 12, UITheme.TEXT_DIM))
 
 	# --- Village raid ---
 	if s.kind == "village" and not cw.is_tutorial_campaign:
+		var fort: CampaignSettlement = cw.get_settlement(s.bound_to)
+		if fort != null:
+			var owner: String = cw.get_settlement_owner_name(s)
+			vb.add_child(UITheme.make_label("隶属：%s%s" % [fort.name_zh, " · 领主：" + owner if not owner.is_empty() else ""], 12, UITheme.TEXT_DIM))
 		if cw.is_settlement_raided(s):
 			vb.add_child(UITheme.make_label("这座村庄刚遭洗劫，屋舍焦黑，村民四散（约 %d 小时后恢复）。" % int(ceil(s.raided_until_hour - cw.campaign_hours)), 13, Color(0.96, 0.62, 0.48)))
 		elif cw.is_faction_hostile_to_player(s.faction_id):

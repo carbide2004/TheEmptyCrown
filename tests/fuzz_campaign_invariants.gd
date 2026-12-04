@@ -318,6 +318,10 @@ func _check(cw: CampaignWorld, tag: String) -> void:
 	for s in cw.settlements:
 		if s.recruits_available < 0:
 			_fails.append("%s %s recruits %d" % [tag, s.id, s.recruits_available])
+		if s.kind == "village":
+			var fort: CampaignSettlement = cw.get_settlement(s.bound_to)
+			if fort == null or fort.kind == "village" or s.faction_id != fort.faction_id:
+				_fails.append("%s %s has an invalid village binding" % [tag, s.id])
 		if s.get_garrison_total() > cw.garrison.capacity(cw, s):
 			_fails.append("%s %s garrison over capacity" % [tag, s.id])
 		for stack: Dictionary in s.garrison_troops:
@@ -348,6 +352,10 @@ func _check(cw: CampaignWorld, tag: String) -> void:
 		_fails.append("%s status %s without a valid liege" % [tag, dip.player_status])
 	if dip.player_status == "free" and not dip.player_liege.is_empty():
 		_fails.append("%s free company keeps liege %s" % [tag, dip.player_liege])
+	for sid: String in dip.fief_ids:
+		var fief: CampaignSettlement = cw.get_settlement(sid)
+		if fief == null or fief.owner_lord_id != p.id or fief.faction_id != dip.player_liege:
+			_fails.append("%s invalid player fief %s" % [tag, sid])
 	var cap_seen: Dictionary = {}
 	for c in dip.captive_lords:
 		var lp: CampaignParty = cw.get_lord(String(c.get("party_id", "")))

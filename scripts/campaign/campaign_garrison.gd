@@ -20,6 +20,14 @@ func init_garrison(world: CampaignWorld, settlement: CampaignSettlement) -> void
 	_add_recruits(world, settlement, rng.randi_range(int(initial[0]), int(initial[1])), rng)
 
 
+func reseed(world: CampaignWorld, settlement: CampaignSettlement, count: int) -> void:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = hash([world.world_seed, settlement.id, settlement.faction_id])
+	settlement.garrison_troops.clear()
+	settlement.garrison_last_weekly_wage = 0
+	_add_recruits(world, settlement, count, rng)
+
+
 func capacity(world: CampaignWorld, settlement: CampaignSettlement) -> int:
 	return int((_rules(world)["cap"] as Dictionary).get(settlement.kind, 0))
 
@@ -51,15 +59,18 @@ func weekly_wage(world: CampaignWorld, settlement: CampaignSettlement) -> int:
 	return roundi(float(total) * float(_rules(world)["wage_mult"]))
 
 
-func weekly_payroll(world: CampaignWorld) -> int:
+func player_weekly_wage(world: CampaignWorld) -> int:
 	var player_wage: int = 0
 	for settlement in world.settlements:
-		if capacity(world, settlement) <= 0:
-			continue
-		settlement.garrison_last_weekly_wage = weekly_wage(world, settlement)
 		if settlement.owner_lord_id == world.player.id:
-			player_wage += settlement.garrison_last_weekly_wage
+			player_wage += weekly_wage(world, settlement)
 	return player_wage
+
+
+func record_weekly_payroll(world: CampaignWorld) -> void:
+	for settlement in world.settlements:
+		if capacity(world, settlement) > 0:
+			settlement.garrison_last_weekly_wage = weekly_wage(world, settlement)
 
 
 func transfer_check(world: CampaignWorld, settlement: CampaignSettlement) -> Dictionary:

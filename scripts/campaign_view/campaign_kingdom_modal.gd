@@ -8,6 +8,7 @@ signal state_changed()
 
 const TAB_REALM: String = "realm"
 const TAB_JOURNAL: String = "journal"
+const EXTINCT_TINT: Color = Color(0.56, 0.56, 0.56)
 
 var _campaign: CampaignWorld = null
 var _tab: String = TAB_REALM
@@ -164,9 +165,14 @@ func _build_realm() -> void:
 		if dip.player_status == "mercenary":
 			lines.append("雇佣合同剩余 %d 天（到期自动续约，可在王廷随时解约）。雇佣兵随军助战；成为封臣后才能主动截击敌国领主与商队。" % maxi(0, dip.contract_until_day - day))
 		else:
-			var fief: CampaignSettlement = cw.get_settlement(dip.fief_settlement_id)
-			lines.append("采邑：%s%s · 可右键截击敌国领主与商队、劫掠敌国村庄、俘虏敌国领主。" % [
-				fief.name_zh if fief != null else "无", "（遭劫，本周无收入）" if fief != null and cw.is_settlement_raided(fief) else ""])
+			var estates: PackedStringArray = PackedStringArray()
+			for sid in dip.fief_ids:
+				var fief: CampaignSettlement = cw.get_settlement(sid)
+				if fief != null:
+					estates.append(fief.name_zh + ("（遭劫停税）" if cw.is_settlement_raided(fief) else ""))
+			lines.append("封地 %d 处  ·  每周税收 +%d 第纳尔  ·  驻军周薪 −%d 第纳尔" % [estates.size(), int(inc["fief"]), int(inc["garrison_wage"])])
+			if not estates.is_empty():
+				lines.append("、".join(estates))
 	for ln in lines:
 		st.add_child(_wrap_label(ln, 13, UITheme.TEXT_MAIN))
 
@@ -194,35 +200,44 @@ func _build_realm() -> void:
 
 	# Kingdom table
 	var kv: VBoxContainer = _card()
-	kv.add_child(UITheme.make_label("六国局势", 16, UITheme.GOLD))
+	kv.add_child(UITheme.make_label("王国版图", 16, UITheme.GOLD))
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 18)
 	grid.add_theme_constant_override("v_separation", 6)
 	kv.add_child(grid)
-	for hdr in ["王国", "对你", "战力（领主在野）", "战事", ""]:
-		grid.add_child(UITheme.make_label(hdr, 12, UITheme.TEXT_DIM))
+	for hdr in ["王国", "城池（城镇 / 城堡）", "对你", "战力（领主在野）", "战事与停战"]:
+		var heading: Label = UITheme.make_label(hdr, 12, UITheme.TEXT_DIM)
+		heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(heading)
 	for row_d in cw.get_kingdom_overview():
+		var extinct: bool = bool(row_d["extinct"])
 		var col: Color = Color.from_string(String(row_d.get("color", "#888888")), Color.GRAY).lightened(0.25)
-		var name_l: Label = UITheme.make_label("■ %s%s" % [String(row_d["name_zh"]), " ★" if bool(row_d["is_liege"]) else ""], 14, col)
-		grid.add_child(name_l)
+		var name_tag: String = " · 灭亡" if extinct else (" ★" if bool(row_d["is_liege"]) else "")
+		grid.add_child(UITheme.make_label("■ %s%s" % [String(row_d["name_zh"]), name_tag], 14, EXTINCT_TINT if extinct else col))
+		grid.add_child(UITheme.make_label("%d（%d / %d）" % [int(row_d["settlement_count"]), int(row_d["town_count"]), int(row_d["castle_count"])],
+			13, EXTINCT_TINT if extinct else UITheme.TEXT_MAIN))
+		if extinct:
+			for _col_idx in range(3):
+				grid.add_child(UITheme.make_label("—", 13, EXTINCT_TINT))
+			continue
 		var rel: int = int(row_d["relation"])
 		var stance: String = "敌对" if bool(row_d["hostile"]) else ("效忠" if bool(row_d["is_liege"]) else "中立")
 		grid.add_child(UITheme.make_label("%s %+d" % [stance, rel], 13,
 			Color(0.96, 0.50, 0.42) if bool(row_d["hostile"]) else (UITheme.GOLD if bool(row_d["is_liege"]) else UITheme.TEXT_MAIN)))
 		grid.add_child(UITheme.make_label("%.0f（%d/%d）" % [float(row_d["strength"]), int(row_d["lords_active"]), int(row_d["lords_total"])], 13, UITheme.TEXT_MAIN))
 		var wars: PackedStringArray = row_d["wars_zh"] as PackedStringArray
-		var wl: Label = UITheme.make_label("与 " + "；".join(wars) + " 交战" if not wars.is_empty() else "和平", 13,
-			Color(0.98, 0.70, 0.52) if not wars.is_empty() else UITheme.TEXT_DIM)
-		wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		wl.custom_minimum_size = Vector2(440.0, 0.0)
-		grid.add_child(wl)
-		var truce_txt: String = ""
+		var war_text: String = "与 " + "、".join(wars) + " 交战" if not wars.is_empty() else "和平"
+		var truces: PackedStringArray = PackedStringArray()
 		for other in dip.kingdoms:
 			var left: int = dip.truce_days_left(String(row_d["faction_id"]), other, day)
 			if other != String(row_d["faction_id"]) and left > 0:
-				truce_txt += "%s停战 %d 天 " % [String(cw.registry.get_faction(other).get("name_zh", other)).left(2), left]
-		grid.add_child(UITheme.make_label(truce_txt.strip_edges(), 11, UITheme.TEXT_DIM))
+				truces.append("%s停战 %d 天" % [String(cw.registry.get_faction(other).get("name_zh", other)), left])
+		if not truces.is_empty():
+			war_text += " · " + "、".join(truces)
+		var wl: Label = _wrap_label(war_text, 13, Color(0.98, 0.70, 0.52) if not wars.is_empty() else UITheme.TEXT_DIM)
+		wl.custom_minimum_size.x = 320.0
+		grid.add_child(wl)
 
 	# War chronicle
 	var lv: VBoxContainer = _card()
@@ -294,7 +309,7 @@ func _build_journal() -> void:
 		for i in range(qs.history.size() - 1, -1, -1):
 			var h: Dictionary = qs.history[i]
 			var res: String = String(h.get("result", ""))
-			var tag: String = "完成" if res == "done" else ("失败" if res == "failed" else "放弃")
+			var tag: String = String({"done": "完成", "failed": "失败", "lapsed": "作废"}.get(res, "放弃"))
 			hv.add_child(UITheme.make_label("第 %d 天 · %s · %s" % [int(h.get("day", 0)), tag, String(h.get("title_zh", ""))], 12,
 				Color(0.62, 0.92, 0.66) if res == "done" else UITheme.TEXT_DIM))
 			n += 1

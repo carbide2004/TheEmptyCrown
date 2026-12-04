@@ -9,7 +9,8 @@ const DATA_PATH: String = "res://data/diplomacy.json"
 const MAX_WAR_LOG: int = 40
 
 var data: Dictionary = {}
-var kingdoms: Array[String] = []
+var kingdoms: Array[String] = [] # includes extinct kingdoms for the historical overview
+var extinct_kingdoms: Array[String] = []
 var enabled: bool = true # false in the tutorial sandbox
 
 # pair_key -> {"a", "b", "start_day", "score_a", "score_b", "aggressor", "why_zh", "battles"}
@@ -29,7 +30,7 @@ var status_since_day: int = 0
 var served_days: Dictionary = {} # faction_id -> days served as mercenary/vassal
 var merit: int = 0 # unpaid war merit since the last payday
 var total_merit: int = 0
-var fief_settlement_id: String = ""
+var fief_ids: Array[String] = []
 var captive_lords: Array[Dictionary] = [] # {"party_id","hero_id","name_zh","faction_id","level","day"}
 
 
@@ -65,6 +66,7 @@ func rank_cfg(rank: String) -> Dictionary:
 func reset_for_new_campaign() -> void:
 	wars.clear()
 	truces.clear()
+	extinct_kingdoms.clear()
 	war_log.clear()
 	captive_lords.clear()
 	served_days.clear()
@@ -76,7 +78,7 @@ func reset_for_new_campaign() -> void:
 	status_since_day = 0
 	merit = 0
 	total_merit = 0
-	fief_settlement_id = ""
+	fief_ids.clear()
 	_load_grudges()
 
 
@@ -95,7 +97,21 @@ static func pair_key(a: String, b: String) -> String:
 
 
 func is_kingdom(fid: String) -> bool:
-	return kingdoms.has(fid)
+	return kingdoms.has(fid) and not is_extinct(fid)
+
+
+func is_extinct(fid: String) -> bool:
+	return extinct_kingdoms.has(fid)
+
+
+func eliminate_kingdom(fid: String) -> void:
+	extinct_kingdoms.append(fid)
+	for pair: String in wars.keys():
+		if pair.split("|").has(fid):
+			wars.erase(pair)
+	for pair: String in truces.keys():
+		if pair.split("|").has(fid):
+			truces.erase(pair)
 
 
 func is_at_war(a: String, b: String) -> bool:
@@ -243,6 +259,8 @@ func evaluate(rng: RandomNumberGenerator, day: int, strengths: Dictionary) -> Ar
 		for j in range(i + 1, kingdoms.size()):
 			var a: String = kingdoms[i]
 			var b: String = kingdoms[j]
+			if not is_kingdom(a) or not is_kingdom(b):
+				continue
 			var k2: String = pair_key(a, b)
 			if wars.has(k2) or int(truces.get(k2, 0)) > day or not shares_border(a, b):
 				continue
@@ -307,14 +325,20 @@ func set_status(status: String, liege: String, day: int) -> void:
 	status_since_day = day
 	if status == "free":
 		contract_until_day = 0
-		fief_settlement_id = ""
+		fief_ids.clear()
 		merit = 0
+
+
+func add_fief(settlement_id: String) -> void:
+	if not settlement_id.is_empty() and not fief_ids.has(settlement_id):
+		fief_ids.append(settlement_id)
 
 
 func to_dict() -> Dictionary:
 	return {
 		"wars": wars.duplicate(true),
 		"truces": truces.duplicate(true),
+		"extinct_kingdoms": extinct_kingdoms.duplicate(),
 		"last_eval_day": last_eval_day,
 		"opening_war_done": opening_war_done,
 		"war_log": war_log.duplicate(true),
@@ -325,7 +349,7 @@ func to_dict() -> Dictionary:
 		"served_days": served_days.duplicate(true),
 		"merit": merit,
 		"total_merit": total_merit,
-		"fief_settlement_id": fief_settlement_id,
+		"fief_ids": fief_ids.duplicate(),
 		"captive_lords": captive_lords.duplicate(true),
 	}
 
@@ -334,6 +358,9 @@ func load_from_dict(d: Dictionary) -> void:
 	reset_for_new_campaign()
 	if d.is_empty():
 		return
+	for fid: String in (d.get("extinct_kingdoms", []) as Array):
+		if kingdoms.has(fid):
+			extinct_kingdoms.append(fid)
 	for k in (d.get("wars", {}) as Dictionary).keys():
 		var w: Dictionary = (d["wars"] as Dictionary)[k] as Dictionary
 		var a: String = String(w.get("a", ""))
@@ -345,8 +372,10 @@ func load_from_dict(d: Dictionary) -> void:
 				"aggressor": String(w.get("aggressor", a)), "why_zh": String(w.get("why_zh", "")),
 				"battles": int(w.get("battles", 0)),
 			}
-	for k2 in (d.get("truces", {}) as Dictionary).keys():
-		truces[String(k2)] = int((d["truces"] as Dictionary)[k2])
+	for key: String in (d.get("truces", {}) as Dictionary):
+		var pair: PackedStringArray = key.split("|")
+		if pair.size() == 2 and is_kingdom(pair[0]) and is_kingdom(pair[1]):
+			truces[key] = int((d["truces"] as Dictionary)[key])
 	last_eval_day = int(d.get("last_eval_day", 0))
 	opening_war_done = bool(d.get("opening_war_done", false))
 	for e in (d.get("war_log", []) as Array):
@@ -365,7 +394,9 @@ func load_from_dict(d: Dictionary) -> void:
 		served_days[String(k3)] = int((d["served_days"] as Dictionary)[k3])
 	merit = maxi(0, int(d.get("merit", 0)))
 	total_merit = maxi(0, int(d.get("total_merit", 0)))
-	fief_settlement_id = String(d.get("fief_settlement_id", "")) if player_status == "vassal" else ""
+	if player_status == "vassal":
+		for sid: String in (d.get("fief_ids", [String(d.get("fief_settlement_id", ""))]) as Array):
+			add_fief(sid)
 	for c in (d.get("captive_lords", []) as Array):
 		if c is Dictionary:
 			captive_lords.append((c as Dictionary).duplicate(true))

@@ -56,6 +56,45 @@ func _advance_to(cw: CampaignWorld, siege: Dictionary, progress: float) -> void:
 		cw.step(0.1)
 
 
+func _capture_conquest(cw: CampaignWorld, view: CampaignView) -> bool:
+	var village: CampaignSettlement = cw.get_settlement("frostmarch_vil_2")
+	var fort: CampaignSettlement = cw.get_settlement(village.bound_to)
+	var attacker: String = cw.diplomacy.player_liege
+	var defender: String = fort.faction_id
+	view.cam_rig.reset_to(fort.pos.lerp(village.pos, 0.5), 44.0)
+	var y: float = cw.terrain.get_height(village.pos.x, village.pos.y) + 2.4
+	root.warp_mouse(view.cam_rig.camera.unproject_position(Vector3(village.pos.x, y, village.pos.y)))
+	await create_timer(0.3).timeout
+	await _shot("10_fief_before_transfer")
+
+	var captured: Dictionary = cw.transfer_settlement(fort.id, attacker, cw.player.id, "player_siege")
+	view.map_mesh.refresh_settlement_badges(cw)
+	view.hud.refresh_hud(cw, view.cam_rig.focus_xz)
+	if not _expect(bool(captured["ok"]) and village.faction_id == attacker and village.owner_lord_id == cw.player.id, "城堡与隶属村庄未一同授予玩家"):
+		return false
+	var markers: Dictionary = view.map_mesh.settlement_nodes
+	if not _expect(markers[fort.id]["faction_id"] == attacker and markers[village.id]["faction_id"] == attacker, "城堡与村庄的大地图模型未一同改色"):
+		return false
+	await create_timer(0.3).timeout
+	await _shot("11_fief_after_transfer")
+
+	# Move the remaining towns and forts through the same public transfer path to exercise elimination.
+	for settlement in cw.settlements:
+		if settlement.kind != "village" and settlement.faction_id == defender:
+			cw.transfer_settlement(settlement.id, attacker)
+	view.map_mesh.refresh_settlement_badges(cw)
+	view.hud.refresh_hud(cw, view.cam_rig.focus_xz)
+	if not _expect(cw.diplomacy.is_extinct(defender), "最后一座城池易主后王国未灭亡"):
+		return false
+	if not _press(view.hud, "王国 (K)"):
+		return false
+	await _shot("12_realms_and_fief_income")
+	view.hud.kingdom_modal.close_modal()
+	view.cam_rig.reset_to(Vector2(62.0, -110.0), 120.0)
+	await _shot("13_map_after_elimination")
+	return true
+
+
 func _run() -> void:
 	root.size = _size
 	_out = ProjectSettings.globalize_path("res://" + _out)
@@ -134,4 +173,6 @@ func _run() -> void:
 	root.warp_mouse(view.cam_rig.camera.unproject_position(Vector3(fort.pos.x, y, fort.pos.y)))
 	await create_timer(0.3).timeout
 	await _shot("09_captured_settlement")
+	if not await _capture_conquest(cw, view):
+		return
 	quit(0)

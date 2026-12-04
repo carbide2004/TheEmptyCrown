@@ -7,7 +7,7 @@ const DEFAULT_SAVE_PATH: String = "user://empty_crown_campaign_save.json"
 const TUTORIAL_SAVE_PATH: String = "user://empty_crown_tutorial_save.json"
 const LEGACY_SAVE_PATH: String = "user://calardia_campaign_save.json"
 const WORLD_EXPANSION_SCHEMA_VERSION: int = 4
-const CURRENT_SAVE_SCHEMA_VERSION: int = 6
+const CURRENT_SAVE_SCHEMA_VERSION: int = 7
 
 
 static func get_backup_path(path: String) -> String:
@@ -471,17 +471,42 @@ static func deserialize_world(
 	# Kingdom diplomacy, player standing & quests (absent in pre-v0.12 saves -> fresh state, opening war still fires)
 	world.diplomacy.load_from_dict(d.get("diplomacy", {}) as Dictionary if d.get("diplomacy", {}) is Dictionary else {})
 	world.diplomacy.enabled = not world.is_tutorial_campaign
-	world.diplomacy.compute_borders(world.settlements)
 	world.quests.load_from_dict(d.get("quests", {}) as Dictionary if d.get("quests", {}) is Dictionary else {})
+	_restore_village_bindings(world, canon_s_specs)
+	world.diplomacy.compute_borders(world.settlements)
 	world.intercept_target_id = String(d.get("intercept_target_id", ""))
 	world.welcome_shown = bool(d.get("welcome_shown", true)) # older saves: the player has already been on the map
 	world.sanitize_kingdom_state()
+	world.conquest.initialize_owners(world)
 	world.sieges.load_from_dict(world, d.get("sieges", {}) as Dictionary)
+	world.conquest.daily_tick(world)
 	if migrated_living:
 		world._log_event("旧版存档已平滑升级：六国领主大军与跨城商队已启程驰骋穹下大陆！", "gold")
 	elif coords_shifted or migrated_v011_world:
 		world._log_event("旧版存档已升级至 v0.11.0 完整穹下大陆：102 座据点、49 位领主、16 位同伴与山河隘口已全面开放！", "gold")
 	return true
+
+
+static func _restore_village_bindings(world: CampaignWorld, specs: Array) -> void:
+	for spec: Dictionary in specs:
+		if not spec.has("bound_to"):
+			continue
+		var village: CampaignSettlement = world.get_settlement(String(spec["id"]))
+		if village == null or not village.bound_to.is_empty():
+			continue
+		village.bound_to = String(spec["bound_to"])
+		var fort: CampaignSettlement = world.get_settlement(village.bound_to)
+		if fort != null and village.faction_id != fort.faction_id:
+			# A pre-conquest campaign could already have taken this fort without transferring its villages.
+			if world.diplomacy.fief_ids.has(village.id) or village.owner_lord_id == world.player.id:
+				var alternative: CampaignSettlement = world._find_nearest_faction_settlement(village.faction_id, village.pos)
+				if alternative != null:
+					village.bound_to = alternative.id
+					continue
+				world._log_event("「%s」失去所属王国最后的城池，原封地权利终止。" % village.name_zh, "warn")
+			village.change_faction(world.registry, fort.faction_id)
+			village.owner_lord_id = ""
+			world.quests.offers.erase(village.id)
 
 
 static func _candidate_load_paths(path: String) -> Array[String]:

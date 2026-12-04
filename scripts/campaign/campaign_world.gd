@@ -77,6 +77,7 @@ var diplomacy: CampaignDiplomacy = CampaignDiplomacy.new()
 var quests: CampaignQuests = CampaignQuests.new()
 var garrison: CampaignGarrison = CampaignGarrison.new()
 var sieges: CampaignSieges = CampaignSieges.new()
+var conquest: CampaignConquest = CampaignConquest.new()
 var welcome_shown: bool = false # the one-time map welcome tip has been shown for this campaign
 var intercept_target_id: String = "" # lord / caravan the player ordered to attack (bandits are always attackable)
 var _aggression_applied_for: String = "" # transient: party id whose attack penalty was already applied this encounter
@@ -282,6 +283,7 @@ func start_new_campaign(
 	_replenish_bandits(true)
 	_spawn_kingdom_lords()
 	_spawn_kingdom_caravans()
+	conquest.initialize_owners(self)
 	diplomacy.compute_borders(settlements)
 	quests.refresh_offers(self, get_current_day(), true)
 
@@ -1009,6 +1011,8 @@ func _step_lords(dh: float) -> void:
 	var war_str_cache: Dictionary = {}
 
 	for l in lords:
+		if l.ai_state == "exile":
+			continue
 		if l.respawn_timer_hours > 0.0:
 			if diplomacy.is_lord_captive(l.id):
 				continue # held for ransom in the player's camp
@@ -1182,6 +1186,8 @@ func _step_caravans(dh: float) -> void:
 	var bandit_str_cache: Dictionary = {}
 
 	for c in caravans:
+		if c.ai_state == "exile":
+			continue
 		if c.respawn_timer_hours > 0.0:
 			c.respawn_timer_hours = maxf(0.0, c.respawn_timer_hours - dh)
 			if c.respawn_timer_hours <= 0.0:
@@ -2033,7 +2039,7 @@ func _process_daily_tick(day_idx: int) -> void:
 	# 5. Replenish roaming bandits gently, maintain real NPC supplies & heal active Lords/Caravans
 	_replenish_bandits(false)
 	for l in lords:
-		if l.respawn_timer_hours <= 0.0 and not l.is_in_overworld_battle():
+		if l.ai_state != "exile" and l.respawn_timer_hours <= 0.0 and not l.is_in_overworld_battle():
 			l.consume_food(l.get_daily_food_need(rules), item_catalog)
 			if _lord_needs_replenish(l):
 				_set_lord_replenish_target(l)
@@ -2047,7 +2053,7 @@ func _process_daily_tick(day_idx: int) -> void:
 			if l.has_any_upgradable_troops(registry, rules):
 				_auto_upgrade_lord_troops(l, 2)
 	for c in caravans:
-		if c.respawn_timer_hours <= 0.0 and not c.is_in_overworld_battle():
+		if c.ai_state != "exile" and c.respawn_timer_hours <= 0.0 and not c.is_in_overworld_battle():
 			c.consume_food(c.get_daily_food_need(rules), item_catalog)
 			if c.get_wounded_troops() > 0:
 				c.heal_wounded(maxi(1, int(ceil(float(c.get_wounded_troops()) * 0.40))))
@@ -2067,13 +2073,15 @@ func _process_daily_tick(day_idx: int) -> void:
 		_process_weekly_payroll()
 
 	# 7. Kingdom diplomacy (war / peace), captive lords, contracts, quests
+	conquest.daily_tick(self)
 	_process_kingdom_daily()
 
 
 func _process_weekly_payroll() -> void:
 	_process_kingdom_payroll()
+	garrison.record_weekly_payroll(self)
 	var mods: Dictionary = get_player_modifiers()
-	var wage: int = player.get_weekly_wage(registry, rules, mods) + garrison.weekly_payroll(self)
+	var wage: int = player.get_weekly_wage(registry, rules, mods) + garrison.player_weekly_wage(self)
 	if wage <= 0:
 		return
 	var morale_cap: float = get_player_morale_cap(mods)
@@ -2212,6 +2220,14 @@ func get_settlement(settlement_id: String) -> CampaignSettlement:
 	if settlement_by_id.has(settlement_id):
 		return settlement_by_id[settlement_id] as CampaignSettlement
 	return null
+
+
+func transfer_settlement(settlement_id: String, new_faction: String, new_owner_lord_id: String = "", cause: String = "siege") -> Dictionary:
+	return conquest.transfer_settlement(self, settlement_id, new_faction, new_owner_lord_id, cause)
+
+
+func get_settlement_owner_name(settlement: CampaignSettlement) -> String:
+	return conquest.owner_name(self, settlement)
 
 
 func get_bandit(bandit_id: String) -> CampaignParty:
@@ -4597,9 +4613,8 @@ func _find_nearest_faction_settlement(fid: String, from_pos: Vector2, fallback_i
 			best = s
 	if best != null:
 		return best
-	if not fallback_id.is_empty():
-		return get_settlement(fallback_id)
-	return _find_faction_town(fid)
+	var fallback: CampaignSettlement = get_settlement(fallback_id)
+	return fallback if fallback != null and fallback.faction_id == fid and fallback.kind != "village" else null
 
 
 func _pick_lord_patrol_target(lord: CampaignParty) -> Vector2:
@@ -5077,22 +5092,50 @@ func _is_war_hostility_only(fid: String) -> bool:
 
 
 func get_kingdom_capital(fid: String) -> CampaignSettlement:
+	for spec: Dictionary in (campaign_data.get("settlements", []) as Array):
+		if String(spec["kind"]) == "town" and String(spec["faction_id"]) == fid:
+			var original: CampaignSettlement = get_settlement(String(spec["id"]))
+			if original != null and original.faction_id == fid:
+				return original
+			break
+	var seat: CampaignSettlement = null
 	for s in settlements:
-		if s.kind == "town" and s.faction_id == fid:
-			return s
+		if s.kind == "town" and s.faction_id == fid and (seat == null or s.prosperity > seat.prosperity):
+			seat = s
+	return seat
+
+
+func get_kingdom_ruler(fid: String) -> CampaignParty:
+	for spec: Dictionary in lord_templates:
+		if String(spec["faction_id"]) == fid:
+			var ruler: CampaignParty = get_lord(String(spec["id"]))
+			if ruler != null and ruler.faction_id == fid and ruler.ai_state != "exile":
+				return ruler
+			break
+	for lord in lords:
+		if lord.faction_id == fid and lord.ai_state != "exile":
+			return lord
 	return null
 
 
 func find_lord_for_settlement(s: CampaignSettlement) -> CampaignParty:
 	if s == null:
 		return null
+	var owner: CampaignParty = get_lord(s.owner_lord_id)
+	if owner != null and owner.faction_id == s.faction_id and owner.ai_state != "exile":
+		return owner
+	var nearest: CampaignParty = null
+	var best_distance: float = INF
 	for l in lords:
+		if l.faction_id != s.faction_id or l.ai_state == "exile":
+			continue
 		if l.home_settlement_id == s.id:
 			return l
-	for l in lords:
-		if l.faction_id == s.faction_id:
-			return l
-	return null
+		var d2: float = l.home_pos.distance_squared_to(s.pos)
+		if d2 < best_distance:
+			nearest = l
+			best_distance = d2
+	return nearest
 
 
 func get_kingdom_strengths() -> Dictionary:
@@ -5112,6 +5155,12 @@ func get_kingdom_overview() -> Array[Dictionary]:
 	var day: int = get_current_day()
 	for k in diplomacy.kingdoms:
 		var fdef: Dictionary = registry.get_faction(k)
+		var town_count: int = 0
+		var castle_count: int = 0
+		for s in settlements:
+			if s.faction_id == k:
+				town_count += int(s.kind == "town")
+				castle_count += int(s.kind == "castle")
 		var active_lords: int = 0
 		var total_lords: int = 0
 		for l in lords:
@@ -5135,6 +5184,10 @@ func get_kingdom_overview() -> Array[Dictionary]:
 			"strength": float(strengths.get(k, 0.0)),
 			"lords_active": active_lords,
 			"lords_total": total_lords,
+			"settlement_count": town_count + castle_count,
+			"town_count": town_count,
+			"castle_count": castle_count,
+			"extinct": diplomacy.is_extinct(k),
 			"wars_zh": wars_zh,
 			"is_liege": k == diplomacy.player_liege,
 		})
@@ -5214,15 +5267,17 @@ func _process_kingdom_daily() -> void:
 
 func get_standing_weekly_income() -> Dictionary:
 	## Preview of next payday's mercenary pay / fief income (UI + payroll).
-	var out: Dictionary = {"pay": 0, "fief": 0, "merit_gold": 0}
+	var out: Dictionary = {"pay": 0, "fief": 0, "merit_gold": 0, "garrison_wage": garrison.player_weekly_wage(self)}
 	if diplomacy.player_status == "mercenary":
 		var mc: Dictionary = diplomacy.rank_cfg("mercenary")
 		out["pay"] = int(mc.get("weekly_base_pay", 60)) + int(mc.get("weekly_pay_per_soldier", 6)) * player.get_total_troops()
 		out["merit_gold"] = diplomacy.merit * int(mc.get("merit_gold_per_point", 4))
 	elif diplomacy.player_status == "vassal":
-		var fief: CampaignSettlement = get_settlement(diplomacy.fief_settlement_id)
-		if fief != null and not is_settlement_raided(fief):
-			out["fief"] = int(round(float(diplomacy.rank_cfg("vassal").get("fief_weekly_income_base", 120)) * clampf(fief.prosperity, 0.3, 2.0)))
+		var base_tax: float = float(diplomacy.rank_cfg("vassal").get("fief_weekly_income_base", 120))
+		for sid in diplomacy.fief_ids:
+			var fief: CampaignSettlement = get_settlement(sid)
+			if fief != null and not is_settlement_raided(fief):
+				out["fief"] = int(out["fief"]) + roundi(base_tax * clampf(fief.prosperity, 0.3, 2.0))
 		out["merit_gold"] = diplomacy.merit * int(diplomacy.rank_cfg("mercenary").get("merit_gold_per_point", 4))
 	return out
 
@@ -5338,12 +5393,13 @@ func swear_vassal_oath(fid: String) -> Dictionary:
 		if d < best_d:
 			best_d = d
 			best = s
-	diplomacy.fief_settlement_id = best.id if best != null else ""
+	if best != null:
+		conquest.grant_player_fief(self, best)
 	var fname: String = String(registry.get_faction(fid).get("name_zh", fid))
 	_log_event("★ 你向%s宣誓效忠，成为王国封臣！受封采邑「%s」，可主动截击敌国领主与商队、俘虏敌国领主。" % [
 		fname, best.name_zh if best != null else "（无）"
 	], "gold")
-	return {"ok": true, "fief": diplomacy.fief_settlement_id}
+	return {"ok": true, "fief": best.id if best != null else ""}
 
 
 func renounce_vassal() -> Dictionary:
@@ -5352,6 +5408,7 @@ func renounce_vassal() -> Dictionary:
 	var fid: String = diplomacy.player_liege
 	var pen: int = int(diplomacy.rank_cfg("vassal").get("renounce_relation_penalty", 20))
 	_pay_out_merit()
+	conquest.release_player_fiefs(self)
 	diplomacy.set_status("free", "", get_current_day())
 	change_faction_relation(fid, -pen)
 	_log_event("你背弃誓言，交还采邑，脱离了%s（关系 -%d）。" % [String(registry.get_faction(fid).get("name_zh", fid)), pen], "warn")
@@ -5769,10 +5826,10 @@ func sanitize_kingdom_state() -> void:
 		elif lord.respawn_timer_hours <= 0.001:
 			lord.respawn_timer_hours = float(rules.get("lord_respawn_hours", 60.0))
 			lord.troops.clear()
-	if diplomacy.player_status == "vassal":
-		var fief: CampaignSettlement = get_settlement(diplomacy.fief_settlement_id)
+	for sid in diplomacy.fief_ids.duplicate():
+		var fief: CampaignSettlement = get_settlement(sid)
 		if fief == null or fief.faction_id != diplomacy.player_liege:
-			diplomacy.fief_settlement_id = ""
+			diplomacy.fief_ids.erase(sid)
 	if get_ai_party(intercept_target_id) == null:
 		intercept_target_id = ""
 	for i in range(bandits.size() - 1, -1, -1):
