@@ -3576,7 +3576,11 @@ func _apply_allied_join_battle_aftermath(
 	if player_won:
 		for aid_var in ally_ids:
 			var ally: CampaignParty = get_ai_party(String(aid_var))
-			if ally != null:
+			if ally == null:
+				continue
+			if ally.kind == "lord" and ally.get_ready_troops() <= 0:
+				_defeat_lord(ally, bool(ally_hero_ko_map.get(ally.id, false)))
+			else:
 				_finish_npc_battle_victory(ally)
 		if ob != null:
 			sieges.finish_overworld_relief(self, ob, String(ctx.get("player_side", "a")))
@@ -6058,12 +6062,16 @@ func sanitize_kingdom_state() -> void:
 		elif lord.respawn_timer_hours <= 0.001:
 			lord.respawn_timer_hours = float(rules.get("lord_respawn_hours", 60.0))
 			lord.troops.clear()
-	for sid in diplomacy.fief_ids.duplicate():
+	var liege: String = diplomacy.player_liege if diplomacy.has_fief_rights() else ""
+	for sid: String in diplomacy.fief_ids.duplicate():
 		var fief: CampaignSettlement = get_settlement(sid)
-		if fief == null or fief.faction_id != diplomacy.player_liege:
+		if fief == null or liege.is_empty() or fief.faction_id != liege:
 			diplomacy.fief_ids.erase(sid)
-			if fief != null and fief.owner_lord_id == player.id:
-				fief.owner_lord_id = ""
+	# Old betrayal saves could lose the list but retain direct ownership on settlement records.
+	for site: CampaignSettlement in settlements:
+		if site.owner_lord_id == player.id and (liege.is_empty() or site.faction_id != liege):
+			site.owner_lord_id = ""
+			site.building_queue.clear()
 	if get_ai_party(intercept_target_id) == null:
 		intercept_target_id = ""
 	for i in range(bandits.size() - 1, -1, -1):

@@ -127,6 +127,19 @@ func _test_legacy_save() -> void:
 	_check(loaded.diplomacy.fief_ids == [fief] and restored.owner_lord_id == loaded.player.id
 		and not restored.bound_to.is_empty(), "Legacy fief and authored village binding are preserved")
 
+	var fort: CampaignSettlement = world.get_kingdom_capital(PLAYER_REALM)
+	world.conquest.grant_player_fief(world, fort)
+	fort.building_queue.append({"building_id": "test", "days_left": 2})
+	world.diplomacy.set_status("free", "", world.get_current_day())
+	var betrayed: Dictionary = JSON.parse_string(JSON.stringify(world.to_dict())) as Dictionary
+	_check(loaded.load_from_dict(betrayed, world.registry), "Old betrayal save loads with an empty fief index")
+	var cleaned_fort: CampaignSettlement = loaded.get_settlement(fort.id)
+	loaded.player.pos = cleaned_fort.pos
+	_check(cleaned_fort.owner_lord_id != loaded.player.id and cleaned_fort.building_queue.is_empty()
+		and not bool(loaded.garrison.transfer_check(loaded, cleaned_fort)["ok"]),
+		"Unindexed former fiefs cannot retain player ownership or garrison access")
+
+
 func _test_caravan_routes() -> void:
 	var world: CampaignWorld = CampaignWorld.new()
 	world.start_new_campaign(PLAYER_REALM, "商队测试", 10003)
