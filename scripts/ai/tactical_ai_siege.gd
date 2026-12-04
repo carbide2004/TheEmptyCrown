@@ -23,10 +23,10 @@ static func update_defense(ai: Variant, world: Variant, intel: AITacticalIntel, 
 		var cnt: int = esq.get_fighting_count()
 		if siege.is_inside_courtyard(ec):
 			courtyard_enemies.append(esq)
-		elif ec.y <= -8.0 and ec.x < -5.0:
+		elif ec.y <= siege.ladder_approach_outer_z + 2.5 and ec.x < siege.gate_pos.x - siege.gate_half_width:
 			west_wall_enemies.append(esq)
 			west_pressure += cnt
-		elif ec.y <= -8.0 and ec.x > 5.0:
+		elif ec.y <= siege.ladder_approach_outer_z + 2.5 and ec.x > siege.gate_pos.x + siege.gate_half_width:
 			east_wall_enemies.append(esq)
 			east_pressure += cnt
 
@@ -38,9 +38,11 @@ static func update_defense(ai: Variant, world: Variant, intel: AITacticalIntel, 
 			continue
 		var rpos: Vector2 = rsq.get_centroid()
 		if not ai.ranged_anchors.has(rsq.id):
-			# Keep ranged anchors outside the sealed gatehouse [-5, 5] and preserve outer rampart stations (AI-05)
-			var on_west: bool = (rpos.x < -0.5) if absf(rpos.x) > 0.5 else (r_idx % 2 == 0)
-			var ax: float = clampf(rpos.x, -34.0, -7.5) if on_west else clampf(rpos.x, 7.5, 34.0)
+			# Keep ranged anchors outside the gatehouse and away from rampart ends.
+			var on_west: bool = (rpos.x < siege.gate_pos.x) if absf(rpos.x - siege.gate_pos.x) > 0.5 else (r_idx % 2 == 0)
+			var rampart_end: float = siege.wall_half_width - 10.0
+			var gate_edge: float = siege.gate_half_width + 2.5
+			var ax: float = clampf(rpos.x, -rampart_end, siege.gate_pos.x - gate_edge) if on_west else clampf(rpos.x, siege.gate_pos.x + gate_edge, rampart_end)
 			ai.ranged_anchors[rsq.id] = Vector2(ax, siege.wall_center_z)
 		var post: Vector2 = ai.ranged_anchors[rsq.id] as Vector2
 		var nearest_e: SquadSim = intel.find_nearest_squad(rpos, intel.enemy_all)
@@ -59,11 +61,11 @@ static func update_defense(ai: Variant, world: Variant, intel: AITacticalIntel, 
 		var e_pos: Vector2 = nearest_e.get_centroid()
 		var enemy_on_same_wall: bool = (
 			siege.is_on_rampart(e_pos)
-			and (e_pos.x * rpos.x > 0.0)
+			and ((e_pos.x - siege.gate_pos.x) * (rpos.x - siege.gate_pos.x) > 0.0)
 			and rpos.distance_to(e_pos) < (9.5 if siege_skill >= 3 else 8.5)
 		)
 		if siege_skill >= 1 and enemy_on_same_wall and not rsq.engaged_in_melee:
-			var fallback_pt: Vector2 = Vector2(11.0 if rpos.x >= 0.0 else -11.0, -33.0)
+			var fallback_pt: Vector2 = siege.flag_pos + Vector2(11.0 if rpos.x >= siege.gate_pos.x else -11.0, 1.0)
 			rsq.issue_move(fallback_pt, Vector2(0.0, 1.0))
 		elif rpos.distance_to(post) > 3.5 and siege.is_on_rampart(rpos):
 			rsq.issue_move(post, face_dir)
@@ -94,20 +96,20 @@ static func update_defense(ai: Variant, world: Variant, intel: AITacticalIntel, 
 			if not courtyard_enemies.is_empty():
 				isq.issue_attack(intel.find_nearest_squad(ipos, courtyard_enemies).id, false)
 			else:
-				var keep_post: Vector2 = Vector2(0.0, -32.0)
+				var keep_post: Vector2 = siege.flag_pos + Vector2(0.0, 2.0)
 				if siege_skill >= 1 and not west_wall_enemies.is_empty() and east_wall_enemies.is_empty():
-					keep_post = Vector2(siege.west_ramp_center_x, -29.0)
+					keep_post = Vector2(siege.west_ramp_center_x, siege.ramp_inner_z - 1.0)
 				elif siege_skill >= 1 and not east_wall_enemies.is_empty() and west_wall_enemies.is_empty():
-					keep_post = Vector2(siege.east_ramp_center_x, -29.0)
+					keep_post = Vector2(siege.east_ramp_center_x, siege.ramp_inner_z - 1.0)
 				ai.move_or_hold(isq, keep_post, Vector2(0.0, 1.0), 3.2, true)
 			inf_idx += 1
 			continue
 		if not ai.ramp_anchors.has(isq.id):
-			var assign_west: bool = (ipos.x < -0.5) if absf(ipos.x) > 0.5 else (inf_idx % 2 == 0)
+			var assign_west: bool = (ipos.x < siege.gate_pos.x) if absf(ipos.x - siege.gate_pos.x) > 0.5 else (inf_idx % 2 == 0)
 			var ramp_x: float = siege.west_ramp_center_x if assign_west else siege.east_ramp_center_x
-			ai.ramp_anchors[isq.id] = Vector2(ramp_x, -17.6)
+			ai.ramp_anchors[isq.id] = Vector2(ramp_x, siege.wall_center_z + 0.4)
 		var choke: Vector2 = ai.ramp_anchors[isq.id] as Vector2
-		var is_west: bool = choke.x < 0.0
+		var is_west: bool = choke.x < siege.gate_pos.x
 		var wing_threats: Array[SquadSim] = west_wall_enemies if is_west else east_wall_enemies
 
 		if not wing_threats.is_empty():
@@ -117,13 +119,12 @@ static func update_defense(ai: Variant, world: Variant, intel: AITacticalIntel, 
 			# Only fight what has reached the wall walk (or got inside): never climb down to the ladder
 			# foot and give up the wall. Tier 1 garrisons still sally out blindly.
 			var on_our_side: bool = tpos.y <= siege.wall_front_z - 0.6
-			if ipos.distance_to(tpos) < (10.5 if siege_skill >= 3 else 9.0) and (on_our_side or (siege_skill <= 0 and tpos.y <= -12.5)):
+			if ipos.distance_to(tpos) < (10.5 if siege_skill >= 3 else 9.0) and (on_our_side or (siege_skill <= 0 and tpos.y <= siege.ladder_start_z - 0.5)):
 				isq.issue_attack(threat.id, false)
 			else:
 				ai.move_or_hold(isq, choke, face_t if face_t.length_squared() > 0.001 else Vector2(0.0, 1.0), 3.2, true)
 		elif siege_skill >= 1 and siege.is_wing_ladder_raised(is_west):
-			var start_i: int = 0 if is_west else 2
-			var lad_x: float = siege.ladder_xs[start_i] if siege.ladder_raised[start_i] else siege.ladder_xs[start_i + 1]
+			var lad_x: float = siege.ladder_xs[siege.get_raised_ladder_index(is_west)]
 			var lad_top: Vector2 = siege.get_ladder_top_pos(lad_x)
 			ai.move_or_hold(isq, lad_top, Vector2(0.0, 1.0), 2.0, true)
 		elif not courtyard_enemies.is_empty():
@@ -147,14 +148,14 @@ static func update_defense(ai: Variant, world: Variant, intel: AITacticalIntel, 
 		elif siege_skill >= 3 and pike_idx == 0 and (west_pressure > 0 or east_pressure > 0):
 			# Actively reinforce the wing stair under heavier assault!
 			var heavy_west: bool = west_pressure >= east_pressure
-			var stair_post: Vector2 = Vector2(siege.west_ramp_center_x if heavy_west else siege.east_ramp_center_x, -26.8)
+			var stair_post: Vector2 = Vector2(siege.west_ramp_center_x if heavy_west else siege.east_ramp_center_x, siege.ramp_inner_z + 1.2)
 			ai.move_or_hold(psq, stair_post, Vector2(0.0, 1.0), 3.0, true)
 		else:
-			var desired_post: Vector2 = Vector2(0.0, -28.0) if pike_idx == 0 else Vector2(0.0, -34.5)
+			var desired_post: Vector2 = Vector2(siege.flag_pos.x, siege.ramp_inner_z) if pike_idx == 0 else siege.flag_pos - Vector2(0.0, 0.5)
 			if siege_skill >= 1 and pike_idx == 0 and not west_wall_enemies.is_empty() and east_wall_enemies.is_empty():
-				desired_post = Vector2(siege.west_ramp_center_x, -28.6)
+				desired_post = Vector2(siege.west_ramp_center_x, siege.ramp_inner_z - 0.6)
 			elif siege_skill >= 1 and pike_idx == 0 and not east_wall_enemies.is_empty() and west_wall_enemies.is_empty():
-				desired_post = Vector2(siege.east_ramp_center_x, -28.6)
+				desired_post = Vector2(siege.east_ramp_center_x, siege.ramp_inner_z - 0.6)
 			ai.move_or_hold(psq, desired_post, Vector2(0.0, 1.0), 3.2, true)
 		pike_idx += 1
 
@@ -163,7 +164,7 @@ static func update_defense(ai: Variant, world: Variant, intel: AITacticalIntel, 
 		var hpos: Vector2 = hasq.get_centroid()
 		var nearest_e: SquadSim = intel.find_nearest_squad(hpos, intel.enemy_all)
 		var face_e: Vector2 = (nearest_e.get_centroid() - hpos).normalized()
-		ai.move_or_hold(hasq, Vector2(clampf(hpos.x, -18.0, 18.0), -32.0), face_e if face_e.length_squared() > 0.001 else Vector2(0.0, 1.0), 4.0, false)
+		ai.move_or_hold(hasq, Vector2(clampf(hpos.x, -18.0, 18.0), siege.flag_pos.y + 2.0), face_e if face_e.length_squared() > 0.001 else Vector2(0.0, 1.0), 4.0, false)
 
 	# 5. Any defending cavalry counter-charges courtyard intruders; hold courtyard when clear (AI-05)
 	for csq in intel.own_cavalry:
@@ -171,7 +172,7 @@ static func update_defense(ai: Variant, world: Variant, intel: AITacticalIntel, 
 			var tgt: SquadSim = intel.find_nearest_squad(csq.get_centroid(), courtyard_enemies)
 			csq.issue_attack(tgt.id, true)
 		else:
-			var hold_c: Vector2 = Vector2(clampf(csq.get_centroid().x, -16.0, 16.0), -34.0)
+			var hold_c: Vector2 = Vector2(clampf(csq.get_centroid().x, -16.0, 16.0), siege.flag_pos.y)
 			ai.move_or_hold(csq, hold_c, Vector2(0.0, 1.0), 4.0, false)
 
 	# 6. Keep guard (tier 2+): the keep falls only when nobody contests it, so as soon as intruders
@@ -227,7 +228,7 @@ static func update_assault(ai: Variant, world: Variant, intel: AITacticalIntel, 
 		if not eng.alive or eng.team != ai.team or eng.kind != SiegeEngineSim.Kind.LADDER:
 			continue
 		all_ladders.append(eng)
-		if eng.pos.x < 0.0:
+		if eng.pos.x < siege.gate_pos.x:
 			west_ladders.append(eng)
 		else:
 			east_ladders.append(eng)
@@ -267,7 +268,7 @@ static func update_assault(ai: Variant, world: Variant, intel: AITacticalIntel, 
 			elif not east_ladders.is_empty():
 				world.command_squad_to_engine(rsq.id, east_ladders[0].id)
 		else:
-			var desired_r: Vector2 = Vector2(clampf(epos.x * 0.65, -20.0, 20.0), 6.0 if siege_skill >= 2 else 11.0)
+			var desired_r: Vector2 = Vector2(clampf(epos.x * 0.65, -20.0, 20.0), siege.approach_min_z + (4.0 if siege_skill >= 2 else 9.0))
 			var face_e: Vector2 = (epos - rpos).normalized()
 			if face_e.length_squared() < 0.001:
 				face_e = Vector2(0.0, -1.0)
@@ -280,7 +281,7 @@ static func update_assault(ai: Variant, world: Variant, intel: AITacticalIntel, 
 		var focus_e: SquadSim = intel.pick_focus_fire_target(hasq, world, focus_skill)
 		hasq.set_focus_target(focus_e.id if focus_e != null else -1)
 		var epos: Vector2 = (focus_e if focus_e != null else nearest_e).get_centroid()
-		var desired_h: Vector2 = Vector2(clampf(epos.x * 0.7, -26.0, 26.0), 8.0)
+		var desired_h: Vector2 = Vector2(clampf(epos.x * 0.7, -26.0, 26.0), siege.approach_min_z + 6.0)
 		var face_e: Vector2 = (epos - hpos).normalized()
 		ai.move_or_hold(hasq, desired_h, face_e if face_e.length_squared() > 0.001 else Vector2(0.0, -1.0), 4.0, false)
 
@@ -294,7 +295,7 @@ static func update_assault(ai: Variant, world: Variant, intel: AITacticalIntel, 
 			m_idx += 1
 			continue
 		var mpos: Vector2 = msq.get_centroid()
-		if form_skill >= 2 and msq.get_effective_shield_block() >= 0.35 and mpos.y > -14.0:
+		if form_skill >= 2 and msq.get_effective_shield_block() >= 0.35 and mpos.y > siege.wall_front_z + 1.0:
 			# Raise shield wall while approaching through defender crossbow volleys!
 			ai.ensure_formation(msq, world, "shield_wall")
 		elif form_skill >= 2 and siege.is_on_rampart(mpos):
@@ -314,7 +315,7 @@ static func update_assault(ai: Variant, world: Variant, intel: AITacticalIntel, 
 			var tpos: Vector2 = tgt.get_centroid()
 			# Tier 4..5: vanguard dives toward Keep Flag while trailing squad clears local wall defenders
 			var dive_flag: bool = (siege_skill >= 3 and m_idx % 2 == 0 and mpos.distance_to(tpos) > 7.5)
-			if not dive_flag and siege.is_on_rampart(tpos) and (mpos.x * tpos.x > 0.0) and mpos.distance_to(tpos) < 16.0:
+			if not dive_flag and siege.is_on_rampart(tpos) and ((mpos.x - siege.gate_pos.x) * (tpos.x - siege.gate_pos.x) > 0.0) and mpos.distance_to(tpos) < 16.0:
 				msq.issue_attack(tgt.id, false)
 			else:
 				msq.issue_move(siege.flag_pos, Vector2(0.0, -1.0))
@@ -328,17 +329,21 @@ static func update_assault(ai: Variant, world: Variant, intel: AITacticalIntel, 
 				world.command_squad_to_engine(msq.id, all_ladders[0].id)
 			else:
 				msq.issue_move(siege.flag_pos, Vector2(0.0, -1.0))
-		elif siege_skill >= 3 and all_ladders.size() >= 4:
-			# Tier 4..5: synchronized 4-ladder overload so defenders can't push all back!
+		elif siege_skill >= 3 and all_ladders.size() == siege.ladder_xs.size():
+			# Tier 4–5 spread the first wave across the full ladder line.
 			var target_lad: SiegeEngineSim = all_ladders[m_idx % all_ladders.size()]
 			if not target_lad.is_ladder_raised():
 				world.command_squad_to_engine(msq.id, target_lad.id)
 			else:
 				msq.issue_move(siege.flag_pos, Vector2(0.0, -1.0))
 		else:
-			var go_west: bool = mpos.x < 0.0
+			var go_west: bool = mpos.x < siege.gate_pos.x
 			var wing_lads: Array[SiegeEngineSim] = west_ladders if go_west else east_ladders
-			if not siege.is_wing_ladder_raised(go_west) and not wing_lads.is_empty():
+			var wing_ready: bool = siege.is_wing_ladder_raised(go_west)
+			if wing_lads.is_empty():
+				wing_lads = all_ladders
+				wing_ready = siege.is_any_ladder_raised()
+			if not wing_ready and not wing_lads.is_empty():
 				var best_lad: SiegeEngineSim = wing_lads[0]
 				var best_d: float = mpos.distance_to(best_lad.pos)
 				for i in range(1, wing_lads.size()):
@@ -366,6 +371,7 @@ static func _pick_siege_defense_ranged_target(
 
 	# Tier 4..5 siege defense: strongly prioritize ladder raisers/climbers and unshielded attackers!
 	var rpos: Vector2 = rsq.get_centroid()
+	var siege: SiegeLayout = world.siege_layout as SiegeLayout
 	var best: SquadSim = null
 	var best_score: float = -INF
 	for esq in intel.enemy_all:
@@ -377,7 +383,7 @@ static func _pick_siege_defense_ranged_target(
 		var shield: float = esq.get_effective_shield_block()
 		if shield < 0.30:
 			score += 22.0
-		if ep.y <= -8.0 and ep.y >= -18.0:
+		if ep.y <= siege.ladder_approach_outer_z + 2.5 and ep.y >= siege.wall_center_z:
 			score += 26.0 # Climbing or raising ladders!
 		if esq.morale < 42.0:
 			score += (42.0 - esq.morale) * 1.0

@@ -9,6 +9,7 @@ var biome: String = "temperate" # "temperate" | "highland" | "snow" | "steppe" |
 var ruggedness: float = 0.65 # 0.0 .. 1.0
 var forest_density: float = 0.45 # 0.0 .. 1.0
 var has_river: bool = false
+var battle_template_id: String = ""
 var siege_tier: int = 2 # 1 = timber fort, 2 = stone castle
 var team0_ai_tier: int = 0 # 0 = player controlled, 1..5 = AI spectator/auto-command tier
 var team1_ai_tier: int = 3 # 1..5 = enemy AI difficulty tier (default 3 = Hard)
@@ -25,6 +26,7 @@ func duplicate_params() -> BattleSceneParams:
 	copy.ruggedness = clampf(ruggedness, 0.0, 1.0)
 	copy.forest_density = clampf(forest_density, 0.0, 1.0)
 	copy.has_river = has_river
+	copy.battle_template_id = battle_template_id
 	copy.siege_tier = clampi(siege_tier, 1, 2)
 	copy.team0_ai_tier = clampi(team0_ai_tier, 0, 5)
 	copy.team1_ai_tier = clampi(team1_ai_tier, 1, 5)

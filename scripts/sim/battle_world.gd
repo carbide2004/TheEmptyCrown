@@ -841,7 +841,7 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 				desired_pos = terrain.clamp_position(s.pos + steer_ha * step_ha, 8.0)
 				if has_siege and sz > siege_layout.wall_front_z:
 					# Keep besieging horse archers on the open south approach instead of hugging sealed castle walls
-					desired_pos.y = maxf(desired_pos.y, SiegeLayout.SOUTH_APPROACH_MIN_Z)
+					desired_pos.y = maxf(desired_pos.y, siege_layout.approach_min_z)
 				desired_facing = steer_ha
 			elif nearest_enemy != null and dist_to_nearest < 10.5:
 				desired_facing = (nearest_enemy.pos - s.pos).normalized()
@@ -1062,7 +1062,7 @@ func _step_routing_soldier(
 			if to_wp.length_squared() > 0.01:
 				flee_dir = to_wp.normalized()
 		elif sq.team == 1:
-			var keep_retreat: Vector2 = Vector2(clampf(s.pos.x, -12.0, 12.0), siege_layout.rear_wall_front_z + 0.4)
+			var keep_retreat: Vector2 = Vector2(clampf(s.pos.x, siege_layout.flag_pos.x - siege_layout.capture_radius, siege_layout.flag_pos.x + siege_layout.capture_radius), siege_layout.rear_wall_front_z + 0.4)
 			var def_wp: Vector2 = siege_layout.get_assault_waypoint(s.pos, keep_retreat, s.mounted) if siege_layout.is_on_rampart(s.pos) else keep_retreat
 			var to_keep: Vector2 = def_wp - s.pos
 			if to_keep.length_squared() > 0.01:
@@ -1614,9 +1614,9 @@ func _step_siege_capture(dt: float) -> void:
 
 	if att_n > 0 and def_n == 0:
 		# The keep only falls once it is cleared: any standing defender in the zone halts the capture.
-		siege_layout.capture_progress = minf(1.0, siege_layout.capture_progress + dt / 12.0)
+		siege_layout.capture_progress = minf(1.0, siege_layout.capture_progress + dt / siege_layout.capture_hold_seconds)
 	elif def_n > att_n and siege_layout.capture_progress > 0.0:
-		siege_layout.capture_progress = maxf(0.0, siege_layout.capture_progress - dt * (1.0 / 16.0))
+		siege_layout.capture_progress = maxf(0.0, siege_layout.capture_progress - dt / siege_layout.capture_decay_seconds)
 
 
 func _check_battle_end() -> void:

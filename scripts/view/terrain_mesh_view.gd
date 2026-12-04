@@ -357,7 +357,7 @@ func _scatter_batched_props(terrain: TerrainHeightField, params: BattleScenePara
 		var gz: float = rng.randf_range(-half + 1.0, half - 1.0)
 		if params.has_river and absf(gz - terrain.river_center_z(gx)) < 5.6:
 			continue
-		if is_siege and _is_inside_siege_structure(gx, gz):
+		if is_siege and terrain.siege_layout.is_in_structure_footprint(gx, gz):
 			continue
 		if terrain.get_slope(gx, gz) > 0.30:
 			continue
@@ -452,7 +452,7 @@ func _is_blocked_for_tree(terrain: TerrainHeightField, params: BattleSceneParams
 		return true
 	if is_siege:
 		# Keep entire castle, courtyard, glacis, ramps, and southern attacker approach open
-		if SiegeLayout.is_in_prop_exclusion(x, z, 2.0):
+		if terrain.siege_layout.is_in_prop_exclusion(x, z, 2.0):
 			return true
 	else:
 		# Keep player & AI spawn zones and central clash corridor clear
@@ -469,7 +469,7 @@ func _is_blocked_for_boulder(terrain: TerrainHeightField, params: BattleScenePar
 	if params.has_river and absf(z - terrain.river_center_z(x)) < 5.0:
 		return true
 	if is_siege:
-		if SiegeLayout.is_in_prop_exclusion(x, z, 0.0):
+		if terrain.siege_layout.is_in_prop_exclusion(x, z, 0.0):
 			return true
 	else:
 		if absf(x) < 40.0 and z > 18.0 and z < 46.0:
@@ -479,10 +479,6 @@ func _is_blocked_for_boulder(terrain: TerrainHeightField, params: BattleScenePar
 		if absf(x) < 20.0 and absf(z) < 12.0:
 			return true
 	return false
-
-
-func _is_inside_siege_structure(x: float, z: float) -> bool:
-	return SiegeLayout.is_in_structure_footprint(x, z)
 
 
 func _make_slope_shadow_transform(terrain: TerrainHeightField, x: float, z: float, sx: float, sz: float) -> Transform3D:

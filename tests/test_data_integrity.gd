@@ -157,6 +157,7 @@ func _init() -> void:
 	var rules: Dictionary = _extract_subdict(campaign, "rules", CAMPAIGN_PATH)
 	_validate_garrison(_extract_subdict(rules, "garrison", CAMPAIGN_PATH), units)
 	_validate_siege(_extract_subdict(rules, "siege", CAMPAIGN_PATH))
+	_validate_battle_templates()
 
 	if _errors.is_empty():
 		_print_troop_tree_summary(factions, units)
@@ -224,6 +225,70 @@ func _is_whole_int(value: Variant) -> bool:
 		var f: float = float(value)
 		return is_equal_approx(f, roundf(f))
 	return false
+
+
+func _validate_battle_templates() -> void:
+	var path: String = SiegeLayout.TEMPLATES_PATH
+	var templates: Dictionary = _load_json_dict(path)
+	for standard_id: String in [SiegeLayout.STONE_STANDARD, SiegeLayout.TIMBER_STANDARD]:
+		if not templates.has(standard_id):
+			_add_error("Missing standard battle template: %s" % standard_id)
+	for template_id: String in templates:
+		var template: Dictionary = _extract_subdict(templates, template_id, path).duplicate()
+		if template.has("extends"):
+			var parent: Dictionary = _extract_subdict(templates, String(template["extends"]), path).duplicate()
+			parent.merge(template, true)
+			template = parent
+		if String(template.get("battle_mode", "")) != "siege" or (template.get("settlement_kinds", []) as Array).is_empty():
+			_add_error("Battle template %s must specify siege mode and settlement kinds." % template_id)
+		var walls: Dictionary = _extract_subdict(template, "walls", path)
+		if float(walls.get("front_z", 0.0)) <= float(walls.get("back_z", 0.0)) or float(walls.get("top_y", 0.0)) <= float(walls.get("courtyard_y", 0.0)):
+			_add_error("Invalid wall bounds in %s." % template_id)
+		var gate: Dictionary = _extract_subdict(template, "gate", path)
+		if float(gate.get("half_width", 0.0)) <= 0.0:
+			_add_error("Invalid gate width in %s." % template_id)
+		var ladders: Array = template.get("ladders", []) as Array
+		var access: Dictionary = _extract_subdict(template, "ladder_access", path)
+		if ladders.is_empty() or float(access.get("half_width", 0.0)) <= 0.0 or float(access.get("hp", 0.0)) <= 0.0:
+			_add_error("Missing ladder slots or invalid ladder access in %s." % template_id)
+		for ladder: Dictionary in ladders:
+			var x: float = float(ladder.get("x", 0.0))
+			if absf(x - float(gate.get("x", 0.0))) <= float(gate.get("half_width", 0.0)) or absf(x) >= float(walls.get("half_width", 0.0)):
+				_add_error("Ladder slot %s in %s must land on a rampart." % [x, template_id])
+		var stairs: Array = template.get("inner_stairs", []) as Array
+		if stairs.size() != 2:
+			_add_error("Battle template %s needs an inner stair for each wing." % template_id)
+		var objectives: Array = template.get("objectives", []) as Array
+		if objectives.is_empty():
+			_add_error("Missing capture objective in %s." % template_id)
+		for objective: Dictionary in objectives:
+			for field: String in ["radius", "hold_seconds", "decay_seconds"]:
+				if float(objective.get(field, 0.0)) <= 0.0:
+					_add_error("Invalid objective %s in %s." % [field, template_id])
+		var deploy: Dictionary = _extract_subdict(template, "deploy", path)
+		for side: String in ["attacker", "defender"]:
+			var side_slots: Dictionary = _extract_subdict(deploy, side, path)
+			for role: String in ["melee", "ranged", "mounted", "demo"]:
+				var slots: Array = side_slots.get(role, []) as Array
+				if slots.is_empty():
+					_add_error("Missing %s %s deployment slots in %s." % [side, role, template_id])
+				for pos: Array in slots:
+					if pos.size() != 2 or not _is_number(pos[0]) or not _is_number(pos[1]):
+						_add_error("Invalid %s %s deployment position in %s." % [side, role, template_id])
+	if not _errors.is_empty():
+		return
+	var template: Dictionary = (templates[SiegeLayout.STONE_STANDARD] as Dictionary).duplicate()
+	template["ladders"] = [{"x": 17.0, "name_zh": "东云梯"}]
+	var layout: SiegeLayout = SiegeLayout.from_template(template)
+	var engines: Array[SiegeEngineSim] = layout.create_default_engines()
+	engines[0].raised_progress = 1.0
+	layout.sync_engine_access(engines)
+	if engines.size() != 1 or layout.get_raised_ladder_index(true) != -1 or layout.get_raised_ladder_index(false) != 0:
+		_add_error("An east-only ladder template must expose exactly one live east access slot.")
+	engines[0].raised_progress = 0.0
+	layout.sync_engine_access(engines)
+	if layout.is_any_ladder_raised() or layout.get_raised_ladder_index(false) >= 0:
+		_add_error("Lowering a ladder must close its template access slot.")
 
 
 func _validate_garrison(garrison: Dictionary, units: Dictionary) -> void:

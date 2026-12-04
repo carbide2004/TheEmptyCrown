@@ -1,0 +1,170 @@
+{
+  "castle_stone_standard": {
+    "battle_mode": "siege",
+    "settlement_kinds": ["castle"],
+    "fort_material": "stone",
+    "walls": {
+      "front_z": -15.0,
+      "back_z": -21.0,
+      "half_width": 44.0,
+      "top_y": 10.6,
+      "courtyard_y": 5.5,
+      "side_inner_x": 42.0,
+      "side_outer_x": 46.0,
+      "rear_front_z": -46.0,
+      "rear_back_z": -50.0
+    },
+    "gate": {
+      "x": 0.0,
+      "z": -15.5,
+      "half_width": 5.0,
+      "passage_half_width": 4.4,
+      "breachable": false
+    },
+    "ladders": [
+      {
+        "x": -23,
+        "name_zh": "西云梯·左"
+      },
+      {
+        "x": -17,
+        "name_zh": "西云梯·右"
+      },
+      {
+        "x": 17,
+        "name_zh": "东云梯·左"
+      },
+      {
+        "x": 23,
+        "name_zh": "东云梯·右"
+      }
+    ],
+    "ladder_access": {
+      "start_z": -12.0,
+      "approach_z": -10.5,
+      "half_width": 2.2,
+      "hp": 600.0
+    },
+    "inner_stairs": [
+      {
+        "x_min": -24.5,
+        "x_max": -15.5
+      },
+      {
+        "x_min": 15.5,
+        "x_max": 24.5
+      }
+    ],
+    "stair_inner_z": -28.0,
+    "objectives": [
+      {
+        "id": "keep",
+        "kind": "capture",
+        "pos": [0, -34],
+        "radius": 12,
+        "hold_seconds": 12,
+        "decay_seconds": 16
+      }
+    ],
+    "approach": {
+      "min_order_z": 2,
+      "prop_exclusion": [-49, -54, 49, 36]
+    },
+    "deploy": {
+      "attacker": {
+        "melee": [
+          [-20, 6],
+          [20, 6],
+          [-10, 11.5],
+          [10, 11.5],
+          [-28, 14],
+          [28, 14]
+        ],
+        "ranged": [
+          [0, 14],
+          [-14, 16.5],
+          [14, 16.5],
+          [-24, 19],
+          [24, 19],
+          [0, 21]
+        ],
+        "mounted": [
+          [-18, 18],
+          [18, 18],
+          [-30, 22],
+          [30, 22],
+          [-8, 24],
+          [8, 24]
+        ],
+        "demo": [
+          [-10, 11.5],
+          [-20, 6],
+          [20, 6],
+          [6, 4],
+          [0, 13.5]
+        ]
+      },
+      "defender": {
+        "melee": [
+          [-20, -18],
+          [20, -18],
+          [0, -28],
+          [0, -34.5],
+          [-10, -30],
+          [10, -30]
+        ],
+        "ranged": [
+          [-11.5, -18],
+          [11.5, -18],
+          [-31, -18],
+          [31, -18],
+          [-8, -29],
+          [8, -29]
+        ],
+        "mounted": [
+          [-14, -32],
+          [14, -32],
+          [-24, -35],
+          [24, -35],
+          [-8, -37],
+          [8, -37]
+        ],
+        "demo": [
+          [-11.5, -18],
+          [11.5, -18],
+          [-20, -18],
+          [20, -18],
+          [0, -28],
+          [0, -34.5]
+        ]
+      }
+    },
+    "props": {
+      "houses": [
+        [-36.5, -33.0, 7.2, false],
+        [-33.5, -39.5, 6.5, true],
+        [-27.2, -43.2, 6.1, false],
+        [36.5, -33.0, 7.4, true],
+        [33.5, -39.5, 6.6, false],
+        [27.2, -43.2, 6.2, true]
+      ],
+      "tents": [
+        [-24.0, 38.0, 4.6, false],
+        [2.0, 41.0, 4.8, true],
+        [24.0, 37.5, 4.5, false]
+      ],
+      "palisades": [
+        [-7.5, 10.5],
+        [-4.5, 9.95],
+        [-1.5, 10.5],
+        [1.5, 9.95],
+        [4.5, 10.5],
+        [7.5, 9.95]
+      ]
+    }
+  },
+  "castle_timber_standard": {
+    "extends": "castle_stone_standard",
+    "fort_material": "timber"
+  }
+}

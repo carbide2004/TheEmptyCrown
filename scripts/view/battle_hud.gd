@@ -495,7 +495,7 @@ func _refresh_siege_bar(world: BattleWorld) -> void:
 	_siege_bar_anchor.visible = true
 
 	var raised_cnt: int = siege.ladders_raised_count
-	_set_siege_label("ladders", _lbl_ladders_count, "已架云梯: %d / 4" % raised_cnt, Color(1.0, 0.86, 0.36) if raised_cnt > 0 else COLOR_TEXT_MAIN)
+	_set_siege_label("ladders", _lbl_ladders_count, "已架云梯: %d / %d" % [raised_cnt, siege.ladder_xs.size()], Color(1.0, 0.86, 0.36) if raised_cnt > 0 else COLOR_TEXT_MAIN)
 
 	var cap_pct: int = int(round(siege.capture_progress * 100.0))
 	var keep_txt: String = "主堡争夺: %d%%" % cap_pct if siege.capture_contested else "主堡占领: %d%%" % cap_pct
@@ -973,7 +973,7 @@ func _build_siege_status_bar() -> void:
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(hb)
 
-	_lbl_ladders_count = _make_label("已架云梯: 0 / 4", 13, COLOR_TEXT_MAIN)
+	_lbl_ladders_count = _make_label("已架云梯", 13, COLOR_TEXT_MAIN)
 	hb.add_child(_lbl_ladders_count)
 
 	var sep: VSeparator = VSeparator.new()

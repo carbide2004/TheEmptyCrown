@@ -99,27 +99,31 @@ static func _create_siege_assault(params: BattleSceneParams) -> BattleSetup:
 		1: "greystone",
 	}
 
+	var layout: SiegeLayout = SiegeLayout.for_params(params)
+	var attacker: Array[Vector2] = layout.get_deployment_slots(0, "demo")
+	var defender: Array[Vector2] = layout.get_deployment_slots(1, "demo")
+
 	# Team 0: Aurelia Attackers (116 total — all infantry & crossbows, no stranded cavalry)
 	# 1x Commander Shield Sergeants (20, center-west)
-	setup.add_squad(0, "aurelia_sergeant", 20, Vector2(-10.0, 11.5), Vector2(0.0, -1.0), true, "shield_wall")
+	setup.add_squad(0, "aurelia_sergeant", 20, attacker[0], Vector2(0.0, -1.0), true, "shield_wall")
 	# 2x Shield Sergeants (24 each, West & East wings aligned with West/East Ladders)
-	setup.add_squad(0, "aurelia_sergeant", 24, Vector2(-20.0, 6.0), Vector2(0.0, -1.0), false, "shield_wall")
-	setup.add_squad(0, "aurelia_sergeant", 24, Vector2(20.0, 6.0), Vector2(0.0, -1.0), false, "shield_wall")
+	setup.add_squad(0, "aurelia_sergeant", 24, attacker[1], Vector2(0.0, -1.0), false, "shield_wall")
+	setup.add_squad(0, "aurelia_sergeant", 24, attacker[2], Vector2(0.0, -1.0), false, "shield_wall")
 	# 1x Vanguard Levy Infantry (24, fast ladder raisers)
-	setup.add_squad(0, "aurelia_levy", 24, Vector2(6.0, 4.0), Vector2(0.0, -1.0), false, "line")
+	setup.add_squad(0, "aurelia_levy", 24, attacker[3], Vector2(0.0, -1.0), false, "line")
 	# 1x Crossbowmen (24, behind wooden arrow barricades suppressing wall archers)
-	setup.add_squad(0, "aurelia_crossbowman", 24, Vector2(0.0, 13.5), Vector2(0.0, -1.0), false, "loose")
+	setup.add_squad(0, "aurelia_crossbowman", 24, attacker[4], Vector2(0.0, -1.0), false, "loose")
 
 	# Team 1: Greystone Castle Defenders (104 total)
 	# 2x Sharpshooters (16 each) on West & East battlements behind crenellations
-	setup.add_squad(1, "greystone_sharpshooter", 16, Vector2(-11.5, -18.0), Vector2(0.0, 1.0), false, "line")
-	setup.add_squad(1, "greystone_sharpshooter", 16, Vector2(11.5, -18.0), Vector2(0.0, 1.0), false, "line")
+	setup.add_squad(1, "greystone_sharpshooter", 16, defender[0], Vector2(0.0, 1.0), false, "line")
+	setup.add_squad(1, "greystone_sharpshooter", 16, defender[1], Vector2(0.0, 1.0), false, "line")
 	# 2x Shield Sergeants (20 each) holding West & East ladder landing zones on battlements
-	setup.add_squad(1, "greystone_sergeant", 20, Vector2(-20.0, -18.0), Vector2(0.0, 1.0), true, "shield_wall")
-	setup.add_squad(1, "greystone_sergeant", 20, Vector2(20.0, -18.0), Vector2(0.0, 1.0), false, "shield_wall")
+	setup.add_squad(1, "greystone_sergeant", 20, defender[2], Vector2(0.0, 1.0), true, "shield_wall")
+	setup.add_squad(1, "greystone_sergeant", 20, defender[3], Vector2(0.0, 1.0), false, "shield_wall")
 	# 2x Pikemen (16 each) holding the inner stairs & Courtyard Keep Flag
-	setup.add_squad(1, "greystone_pikeman", 16, Vector2(0.0, -28.0), Vector2(0.0, 1.0), false, "line")
-	setup.add_squad(1, "greystone_pikeman", 16, Vector2(0.0, -34.5), Vector2(0.0, 1.0), false, "line")
+	setup.add_squad(1, "greystone_pikeman", 16, defender[4], Vector2(0.0, 1.0), false, "line")
+	setup.add_squad(1, "greystone_pikeman", 16, defender[5], Vector2(0.0, 1.0), false, "line")
 
 	return setup
 
@@ -398,8 +402,9 @@ static func create_custom_battle(
 	var r1: Array[Dictionary] = team1_roster if not team1_roster.is_empty() else create_default_faction_roster(registry, team1_faction, params.is_siege())
 
 	if params.is_siege():
-		_deploy_custom_siege_team(setup, registry, 0, r0)
-		_deploy_custom_siege_team(setup, registry, 1, r1)
+		var layout: SiegeLayout = SiegeLayout.for_params(params)
+		_deploy_custom_siege_team(setup, registry, layout, 0, r0)
+		_deploy_custom_siege_team(setup, registry, layout, 1, r1)
 	else:
 		var probe_terrain: TerrainHeightField = TerrainHeightField.new(params.seed, params)
 		_deploy_custom_field_team(setup, registry, probe_terrain, 0, r0)
@@ -510,6 +515,7 @@ static func _place_line_group(
 static func _deploy_custom_siege_team(
 	setup: BattleSetup,
 	registry: DataRegistry,
+	layout: SiegeLayout,
 	team: int,
 	roster: Array[Dictionary]
 ) -> void:
@@ -557,52 +563,34 @@ static func _deploy_custom_siege_team(
 			ranged[0]["is_commander"] = true
 
 	if team == 0:
-		var att_melee_slots: Array[Vector2] = [
-			Vector2(-20.0, 6.0), Vector2(20.0, 6.0), Vector2(-10.0, 11.5),
-			Vector2(10.0, 11.5), Vector2(-28.0, 14.0), Vector2(28.0, 14.0),
-		]
-		var att_ranged_slots: Array[Vector2] = [
-			Vector2(0.0, 14.0), Vector2(-14.0, 16.5), Vector2(14.0, 16.5),
-			Vector2(-24.0, 19.0), Vector2(24.0, 19.0), Vector2(0.0, 21.0),
-		]
-		var att_mounted_slots: Array[Vector2] = [
-			Vector2(-18.0, 18.0), Vector2(18.0, 18.0), Vector2(-30.0, 22.0),
-			Vector2(30.0, 22.0), Vector2(-8.0, 24.0), Vector2(8.0, 24.0),
-		]
+		var att_melee_slots: Array[Vector2] = layout.get_deployment_slots(0, "melee")
+		var att_ranged_slots: Array[Vector2] = layout.get_deployment_slots(0, "ranged")
+		var att_mounted_slots: Array[Vector2] = layout.get_deployment_slots(0, "mounted")
 		for i in range(melee.size()):
 			var it: Dictionary = melee[i]
-			setup.add_squad(0, String(it["unit_id"]), int(it["count"]), _siege_slot_pos(att_melee_slots, i, true), facing, bool(it["is_commander"]), "", {}, "", 1.0, false, "", it.get("composition", []) as Array[Dictionary])
+			setup.add_squad(0, String(it["unit_id"]), int(it["count"]), _siege_slot_pos(layout, att_melee_slots, i, true), facing, bool(it["is_commander"]), "", {}, "", 1.0, false, "", it.get("composition", []) as Array[Dictionary])
 		for j in range(ranged.size()):
 			var it_r: Dictionary = ranged[j]
-			setup.add_squad(0, String(it_r["unit_id"]), int(it_r["count"]), _siege_slot_pos(att_ranged_slots, j, true), facing, bool(it_r["is_commander"]), "loose", {}, "", 1.0, false, "", it_r.get("composition", []) as Array[Dictionary])
+			setup.add_squad(0, String(it_r["unit_id"]), int(it_r["count"]), _siege_slot_pos(layout, att_ranged_slots, j, true), facing, bool(it_r["is_commander"]), "loose", {}, "", 1.0, false, "", it_r.get("composition", []) as Array[Dictionary])
 		for k in range(mounted_units.size()):
 			var it_c: Dictionary = mounted_units[k]
-			setup.add_squad(0, String(it_c["unit_id"]), int(it_c["count"]), _siege_slot_pos(att_mounted_slots, k, true), facing, bool(it_c["is_commander"]), "", {}, "", 1.0, false, "", it_c.get("composition", []) as Array[Dictionary])
+			setup.add_squad(0, String(it_c["unit_id"]), int(it_c["count"]), _siege_slot_pos(layout, att_mounted_slots, k, true), facing, bool(it_c["is_commander"]), "", {}, "", 1.0, false, "", it_c.get("composition", []) as Array[Dictionary])
 	else:
-		var def_ranged_slots: Array[Vector2] = [
-			Vector2(-11.5, -18.0), Vector2(11.5, -18.0), Vector2(-31.0, -18.0),
-			Vector2(31.0, -18.0), Vector2(-8.0, -29.0), Vector2(8.0, -29.0),
-		]
-		var def_melee_slots: Array[Vector2] = [
-			Vector2(-20.0, -18.0), Vector2(20.0, -18.0), Vector2(0.0, -28.0),
-			Vector2(0.0, -34.5), Vector2(-10.0, -30.0), Vector2(10.0, -30.0),
-		]
-		var def_mounted_slots: Array[Vector2] = [
-			Vector2(-14.0, -32.0), Vector2(14.0, -32.0), Vector2(-24.0, -35.0),
-			Vector2(24.0, -35.0), Vector2(-8.0, -37.0), Vector2(8.0, -37.0),
-		]
+		var def_ranged_slots: Array[Vector2] = layout.get_deployment_slots(1, "ranged")
+		var def_melee_slots: Array[Vector2] = layout.get_deployment_slots(1, "melee")
+		var def_mounted_slots: Array[Vector2] = layout.get_deployment_slots(1, "mounted")
 		for j in range(ranged.size()):
 			var it_r: Dictionary = ranged[j]
-			setup.add_squad(1, String(it_r["unit_id"]), int(it_r["count"]), _siege_slot_pos(def_ranged_slots, j, false), facing, bool(it_r["is_commander"]), "line", {}, "", 1.0, false, "", it_r.get("composition", []) as Array[Dictionary])
+			setup.add_squad(1, String(it_r["unit_id"]), int(it_r["count"]), _siege_slot_pos(layout, def_ranged_slots, j, false), facing, bool(it_r["is_commander"]), "line", {}, "", 1.0, false, "", it_r.get("composition", []) as Array[Dictionary])
 		for i in range(melee.size()):
 			var it_m: Dictionary = melee[i]
-			setup.add_squad(1, String(it_m["unit_id"]), int(it_m["count"]), _siege_slot_pos(def_melee_slots, i, false), facing, bool(it_m["is_commander"]), "", {}, "", 1.0, false, "", it_m.get("composition", []) as Array[Dictionary])
+			setup.add_squad(1, String(it_m["unit_id"]), int(it_m["count"]), _siege_slot_pos(layout, def_melee_slots, i, false), facing, bool(it_m["is_commander"]), "", {}, "", 1.0, false, "", it_m.get("composition", []) as Array[Dictionary])
 		for k in range(mounted_units.size()):
 			var it_mc: Dictionary = mounted_units[k]
-			setup.add_squad(1, String(it_mc["unit_id"]), int(it_mc["count"]), _siege_slot_pos(def_mounted_slots, k, false), facing, bool(it_mc["is_commander"]), "", {}, "", 1.0, false, "", it_mc.get("composition", []) as Array[Dictionary])
+			setup.add_squad(1, String(it_mc["unit_id"]), int(it_mc["count"]), _siege_slot_pos(layout, def_mounted_slots, k, false), facing, bool(it_mc["is_commander"]), "", {}, "", 1.0, false, "", it_mc.get("composition", []) as Array[Dictionary])
 
 
-static func _siege_slot_pos(slots: Array[Vector2], idx: int, is_attacker: bool) -> Vector2:
+static func _siege_slot_pos(layout: SiegeLayout, slots: Array[Vector2], idx: int, is_attacker: bool) -> Vector2:
 	## Deterministic stagger when more than slots.size() squads share a siege role (SIM-10).
 	var base: Vector2 = slots[idx % slots.size()]
 	var overflow: int = idx / slots.size()
@@ -610,7 +598,8 @@ static func _siege_slot_pos(slots: Array[Vector2], idx: int, is_attacker: bool) 
 		return base
 	var lat_step: float = (4.5 if (idx % 2 == 0) else -4.5) * float(overflow)
 	var depth_step: float = (4.5 if is_attacker else -3.5) * float(overflow)
-	return Vector2(clampf(base.x + lat_step, -36.0, 36.0), clampf(base.y + depth_step, -40.0, 42.0))
+	var max_x: float = layout.wall_half_width - 8.0
+	return Vector2(clampf(base.x + lat_step, -max_x, max_x), clampf(base.y + depth_step, layout.rear_wall_front_z + 6.0, layout.approach_min_z + 40.0))
 
 
 static func create_campaign_battle(
@@ -633,8 +622,9 @@ static func create_campaign_battle(
 		1: team1_faction,
 	}
 	if params.is_siege():
-		_deploy_campaign_siege_team(setup, registry, 0, team0_groups, auto_assign_commander)
-		_deploy_campaign_siege_team(setup, registry, 1, team1_groups, auto_assign_commander)
+		var layout: SiegeLayout = SiegeLayout.for_params(params)
+		_deploy_campaign_siege_team(setup, registry, layout, 0, team0_groups, auto_assign_commander)
+		_deploy_campaign_siege_team(setup, registry, layout, 1, team1_groups, auto_assign_commander)
 	else:
 		var probe_terrain: TerrainHeightField = TerrainHeightField.new(params.seed, params)
 		_deploy_campaign_field_team(setup, registry, probe_terrain, 0, team0_groups, auto_assign_commander)
@@ -645,6 +635,7 @@ static func create_campaign_battle(
 static func _deploy_campaign_siege_team(
 	setup: BattleSetup,
 	registry: DataRegistry,
+	layout: SiegeLayout,
 	team: int,
 	roster: Array[Dictionary],
 	auto_assign_commander: bool = false
@@ -687,7 +678,6 @@ static func _deploy_campaign_siege_team(
 			"count": maxi(1, cnt),
 			"is_commander": bool(entry.get("is_commander", false)),
 			"formation_id": form_id,
-			"start_pos": Vector2(0.0, 10.0 if team == 0 else -28.0),
 			"unit_def_override": udef_override,
 			"hero_id": String(entry.get("hero_id", "")),
 			"start_hp_ratio": float(entry.get("start_hp_ratio", 1.0)),
@@ -720,44 +710,15 @@ static func _deploy_campaign_siege_team(
 		else:
 			ordered[0]["is_commander"] = true
 
-	if team == 0:
-		var att_melee_slots: Array[Vector2] = [
-			Vector2(-20.0, 6.0), Vector2(20.0, 6.0), Vector2(-10.0, 11.5),
-			Vector2(10.0, 11.5), Vector2(-28.0, 14.0), Vector2(28.0, 14.0),
-		]
-		var att_ranged_slots: Array[Vector2] = [
-			Vector2(0.0, 14.0), Vector2(-14.0, 16.5), Vector2(14.0, 16.5),
-			Vector2(-24.0, 19.0), Vector2(24.0, 19.0), Vector2(0.0, 21.0),
-		]
-		var att_mounted_slots: Array[Vector2] = [
-			Vector2(-18.0, 18.0), Vector2(18.0, 18.0), Vector2(-30.0, 22.0),
-			Vector2(30.0, 22.0), Vector2(-8.0, 24.0), Vector2(8.0, 24.0),
-		]
-		for i in range(melee_idxs.size()):
-			ordered[melee_idxs[i]]["start_pos"] = _siege_slot_pos(att_melee_slots, i, true)
-		for j in range(ranged_idxs.size()):
-			ordered[ranged_idxs[j]]["start_pos"] = _siege_slot_pos(att_ranged_slots, j, true)
-		for k in range(mounted_idxs.size()):
-			ordered[mounted_idxs[k]]["start_pos"] = _siege_slot_pos(att_mounted_slots, k, true)
-	else:
-		var def_ranged_slots: Array[Vector2] = [
-			Vector2(-11.5, -18.0), Vector2(11.5, -18.0), Vector2(-31.0, -18.0),
-			Vector2(31.0, -18.0), Vector2(-8.0, -29.0), Vector2(8.0, -29.0),
-		]
-		var def_melee_slots: Array[Vector2] = [
-			Vector2(-20.0, -18.0), Vector2(20.0, -18.0), Vector2(0.0, -28.0),
-			Vector2(0.0, -34.5), Vector2(-10.0, -30.0), Vector2(10.0, -30.0),
-		]
-		var def_mounted_slots: Array[Vector2] = [
-			Vector2(-14.0, -32.0), Vector2(14.0, -32.0), Vector2(-24.0, -35.0),
-			Vector2(24.0, -35.0), Vector2(-8.0, -37.0), Vector2(8.0, -37.0),
-		]
-		for j in range(ranged_idxs.size()):
-			ordered[ranged_idxs[j]]["start_pos"] = _siege_slot_pos(def_ranged_slots, j, false)
-		for i in range(melee_idxs.size()):
-			ordered[melee_idxs[i]]["start_pos"] = _siege_slot_pos(def_melee_slots, i, false)
-		for k in range(mounted_idxs.size()):
-			ordered[mounted_idxs[k]]["start_pos"] = _siege_slot_pos(def_mounted_slots, k, false)
+	var melee_slots: Array[Vector2] = layout.get_deployment_slots(team, "melee")
+	var ranged_slots: Array[Vector2] = layout.get_deployment_slots(team, "ranged")
+	var mounted_slots: Array[Vector2] = layout.get_deployment_slots(team, "mounted")
+	for i in range(melee_idxs.size()):
+		ordered[melee_idxs[i]]["start_pos"] = _siege_slot_pos(layout, melee_slots, i, team == 0)
+	for i in range(ranged_idxs.size()):
+		ordered[ranged_idxs[i]]["start_pos"] = _siege_slot_pos(layout, ranged_slots, i, team == 0)
+	for i in range(mounted_idxs.size()):
+		ordered[mounted_idxs[i]]["start_pos"] = _siege_slot_pos(layout, mounted_slots, i, team == 0)
 
 	for item in ordered:
 		setup.add_squad(

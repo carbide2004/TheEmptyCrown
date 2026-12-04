@@ -77,7 +77,7 @@ func init_seed(seed_value: int) -> void:
 		params.seed = seed_value
 
 	if params.battle_mode == "siege":
-		siege_layout = SiegeLayout.new(params.siege_tier)
+		siege_layout = SiegeLayout.for_params(params)
 	else:
 		siege_layout = null
 
@@ -361,7 +361,7 @@ func get_water_level() -> float:
 func is_in_water(x: float, z: float) -> bool:
 	if params == null or not params.has_river:
 		return false
-	if siege_layout != null and z < -1.0:
+	if siege_layout != null and z < siege_layout.approach_min_z - 3.0:
 		return false
 	return get_height(x, z) < (WATER_LEVEL - 0.04)
 
@@ -505,7 +505,7 @@ func _is_blocked_for_forest_zone(x: float, z: float, is_siege: bool) -> bool:
 	if params != null and params.has_river and absf(z - river_center_z(x)) < 9.5:
 		return true
 	if is_siege:
-		if SiegeLayout.is_in_prop_exclusion(x, z, 2.0):
+		if siege_layout.is_in_prop_exclusion(x, z, 2.0):
 			return true
 	else:
 		# Keep spawn rectangles and central clash corridor clear of dense forest copses

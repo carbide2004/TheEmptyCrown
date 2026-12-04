@@ -284,7 +284,7 @@ func _bake_terrain_texture(world: BattleWorld) -> void:
 			if siege != null:
 				if siege.is_on_rampart(Vector2(wx, wz)):
 					c = Color(0.66, 0.62, 0.55)
-				elif absf(wx) <= siege.gate_half_width and wz >= siege.wall_back_z and wz <= siege.wall_front_z:
+				elif absf(wx - siege.gate_pos.x) <= siege.gate_half_width and wz >= siege.wall_back_z and wz <= siege.wall_front_z:
 					c = Color(0.45, 0.40, 0.34) # Sealed fortified gatehouse
 				elif (absf(wx) >= siege.side_wall_inner_x and absf(wx) <= siege.side_wall_outer_x and wz >= siege.rear_wall_back_z and wz <= siege.wall_front_z) \
 					or (absf(wx) <= siege.side_wall_outer_x and wz >= siege.rear_wall_back_z and wz <= siege.rear_wall_front_z):
@@ -361,11 +361,11 @@ func _draw_canvas(c: Control) -> void:
 
 
 func _draw_siege_overlay(c: Control, sz: Vector2, siege: SiegeLayout, pulse: float) -> void:
-	# 4 Assault Ladders along curtain wall
+	# Assault ladders along the curtain wall
 	for i in range(siege.ladder_xs.size()):
 		var lx: float = siege.ladder_xs[i]
 		var raised: bool = (i < siege.ladder_raised.size() and siege.ladder_raised[i])
-		var p_bot: Vector2 = world_to_map(Vector2(lx, -10.5), sz)
+		var p_bot: Vector2 = world_to_map(Vector2(lx, siege.ladder_approach_outer_z), sz)
 		var p_top: Vector2 = world_to_map(Vector2(lx, siege.wall_front_z - 0.8), sz)
 		var l_col: Color = Color(1.0, 0.86, 0.30, 0.95) if raised else Color(0.55, 0.42, 0.28, 0.85)
 		c.draw_line(p_bot, p_top, l_col, 2.6 if raised else 1.8, true)
