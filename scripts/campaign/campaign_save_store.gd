@@ -6,7 +6,8 @@ extends RefCounted
 const DEFAULT_SAVE_PATH: String = "user://empty_crown_campaign_save.json"
 const TUTORIAL_SAVE_PATH: String = "user://empty_crown_tutorial_save.json"
 const LEGACY_SAVE_PATH: String = "user://calardia_campaign_save.json"
-const CURRENT_SAVE_SCHEMA_VERSION: int = 4
+const WORLD_EXPANSION_SCHEMA_VERSION: int = 4
+const CURRENT_SAVE_SCHEMA_VERSION: int = 5
 
 
 static func get_backup_path(path: String) -> String:
@@ -219,7 +220,7 @@ static func deserialize_world(
 
 	var saved_s_arr: Array = d.get("settlements", []) as Array
 	var canon_s_specs: Array = world.campaign_data.get("settlements", []) as Array
-	var needs_v011_migration: bool = (save_ver < CURRENT_SAVE_SCHEMA_VERSION) or (saved_s_arr.size() < canon_s_specs.size())
+	var needs_v011_migration: bool = save_ver < WORLD_EXPANSION_SCHEMA_VERSION or (saved_s_arr.size() < canon_s_specs.size())
 	var coords_shifted: bool = false
 	var old_pos_by_sid: Dictionary = {}
 
@@ -276,6 +277,15 @@ static func deserialize_world(
 			world.settlements.append(s)
 			world.settlement_by_id[s.id] = s
 			pads.append(s.pos)
+
+	# A saved empty roster is a valid garrison; only generate for settlements without a roster field.
+	var saved_garrisons: Dictionary = {}
+	for s_var in saved_s_arr:
+		if s_var is Dictionary and (s_var as Dictionary).has("garrison_troops"):
+			saved_garrisons[String((s_var as Dictionary).get("id", ""))] = true
+	for s in world.settlements:
+		if not saved_garrisons.has(s.id):
+			world.garrison.init_garrison(world, s)
 	world.terrain.configure(world.campaign_data.get("map_bounds", {}) as Dictionary, pads)
 
 	var p_dict: Dictionary = d.get("player", {}) as Dictionary

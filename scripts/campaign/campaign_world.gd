@@ -75,6 +75,7 @@ var event_log: Array[Dictionary] = []
 # Kingdom wars, diplomacy, player standing (free -> mercenary -> vassal) & quests
 var diplomacy: CampaignDiplomacy = CampaignDiplomacy.new()
 var quests: CampaignQuests = CampaignQuests.new()
+var garrison: CampaignGarrison = CampaignGarrison.new()
 var welcome_shown: bool = false # the one-time map welcome tip has been shown for this campaign
 var intercept_target_id: String = "" # lord / caravan the player ordered to attack (bandits are always attackable)
 var _aggression_applied_for: String = "" # transient: party id whose attack penalty was already applied this encounter
@@ -224,6 +225,7 @@ func start_new_campaign(
 		settlements.append(s)
 		settlement_by_id[s.id] = s
 		pad_positions.append(s.pos)
+	garrison.init_garrisons(self)
 
 	terrain.configure(campaign_data.get("map_bounds", {}) as Dictionary, pad_positions)
 
@@ -2012,6 +2014,7 @@ func _process_daily_tick(day_idx: int) -> void:
 		if s.kind == "town" and s.offered_bounty.is_empty():
 			if active_bounty.is_empty() or String(active_bounty.get("issuer_settlement_id", "")) != s.id:
 				s.offered_bounty = _generate_town_bounty(s)
+	garrison.daily_tick(self, day_idx)
 
 	# 5. Replenish roaming bandits gently, maintain real NPC supplies & heal active Lords/Caravans
 	_replenish_bandits(false)
@@ -2056,7 +2059,7 @@ func _process_daily_tick(day_idx: int) -> void:
 func _process_weekly_payroll() -> void:
 	_process_kingdom_payroll()
 	var mods: Dictionary = get_player_modifiers()
-	var wage: int = player.get_weekly_wage(registry, rules, mods)
+	var wage: int = player.get_weekly_wage(registry, rules, mods) + garrison.weekly_payroll(self)
 	if wage <= 0:
 		return
 	var morale_cap: float = get_player_morale_cap(mods)

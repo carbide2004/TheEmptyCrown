@@ -3,6 +3,7 @@ extends SceneTree
 const FACTIONS_PATH: String = "res://data/factions.json"
 const FORMATIONS_PATH: String = "res://data/formations.json"
 const UNITS_PATH: String = "res://data/units.json"
+const CAMPAIGN_PATH: String = "res://data/campaign_world.json"
 
 const REQUIRED_FACTIONS: Array[String] = [
 	"aurelia",
@@ -152,6 +153,9 @@ func _init() -> void:
 		_validate_formations(formations)
 	if not units.is_empty():
 		_validate_units(units, factions)
+	var campaign: Dictionary = _load_json_dict(CAMPAIGN_PATH)
+	var rules: Dictionary = _extract_subdict(campaign, "rules", CAMPAIGN_PATH)
+	_validate_garrison(_extract_subdict(rules, "garrison", CAMPAIGN_PATH), units)
 
 	if _errors.is_empty():
 		_print_troop_tree_summary(factions, units)
@@ -219,6 +223,60 @@ func _is_whole_int(value: Variant) -> bool:
 		var f: float = float(value)
 		return is_equal_approx(f, roundf(f))
 	return false
+
+
+func _validate_garrison(garrison: Dictionary, units: Dictionary) -> void:
+	if garrison.is_empty():
+		_add_error("Missing rules.garrison in campaign_world.json.")
+		return
+	var initial: Dictionary = _extract_subdict(garrison, "initial", CAMPAIGN_PATH)
+	var caps: Dictionary = _extract_subdict(garrison, "cap", CAMPAIGN_PATH)
+	var regen: Dictionary = _extract_subdict(garrison, "daily_regen", CAMPAIGN_PATH)
+	for kind: String in ["town", "castle"]:
+		var size_range: Variant = initial.get(kind)
+		var cap: Variant = caps.get(kind)
+		var daily: Variant = regen.get(kind)
+		if not _is_whole_int(cap) or int(cap) <= 0:
+			_add_error("Garrison cap.%s must be a positive integer." % kind)
+		elif not (size_range is Array and size_range.size() == 2
+				and _is_whole_int(size_range[0]) and _is_whole_int(size_range[1])
+				and 0 < int(size_range[0]) and int(size_range[0]) <= int(size_range[1])
+				and int(size_range[1]) <= int(cap)):
+			_add_error("Garrison initial.%s must be a positive min–max range within the cap." % kind)
+		if not _is_whole_int(daily) or int(daily) < 0:
+			_add_error("Garrison daily_regen.%s must be a nonnegative integer." % kind)
+	for key: String in ["regen_cap_ratio", "wage_mult", "daily_heal_ratio"]:
+		var value: Variant = garrison.get(key)
+		if not _is_number(value) or float(value) <= 0.0 or float(value) > 1.0:
+			_add_error("Garrison %s must be in (0, 1]." % key)
+	var weights: Dictionary = _extract_subdict(garrison, "tier_weights", CAMPAIGN_PATH)
+	var total_weight: float = 0.0
+	for tier: String in ["1", "2", "3", "4"]:
+		var weight: Variant = weights.get(tier)
+		if not _is_number(weight) or float(weight) <= 0.0 or float(weight) > 1.0:
+			_add_error("Garrison tier_weights.%s must be in (0, 1]." % tier)
+		else:
+			total_weight += float(weight)
+	if not is_equal_approx(total_weight, 1.0):
+		_add_error("Garrison tier weights must add up to 1.")
+	if garrison.get("player_deposit_requires") != "vassal_of_owner_or_owner":
+		_add_error("Garrison transfers must use the vassal_of_owner_or_owner policy.")
+	var scout_min: Variant = garrison.get("intel_scouting_min")
+	if not _is_whole_int(scout_min) or int(scout_min) <= 0:
+		_add_error("Garrison intel_scouting_min must be a positive skill threshold.")
+	var intel: Variant = garrison.get("intel_tier_ratios")
+	if not (intel is Array and intel.size() == 2 and _is_number(intel[0]) and _is_number(intel[1])
+			and 0.0 < float(intel[0]) and float(intel[0]) < float(intel[1]) and float(intel[1]) < 1.0):
+		_add_error("Garrison intel_tier_ratios must be two increasing fractions in (0, 1).")
+	var rosters: Dictionary = _extract_subdict(garrison, "roster_factions", CAMPAIGN_PATH)
+	for sid: String in rosters:
+		var found: bool = false
+		for unit: Dictionary in units.values():
+			if unit.get("faction") == rosters[sid] and weights.has(str(int(unit["tier"]))):
+				found = true
+				break
+		if not found:
+			_add_error("Garrison roster override '%s' must have troops in a configured tier." % sid)
 
 
 func _validate_factions(factions: Dictionary) -> void:

@@ -10,6 +10,7 @@ var name_zh: String = ""
 var name_en: String = ""
 var kind: String = "village" # "town" | "castle" | "village"
 var faction_id: String = "aurelia"
+var owner_lord_id: String = ""
 var pos: Vector2 = Vector2.ZERO
 var prosperity: float = 1.0
 var region_zh: String = ""
@@ -22,6 +23,10 @@ var recruits_unit_id: String = ""
 var recruits_available: int = 0
 var recruits_max: int = 9
 var recruit_cost: int = 18
+
+# Fortified settlement garrison; troop stacks use the CampaignParty format.
+var garrison_troops: Array[Dictionary] = []
+var garrison_last_weekly_wage: int = 0
 
 # Town dynamic market & tavern stock
 ## item_id -> int current stock in town market
@@ -51,6 +56,7 @@ static func create_from_spec(
 	s.name_en = String(spec.get("name_en", s.id))
 	s.kind = String(spec.get("kind", "village"))
 	s.faction_id = String(spec.get("faction_id", "aurelia"))
+	s.owner_lord_id = String(spec.get("owner_lord_id", ""))
 	s.pos = Vector2(float(spec.get("x", 0.0)), float(spec.get("z", 0.0)))
 	s.prosperity = float(spec.get("prosperity", 1.0))
 	s.region_zh = String(spec.get("region_zh", ""))
@@ -76,6 +82,20 @@ static func create_from_spec(
 	elif s.kind == "town":
 		s.restock_town(registry, catalog, rng, true, rules)
 	return s
+
+
+func get_garrison_total() -> int:
+	var total: int = 0
+	for stack in garrison_troops:
+		total += int(stack["count"])
+	return total
+
+
+func get_garrison_ready() -> int:
+	var ready: int = 0
+	for stack in garrison_troops:
+		ready += int(stack["count"]) - int(stack.get("wounded", 0))
+	return ready
 
 
 func restock_daily(registry: DataRegistry, catalog: ItemCatalog, rng: RandomNumberGenerator, rules: Dictionary = {}) -> void:
@@ -330,12 +350,15 @@ func to_dict() -> Dictionary:
 	for h in tavern_companions:
 		comp_arr.append(h.to_dict())
 	return {
-		"schema_version": 2,
+		"schema_version": 3,
 		"id": id,
 		"name_zh": name_zh,
 		"name_en": name_en,
 		"kind": kind,
 		"faction_id": faction_id,
+		"owner_lord_id": owner_lord_id,
+		"garrison_troops": garrison_troops.duplicate(true),
+		"garrison_last_weekly_wage": garrison_last_weekly_wage,
 		"pos": [pos.x, pos.y],
 		"prosperity": prosperity,
 		"region_zh": region_zh,
@@ -361,6 +384,9 @@ static func from_dict(d: Dictionary) -> CampaignSettlement:
 	s.name_en = String(d.get("name_en", s.id))
 	s.kind = String(d.get("kind", "village"))
 	s.faction_id = String(d.get("faction_id", "aurelia"))
+	s.owner_lord_id = String(d.get("owner_lord_id", ""))
+	s.garrison_troops = CampaignParty.troop_stacks_from_dict(d.get("garrison_troops", []) as Array)
+	s.garrison_last_weekly_wage = int(d.get("garrison_last_weekly_wage", 0))
 	var pos_arr: Array = d.get("pos", [0.0, 0.0]) as Array
 	if pos_arr.size() >= 2:
 		s.pos = Vector2(float(pos_arr[0]), float(pos_arr[1]))

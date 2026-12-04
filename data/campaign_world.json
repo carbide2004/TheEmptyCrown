@@ -17,6 +17,19 @@
     "payroll_interval_days": 7,
     "food_per_soldier_per_day": 0.22,
     "village_recruit_cost": 18,
+    "garrison": {
+      "initial": {"town": [60, 90], "castle": [35, 55]},
+      "cap": {"town": 160, "castle": 100},
+      "daily_regen": {"town": 2, "castle": 1},
+      "regen_cap_ratio": 0.6,
+      "daily_heal_ratio": 0.35,
+      "tier_weights": {"1": 0.45, "2": 0.35, "3": 0.15, "4": 0.05},
+      "roster_factions": {"whitegull": "mercenaries"},
+      "wage_mult": 0.5,
+      "player_deposit_requires": "vassal_of_owner_or_owner",
+      "intel_scouting_min": 75,
+      "intel_tier_ratios": [0.33, 0.66]
+    },
     "town_rest_cost_per_day": 25,
     "encounter_radius": 3.4,
     "retreat": {

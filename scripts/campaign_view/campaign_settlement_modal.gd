@@ -12,7 +12,7 @@ var _campaign: CampaignWorld = null
 var _settlement: CampaignSettlement = null
 var _unit_textures: Dictionary = {}
 
-var _town_tab: String = "market" # "market" | "tavern" | "bounty" | "court"
+var _town_tab: String = "market"
 var _market_cat: String = "all"  # "all" | "food" | "trade" | "mount"
 
 var _lbl_title: Label
@@ -24,6 +24,7 @@ var _buy_scroll: ScrollContainer = null
 var _sell_scroll: ScrollContainer = null
 var _saved_buy_scroll_v: int = 0
 var _saved_sell_scroll_v: int = 0
+var _garrison_scrolls: Array[ScrollContainer] = []
 
 
 func _ready() -> void:
@@ -38,7 +39,7 @@ func open_for_settlement(campaign: CampaignWorld, settlement: CampaignSettlement
 	_settlement = settlement
 	_unit_textures = unit_textures
 	_set_feedback("")
-	_town_tab = "market"
+	_town_tab = "overview" if settlement.kind == "castle" else "market"
 	_market_cat = "all"
 	_saved_buy_scroll_v = 0
 	_saved_sell_scroll_v = 0
@@ -131,6 +132,7 @@ func _refresh() -> void:
 		_saved_sell_scroll_v = _sell_scroll.scroll_vertical
 	_buy_scroll = null
 	_sell_scroll = null
+	_garrison_scrolls.clear()
 
 	for ch in _body_container.get_children():
 		_body_container.remove_child(ch)
@@ -139,17 +141,15 @@ func _refresh() -> void:
 	if s.kind == "village":
 		_build_village_body(mods)
 		_build_affairs_section()
-	elif s.kind == "town":
-		_build_town_body(mods)
 	else:
-		_build_castle_body()
-		_build_affairs_section()
-	# Towns hold markets/taverns (tall lists); clamp cleanly to viewport so 720p never overflows.
+		_build_fortified_body(mods)
+	# Give market and garrison lists room to scroll without overflowing the viewport.
 	var vp: Vector2 = get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280.0, 720.0)
 	if s.kind == "town":
 		_modal_panel.custom_minimum_size = Vector2(minf(1240.0, maxf(880.0, vp.x - 36.0)), minf(710.0, maxf(560.0, vp.y - 36.0)))
 	else:
-		_modal_panel.custom_minimum_size = Vector2(minf(1000.0, maxf(760.0, vp.x - 36.0)), 0.0)
+		var height: float = minf(500.0, vp.y - 36.0) if _town_tab == "garrison" else 0.0
+		_modal_panel.custom_minimum_size = Vector2(minf(1000.0, maxf(760.0, vp.x - 36.0)), height)
 	_modal_panel.reset_size()
 	if _buy_scroll != null or _sell_scroll != null:
 		call_deferred("_restore_market_scrolls", _saved_buy_scroll_v, _saved_sell_scroll_v)
@@ -240,39 +240,153 @@ func _build_village_body(mods: Dictionary) -> void:
 	btn_vb.add_child(btn_all)
 
 
-func _build_town_body(mods: Dictionary) -> void:
-	# Town Section Tab Bar
+func _build_fortified_body(mods: Dictionary) -> void:
 	var tab_hb: HBoxContainer = HBoxContainer.new()
 	tab_hb.add_theme_constant_override("separation", 10)
 	_body_container.add_child(tab_hb)
 
-	var tabs: Array[Array] = [
-		["market", "城镇市场（军粮 · 特产 · 坐骑）"],
-		["tavern", "城镇酒馆（同伴 · 佣兵 · 赎俘 · 旅店休养）"],
-		["bounty", "佣兵行会 · 清剿悬赏"],
-		["court", "王廷 · 委托%s" % (" ★" if _has_court_highlight() else "")],
-	]
+	var court_label: String = "王廷 · 委托" if _settlement.kind == "town" else "要塞 · 委托"
+	if _has_court_highlight():
+		court_label += " ★"
+	var tabs: Array[Array] = [["overview", court_label]]
+	if _settlement.kind == "town":
+		tabs = [
+			["market", "城镇市场（军粮 · 特产 · 坐骑）"],
+			["tavern", "酒馆 · 旅店"],
+			["bounty", "佣兵行会 · 清剿悬赏"],
+			["court", court_label],
+		]
+	tabs.append(["garrison", "驻军"])
 	for tspec in tabs:
 		var tid: String = String(tspec[0])
-		var active: bool = (_town_tab == tid)
-		var btn: Button = UITheme.make_button(String(tspec[1]), Vector2(200.0 if tid == "court" else 260.0, 34.0), 13)
-		if active:
+		var btn: Button = UITheme.make_button(String(tspec[1]), Vector2(0.0, 34.0), 13)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if _town_tab == tid:
 			btn.add_theme_color_override("font_color", UITheme.GOLD)
 			UITheme.apply_button_tint(btn, Color(0.28, 0.22, 0.14, 0.96), UITheme.GOLD, 2, 8.0, 4.0)
 		btn.pressed.connect(func() -> void:
 			_town_tab = tid
+			_set_feedback("")
 			_refresh()
 		)
 		tab_hb.add_child(btn)
 
-	if _town_tab == "market":
-		_build_town_market_tab(mods)
-	elif _town_tab == "tavern":
-		_build_town_tavern_tab(mods)
-	elif _town_tab == "court":
-		_build_affairs_section()
-	else:
-		_build_town_bounty_tab(mods)
+	match _town_tab:
+		"market": _build_town_market_tab(mods)
+		"tavern": _build_town_tavern_tab(mods)
+		"bounty": _build_town_bounty_tab(mods)
+		"court": _build_affairs_section()
+		"garrison": _build_garrison_tab(mods)
+		"overview":
+			_build_castle_body()
+			_build_affairs_section()
+
+
+func _build_garrison_tab(mods: Dictionary) -> void:
+	var check: Dictionary = _campaign.garrison.transfer_check(_campaign, _settlement)
+	var blocked: String = String(check.get("reason_zh", "")) if not bool(check["ok"]) else ""
+	var help: String = "存取以兵种为单位。伤员优先转移；「全部」按剩余位置尽量转移。"
+	_body_container.add_child(UITheme.make_label(help if blocked.is_empty() else blocked, 13, UITheme.TEXT_DIM))
+
+	var cols: HBoxContainer = HBoxContainer.new()
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cols.add_theme_constant_override("separation", 12)
+	_body_container.add_child(cols)
+	var party_limit: int = _campaign.player.get_party_limit(_campaign.rules, mods)
+	var garrison_limit: int = _campaign.garrison.capacity(_campaign, _settlement)
+	_build_garrison_column(cols, true, blocked, party_limit, garrison_limit)
+	_build_garrison_column(cols, false, blocked, party_limit, garrison_limit)
+
+
+func _build_garrison_column(cols: HBoxContainer, deposit: bool, blocked: String, party_limit: int, garrison_limit: int) -> void:
+	var party: CampaignParty = _campaign.player
+	var s: CampaignSettlement = _settlement
+	var party_total: int = party.get_total_troops()
+	var garrison_total: int = s.get_garrison_total()
+	var inspected: bool = deposit or _campaign.garrison.can_inspect(_campaign, s)
+	var room: int = maxi(0, garrison_limit - garrison_total if deposit else party_limit - party_total)
+	var title: String = "你的战团  %d / %d" % [party_total, party_limit] if deposit else "驻军  %d / %d" % [garrison_total, garrison_limit]
+	if not inspected:
+		title = _campaign.garrison.intel_text(_campaign, s)
+
+	var card: PanelContainer = PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 1, 5, 12.0, 10.0))
+	cols.add_child(card)
+	var body: VBoxContainer = VBoxContainer.new()
+	body.add_theme_constant_override("separation", 8)
+	card.add_child(body)
+	body.add_child(UITheme.make_label(title, 16, UITheme.GOLD))
+	body.add_child(HSeparator.new())
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(scroll)
+	_garrison_scrolls.append(scroll)
+	var rows: VBoxContainer = VBoxContainer.new()
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rows.add_theme_constant_override("separation", 6)
+	scroll.add_child(rows)
+	if not inspected:
+		rows.add_child(UITheme.make_label("无法查看敌方驻军名册。", 13, UITheme.TEXT_DIM))
+		return
+	var stacks: Array[Dictionary] = party.troops if deposit else s.garrison_troops
+	if stacks.is_empty():
+		rows.add_child(UITheme.make_label("没有士兵。", 13, UITheme.TEXT_DIM))
+	for stack in stacks:
+		_add_garrison_row(rows, stack, deposit, room, blocked)
+
+
+func _add_garrison_row(rows: VBoxContainer, stack: Dictionary, deposit: bool, room: int, blocked: String) -> void:
+	var unit_id: String = String(stack["unit_id"])
+	var unit: Dictionary = _campaign.registry.get_unit(unit_id)
+	var count: int = int(stack["count"])
+	var wounded: int = int(stack["wounded"])
+	var unit_name: String = String(unit.get("name_zh", unit_id))
+	var card: PanelContainer = PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_ROW, UITheme.BORDER_MUTED, 1, 4, 8.0, 5.0))
+	rows.add_child(card)
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	card.add_child(row)
+	var portrait: TextureRect = TextureRect.new()
+	portrait.custom_minimum_size = Vector2(32.0, 34.0)
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait.texture = _unit_textures.get(unit_id) as Texture2D
+	row.add_child(portrait)
+	var info: VBoxContainer = VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(info)
+	info.add_child(UITheme.make_label("T%d %s" % [int(unit.get("tier", 1)), unit_name], 14))
+	info.add_child(UITheme.make_label("%d 人%s" % [count, " · 伤 %d" % wounded if wounded > 0 else ""], 12, UITheme.TEXT_DIM))
+
+	var action: String = "存入" if deposit else "取出"
+	var available: int = mini(count, room)
+	var amounts: Array[int] = [1, 10, available]
+	var captions: Array[String] = ["%s 1" % action, "10", "最多 %d" % available if available > 0 and available < count else "全部"]
+	for i in range(amounts.size()):
+		var quantity: int = amounts[i]
+		var btn: Button = UITheme.make_button(captions[i], Vector2(58.0, 29.0), 13)
+		btn.disabled = not blocked.is_empty() or quantity <= 0 or quantity > available
+		btn.tooltip_text = blocked if not blocked.is_empty() else ("%s %d 人" % [action, quantity] if not btn.disabled else "兵员或剩余位置不足。")
+		btn.pressed.connect(_transfer_garrison.bind(deposit, unit_id, unit_name, quantity))
+		row.add_child(btn)
+
+
+func _transfer_garrison(deposit: bool, unit_id: String, unit_name: String, count: int) -> void:
+	var res: Dictionary = _campaign.garrison.deposit(_campaign, _settlement.id, unit_id, count) if deposit else _campaign.garrison.withdraw(_campaign, _settlement.id, unit_id, count)
+	if not bool(res["ok"]):
+		_set_feedback(String(res["reason_zh"]))
+		return
+	var positions: Array[int] = []
+	for scroll in _garrison_scrolls:
+		positions.append(scroll.scroll_vertical)
+	_set_feedback("已%s %d 名%s。" % ["存入" if deposit else "取出", int(res["count"]), unit_name])
+	state_changed.emit()
+	_refresh()
+	for i in range(positions.size()):
+		_garrison_scrolls[i].set_deferred("scroll_vertical", positions[i])
 
 
 func _build_town_market_tab(mods: Dictionary) -> void:

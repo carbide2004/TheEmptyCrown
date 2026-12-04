@@ -1,7 +1,7 @@
 extends SceneTree
 ## Captures the main campaign UI states for interaction/UX review (needs a window: run WITHOUT --headless).
 ##   godot --path . -s tests/capture_campaign_ui.gd -- [--out=build/_shots/ui] [--size=1600x900]
-## Shots: hud, town, village, castle, encounter, party, character, debrief.
+## Shots include town/castle garrisons, garrison transfer and the map hover card.
 
 var _args: Dictionary = {}
 var _out: String = ""
@@ -31,6 +31,81 @@ func _nearest(cw: CampaignWorld, kind: String) -> CampaignSettlement:
 			bd = st.pos.distance_squared_to(cw.player.pos)
 			best = st
 	return best
+
+
+func _find_button(scope: Node, caption: String) -> Button:
+	for node in scope.find_children("*", "Button", true, false):
+		var button: Button = node as Button
+		if button.text == caption:
+			return button
+	return null
+
+
+func _press_button(scope: Node, caption: String) -> bool:
+	var button: Button = _find_button(scope, caption)
+	if button == null or button.disabled:
+		push_error("Button unavailable: " + caption)
+		return false
+	button.pressed.emit()
+	return true
+
+
+func _capture_garrison_hover(cw: CampaignWorld, s: CampaignSettlement, view: CampaignView, shot: String) -> bool:
+	view.cam_rig.reset_to(s.pos, 42.0)
+	for _i in range(4):
+		await process_frame
+	var y: float = cw.terrain.get_height(s.pos.x, s.pos.y) + 4.0
+	root.warp_mouse(view.cam_rig.camera.unproject_position(Vector3(s.pos.x, y, s.pos.y)))
+	await create_timer(0.3).timeout
+	var hover: PanelContainer = view.hud.find_child("SettlementHover", true, false) as PanelContainer
+	if not hover.visible:
+		push_error("Garrison map hover did not appear at " + s.id)
+		return false
+	await _shot(shot)
+	return true
+
+
+func _capture_garrison(cw: CampaignWorld, cap: CampaignSettlement, view: CampaignView, tex: Dictionary) -> bool:
+	var modal: CampaignSettlementModal = view.hud.settlement_modal
+	var previous_pos: Vector2 = cw.player.pos
+	var previous_focus: Vector2 = view.cam_rig.focus_xz
+	var previous_distance: float = view.cam_rig.distance
+	var previous_yaw: float = view.cam_rig.yaw_rad
+	var previous_pitch: float = view.cam_rig.pitch_offset_deg
+	cw.player.pos = cap.pos
+	view.hud.dismiss_callout()
+	if not await _capture_garrison_hover(cw, cap, view, "garrison_map_hover"):
+		return false
+
+	modal.open_for_settlement(cw, cap, tex)
+	if not _press_button(modal, "驻军"):
+		return false
+	await _shot("garrison_town")
+	var before: int = cap.get_garrison_total()
+	if not _press_button(modal, "存入 1") or cap.get_garrison_total() != before + 1:
+		push_error("Garrison deposit button did not transfer a soldier.")
+		return false
+	await _shot("garrison_after_deposit")
+	if not _press_button(modal, "取出 1") or cap.get_garrison_total() != before:
+		push_error("Garrison withdraw button did not transfer a soldier.")
+		return false
+	await _shot("garrison_after_withdraw")
+	modal.close_modal()
+
+	for s in cw.settlements:
+		if s.kind == "castle" and cw.is_faction_hostile_to_player(s.faction_id):
+			cw.player.pos = s.pos
+			if not await _capture_garrison_hover(cw, s, view, "garrison_hostile_map_hover"):
+				return false
+			modal.open_for_settlement(cw, s, tex)
+			if not _press_button(modal, "驻军"):
+				return false
+			await _shot("garrison_hostile_castle")
+			modal.close_modal()
+			break
+	cw.player.pos = previous_pos
+	view.cam_rig.reset_to(previous_focus, previous_distance, previous_yaw, previous_pitch)
+	return true
 
 
 func _run() -> void:
@@ -112,6 +187,9 @@ func _run() -> void:
 	hud.settlement_modal.call("_refresh")
 	await _shot("town_court")
 	hud.settlement_modal.close_modal()
+	if not await _capture_garrison(cw, cap, cv as CampaignView, tex):
+		quit(1)
+		return
 	var fv: CampaignSettlement = null
 	for st in cw.settlements:
 		if st.kind == "village" and st.faction_id == "frostmarch":

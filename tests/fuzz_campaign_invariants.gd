@@ -318,6 +318,13 @@ func _check(cw: CampaignWorld, tag: String) -> void:
 	for s in cw.settlements:
 		if s.recruits_available < 0:
 			_fails.append("%s %s recruits %d" % [tag, s.id, s.recruits_available])
+		if s.get_garrison_total() > cw.garrison.capacity(cw, s):
+			_fails.append("%s %s garrison over capacity" % [tag, s.id])
+		for stack: Dictionary in s.garrison_troops:
+			var count: int = int(stack["count"])
+			var wounded: int = int(stack["wounded"])
+			if count <= 0 or wounded < 0 or wounded > count or int(stack["xp"]) < 0:
+				_fails.append("%s %s bad garrison stack %s" % [tag, s.id, str(stack)])
 		for mk in s.market_stock.keys():
 			if int(s.market_stock[mk]) < 0:
 				_fails.append("%s %s stock %s=%d" % [tag, s.id, str(mk), int(s.market_stock[mk])])

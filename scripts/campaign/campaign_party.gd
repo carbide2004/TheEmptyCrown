@@ -298,23 +298,31 @@ func get_hero_assigned_roles(hero_id: String) -> Array[String]:
 
 
 func get_troop_stack(unit_id: String) -> Dictionary:
-	for st in troops:
+	return find_troop_stack(troops, unit_id)
+
+
+static func find_troop_stack(stacks: Array[Dictionary], unit_id: String) -> Dictionary:
+	for st in stacks:
 		if String(st.get("unit_id", "")) == unit_id:
 			return st
 	return {}
 
 
 func add_troops(unit_id: String, count: int, wounded: int = 0, xp: int = 0) -> void:
+	add_to_troop_stacks(troops, unit_id, count, wounded, xp)
+
+
+static func add_to_troop_stacks(stacks: Array[Dictionary], unit_id: String, count: int, wounded: int = 0, xp: int = 0) -> void:
 	if unit_id.is_empty() or count <= 0:
 		return
 	var clamped_w: int = clampi(wounded, 0, count)
-	for st in troops:
+	for st in stacks:
 		if String(st.get("unit_id", "")) == unit_id:
 			st["count"] = int(st.get("count", 0)) + count
 			st["wounded"] = clampi(int(st.get("wounded", 0)) + clamped_w, 0, int(st["count"]))
 			st["xp"] = maxi(0, int(st.get("xp", 0)) + xp)
 			return
-	troops.append({
+	stacks.append({
 		"unit_id": unit_id,
 		"count": count,
 		"wounded": clamped_w,
@@ -323,10 +331,14 @@ func add_troops(unit_id: String, count: int, wounded: int = 0, xp: int = 0) -> v
 
 
 func remove_troops(unit_id: String, count: int, prefer_healthy: bool = false) -> int:
+	return remove_from_troop_stacks(troops, unit_id, count, prefer_healthy)
+
+
+static func remove_from_troop_stacks(stacks: Array[Dictionary], unit_id: String, count: int, prefer_healthy: bool = false) -> int:
 	if count <= 0:
 		return 0
-	for i in range(troops.size()):
-		var st: Dictionary = troops[i]
+	for i in range(stacks.size()):
+		var st: Dictionary = stacks[i]
 		if String(st.get("unit_id", "")) != unit_id:
 			continue
 		var cur_c: int = int(st.get("count", 0))
@@ -340,11 +352,11 @@ func remove_troops(unit_id: String, count: int, prefer_healthy: bool = false) ->
 			var w_removed: int = mini(cur_w, rem)
 			new_w = mini(cur_w - w_removed, new_c)
 		if new_c <= 0:
-			troops.remove_at(i)
+			stacks.remove_at(i)
 		else:
 			st["count"] = new_c
 			st["wounded"] = clampi(new_w, 0, new_c)
-			troops[i] = st
+			stacks[i] = st
 		return rem
 	return 0
 
@@ -1490,17 +1502,7 @@ static func from_dict(d: Dictionary) -> CampaignParty:
 		for rid in p.party_roles.keys():
 			p.party_roles[rid] = String(pr_d.get(rid, ""))
 
-	p.troops.clear()
-	for st_var in (d.get("troops", []) as Array):
-		var st: Dictionary = st_var as Dictionary
-		var cnt: int = int(st.get("count", 0))
-		if cnt > 0:
-			p.troops.append({
-				"unit_id": String(st.get("unit_id", "")),
-				"count": cnt,
-				"wounded": clampi(int(st.get("wounded", 0)), 0, cnt),
-				"xp": maxi(0, int(st.get("xp", 0))),
-			})
+	p.troops = troop_stacks_from_dict(d.get("troops", []) as Array)
 
 	p.prisoners.clear()
 	for pr_var in (d.get("prisoners", []) as Array):
@@ -1591,3 +1593,18 @@ static func from_dict(d: Dictionary) -> CampaignParty:
 		p.battle_heroes_pref.append(String(hid_var))
 	p.battle_commander_hero_id = String(d.get("battle_commander_hero_id", ""))
 	return p
+
+
+static func troop_stacks_from_dict(rows: Array) -> Array[Dictionary]:
+	var stacks: Array[Dictionary] = []
+	for row in rows:
+		var st: Dictionary = row as Dictionary
+		var count: int = int(st.get("count", 0))
+		if count > 0:
+			stacks.append({
+				"unit_id": String(st.get("unit_id", "")),
+				"count": count,
+				"wounded": clampi(int(st.get("wounded", 0)), 0, count),
+				"xp": maxi(0, int(st.get("xp", 0))),
+			})
+	return stacks

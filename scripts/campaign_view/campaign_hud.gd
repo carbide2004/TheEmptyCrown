@@ -62,6 +62,9 @@ var _bounty_abandon_armed: bool = false
 var _event_vbox: VBoxContainer
 var _log_scroll: ScrollContainer
 var _minimap: CampaignMinimapWidget
+var _settlement_hover: PanelContainer
+var _settlement_hover_title: Label
+var _settlement_hover_info: Label
 var _callout_wrap: CenterContainer
 var _callout_panel: PanelContainer
 var _lbl_callout: Label
@@ -177,6 +180,28 @@ func dismiss_callout() -> void:
 	_callout_timer = 0.0
 	if _callout_panel != null:
 		_callout_panel.visible = false
+
+
+func update_settlement_hover(campaign: CampaignWorld, settlement: CampaignSettlement, cursor: Vector2) -> void:
+	_settlement_hover.visible = settlement != null
+	if settlement == null:
+		return
+	var faction: Dictionary = campaign.registry.get_faction(settlement.faction_id)
+	_settlement_hover_title.text = settlement.name_zh
+	var info: String = String(faction.get("name_zh", settlement.faction_id))
+	var intel: String = campaign.garrison.intel_text(campaign, settlement)
+	if not intel.is_empty():
+		info += "\n" + intel
+	_settlement_hover_info.text = info
+	var bounds: Vector2 = _root.size
+	var size: Vector2 = _settlement_hover.get_combined_minimum_size()
+	var pos: Vector2 = cursor + Vector2(16.0, 18.0)
+	if pos.x + size.x + 6.0 > bounds.x:
+		pos.x = cursor.x - 16.0 - size.x
+	if pos.y + size.y + 6.0 > bounds.y:
+		pos.y = cursor.y - 14.0 - size.y
+	_settlement_hover.position = pos.max(Vector2(6.0, 6.0))
+	_settlement_hover.size = size
 
 
 func show_callout(text: String, color: Color = UITheme.GOLD, duration: float = 3.0) -> void:
@@ -450,6 +475,7 @@ func _build_ui() -> void:
 	_build_controls_hint_and_bounty()
 	_build_bottom_dock()
 	_build_minimap_panel()
+	_build_settlement_hover()
 	_build_debrief_modal()
 
 	# Embedded campaign modals
@@ -519,6 +545,23 @@ func _build_ui() -> void:
 		tutorial_finished.emit(tr)
 	)
 	tut_layer.add_child(tutorial_panel)
+
+
+func _build_settlement_hover() -> void:
+	_settlement_hover = PanelContainer.new()
+	_settlement_hover.name = "SettlementHover"
+	_settlement_hover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_settlement_hover.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.BORDER_MUTED, 1, 4, 11.0, 7.0))
+	_settlement_hover.hide()
+	_root.add_child(_settlement_hover)
+	var content: VBoxContainer = VBoxContainer.new()
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_theme_constant_override("separation", 3)
+	_settlement_hover.add_child(content)
+	_settlement_hover_title = UITheme.make_label("", 16, UITheme.GOLD)
+	_settlement_hover_info = UITheme.make_label("", 13, UITheme.TEXT_MAIN)
+	content.add_child(_settlement_hover_title)
+	content.add_child(_settlement_hover_info)
 
 
 func _build_top_bar() -> void:

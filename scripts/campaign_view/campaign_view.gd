@@ -266,6 +266,17 @@ func _process(delta: float) -> void:
 		_hud_timer = 0.0
 		hud.refresh_hud(campaign, cam_rig.focus_xz)
 		map_mesh.refresh_settlement_badges(campaign)
+		_update_settlement_hover()
+
+
+func _update_settlement_hover() -> void:
+	var vp: Viewport = get_viewport()
+	var cursor: Vector2 = vp.get_mouse_position()
+	var hovered: CampaignSettlement = null
+	if not hud.is_any_modal_open() and vp.gui_get_hovered_control() == null and vp.get_visible_rect().has_point(cursor) \
+		and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
+		hovered = _pick_settlement_near_screen_scored(cursor, 28.0).get("target") as CampaignSettlement
+	hud.update_settlement_hover(campaign, hovered, cursor)
 
 
 func _input(event: InputEvent) -> void:
