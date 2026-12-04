@@ -327,7 +327,7 @@ func log_event(day: int, text: String, tone: String = "info") -> void:
 # Player standing
 # ---------------------------------------------------------------------------
 
-func is_faction_hostile_to_player(fid: String, relation: int, day: int) -> bool:
+func is_faction_hostile_to_player(fid: String, relation: int, _day: int) -> bool:
 	if fid.is_empty():
 		return false
 	if not player_liege.is_empty():
@@ -335,8 +335,6 @@ func is_faction_hostile_to_player(fid: String, relation: int, day: int) -> bool:
 			return false
 		if is_at_war(player_liege, fid):
 			return true
-		if player_status == "king" and truce_days_left(player_liege, fid, day) > 0:
-			return false
 	return relation <= int(cfg("player_hostility").get("hostile_relation", -30))
 
 

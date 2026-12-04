@@ -420,7 +420,10 @@ func on_party_defeated(world: CampaignWorld, party_id: String, kind: String, fac
 		match String(q.get("type", "")):
 			"bandit_lair":
 				if String(q.get("party_id", "")) == party_id:
-					_finish(world, q, "done", day)
+					if not _quest_is_valid(world, q):
+						_finish(world, q, "lapsed", day)
+					else:
+						_finish(world, q, "done", day)
 			"war_hunt_lord":
 				if kind == "lord" and faction_id == String(q.get("enemy_faction_id", "")):
 					_bump(world, q, day)

@@ -679,7 +679,7 @@ func _refresh_siege_markers(campaign: CampaignWorld, vision: float) -> void:
 			var new_marker: SiegeMapMarker = SiegeMapMarker.new()
 			new_marker.name = "SiegeMarker_" + sid
 			_root.add_child(new_marker)
-			_root.move_child(new_marker, _settlement_hover.get_index())
+			_root.move_child(new_marker, 0)
 			_siege_markers[sid] = new_marker
 		var marker: SiegeMapMarker = _siege_markers[sid]
 		var tint: Color = UITheme.GOLD if sid == _siege_id else (UITheme.ACCENT_GOOD if allied else UITheme.ACCENT_BAD)

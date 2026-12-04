@@ -81,6 +81,7 @@ func found(world: CampaignWorld, requested_name: String, flag: Color) -> Diction
 	world._log_event("★ %s宣布独立，你成为新王国的君主！" % name_zh, "gold")
 	if world.diplomacy.declare_war(REALM_ID, former_liege, world.get_current_day(), "封臣宣布独立"):
 		world.announce_war(REALM_ID, former_liege, "封臣宣布独立")
+	world.quests.cancel_invalid(world, world.get_current_day())
 	check_ending(world)
 	return {"ok": true, "message_zh": "%s正式立国。" % name_zh}
 

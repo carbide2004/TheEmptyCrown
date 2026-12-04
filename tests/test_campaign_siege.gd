@@ -307,6 +307,19 @@ func _test_cancelled_relief() -> void:
 	_check(world.get_overworld_battle(battle_id) == null and attacker.active_battle_id.is_empty() and defender.active_battle_id.is_empty()
 		and attacker.renown == attack_renown and defender.renown == defense_renown and not world.war_ai.has_mission(attacker.id),
 		"Stopping an active relief battle clears references without treating either side as the winner")
+	# Renouncing vassalage immediately invalidates an assault-ready player siege camp
+	var w2: CampaignWorld = _world()
+	_begin_war(w2)
+	var f2: CampaignSettlement = w2.get_kingdom_capital("frostmarch")
+	w2.player.pos = f2.pos
+	var s2: Dictionary = w2.sieges.start(w2, f2.id)
+	var s2_id: String = String(s2.get("siege_id", ""))
+	if not s2_id.is_empty():
+		var rec2: Dictionary = w2.sieges.get_by_id(s2_id)
+		rec2["state"] = "assault_ready"
+		w2.renounce_vassal()
+		_check(w2.sieges.get_player_siege(w2).is_empty() and w2.sieges.prepare_assault(w2, s2_id, w2.get_initial_battle_groups_for_player(), [], "", false) == null,
+			"Renouncing vassalage immediately lifts the player's siege camp and blocks assault")
 
 
 func _active_lord(world: CampaignWorld, faction_id: String) -> CampaignParty:

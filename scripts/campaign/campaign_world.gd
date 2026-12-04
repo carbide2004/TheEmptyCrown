@@ -3191,14 +3191,6 @@ func prepare_join_battle(
 		my_side = "a"
 	var my_ids: Array[String] = ob.side_a_ids if my_side == "a" else ob.side_b_ids
 	var foe_ids: Array[String] = ob.side_b_ids if my_side == "a" else ob.side_a_ids
-	if _aggression_applied_for != ob.id:
-		_aggression_applied_for = ob.id
-		var hit_factions: Dictionary = {}
-		for fid_p in foe_ids:
-			var fp: CampaignParty = get_ai_party(fid_p)
-			if fp != null and not hit_factions.has(fp.faction_id):
-				hit_factions[fp.faction_id] = true
-				_on_player_attacked_party(fp)
 
 	var mods: Dictionary = get_player_modifiers()
 	var battle_bonuses: Dictionary = mods.get("battle_bonuses", {}) as Dictionary
@@ -3207,6 +3199,30 @@ func prepare_join_battle(
 	)
 	if player_entries.is_empty():
 		return null
+	var has_deployable_foe: bool = false
+	for bid_chk in foe_ids:
+		var en_chk: CampaignParty = get_ai_party(bid_chk)
+		if en_chk == null or not en_chk.is_active_on_map():
+			continue
+		if en_chk.get_ready_troops() > 0:
+			has_deployable_foe = true
+			break
+		for eh_chk in en_chk.heroes:
+			if eh_chk.alive and eh_chk.hp_ratio > 0.05:
+				has_deployable_foe = true
+				break
+		if has_deployable_foe:
+			break
+	if not has_deployable_foe:
+		return null
+	if _aggression_applied_for != ob.id:
+		_aggression_applied_for = ob.id
+		var hit_factions: Dictionary = {}
+		for fid_p in foe_ids:
+			var fp: CampaignParty = get_ai_party(fid_p)
+			if fp != null and not hit_factions.has(fp.faction_id):
+				hit_factions[fp.faction_id] = true
+				_on_player_attacked_party(fp)
 	var valid_p_groups: Array[Dictionary] = player_entries["groups"] as Array[Dictionary]
 	var valid_hero_ids: Array[String] = player_entries["hero_ids"] as Array[String]
 	var cmd_hero_id: String = String(player_entries["commander_id"])
@@ -5396,6 +5412,7 @@ func get_kingdom_overview() -> Array[Dictionary]:
 
 
 func announce_war(aggressor: String, defender: String, why_zh: String) -> void:
+	quests.cancel_invalid(self, get_current_day())
 	var an: String = String(registry.get_faction(aggressor).get("name_zh", aggressor))
 	var dn: String = String(registry.get_faction(defender).get("name_zh", defender))
 	var msg: String = "⚔ %s向%s宣战！（%s）" % [an, dn, why_zh if not why_zh.is_empty() else "边境摩擦"]
@@ -5563,6 +5580,8 @@ func sign_mercenary_contract(fid: String) -> Dictionary:
 	var day: int = get_current_day()
 	diplomacy.set_status("mercenary", fid, day)
 	sync_player_caravan_allegiance()
+	sieges.validate_player_camp(self)
+	quests.cancel_invalid(self, day)
 	diplomacy.contract_until_day = day + int(diplomacy.rank_cfg("mercenary").get("contract_days", 30))
 	var enemies: PackedStringArray = PackedStringArray()
 	for e in diplomacy.get_enemies(fid):
@@ -5582,8 +5601,10 @@ func end_mercenary_contract() -> Dictionary:
 	_pay_out_merit()
 	diplomacy.set_status("free", "", get_current_day())
 	sync_player_caravan_allegiance()
+	sieges.validate_player_camp(self)
 	if early and pen > 0:
 		change_faction_relation(fid, -pen)
+	quests.cancel_invalid(self, get_current_day())
 	_log_event("解除了与%s的雇佣合同%s。" % [String(registry.get_faction(fid).get("name_zh", fid)), ("（提前解约，关系 -%d）" % pen) if early else ""], "info")
 	return {"ok": true}
 
@@ -5596,6 +5617,8 @@ func swear_vassal_oath(fid: String) -> Dictionary:
 	_pay_out_merit()
 	diplomacy.set_status("vassal", fid, day)
 	sync_player_caravan_allegiance()
+	sieges.validate_player_camp(self)
+	quests.cancel_invalid(self, day)
 	# Fief: the healthiest village of the realm, nearest the capital
 	var cap: CampaignSettlement = get_kingdom_capital(fid)
 	var best: CampaignSettlement = null
@@ -5626,7 +5649,9 @@ func renounce_vassal() -> Dictionary:
 	conquest.release_player_fiefs(self)
 	diplomacy.set_status("free", "", get_current_day())
 	sync_player_caravan_allegiance()
+	sieges.validate_player_camp(self)
 	change_faction_relation(fid, -pen)
+	quests.cancel_invalid(self, get_current_day())
 	_log_event("你背弃誓言，交还采邑，脱离了%s（关系 -%d）。" % [String(registry.get_faction(fid).get("name_zh", fid)), pen], "warn")
 	return {"ok": true}
 
@@ -5658,17 +5683,24 @@ func _on_player_attacked_party(p: CampaignParty) -> void:
 	var fid: String = p.faction_id
 	var ph: Dictionary = diplomacy.cfg("player_hostility")
 	var fname: String = String(registry.get_faction(fid).get("name_zh", fid))
+	var day: int = get_current_day()
 	if fid == diplomacy.player_liege:
 		var bpen: int = int(ph.get("betray_liege_relation_penalty", 40))
 		armies.disband_player(self)
 		conquest.release_player_fiefs(self)
-		diplomacy.set_status("free", "", get_current_day())
+		diplomacy.set_status("free", "", day)
 		sync_player_caravan_allegiance()
+		sieges.validate_player_camp(self)
 		change_faction_relation(fid, -bpen)
+		quests.cancel_invalid(self, day)
 		_log_event("⚠ 你对自己效忠的%s拔剑相向！誓约破裂，关系 -%d。" % [fname, bpen], "danger")
 		return
 	var pen: int = int(ph.get("attack_neutral_relation_penalty", 25))
 	var now_rel: int = change_faction_relation(fid, -pen)
+	if diplomacy.player_status == "king" and diplomacy.is_kingdom(fid) and diplomacy.truce_days_left(diplomacy.player_liege, fid, day) > 0:
+		if diplomacy.declare_war(diplomacy.player_liege, fid, day, "背弃停战协定"):
+			announce_war(diplomacy.player_liege, fid, "背弃停战协定")
+	quests.cancel_invalid(self, day)
 	_log_event("⚠ 你攻击了%s的%s，关系 -%d（当前 %d）%s。" % [
 		fname, p.name_zh, pen, now_rel, "，该国已视你为敌" if is_faction_hostile_to_player(fid) else ""
 	], "danger")
@@ -6057,7 +6089,7 @@ func sanitize_kingdom_state() -> void:
 	for i in range(diplomacy.captive_lords.size() - 1, -1, -1):
 		var c: Dictionary = diplomacy.captive_lords[i]
 		var lord: CampaignParty = get_lord(String(c.get("party_id", "")))
-		if lord == null:
+		if lord == null or diplomacy.is_extinct(lord.faction_id) or lord.ai_state == "exile":
 			diplomacy.captive_lords.remove_at(i)
 		elif lord.respawn_timer_hours <= 0.001:
 			lord.respawn_timer_hours = float(rules.get("lord_respawn_hours", 60.0))

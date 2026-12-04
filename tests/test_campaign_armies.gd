@@ -232,3 +232,22 @@ func _test_joined_army(winner: int) -> void:
 	world.apply_battle_result(res)
 	_check(not extra.is_active_on_map() and extra.renown == pre_renown and not extra.is_in_overworld_battle(),
 		"The defeated army member gets no victory credit when the player %s a joined battle" % ("wins" if winner == 0 else "loses"))
+	# Joining an overworld battle with an exhausted 0-troop neutral foe must not trigger aggression or pull allies
+	if winner == 0:
+		var w3: CampaignWorld = CampaignWorld.new()
+		w3.start_new_campaign("aurelia", "空敌助战测试", 4321)
+		w3.diplomacy.set_status("vassal", "aurelia", w3.get_current_day())
+		var a3: CampaignParty = w3.get_lord("lord_aurelia_2")
+		var e3: CampaignParty = w3.get_lord("lord_greystone_2")
+		var sup3: CampaignParty = w3.get_lord("lord_aurelia_3")
+		for l3: CampaignParty in [a3, e3, sup3]:
+			l3.pos = w3.player.pos
+		w3.armies._create(w3.player.id, "aurelia", [sup3.id])
+		e3.troops.clear()
+		for eh3: CampaignHero in e3.heroes:
+			eh3.hp_ratio = 0.0
+		var b3: OverworldBattle = w3.start_overworld_battle(a3, e3)
+		var rel_before: int = w3.get_faction_relation("greystone")
+		var setup3: BattleSetup = w3.prepare_join_battle(b3.id, w3.get_initial_battle_groups_for_player())
+		_check(setup3 == null and w3.get_faction_relation("greystone") == rel_before and not b3.side_a_ids.has(sup3.id),
+			"prepare_join_battle against exhausted foes returns null without applying aggression or pulling army support")

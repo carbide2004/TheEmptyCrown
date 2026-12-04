@@ -326,7 +326,8 @@ static func update_assault(ai: Variant, world: Variant, intel: AITacticalIntel, 
 				if rpos.distance_to(nearest_e.get_centroid()) < 14.0 and (siege.is_on_rampart(nearest_e.get_centroid()) or siege.is_inside_courtyard(nearest_e.get_centroid())):
 					rsq.issue_attack(nearest_e.id, false)
 				else:
-					rsq.issue_move(siege.flag_pos, Vector2(0.0, -1.0))
+					var rampart_obj: Vector2 = siege.flag_pos if siege.can_capture_keep() else siege.get_wall_post(rpos.x)
+					rsq.issue_move(rampart_obj, Vector2(0.0, -1.0))
 			elif siege.is_any_ladder_raised() or siege.is_gate_breached():
 				var objective: Vector2 = siege.flag_pos if siege.can_capture_keep() else siege.get_wall_post(rpos.x)
 				rsq.issue_move(objective, Vector2.UP)

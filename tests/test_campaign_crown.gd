@@ -106,10 +106,16 @@ func _test_royal_peace() -> void:
 		and not dip.is_at_war(REALM, foe) and not world.crown.set_war(world, foe, true)["ok"]
 		and world.get_faction_relation(foe) == relation_floor and not world.is_faction_hostile_to_player(foe),
 		"The king pays real treasury gold and the truce ends hostility for the former enemy")
-	world.faction_relations[foe] = -85
-	_check(not world.is_faction_hostile_to_player(foe), "Remaining resentment cannot restore hostility during a royal truce")
-	world.campaign_hours += float(rules["truce_days"]) * 24.0
-	_check(world.is_faction_hostile_to_player(foe), "Expired truces no longer mask later hostility")
+	var truced_lord: CampaignParty = null
+	for l: CampaignParty in world.lords:
+		if l.faction_id == foe and l.is_active_on_map():
+			truced_lord = l
+			break
+	if truced_lord != null:
+		world._on_player_attacked_party(truced_lord)
+		_check(dip.truce_days_left(REALM, foe, world.get_current_day()) == 0
+			and dip.is_at_war(REALM, foe) and world.is_faction_hostile_to_player(foe),
+			"Attacking a truced kingdom breaks the royal truce and restores war hostility")
 	_check(world.crown.set_war(world, "greystone", true)["ok"], "The sovereign can declare war")
 	world.campaign_hours += float(rules["min_war_days"]) * 24.0
 	dip.add_war_score("greystone", REALM, winning_score)

@@ -572,7 +572,7 @@ func load_from_dict(world: CampaignWorld, saved: Dictionary) -> void:
 			siege["state"] = "assault_ready" # Tactical scenes are not serialized.
 		for field: String in ["relief_candidate_id", "defend_party_id", "relief_party_id"]:
 			var defender: CampaignParty = world.get_lord(String(siege.get(field, "")))
-			if defender == null or not defender.is_active_on_map() or defender.faction_id != String(siege["defender_faction"]):
+			if defender == null or not defender.is_active_on_map() or defender.faction_id != String(siege["defender_faction"]) or defender.is_in_overworld_battle() or defender.get_ready_troops() <= 0:
 				siege[field] = ""
 		var relief_battle: OverworldBattle = world.get_overworld_battle(String(siege.get("relief_battle_id", "")))
 		if relief_battle == null or not relief_battle.side_a_ids.has(leader):
@@ -607,7 +607,7 @@ func _restore_attackers(world: CampaignWorld, siege: Dictionary, source: Array) 
 func _assault_check(world: CampaignWorld, siege: Dictionary, fort: CampaignSettlement) -> Dictionary:
 	if String(siege["state"]) != "assault_ready":
 		return _denied("攻城梯尚未就绪。")
-	if not (siege["attacker_party_ids"] as Array).has(world.player.id) or not _at_war(world, siege, fort):
+	if not (siege["attacker_party_ids"] as Array).has(world.player.id) or world.diplomacy.player_liege != String(siege["attacker_faction"]) or not _at_war(world, siege, fort):
 		return _denied("当前战团无法发起这次总攻。")
 	if world.player.pos.distance_to(fort.pos) > float(_rules(world)["camp_radius"]):
 		return _denied("战团已离开围城营地。")
