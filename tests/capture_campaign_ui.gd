@@ -72,6 +72,8 @@ func _capture_garrison(cw: CampaignWorld, cap: CampaignSettlement, view: Campaig
 	var previous_distance: float = view.cam_rig.distance
 	var previous_yaw: float = view.cam_rig.yaw_rad
 	var previous_pitch: float = view.cam_rig.pitch_offset_deg
+	var previous_owner: String = cap.owner_lord_id
+	cap.owner_lord_id = cw.player.id
 	cw.player.pos = cap.pos
 	view.hud.dismiss_callout()
 	if not await _capture_garrison_hover(cw, cap, view, "garrison_map_hover"):
@@ -91,6 +93,7 @@ func _capture_garrison(cw: CampaignWorld, cap: CampaignSettlement, view: Campaig
 		return false
 	await _shot("garrison_after_withdraw")
 	modal.close_modal()
+	cap.owner_lord_id = previous_owner
 
 	for s in cw.settlements:
 		if s.kind == "castle" and cw.is_faction_hostile_to_player(s.faction_id):

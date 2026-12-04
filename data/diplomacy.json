@@ -16,6 +16,8 @@
     "peace_chance_per_score_gap": 0.0025,
     "truce_days": 24,
     "tribute_per_score_point": 6,
+    "royal_peace_base_tribute": 300,
+    "royal_truce_relation_margin": 10,
     "score_lord_defeated": 10,
     "score_caravan_defeated": 4,
     "score_village_raided": 3,

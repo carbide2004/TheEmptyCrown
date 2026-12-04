@@ -382,8 +382,6 @@ func _validate_garrison(garrison: Dictionary, units: Dictionary) -> void:
 			total_weight += float(weight)
 	if not is_equal_approx(total_weight, 1.0):
 		_add_error("Garrison tier weights must add up to 1.")
-	if garrison.get("player_deposit_requires") != "vassal_of_owner_or_owner":
-		_add_error("Garrison transfers must use the vassal_of_owner_or_owner policy.")
 	var scout_min: Variant = garrison.get("intel_scouting_min")
 	if not _is_whole_int(scout_min) or int(scout_min) <= 0:
 		_add_error("Garrison intel_scouting_min must be a positive skill threshold.")
@@ -583,6 +581,10 @@ func _validate_lord_dialogue() -> void:
 func _validate_campaign_endings() -> void:
 	const PATH: String = "res://data/campaign_endings.json"
 	var data: Dictionary = _load_json_dict(PATH)
+	var diplomacy: Dictionary = _extract_subdict(_load_json_dict("res://data/diplomacy.json"), "diplomacy", "diplomacy.json")
+	for key: String in ["royal_peace_base_tribute", "royal_truce_relation_margin"]:
+		if not _is_whole_int(diplomacy.get(key)) or int(diplomacy[key]) <= 0:
+			_add_error("Diplomacy %s must be a positive integer." % key)
 	var founding: Dictionary = _extract_subdict(data, "founding", PATH)
 	var color: String = String(founding.get("default_color", ""))
 	if String(founding.get("default_name_zh", "")).is_empty() or not Color.html_is_valid(color):

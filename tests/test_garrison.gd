@@ -43,6 +43,19 @@ func _test_transfer(world: CampaignWorld, town: CampaignSettlement) -> void:
 	_check(not bool(world.garrison.deposit(world, town.id, uid, 2).get("ok", false)),
 		"A free company has no access, even in its starting kingdom")
 	world.diplomacy.set_status("vassal", "aurelia", world.get_current_day())
+	var owned_by_lord: String = town.owner_lord_id
+	var initial_npc: int = town.get_garrison_total()
+	var player_before: int = world.player.get_total_troops()
+	var npc_unit: String = String(town.garrison_troops[0]["unit_id"])
+	_check(not world.garrison.deposit(world, town.id, uid, 2)["ok"]
+		and not world.garrison.withdraw(world, town.id, npc_unit, 1)["ok"]
+		and town.get_garrison_total() == initial_npc and world.player.get_total_troops() == player_before,
+		"A vassal cannot withdraw or park troops at an NPC fort in the same kingdom")
+	world.diplomacy.set_status("king", "aurelia", world.get_current_day())
+	_check(not world.garrison.deposit(world, town.id, uid, 2)["ok"]
+		and not world.garrison.withdraw(world, town.id, npc_unit, 1)["ok"],
+		"A king cannot withdraw or park troops at somebody else's fief")
+	world.diplomacy.set_status("vassal", "aurelia", world.get_current_day())
 	var enemy: CampaignSettlement = world.get_kingdom_capital("frostmarch")
 	world.player.pos = enemy.pos
 	var enemy_uid: String = String(enemy.garrison_troops[0]["unit_id"])
@@ -50,6 +63,7 @@ func _test_transfer(world: CampaignWorld, town: CampaignSettlement) -> void:
 		and not bool(world.garrison.withdraw(world, enemy.id, enemy_uid, 1).get("ok", false)),
 		"Another kingdom's garrison rejects both transfers")
 	world.player.pos = town.pos
+	town.owner_lord_id = world.player.id
 	var initial: int = town.get_garrison_total()
 	var party_before: int = world.player.get_total_troops()
 	_check(bool(world.garrison.deposit(world, town.id, uid, 2).get("ok", false))
@@ -73,6 +87,7 @@ func _test_transfer(world: CampaignWorld, town: CampaignSettlement) -> void:
 		"A full party cannot withdraw more troops")
 	world.player.remove_troops(uid, party_cap - party_before, true)
 	town.garrison_troops = original
+	town.owner_lord_id = owned_by_lord
 
 
 func _test_saves(world: CampaignWorld, town: CampaignSettlement) -> void:

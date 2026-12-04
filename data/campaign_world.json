@@ -26,7 +26,6 @@
       "tier_weights": {"1": 0.45, "2": 0.35, "3": 0.15, "4": 0.05},
       "roster_factions": {"whitegull": "mercenaries"},
       "wage_mult": 0.5,
-      "player_deposit_requires": "vassal_of_owner_or_owner",
       "intel_scouting_min": 75,
       "intel_tier_ratios": [0.33, 0.66]
     },

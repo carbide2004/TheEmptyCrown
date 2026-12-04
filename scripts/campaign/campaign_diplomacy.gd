@@ -181,10 +181,14 @@ func make_peace(a: String, b: String, day: int) -> Dictionary:
 	var terms: Dictionary = get_peace_terms(a, b)
 	if terms.is_empty():
 		return {}
+	store_truce(a, b, day)
+	return terms
+
+
+func store_truce(a: String, b: String, day: int) -> void:
 	var k: String = pair_key(a, b)
 	wars.erase(k)
 	truces[k] = day + int(cfg("diplomacy").get("truce_days", 24))
-	return terms
 
 
 func get_peace_terms(a: String, b: String) -> Dictionary:
@@ -199,6 +203,24 @@ func get_peace_terms(a: String, b: String) -> Dictionary:
 	var receiver: String = wa if payer == wb else wb
 	var tribute: int = absi(sa - sb) * int(cfg("diplomacy").get("tribute_per_score_point", 6))
 	return {"payer": payer, "receiver": receiver, "tribute": tribute}
+
+
+func propose_royal_peace(other: String, day: int, treasury: int) -> Dictionary:
+	if player_status != "king" or other == player_liege or not is_kingdom(other):
+		return {"ok": false, "reason_zh": "无法向该势力提出外交决定。"}
+	var war: Dictionary = get_war(player_liege, other)
+	if war.is_empty():
+		return {"ok": false, "reason_zh": "双方目前并未交战。"}
+	var dc: Dictionary = cfg("diplomacy")
+	var days_left: int = int(war["start_day"]) + int(dc["min_war_days"]) - day
+	if days_left > 0:
+		return {"ok": false, "reason_zh": "对方拒绝停战，至少再交战 %d 天。" % days_left}
+	var behind: int = maxi(0, get_score_for(other, player_liege) - get_score_for(player_liege, other))
+	var tribute: int = int(dc["royal_peace_base_tribute"]) + behind * int(dc["tribute_per_score_point"])
+	if treasury < tribute:
+		return {"ok": false, "tribute": tribute, "reason_zh": "缔结和约需要支付 %d 第纳尔赔款。" % tribute}
+	return {"ok": true, "payer": player_liege, "receiver": other, "tribute": tribute,
+		"reason_zh": "支付 %d 第纳尔，双方停战 %d 天。" % [tribute, int(dc["truce_days"])]}
 
 
 func add_war_score(winner_fid: String, loser_fid: String, points: int) -> void:
@@ -305,7 +327,7 @@ func log_event(day: int, text: String, tone: String = "info") -> void:
 # Player standing
 # ---------------------------------------------------------------------------
 
-func is_faction_hostile_to_player(fid: String, relation: int) -> bool:
+func is_faction_hostile_to_player(fid: String, relation: int, day: int) -> bool:
 	if fid.is_empty():
 		return false
 	if not player_liege.is_empty():
@@ -313,6 +335,8 @@ func is_faction_hostile_to_player(fid: String, relation: int) -> bool:
 			return false
 		if is_at_war(player_liege, fid):
 			return true
+		if player_status == "king" and truce_days_left(player_liege, fid, day) > 0:
+			return false
 	return relation <= int(cfg("player_hostility").get("hostile_relation", -30))
 
 

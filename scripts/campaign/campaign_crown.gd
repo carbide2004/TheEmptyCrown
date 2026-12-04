@@ -65,9 +65,7 @@ func found(world: CampaignWorld, requested_name: String, flag: Color) -> Diction
 	world.diplomacy.set_status("king", REALM_ID, world.get_current_day())
 	world.player.faction_id = REALM_ID
 	world.player.color_hex = String(faction["primary_color"])
-	for caravan: CampaignParty in world.caravans:
-		if caravan.owner == world.player.id:
-			caravan.faction_id = REALM_ID
+	world.sync_player_caravan_allegiance()
 	for site: CampaignSettlement in world.settlements:
 		if fort_ids.has(site.id) or fort_ids.has(site.bound_to):
 			site.change_faction(world.registry, REALM_ID)
@@ -76,6 +74,7 @@ func found(world: CampaignWorld, requested_name: String, flag: Color) -> Diction
 		elif site.owner_lord_id == world.player.id:
 			var home: CampaignSettlement = world.get_settlement(site.bound_to)
 			site.owner_lord_id = home.owner_lord_id if home != null else ""
+			site.building_queue.clear()
 	world.conquest.initialize_owners(world)
 	world.conquest.daily_tick(world)
 	world.diplomacy.compute_borders(world.settlements)
@@ -182,14 +181,16 @@ func set_war(world: CampaignWorld, other: String, at_war: bool) -> Dictionary:
 			return _denied("双方已经交战。")
 		world.announce_war(REALM_ID, other, "新王国宣战")
 	else:
-		var terms: Dictionary = world.diplomacy.get_peace_terms(REALM_ID, other)
-		if terms.is_empty():
-			return _denied("双方目前并未交战。")
-		var offer: int = int(terms["tribute"])
-		if terms["payer"] == REALM_ID and world.player.gold < offer:
-			return _denied("缔结和约需要支付 %d 第纳尔赔款。" % offer)
-		world.player.gold += -offer if terms["payer"] == REALM_ID else offer
-		world.diplomacy.make_peace(REALM_ID, other, day)
+		var terms: Dictionary = world.diplomacy.propose_royal_peace(other, day, world.player.gold)
+		if not bool(terms["ok"]):
+			return terms
+		world.player.gold -= int(terms["tribute"])
+		world.diplomacy.store_truce(REALM_ID, other, day)
+		var relation: int = world.get_faction_relation(other)
+		var threshold: int = int(world.diplomacy.cfg("player_hostility")["hostile_relation"])
+		var floor: int = threshold + int(world.diplomacy.cfg("diplomacy")["royal_truce_relation_margin"])
+		if relation < floor:
+			world.change_faction_relation(other, floor - relation)
 		world.announce_peace(REALM_ID, other, terms)
 	return {"ok": true, "message_zh": "已宣战。" if at_war else "已达成停战。"}
 
@@ -211,6 +212,8 @@ func check_ending(world: CampaignWorld) -> void:
 	var all_towns: int = 0
 	var controlled_towns: int = 0
 	var controlled_forts: int = 0
+	var personal_forts: int = 0
+	var standing: String = world.diplomacy.player_status
 	for site: CampaignSettlement in world.settlements:
 		if site.kind == "town" and world.diplomacy.is_kingdom(site.faction_id):
 			all_towns += 1
@@ -218,10 +221,11 @@ func check_ending(world: CampaignWorld) -> void:
 				controlled_towns += 1
 		if site.kind in ["town", "castle"] and site.faction_id == liege:
 			controlled_forts += 1
+			if standing == "king" or (standing == "vassal" and site.owner_lord_id == world.player.id):
+				personal_forts += 1
 	var id: String = ""
 	var conditions: Dictionary = data["endings"] as Dictionary
 	var town_share: float = float(controlled_towns) / float(maxi(1, all_towns))
-	var standing: String = world.diplomacy.player_status
 	if standing == "king" and town_share >= float(conditions["unify"]["town_share"]):
 		id = "unify"
 	elif standing == "vassal" and town_share >= float(conditions["support"]["town_share"]) and _leads_renown(world, liege):
@@ -229,9 +233,9 @@ func check_ending(world: CampaignWorld) -> void:
 	elif world.quests.is_main_done():
 		var friends: int = 0
 		for fid: String in world.diplomacy.kingdoms:
-			if world.diplomacy.is_kingdom(fid) and world.get_faction_relation(fid) >= int(conditions["council"]["min_relation"]):
+			if fid != REALM_ID and world.diplomacy.is_kingdom(fid) and world.get_faction_relation(fid) >= int(conditions["council"]["min_relation"]):
 				friends += 1
-		if friends >= int(conditions["council"]["friendly_realms"]) or controlled_forts >= int(conditions["council"]["fort_count"]):
+		if friends >= int(conditions["council"]["friendly_realms"]) or personal_forts >= int(conditions["council"]["fort_count"]):
 			id = "council"
 	if id.is_empty():
 		return

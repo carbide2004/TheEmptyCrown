@@ -125,6 +125,13 @@ func _verified() -> bool:
 	if not await _shot(kingdom, "", "fief_granted"):
 		return false
 	var aurelia: Button = kingdom.find_child("CrownDiplomacy_aurelia", true, false) as Button
+	if aurelia == null or not aurelia.disabled:
+		return false
+	var diplomacy_rules: Dictionary = world.diplomacy.cfg("diplomacy")
+	world.campaign_hours += float(diplomacy_rules["min_war_days"]) * 24.0
+	world.player.gold = maxi(world.player.gold, int(diplomacy_rules["royal_peace_base_tribute"]))
+	kingdom._refresh()
+	aurelia = kingdom.find_child("CrownDiplomacy_aurelia", true, false) as Button
 	var valgard: Button = kingdom.find_child("CrownDiplomacy_valgard", true, false) as Button
 	if aurelia == null or aurelia.disabled or aurelia.text != "签署停战" or valgard == null or valgard.disabled:
 		return false

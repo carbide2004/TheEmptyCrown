@@ -111,8 +111,12 @@ static func _build_diplomacy(parent: VBoxContainer, world: CampaignWorld, on_act
 		row.add_child(state)
 		var action: Button = _button(row, "签署停战" if war else "宣战")
 		action.name = "CrownDiplomacy_" + fid
-		action.disabled = not war and truce > 0
-		if action.disabled:
+		if war:
+			var terms: Dictionary = dip.propose_royal_peace(fid, day, world.player.gold)
+			action.disabled = not bool(terms["ok"])
+			action.tooltip_text = String(terms["reason_zh"])
+		elif truce > 0:
+			action.disabled = true
 			action.tooltip_text = "停战期结束后才可宣战"
 		action.pressed.connect(func() -> void:
 			on_action.call(world.crown.set_war(world, fid, not war))
