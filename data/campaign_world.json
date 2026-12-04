@@ -91,6 +91,23 @@
       "max_troops_per_squad": 55,
       "defeat_disengage_hours": 12.0
     },
+    "fief_economy": {
+      "prosperity_cap": 2.0,
+      "workshop_reserve_ratio": 0.50,
+      "caravan": {
+        "cost": 2800,
+        "working_capital": 1200,
+        "limit": 2,
+        "guards": 14,
+        "pack_animals": 4,
+        "guard_hire_cost": 35,
+        "guard_cash_reserve": 420,
+        "guard_pool": [
+          {"unit_id": "merc_watchman", "weight": 5},
+          {"unit_id": "merc_crossbowman", "weight": 2}
+        ]
+      }
+    },
     "town_rest_cost_per_day": 25,
     "encounter_radius": 3.4,
     "retreat": {

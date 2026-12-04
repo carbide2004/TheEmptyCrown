@@ -42,6 +42,7 @@ func release_player_fiefs(world: CampaignWorld) -> void:
 		var settlement: CampaignSettlement = world.get_settlement(sid)
 		if settlement != null and settlement.owner_lord_id == world.player.id:
 			settlement.owner_lord_id = _owner_for(world, settlement.faction_id, "")
+			settlement.building_queue.clear()
 	world.diplomacy.fief_ids.clear()
 
 
@@ -86,12 +87,14 @@ func transfer_settlement(
 	for village in world.settlements:
 		if village.kind == "village" and village.bound_to == fort.id:
 			_take_ownership(world, village, new_faction, new_owner)
+			world.fief_economy.on_settlement_captured(world, village)
 			villages += 1
 
 	_relocate_lords(world, fort, old_faction)
 	world.diplomacy.add_war_score(new_faction, old_faction, int((cfg["war_score_capture"] as Dictionary)[fort.kind]))
 	if cause == "player_siege":
 		world.change_faction_relation(old_faction, int(cfg["relation_penalty_capture"]))
+	world.fief_economy.on_settlement_captured(world, fort)
 	var name_zh: String = String(world.registry.get_faction(new_faction).get("name_zh", new_faction))
 	var village_note: String = "，%d 座附属村庄一同易主" % villages if villages > 0 else ""
 	var owner_note: String = "，封给你管辖" if new_owner == world.player.id else ""
@@ -168,8 +171,9 @@ func _eliminate(world: CampaignWorld, fid: String) -> void:
 		if nearest != null:
 			village.bound_to = nearest.id
 			_take_ownership(world, village, nearest.faction_id, nearest.owner_lord_id)
+			world.fief_economy.on_settlement_captured(world, village)
 	for party: CampaignParty in world.lords + world.caravans:
-		if party.faction_id == fid:
+		if party.faction_id == fid and not party.is_player_caravan():
 			party.ai_state = "exile"
 			party.home_settlement_id = ""
 			party.active_battle_id = ""

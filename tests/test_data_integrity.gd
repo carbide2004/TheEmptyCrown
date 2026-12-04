@@ -166,6 +166,7 @@ func _init() -> void:
 			_add_error("rules.village_raids.%s must be positive." % key)
 	_validate_lord_dialogue()
 	_validate_army(_extract_subdict(rules, "army", CAMPAIGN_PATH))
+	_validate_fief_economy(rules, units)
 
 	if _errors.is_empty():
 		_print_troop_tree_summary(factions, units)
@@ -425,6 +426,77 @@ func _validate_siege(siege: Dictionary) -> void:
 	var morale: Variant = bonus.get("morale")
 	if not _is_number(morale) or float(morale) < 0.0:
 		_add_error("Siege defender morale bonus must be nonnegative.")
+
+
+
+func _validate_fief_economy(rules: Dictionary, units: Dictionary) -> void:
+	var path: String = CampaignFiefEconomy.DATA_PATH
+	var raw: Dictionary = _load_json_dict(path)
+	var buildings: Dictionary = _extract_subdict(raw, "buildings", path)
+	var workshops: Dictionary = _extract_subdict(raw, "workshops", path)
+	var economy: Dictionary = _extract_subdict(rules, "fief_economy", CAMPAIGN_PATH)
+	var max_prosperity: Variant = economy.get("prosperity_cap")
+	var reserve: Variant = economy.get("workshop_reserve_ratio")
+	if not _is_number(max_prosperity) or float(max_prosperity) < 1.0 or not _is_number(reserve) or float(reserve) <= 0.0 or float(reserve) >= 1.0:
+		_add_error("Invalid prosperity cap or workshop stock reserve.")
+	var caravan: Dictionary = _extract_subdict(economy, "caravan", CAMPAIGN_PATH)
+	for key: String in ["cost", "working_capital", "limit", "guards", "pack_animals", "guard_hire_cost", "guard_cash_reserve"]:
+		if not _is_whole_int(caravan.get(key)) or int(caravan[key]) < 1:
+			_add_error("rules.fief_economy.caravan.%s must be a positive integer." % key)
+	if int(caravan.get("cost", 0)) <= int(caravan.get("working_capital", 0)) or int(caravan.get("working_capital", 0)) <= int(caravan.get("guard_cash_reserve", 0)):
+		_add_error("Caravan cost must cover working capital, which must exceed the guard hiring reserve.")
+	if int(caravan.get("guards", 0)) < 10 or int(caravan.get("pack_animals", 0)) < 2:
+		_add_error("Caravan crew and animals must meet the minimums of the shared factory.")
+	var pool: Variant = caravan.get("guard_pool")
+	if not pool is Array or pool.is_empty():
+		_add_error("Player caravan needs a nonempty guard pool.")
+	else:
+		for guard: Variant in pool:
+			if not guard is Dictionary or not units.has(guard.get("unit_id")) or not _is_whole_int(guard.get("weight")) or int(guard["weight"]) < 1:
+				_add_error("Invalid player caravan guard entry.")
+	var all_kinds: Array[String] = ["town", "castle", "village"]
+	for id: String in ["mill", "market", "barracks", "walls", "granary"]:
+		if not buildings.has(id):
+			_add_error("Missing fief building %s." % id)
+	for id: String in buildings:
+		if not buildings[id] is Dictionary:
+			_add_error("Invalid building %s." % id)
+			continue
+		var spec: Dictionary = buildings[id]
+		var kinds: Variant = spec.get("kinds")
+		var effects: Variant = spec.get("effects")
+		if not _is_whole_int(spec.get("cost")) or int(spec["cost"]) < 1 or not _is_whole_int(spec.get("days")) or int(spec["days"]) < 1 or String(spec.get("name_zh", "")).is_empty():
+			_add_error("Invalid name, cost or duration for building %s." % id)
+		if not kinds is Array or kinds.is_empty() or not kinds.all(func(kind: Variant) -> bool: return all_kinds.has(kind)):
+			_add_error("Invalid settlement kinds for building %s." % id)
+		if not effects is Dictionary or effects.is_empty():
+			_add_error("Missing effects for building %s." % id)
+			continue
+		for key: String in effects:
+			var value: Variant = effects[key]
+			var valid: bool = _is_whole_int(value) and float(value) > 0.0 if key == "garrison_cap" else (
+				key in ["prosperity_growth", "tax_mult", "siege_prep_hours_mult", "siege_defender_mult"] and _is_number(value) and float(value) > 0.0 and float(value) <= 1.0)
+			if not valid:
+				_add_error("Invalid effect %s in building %s." % [key, id])
+			if key in ["garrison_cap", "siege_prep_hours_mult", "siege_defender_mult"] and kinds is Array and kinds.has("village"):
+				_add_error("Building %s applies a fortification effect to a village." % id)
+	var catalog: ItemCatalog = ItemCatalog.new()
+	if not catalog.load_from_file() or workshops.is_empty():
+		_add_error("No valid item catalog or workshops.")
+		return
+	for id: String in workshops:
+		if not workshops[id] is Dictionary:
+			_add_error("Invalid workshop %s." % id)
+			continue
+		var spec: Dictionary = workshops[id]
+		var input: String = String(spec.get("input", ""))
+		var output: String = String(spec.get("output", ""))
+		if input == output or not catalog.has_item(input) or not catalog.has_item(output) or String(spec.get("name_zh", "")).is_empty():
+			_add_error("Invalid workshop recipe %s." % id)
+		for key: String in ["cost", "batch_units"]:
+			if not _is_whole_int(spec.get(key)) or int(spec[key]) <= 0:
+				_add_error("Invalid %s for workshop %s." % [key, id])
+
 
 
 func _validate_conquest(conquest: Dictionary, settlements: Array) -> void:

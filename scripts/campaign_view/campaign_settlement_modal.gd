@@ -139,8 +139,18 @@ func _refresh() -> void:
 		ch.queue_free()
 
 	if s.kind == "village":
-		_build_village_body(mods)
-		_build_affairs_section()
+		if _town_tab == "construction":
+			_add_affair_button(_body_container, "返回村庄", true, "", func() -> void:
+				_open_settlement_tab("market")
+			)
+			CampaignSettlementEconomyPanel.build_construction(_body_container, _campaign, s, _after_economy_action)
+		else:
+			if _can_manage_fief():
+				_add_affair_button(_body_container, "封地建设", true, "", func() -> void:
+					_open_settlement_tab("construction")
+				, true)
+			_build_village_body(mods)
+			_build_affairs_section()
 	else:
 		_build_fortified_body(mods)
 	# Give market and garrison lists room to scroll without overflowing the viewport.
@@ -148,7 +158,7 @@ func _refresh() -> void:
 	if s.kind == "town":
 		_modal_panel.custom_minimum_size = Vector2(minf(1240.0, maxf(880.0, vp.x - 36.0)), minf(710.0, maxf(560.0, vp.y - 36.0)))
 	else:
-		var height: float = minf(500.0, vp.y - 36.0) if _town_tab == "garrison" else 0.0
+		var height: float = minf(596.0 if _town_tab == "construction" else 500.0, vp.y - 36.0) if _town_tab in ["garrison", "construction"] else 0.0
 		_modal_panel.custom_minimum_size = Vector2(minf(1000.0, maxf(760.0, vp.x - 36.0)), height)
 	_modal_panel.reset_size()
 	if _buy_scroll != null or _sell_scroll != null:
@@ -257,6 +267,10 @@ func _build_fortified_body(mods: Dictionary) -> void:
 			["court", court_label],
 		]
 	tabs.append(["garrison", "驻军"])
+	if _can_manage_fief():
+		tabs.append(["construction", "封地建设"])
+	if _settlement.kind == "town" and not _campaign.is_tutorial_campaign:
+		tabs.append(["business", "工坊 · 商队"])
 	for tspec in tabs:
 		var tid: String = String(tspec[0])
 		var btn: Button = UITheme.make_button(String(tspec[1]), Vector2(0.0, 34.0), 13)
@@ -264,11 +278,7 @@ func _build_fortified_body(mods: Dictionary) -> void:
 		if _town_tab == tid:
 			btn.add_theme_color_override("font_color", UITheme.GOLD)
 			UITheme.apply_button_tint(btn, Color(0.28, 0.22, 0.14, 0.96), UITheme.GOLD, 2, 8.0, 4.0)
-		btn.pressed.connect(func() -> void:
-			_town_tab = tid
-			_set_feedback("")
-			_refresh()
-		)
+		btn.pressed.connect(_open_settlement_tab.bind(tid))
 		tab_hb.add_child(btn)
 
 	if _town_tab == "market" or _town_tab == "overview":
@@ -280,9 +290,27 @@ func _build_fortified_body(mods: Dictionary) -> void:
 		"bounty": _build_town_bounty_tab(mods)
 		"court": _build_affairs_section()
 		"garrison": _build_garrison_tab(mods)
+		"construction": CampaignSettlementEconomyPanel.build_construction(_body_container, _campaign, _settlement, _after_economy_action)
+		"business": CampaignSettlementEconomyPanel.build_business(_body_container, _campaign, _settlement, _after_economy_action)
 		"overview":
 			_build_castle_body()
 			_build_affairs_section()
+
+
+func _can_manage_fief() -> bool:
+	return not _campaign.is_tutorial_campaign and _settlement.owner_lord_id == _campaign.player.id
+
+
+func _open_settlement_tab(id: String) -> void:
+	_town_tab = id
+	_set_feedback("")
+	_refresh()
+
+
+func _after_economy_action(result: Dictionary, success: String) -> void:
+	_set_feedback(success if bool(result["ok"]) else String(result["reason_zh"]))
+	state_changed.emit()
+	_refresh()
 
 
 func _build_siege_action() -> void:

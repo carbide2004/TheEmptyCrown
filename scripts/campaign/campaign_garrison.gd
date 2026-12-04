@@ -29,7 +29,8 @@ func reseed(world: CampaignWorld, settlement: CampaignSettlement, count: int) ->
 
 
 func capacity(world: CampaignWorld, settlement: CampaignSettlement) -> int:
-	return int((_rules(world)["cap"] as Dictionary).get(settlement.kind, 0))
+	var base: int = int((_rules(world)["cap"] as Dictionary).get(settlement.kind, 0))
+	return base + int(world.fief_economy.building_effect(settlement, "garrison_cap")) if base > 0 else 0
 
 
 func daily_tick(world: CampaignWorld, day: int) -> void:

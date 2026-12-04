@@ -82,6 +82,7 @@ var war_ai: CampaignWarAI = CampaignWarAI.new()
 var village_raids: CampaignVillageRaids = CampaignVillageRaids.new()
 var armies: CampaignArmies = CampaignArmies.new()
 var lord_relations: CampaignLordRelations = CampaignLordRelations.new()
+var fief_economy: CampaignFiefEconomy = CampaignFiefEconomy.new()
 var welcome_shown: bool = false # the one-time map welcome tip has been shown for this campaign
 var intercept_target_id: String = "" # lord / caravan the player ordered to attack (bandits are always attackable)
 var _aggression_applied_for: String = "" # transient: party id whose attack penalty was already applied this encounter
@@ -148,7 +149,7 @@ func load_static_data(p_registry: DataRegistry = null) -> bool:
 		return false
 	if not quests.load_data():
 		return false
-	return lord_relations.load_data(lord_templates)
+	return lord_relations.load_data(lord_templates) and fief_economy.load_data()
 
 
 func get_settlement_dignitaries(settlement_id: String) -> Array[Dictionary]:
@@ -591,6 +592,8 @@ func get_intercept_check(party_id: String) -> Dictionary:
 	var p: CampaignParty = get_ai_party(party_id)
 	if p == null or not p.is_active_on_map():
 		return {"ok": false, "reason": "目标已不在地图上"}
+	if p.is_player_caravan():
+		return {"ok": false, "reason": "不能攻击自己的商队"}
 	if p.kind == "bandit" or p.kind == "militia":
 		return {"ok": true, "hostile": true}
 	if is_tutorial_campaign:
@@ -798,6 +801,8 @@ func step(real_dt: float) -> void:
 		l.encounter_cooldown = maxf(0.0, l.encounter_cooldown - dh)
 	for c in caravans:
 		c.encounter_cooldown = maxf(0.0, c.encounter_cooldown - dh)
+		if c.is_player_caravan() and c.ai_state != "exile" and not c.is_in_overworld_battle():
+			c.faction_id = fief_economy.caravan_faction(self)
 
 	if player.is_moving:
 		_step_player_movement(dh)
@@ -1239,26 +1244,34 @@ func _step_caravans(dh: float) -> void:
 			c.is_moving = false
 			continue
 
+		var owned: bool = c.is_player_caravan()
 		if c.rest_timer_hours > 0.0:
 			c.rest_timer_hours = maxf(0.0, c.rest_timer_hours - dh)
 			c.ai_state = "rest"
 			c.is_moving = false
 			if c.rest_timer_hours <= 0.0:
 				var cur_town: CampaignSettlement = get_settlement(c.caravan_origin_id)
-				if cur_town == null or cur_town.kind != "town":
+				if not owned and (cur_town == null or cur_town.kind != "town"):
 					cur_town = _find_nearest_town(c.pos)
-				if cur_town != null:
+				if cur_town != null and (not owned or fief_economy.caravan_can_visit(self, cur_town)):
 					caravan_buy_cargo_at_town(c, cur_town)
 			continue
 
 		var dest_town: CampaignSettlement = get_settlement(c.caravan_dest_id)
-		if dest_town == null or dest_town.kind != "town":
+		if owned and not fief_economy.caravan_can_visit(self, dest_town):
+			# When the route closes, move the real cargo to a safe market instead of trading at a distance.
+			dest_town = fief_economy.nearest_caravan_town(self, c.pos)
+			c.caravan_dest_id = dest_town.id if dest_town != null else ""
+			c.target_settlement_id = c.caravan_dest_id
+			c.nav_path.clear()
+		elif not owned and (dest_town == null or dest_town.kind != "town"):
 			var near_t: CampaignSettlement = _find_nearest_town(c.pos)
 			if near_t != null:
 				c.caravan_origin_id = near_t.id
 				caravan_buy_cargo_at_town(c, near_t)
 				dest_town = get_settlement(c.caravan_dest_id)
 		if dest_town == null:
+			c.is_moving = false
 			continue
 
 		# Check for arriving at destination town
@@ -1343,6 +1356,8 @@ func caravan_sell_cargo_at_town(caravan: CampaignParty, town: CampaignSettlement
 	## Genuinely delivers caravan cargo into town market_stock, lowering local prices & earning profit.
 	if caravan == null or town == null or town.kind != "town" or item_catalog == null:
 		return {"ok": false, "sold_units": 0, "gold_earned": 0, "profit": 0}
+	if caravan.is_player_caravan() and not fief_economy.caravan_can_visit(self, town):
+		return {"ok": false, "sold_units": 0, "gold_earned": 0, "profit": 0}
 	var sold_units: int = 0
 	var gold_earned: int = 0
 	var total_cost_basis: float = 0.0
@@ -1373,7 +1388,10 @@ func caravan_sell_cargo_at_town(caravan: CampaignParty, town: CampaignSettlement
 			sold_names.append(String(spec.get("name_zh", iid)))
 
 	var profit: int = int(round(float(gold_earned) - total_cost_basis))
-	caravan.gold = clampi(caravan.gold + gold_earned, 200, 6000)
+	if caravan.is_player_caravan():
+		fief_economy.settle_caravan_sale(self, caravan, town, gold_earned, profit)
+	else:
+		caravan.gold = clampi(caravan.gold + gold_earned, 200, 6000)
 	caravan.caravan_last_profit = profit
 	if sold_units > 0:
 		caravan.caravan_trips_completed += 1
@@ -1390,13 +1408,22 @@ func caravan_buy_cargo_at_town(caravan: CampaignParty, town: CampaignSettlement)
 	if caravan == null or town == null or town.kind != "town" or item_catalog == null:
 		return {"ok": false, "bought_units": 0, "gold_spent": 0, "dest_town_id": ""}
 
+	var owned: bool = caravan.is_player_caravan()
+	if owned and not fief_economy.caravan_can_visit(self, town):
+		return {"ok": false, "bought_units": 0, "gold_spent": 0, "dest_town_id": ""}
+
 	# Replenish wounded/missing escort guards while in town
 	caravan.heal_wounded(caravan.get_wounded_troops())
 	var missing_g: int = maxi(0, caravan.target_troop_count - caravan.get_total_troops())
 	if missing_g > 0 and not caravan.lord_retinue_pool.is_empty():
 		var hire_n: int = mini(missing_g, maxi(2, caravan.gold / 90))
+		if owned:
+			var cost: int = int(fief_economy.caravan_rules(self)["guard_hire_cost"])
+			hire_n = mini(hire_n, maxi(0, caravan.gold - int(fief_economy.caravan_rules(self)["guard_cash_reserve"])) / cost)
+			caravan.gold -= hire_n * cost
+		else:
+			caravan.gold = maxi(350, caravan.gold - hire_n * 35)
 		_add_weighted_troops_from_pool(caravan, caravan.lord_retinue_pool, hire_n)
-		caravan.gold = maxi(350, caravan.gold - hire_n * 35)
 
 	# Rank locally abundant / producer items (trade goods preferred, plus surplus food)
 	var candidates: Array[Dictionary] = []
@@ -1461,7 +1488,7 @@ func caravan_buy_cargo_at_town(caravan: CampaignParty, town: CampaignSettlement)
 	var best_town: CampaignSettlement = null
 	var best_val: float = -INF
 	for s in settlements:
-		if s.kind != "town" or s.id == town.id:
+		if s.kind != "town" or s.id == town.id or (owned and not fief_economy.caravan_can_visit(self, s)):
 			continue
 		var est_val: float = 0.0
 		for iid_var in caravan.inventory.keys():
@@ -1936,6 +1963,9 @@ func _defeat_caravan(caravan: CampaignParty) -> void:
 	caravan.inventory.clear()
 	caravan.inventory_avg_cost.clear()
 	caravan.is_moving = false
+	if caravan.is_player_caravan():
+		fief_economy.retire_caravan(self, caravan)
+		return
 	caravan.ai_state = "rest"
 	caravan.respawn_timer_hours = float(rules.get("caravan_respawn_hours", 72.0))
 	var home_s: CampaignSettlement = get_settlement(caravan.home_settlement_id)
@@ -2077,6 +2107,7 @@ func _process_daily_tick(day_idx: int) -> void:
 			if active_bounty.is_empty() or String(active_bounty.get("issuer_settlement_id", "")) != s.id:
 				s.offered_bounty = _generate_town_bounty(s)
 	sieges.daily_tick(self)
+	fief_economy.daily_tick(self)
 	garrison.daily_tick(self, day_idx)
 
 	# 5. Replenish roaming bandits gently, maintain real NPC supplies & heal active Lords/Caravans
@@ -2125,6 +2156,7 @@ func _process_daily_tick(day_idx: int) -> void:
 
 func _process_weekly_payroll() -> void:
 	armies.weekly_income(self)
+	fief_economy.weekly_tick(self)
 	_process_kingdom_payroll()
 	garrison.record_weekly_payroll(self)
 	var mods: Dictionary = get_player_modifiers()
@@ -4304,7 +4336,10 @@ func resolve_auto_siege(
 	use_explicit_heroes: bool = false
 ) -> Dictionary:
 	var setup: BattleSetup = prepare_siege_assault(siege_id, player_groups_raw, deployed_hero_ids_raw, commander_hero_id_raw, use_explicit_heroes)
-	return _execute_auto_resolve_setup(setup, sieges.auto_resolve_defender_mult(self)) if setup != null else {}
+	if setup == null:
+		return {}
+	var target: CampaignSettlement = get_settlement(String(sieges.get_by_id(siege_id).get("settlement_id", "")))
+	return _execute_auto_resolve_setup(setup, sieges.auto_resolve_defender_mult(self, target))
 
 
 func _execute_auto_resolve_setup(setup: BattleSetup, defender_mult: float = 1.0) -> Dictionary:
@@ -5182,7 +5217,7 @@ func _is_protected_npc_party(b: CampaignParty) -> bool:
 
 
 func is_party_hostile_to_player(p: CampaignParty) -> bool:
-	if p == null or p.kind == "player":
+	if p == null or p.kind == "player" or p.is_player_caravan():
 		return false
 	if p.kind == "bandit" or p.kind == "militia":
 		return true
@@ -5385,11 +5420,8 @@ func get_standing_weekly_income() -> Dictionary:
 		out["pay"] = int(mc.get("weekly_base_pay", 60)) + int(mc.get("weekly_pay_per_soldier", 6)) * player.get_total_troops()
 		out["merit_gold"] = diplomacy.merit * int(mc.get("merit_gold_per_point", 4))
 	elif diplomacy.player_status == "vassal":
-		var base_tax: float = float(diplomacy.rank_cfg("vassal").get("fief_weekly_income_base", 120))
 		for sid in diplomacy.fief_ids:
-			var fief: CampaignSettlement = get_settlement(sid)
-			if fief != null and not is_settlement_raided(fief):
-				out["fief"] = int(out["fief"]) + roundi(base_tax * clampf(fief.prosperity, 0.3, 2.0))
+			out["fief"] = int(out["fief"]) + fief_economy.fief_tax(self, get_settlement(sid))
 		out["merit_gold"] = diplomacy.merit * int(diplomacy.rank_cfg("mercenary").get("merit_gold_per_point", 4))
 	return out
 

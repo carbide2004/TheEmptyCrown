@@ -1,0 +1,32 @@
+{
+  "buildings": {
+    "mill": {
+      "name_zh": "磨坊", "kinds": ["village", "town"], "cost": 340, "days": 4,
+      "effects": { "prosperity_growth": 0.012 }
+    },
+    "market": {
+      "name_zh": "集市", "kinds": ["village", "town"], "cost": 520, "days": 6,
+      "effects": { "tax_mult": 0.30 }
+    },
+    "barracks": {
+      "name_zh": "兵营", "kinds": ["town", "castle"], "cost": 620, "days": 6,
+      "effects": { "garrison_cap": 30 }
+    },
+    "walls": {
+      "name_zh": "城墙", "kinds": ["town", "castle"], "cost": 850, "days": 8,
+      "effects": { "siege_prep_hours_mult": 0.25, "siege_defender_mult": 0.18 }
+    },
+    "granary": {
+      "name_zh": "粮仓", "kinds": ["town", "castle"], "cost": 430, "days": 5,
+      "effects": { "prosperity_growth": 0.008, "siege_prep_hours_mult": 0.10 }
+    }
+  },
+  "workshops": {
+    "bakery": {
+      "name_zh": "面包房", "cost": 1600, "input": "grain", "output": "bread", "batch_units": 5
+    },
+    "brewery": {
+      "name_zh": "酿酒坊", "cost": 2200, "input": "grain", "output": "spiced_ale", "batch_units": 5
+    }
+  }
+}

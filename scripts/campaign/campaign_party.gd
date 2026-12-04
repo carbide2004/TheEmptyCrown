@@ -37,6 +37,7 @@ var home_settlement_id: String = ""
 var target_troop_count: int = 0
 var rest_timer_hours: float = 0.0
 var respawn_timer_hours: float = 0.0
+var owner: String = "" # "player" on privately funded caravans.
 var caravan_origin_id: String = ""
 var caravan_dest_id: String = ""
 var caravan_last_profit: int = 0
@@ -183,6 +184,10 @@ func get_primary_lord_hero() -> CampaignHero:
 
 func is_active_on_map() -> bool:
 	return ai_state != "exile" and respawn_timer_hours <= 0.001 and (get_total_troops() > 0 or not get_living_heroes().is_empty())
+
+
+func is_player_caravan() -> bool:
+	return kind == "caravan" and owner == "player"
 
 
 func is_in_overworld_battle() -> bool:
@@ -1419,6 +1424,7 @@ func to_dict() -> Dictionary:
 		"target_troop_count": target_troop_count,
 		"rest_timer_hours": rest_timer_hours,
 		"respawn_timer_hours": respawn_timer_hours,
+		"owner": owner,
 		"caravan_origin_id": caravan_origin_id,
 		"caravan_dest_id": caravan_dest_id,
 		"caravan_last_profit": caravan_last_profit,
@@ -1478,6 +1484,7 @@ static func from_dict(d: Dictionary) -> CampaignParty:
 	p.target_troop_count = int(d.get("target_troop_count", 0))
 	p.rest_timer_hours = float(d.get("rest_timer_hours", 0.0))
 	p.respawn_timer_hours = float(d.get("respawn_timer_hours", 0.0))
+	p.owner = String(d.get("owner", "")) if p.kind == "caravan" else ""
 	p.caravan_origin_id = String(d.get("caravan_origin_id", ""))
 	p.caravan_dest_id = String(d.get("caravan_dest_id", ""))
 	p.caravan_last_profit = int(d.get("caravan_last_profit", 0))

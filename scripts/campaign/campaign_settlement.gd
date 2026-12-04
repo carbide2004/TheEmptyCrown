@@ -31,6 +31,12 @@ var recruit_cost: int = 18
 var garrison_troops: Array[Dictionary] = []
 var garrison_last_weekly_wage: int = 0
 
+# Projects and completed buildings belong to the settlement; workshops are player investments.
+var completed_buildings: Array[String] = []
+var building_queue: Array[Dictionary] = []
+var workshop_id: String = ""
+var workshop_last_profit: int = 0
+
 # Town dynamic market & tavern stock
 ## item_id -> int current stock in town market
 var market_stock: Dictionary = {}
@@ -377,6 +383,10 @@ func to_dict() -> Dictionary:
 		"battle_template": battle_template,
 		"garrison_troops": garrison_troops.duplicate(true),
 		"garrison_last_weekly_wage": garrison_last_weekly_wage,
+		"completed_buildings": completed_buildings.duplicate(),
+		"building_queue": building_queue.duplicate(true),
+		"workshop_id": workshop_id,
+		"workshop_last_profit": workshop_last_profit,
 		"pos": [pos.x, pos.y],
 		"prosperity": prosperity,
 		"region_zh": region_zh,
@@ -408,6 +418,14 @@ static func from_dict(d: Dictionary) -> CampaignSettlement:
 	s.battle_template = String(d.get("battle_template", ""))
 	s.garrison_troops = CampaignParty.troop_stacks_from_dict(d.get("garrison_troops", []) as Array)
 	s.garrison_last_weekly_wage = int(d.get("garrison_last_weekly_wage", 0))
+	for id: Variant in d.get("completed_buildings", []):
+		if id is String and not id.is_empty() and not s.completed_buildings.has(id):
+			s.completed_buildings.append(id)
+	for row: Variant in d.get("building_queue", []):
+		if row is Dictionary and not String(row.get("building_id", "")).is_empty():
+			s.building_queue.append({"building_id": String(row["building_id"]), "days_left": maxi(1, int(row.get("days_left", 1)))})
+	s.workshop_id = String(d.get("workshop_id", "")) if s.kind == "town" else ""
+	s.workshop_last_profit = maxi(0, int(d.get("workshop_last_profit", 0)))
 	var pos_arr: Array = d.get("pos", [0.0, 0.0]) as Array
 	if pos_arr.size() >= 2:
 		s.pos = Vector2(float(pos_arr[0]), float(pos_arr[1]))

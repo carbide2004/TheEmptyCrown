@@ -281,7 +281,7 @@ func estimate_defender_strength(world: CampaignWorld, fort: CampaignSettlement) 
 		if _stationed(lord, fort) and lord.is_active_on_map() and not lord.is_in_overworld_battle() \
 			and world._is_directly_reachable(lord.pos, fort.pos, float(world.rules["settlement_interact_radius"])):
 			power += lord.get_combat_strength(world.registry, world.hero_rules)
-	return power
+	return power * world.fief_economy.building_effect(fort, "siege_defender_mult", 1.0)
 
 
 func daily_tick(world: CampaignWorld) -> void:
@@ -346,7 +346,7 @@ func get_assault_preview(world: CampaignWorld, siege_id: String) -> Dictionary:
 	preview["settlement_name_zh"] = fort.name_zh
 	preview["defender_count"] = defense["count"]
 	preview["reserve_count"] = defense["reserves"]
-	preview["defender_strength"] = float(defense["strength"]) * auto_resolve_defender_mult(world)
+	preview["defender_strength"] = float(defense["strength"]) * auto_resolve_defender_mult(world, fort)
 	preview["ally_count"] = ally_count
 	preview["ally_strength"] = ally_strength
 	var template: Dictionary = SiegeLayout.get_template(fort.battle_template)
@@ -417,7 +417,7 @@ func _resolve_ai_assault(world: CampaignWorld, siege: Dictionary, fort: Campaign
 	attackers[0]["is_commander"] = true
 	var setup: BattleSetup = _build_assault_setup(world, siege, fort, attackers, _build_defenders(world, fort), {})
 	siege["state"] = "assaulting"
-	var result: BattleResult = CampaignAutoResolver.simulate(setup, world.registry, {}, lords[0].morale, world.rng, auto_resolve_defender_mult(world))
+	var result: BattleResult = CampaignAutoResolver.simulate(setup, world.registry, {}, lords[0].morale, world.rng, auto_resolve_defender_mult(world, fort))
 	finish_assault(world, String(siege["id"]), CampaignWorld._aggregate_battle_squads(result), result.winner_team == 0)
 
 
@@ -470,8 +470,14 @@ func finish_assault(world: CampaignWorld, siege_id: String, squads: Dictionary, 
 			world._log_event("总攻未能拿下%s，战团回到营地重整攻城器具。" % fort.name_zh, "warn")
 
 
-func auto_resolve_defender_mult(world: CampaignWorld) -> float:
-	return float(_rules(world)["auto_resolve_defender_mult"])
+func prep_hours(world: CampaignWorld, fort: CampaignSettlement) -> float:
+	return float(_rules(world)["prep_hours"][fort.kind]) \
+		* float(SiegeLayout.get_template(fort.battle_template).get("prep_hours_mult", 1.0)) \
+		* world.fief_economy.building_effect(fort, "siege_prep_hours_mult", 1.0)
+
+
+func auto_resolve_defender_mult(world: CampaignWorld, fort: CampaignSettlement = null) -> float:
+	return float(_rules(world)["auto_resolve_defender_mult"]) * world.fief_economy.building_effect(fort, "siege_defender_mult", 1.0)
 
 
 func to_dict() -> Dictionary:
@@ -705,8 +711,7 @@ func _create_record(world: CampaignWorld, fort: CampaignSettlement, attacker: St
 	var siege: Dictionary = {
 		"id": id, "settlement_id": fort.id, "attacker_faction": attacker, "defender_faction": fort.faction_id,
 		"attacker_party_ids": attackers.duplicate(), "started_hour": world.campaign_hours,
-		"prep_hours_required": float((_rules(world)["prep_hours"] as Dictionary)[fort.kind]) \
-			* float(SiegeLayout.get_template(fort.battle_template).get("prep_hours_mult", 1.0)),
+		"prep_hours_required": prep_hours(world, fort),
 		"prep_progress": 0.0, "state": state, "relief_party_id": "", "relief_battle_id": "",
 	}
 	_records[id] = siege
