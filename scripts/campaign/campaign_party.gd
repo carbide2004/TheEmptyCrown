@@ -986,41 +986,94 @@ func _sync_battle_groups_after_upgrade(
 	var from_ready_left: int = get_ready_count_for(from_unit_id)
 
 	var from_indices: Array[int] = []
+	var from_mixed_idx: int = -1
 	var to_idx: int = -1
 	for i in range(battle_groups_pref.size()):
-		var uid: String = String(battle_groups_pref[i].get("unit_id", ""))
-		if uid == from_unit_id:
-			from_indices.append(i)
-		elif uid == to_unit_id and to_idx < 0:
-			to_idx = i
+		var g: Dictionary = battle_groups_pref[i]
+		var members: Array[Dictionary] = get_group_members(g)
+		var is_mix: bool = members.size() >= 2
+		for m in members:
+			var m_uid: String = String(m["unit_id"])
+			if m_uid == from_unit_id:
+				if not from_indices.has(i):
+					from_indices.append(i)
+				if is_mix and from_mixed_idx < 0:
+					from_mixed_idx = i
+			if m_uid == to_unit_id and to_idx < 0:
+				to_idx = i
 
 	if from_indices.is_empty():
 		return
 
 	if from_ready_left <= 0:
 		for idx in from_indices:
-			battle_groups_pref[idx]["unit_id"] = to_unit_id
-			battle_groups_pref[idx]["formation_id"] = target_form
+			var g: Dictionary = battle_groups_pref[idx]
+			var members: Array[Dictionary] = get_group_members(g)
+			if members.size() >= 2:
+				var updated_m: Array[Dictionary] = []
+				for m in members:
+					var mu: String = String(m["unit_id"])
+					var mc: int = int(m["count"])
+					updated_m.append({"unit_id": to_unit_id if mu == from_unit_id else mu, "count": mc})
+				g["composition"] = updated_m
+				battle_groups_pref[idx] = g
+			else:
+				g["unit_id"] = to_unit_id
+				g["formation_id"] = target_form
+				g.erase("composition")
+				battle_groups_pref[idx] = g
 		battle_groups_pref = validate_battle_groups(battle_groups_pref, registry, max_sq)
 		return
 
 	var cur_from_assigned: int = 0
 	for idx in from_indices:
-		cur_from_assigned += int(battle_groups_pref[idx].get("count", 0))
+		for m in get_group_members(battle_groups_pref[idx]):
+			if String(m["unit_id"]) == from_unit_id:
+				cur_from_assigned += int(m["count"])
 	var excess: int = maxi(0, cur_from_assigned - from_ready_left)
 	for j in range(from_indices.size() - 1, -1, -1):
 		if excess <= 0:
 			break
 		var idx: int = from_indices[j]
-		var cnt: int = int(battle_groups_pref[idx].get("count", 0))
-		var trim: int = mini(cnt, excess)
-		battle_groups_pref[idx]["count"] = cnt - trim
-		excess -= trim
+		var g: Dictionary = battle_groups_pref[idx]
+		var members: Array[Dictionary] = get_group_members(g)
+		if members.size() >= 2:
+			for mi in range(members.size()):
+				if String(members[mi]["unit_id"]) == from_unit_id:
+					var cnt: int = int(members[mi]["count"])
+					var trim: int = mini(cnt, excess)
+					members[mi]["count"] = cnt - trim
+					excess -= trim
+			g["composition"] = members
+			battle_groups_pref[idx] = g
+		else:
+			var cnt: int = int(g.get("count", 0))
+			var trim: int = mini(cnt, excess)
+			g["count"] = cnt - trim
+			battle_groups_pref[idx] = g
+			excess -= trim
 
 	var add_ready: int = mini(upgraded_count, get_ready_count_for(to_unit_id))
 	if add_ready > 0:
 		if to_idx >= 0:
-			battle_groups_pref[to_idx]["count"] = int(battle_groups_pref[to_idx].get("count", 0)) + add_ready
+			var tg: Dictionary = battle_groups_pref[to_idx]
+			var t_members: Array[Dictionary] = get_group_members(tg)
+			if t_members.size() >= 2:
+				for mi in range(t_members.size()):
+					if String(t_members[mi]["unit_id"]) == to_unit_id:
+						t_members[mi]["count"] = int(t_members[mi]["count"]) + add_ready
+						break
+				tg["composition"] = t_members
+			else:
+				tg["count"] = int(tg.get("count", 0)) + add_ready
+			battle_groups_pref[to_idx] = tg
+		elif from_mixed_idx >= 0:
+			# Keep upgraded soldiers inside the player's mixed squad!
+			var mg: Dictionary = battle_groups_pref[from_mixed_idx]
+			var m_members: Array[Dictionary] = get_group_members(mg)
+			m_members.append({"unit_id": to_unit_id, "count": add_ready})
+			mg["composition"] = m_members
+			battle_groups_pref[from_mixed_idx] = mg
 		elif battle_groups_pref.size() < max_sq:
 			battle_groups_pref.append({
 				"unit_id": to_unit_id,
@@ -1110,6 +1163,99 @@ func build_default_battle_groups(registry: DataRegistry, max_squads: int = 6) ->
 	return groups
 
 
+static func get_group_members(g: Dictionary) -> Array[Dictionary]:
+	## Returns deduplicated [{unit_id, count}] entries for either a single-unit or mixed group.
+	var out: Array[Dictionary] = []
+	var idx_by_uid: Dictionary = {}
+	if g.has("composition") and g["composition"] is Array and not (g["composition"] as Array).is_empty():
+		for mc in g["composition"] as Array:
+			if not (mc is Dictionary):
+				continue
+			var m_uid: String = String((mc as Dictionary).get("unit_id", ""))
+			var m_cnt: int = int((mc as Dictionary).get("count", 0))
+			if m_uid.is_empty() or m_cnt <= 0:
+				continue
+			if idx_by_uid.has(m_uid):
+				var ei: int = int(idx_by_uid[m_uid])
+				out[ei]["count"] = int(out[ei]["count"]) + m_cnt
+			else:
+				idx_by_uid[m_uid] = out.size()
+				out.append({"unit_id": m_uid, "count": m_cnt})
+		if not out.is_empty():
+			return out
+	var uid: String = String(g.get("unit_id", ""))
+	var cnt: int = int(g.get("count", 0))
+	if not uid.is_empty() and cnt > 0:
+		out.append({"unit_id": uid, "count": cnt})
+	return out
+
+
+static func get_role_bucket(udef: Dictionary) -> String:
+	var is_mnt: bool = bool(udef.get("mounted", false))
+	var is_rng: bool = int(udef.get("ammo", 0)) > 0
+	if is_mnt and is_rng:
+		return "horse_archer"
+	if is_mnt:
+		return "cavalry"
+	if is_rng:
+		return "ranged"
+	return "infantry"
+
+
+func build_role_mixed_battle_groups(registry: DataRegistry, max_squads: int = 6) -> Array[Dictionary]:
+	## Groups all ready troops by tactical arm (Infantry / Ranged / Cavalry / Horse Archer),
+	## combining different unit types of the same arm into unified mixed squads!
+	var buckets: Dictionary = {
+		"infantry": [] as Array[Dictionary],
+		"ranged": [] as Array[Dictionary],
+		"cavalry": [] as Array[Dictionary],
+		"horse_archer": [] as Array[Dictionary],
+	}
+	for st in troops:
+		var uid: String = String(st.get("unit_id", ""))
+		var ready: int = maxi(0, int(st.get("count", 0)) - int(st.get("wounded", 0)))
+		if ready <= 0:
+			continue
+		var udef: Dictionary = registry.get_unit(uid)
+		if udef.is_empty():
+			continue
+		var bkey: String = get_role_bucket(udef)
+		(buckets[bkey] as Array[Dictionary]).append({
+			"unit_id": uid,
+			"count": ready,
+			"tier": int(udef.get("tier", 1)),
+		})
+
+	var raw_groups: Array[Dictionary] = []
+	for bkey in ["infantry", "ranged", "cavalry", "horse_archer"]:
+		var arr: Array[Dictionary] = buckets[bkey] as Array[Dictionary]
+		if arr.is_empty():
+			continue
+		arr.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			if int(a["count"]) != int(b["count"]):
+				return int(a["count"]) > int(b["count"])
+			return int(a["tier"]) > int(b["tier"])
+		)
+		var comp: Array[Dictionary] = []
+		var total_c: int = 0
+		for item in arr:
+			comp.append({"unit_id": String(item["unit_id"]), "count": int(item["count"])})
+			total_c += int(item["count"])
+		var dom_uid: String = String(comp[0]["unit_id"])
+		var dom_def: Dictionary = registry.get_unit(dom_uid)
+		var grp: Dictionary = {
+			"unit_id": dom_uid,
+			"count": total_c,
+			"formation_id": DataRegistry.default_formation_for(dom_def),
+			"is_commander": raw_groups.is_empty(),
+		}
+		if comp.size() >= 2:
+			grp["composition"] = comp
+		raw_groups.append(grp)
+
+	return validate_battle_groups(raw_groups, registry, max_squads)
+
+
 func validate_battle_groups(
 	raw_groups: Array[Dictionary],
 	registry: DataRegistry,
@@ -1127,30 +1273,53 @@ func validate_battle_groups(
 	for g in raw_groups:
 		if out.size() >= max_squads:
 			break
-		var uid: String = String(g.get("unit_id", ""))
-		var avail: int = int(remaining.get(uid, 0))
-		if avail <= 0:
+		var raw_members: Array[Dictionary] = get_group_members(g)
+		if raw_members.is_empty():
 			continue
-		var udef: Dictionary = registry.get_unit(uid)
-		if udef.is_empty():
+		var clean_members: Array[Dictionary] = []
+		var total_take: int = 0
+		var dom_uid: String = ""
+		var dom_def: Dictionary = {}
+		var dom_cnt: int = -1
+		var dom_tier: int = -1
+		for m in raw_members:
+			var m_uid: String = String(m["unit_id"])
+			var avail: int = int(remaining.get(m_uid, 0))
+			if avail <= 0:
+				continue
+			var m_def: Dictionary = registry.get_unit(m_uid)
+			if m_def.is_empty():
+				continue
+			var want: int = int(m["count"])
+			var take: int = clampi(want, 0, avail)
+			if take <= 0:
+				continue
+			remaining[m_uid] = avail - take
+			clean_members.append({"unit_id": m_uid, "count": take})
+			total_take += take
+			var m_tier: int = int(m_def.get("tier", 1))
+			if take > dom_cnt or (take == dom_cnt and m_tier > dom_tier):
+				dom_cnt = take
+				dom_tier = m_tier
+				dom_uid = m_uid
+				dom_def = m_def
+		if clean_members.is_empty() or total_take <= 0:
 			continue
-		var want: int = int(g.get("count", avail))
-		var take: int = clampi(want, 0, avail)
-		if take <= 0:
-			continue
-		remaining[uid] = avail - take
 		var fid: String = String(g.get("formation_id", ""))
 		if fid.is_empty() or not registry.formations.has(fid):
-			fid = DataRegistry.default_formation_for(udef)
+			fid = DataRegistry.default_formation_for(dom_def)
 		var is_cmd: bool = bool(g.get("is_commander", false)) and (not has_cmd)
 		if is_cmd:
 			has_cmd = true
-		out.append({
-			"unit_id": uid,
-			"count": take,
+		var entry: Dictionary = {
+			"unit_id": dom_uid,
+			"count": total_take,
 			"formation_id": fid,
 			"is_commander": is_cmd,
-		})
+		}
+		if clean_members.size() >= 2:
+			entry["composition"] = clean_members
+		out.append(entry)
 
 	if not out.is_empty() and not has_cmd and get_living_heroes().is_empty():
 		out[0]["is_commander"] = true
@@ -1399,12 +1568,24 @@ static func from_dict(d: Dictionary) -> CampaignParty:
 	p.battle_groups_pref.clear()
 	for bg_var in (d.get("battle_groups_pref", []) as Array):
 		var bg: Dictionary = bg_var as Dictionary
-		p.battle_groups_pref.append({
+		var bg_entry: Dictionary = {
 			"unit_id": String(bg.get("unit_id", "")),
 			"count": int(bg.get("count", 1)),
 			"formation_id": String(bg.get("formation_id", "line")),
 			"is_commander": bool(bg.get("is_commander", false)),
-		})
+		}
+		if bg.has("composition") and bg["composition"] is Array:
+			var comp_arr: Array[Dictionary] = []
+			for mc_var in bg["composition"] as Array:
+				if mc_var is Dictionary:
+					var mc: Dictionary = mc_var as Dictionary
+					var m_uid: String = String(mc.get("unit_id", ""))
+					var m_cnt: int = int(mc.get("count", 0))
+					if not m_uid.is_empty() and m_cnt > 0:
+						comp_arr.append({"unit_id": m_uid, "count": m_cnt})
+			if comp_arr.size() >= 2:
+				bg_entry["composition"] = comp_arr
+		p.battle_groups_pref.append(bg_entry)
 	p.battle_heroes_pref.clear()
 	for hid_var in (d.get("battle_heroes_pref", []) as Array):
 		p.battle_heroes_pref.append(String(hid_var))

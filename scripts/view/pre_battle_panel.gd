@@ -562,9 +562,12 @@ func _refresh_team_column(team: int) -> void:
 		var entry: Dictionary = roster[idx]
 		var uid: String = String(entry.get("unit_id", ""))
 		var udef: Dictionary = _registry.get_unit(uid)
-		var cnt: int = int(entry.get("count", 16))
-		total_men += cnt
-		total_wage += cnt * int(udef.get("wage", 0))
+		var members: Array[Dictionary] = _get_roster_members(entry)
+		for m in members:
+			var m_cnt: int = int(m["count"])
+			var m_def: Dictionary = _registry.get_unit(String(m["unit_id"]))
+			total_men += m_cnt
+			total_wage += m_cnt * int(m_def.get("wage", 0))
 		rows_vb.add_child(_create_roster_row(team, idx, entry, udef))
 
 	if roster.is_empty():
@@ -582,9 +585,16 @@ func _create_roster_row(team: int, idx: int, entry: Dictionary, udef: Dictionary
 	var row_panel: PanelContainer = PanelContainer.new()
 	row_panel.add_theme_stylebox_override("panel", _style_row)
 
+	var members: Array[Dictionary] = _get_roster_members(entry)
+	var is_mixed: bool = members.size() >= 2
+
+	var outer_vb: VBoxContainer = VBoxContainer.new()
+	outer_vb.add_theme_constant_override("separation", 4)
+	row_panel.add_child(outer_vb)
+
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 6)
-	row_panel.add_child(hb)
+	outer_vb.add_child(hb)
 
 	var is_cmd: bool = bool(entry.get("is_commander", false))
 	var btn_cmd: Button = _make_button("★" if is_cmd else "☆", Vector2(28.0, 26.0), 13)
@@ -605,33 +615,41 @@ func _create_roster_row(team: int, idx: int, entry: Dictionary, udef: Dictionary
 		role_zh += "·投斧"
 	elif thrown_w == "javelin":
 		role_zh += "·标枪"
-	var name_txt: String = "T%d %s [%s]" % [tier, String(udef.get("name_zh", "")), role_zh]
-	var lbl_name: Label = _make_label(name_txt, 12, COLOR_GOLD if is_cmd else COLOR_TEXT)
+	var cnt: int = int(entry.get("count", 16))
+	var name_txt: String = ("%s 等混编 (%d种·%d人)" % [String(udef.get("name_zh", "")), members.size(), cnt]) if is_mixed else ("T%d %s [%s]" % [tier, String(udef.get("name_zh", "")), role_zh])
+	var lbl_name: Label = _make_label(name_txt, 12, COLOR_GOLD if is_cmd else (Color(0.86, 0.94, 0.78) if is_mixed else COLOR_TEXT))
 	lbl_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl_name.clip_text = true
 	hb.add_child(lbl_name)
 
-	var cnt: int = int(entry.get("count", 16))
-	var btn_minus: Button = _make_button("-", Vector2(26.0, 26.0), 13)
-	btn_minus.pressed.connect(func() -> void:
-		var roster: Array[Dictionary] = _team_roster[team] as Array[Dictionary]
-		roster[idx]["count"] = maxi(MIN_SQUAD_COUNT, int(roster[idx]["count"]) - 4)
-		_refresh_team_column(team)
-	)
-	hb.add_child(btn_minus)
+	if not is_mixed:
+		var btn_minus: Button = _make_button("-", Vector2(26.0, 26.0), 13)
+		btn_minus.pressed.connect(func() -> void:
+			var roster: Array[Dictionary] = _team_roster[team] as Array[Dictionary]
+			roster[idx]["count"] = maxi(MIN_SQUAD_COUNT, int(roster[idx]["count"]) - 4)
+			_refresh_team_column(team)
+		)
+		hb.add_child(btn_minus)
 
-	var lbl_cnt: Label = _make_label("%d人" % cnt, 12, COLOR_TEXT)
-	lbl_cnt.custom_minimum_size = Vector2(40.0, 0.0)
-	lbl_cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hb.add_child(lbl_cnt)
+		var lbl_cnt: Label = _make_label("%d人" % cnt, 12, COLOR_TEXT)
+		lbl_cnt.custom_minimum_size = Vector2(40.0, 0.0)
+		lbl_cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		hb.add_child(lbl_cnt)
 
-	var btn_plus: Button = _make_button("+", Vector2(26.0, 26.0), 13)
-	btn_plus.pressed.connect(func() -> void:
-		var roster: Array[Dictionary] = _team_roster[team] as Array[Dictionary]
-		roster[idx]["count"] = mini(MAX_SQUAD_COUNT, int(roster[idx]["count"]) + 4)
-		_refresh_team_column(team)
-	)
-	hb.add_child(btn_plus)
+		var btn_plus: Button = _make_button("+", Vector2(26.0, 26.0), 13)
+		btn_plus.pressed.connect(func() -> void:
+			var roster: Array[Dictionary] = _team_roster[team] as Array[Dictionary]
+			roster[idx]["count"] = mini(MAX_SQUAD_COUNT, int(roster[idx]["count"]) + 4)
+			_refresh_team_column(team)
+		)
+		hb.add_child(btn_plus)
+
+	if idx > 0:
+		var btn_merge_up: Button = _make_button("并↑", Vector2(34.0, 26.0), 11)
+		btn_merge_up.tooltip_text = "并入上一组组成多兵种混编方阵"
+		btn_merge_up.add_theme_color_override("font_color", Color(0.76, 0.92, 0.72))
+		btn_merge_up.pressed.connect(func() -> void: _merge_roster_into(team, idx - 1, idx))
+		hb.add_child(btn_merge_up)
 
 	var btn_del: Button = _make_button("×", Vector2(26.0, 26.0), 13)
 	btn_del.add_theme_color_override("font_color", Color(0.94, 0.45, 0.42))
@@ -646,7 +664,124 @@ func _create_roster_row(team: int, idx: int, entry: Dictionary, udef: Dictionary
 	)
 	hb.add_child(btn_del)
 
+	if is_mixed:
+		for m in members:
+			var m_uid: String = String(m["unit_id"])
+			var m_cnt: int = int(m["count"])
+			var m_def: Dictionary = _registry.get_unit(m_uid)
+			var sub_hb: HBoxContainer = HBoxContainer.new()
+			sub_hb.add_theme_constant_override("separation", 5)
+			outer_vb.add_child(sub_hb)
+			var ind: Control = Control.new()
+			ind.custom_minimum_size = Vector2(26.0, 0.0)
+			sub_hb.add_child(ind)
+			var mlbl: Label = _make_label("T%d %s" % [int(m_def.get("tier", 1)), String(m_def.get("name_zh", m_uid))], 11, COLOR_DIM.lerp(COLOR_TEXT, 0.65))
+			mlbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			mlbl.clip_text = true
+			sub_hb.add_child(mlbl)
+			var bm: Button = _make_button("-", Vector2(24.0, 22.0), 11)
+			bm.pressed.connect(func() -> void: _adjust_roster_member(team, idx, m_uid, -4))
+			sub_hb.add_child(bm)
+			var mcl: Label = _make_label("%d人" % m_cnt, 11, COLOR_TEXT)
+			mcl.custom_minimum_size = Vector2(36.0, 0.0)
+			mcl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			sub_hb.add_child(mcl)
+			var bp: Button = _make_button("+", Vector2(24.0, 22.0), 11)
+			bp.pressed.connect(func() -> void: _adjust_roster_member(team, idx, m_uid, 4))
+			sub_hb.add_child(bp)
+			var bx: Button = _make_button("×", Vector2(24.0, 22.0), 11)
+			bx.pressed.connect(func() -> void: _remove_roster_member(team, idx, m_uid))
+			sub_hb.add_child(bx)
+
 	return row_panel
+
+
+func _get_roster_members(entry: Dictionary) -> Array[Dictionary]:
+	return CampaignParty.get_group_members(entry)
+
+
+func _write_roster_members(entry: Dictionary, members: Array[Dictionary]) -> void:
+	var total_c: int = 0
+	var dom_uid: String = ""
+	var dom_cnt: int = -1
+	var dom_tier: int = -1
+	for m in members:
+		var mu: String = String(m["unit_id"])
+		var mc: int = int(m["count"])
+		total_c += mc
+		var mt: int = int(_registry.get_unit(mu).get("tier", 1)) if _registry != null else 1
+		if mc > dom_cnt or (mc == dom_cnt and mt > dom_tier):
+			dom_cnt = mc
+			dom_tier = mt
+			dom_uid = mu
+	entry["unit_id"] = dom_uid
+	entry["count"] = total_c
+	if members.size() >= 2:
+		entry["composition"] = members
+	else:
+		entry.erase("composition")
+
+
+func _merge_roster_into(team: int, dst_idx: int, src_idx: int) -> void:
+	var roster: Array[Dictionary] = _team_roster[team] as Array[Dictionary]
+	if dst_idx < 0 or dst_idx >= roster.size() or src_idx < 0 or src_idx >= roster.size() or dst_idx == src_idx:
+		return
+	var dst_e: Dictionary = roster[dst_idx]
+	var src_e: Dictionary = roster[src_idx]
+	var members: Array[Dictionary] = _get_roster_members(dst_e)
+	for sm in _get_roster_members(src_e):
+		var s_uid: String = String(sm["unit_id"])
+		var s_cnt: int = int(sm["count"])
+		var found: bool = false
+		for mi in range(members.size()):
+			if String(members[mi]["unit_id"]) == s_uid:
+				members[mi]["count"] = mini(MAX_SQUAD_COUNT, int(members[mi]["count"]) + s_cnt)
+				found = true
+				break
+		if not found:
+			members.append({"unit_id": s_uid, "count": s_cnt})
+	if bool(src_e.get("is_commander", false)):
+		dst_e["is_commander"] = true
+	_write_roster_members(dst_e, members)
+	roster[dst_idx] = dst_e
+	roster.remove_at(src_idx)
+	_refresh_team_column(team)
+
+
+func _adjust_roster_member(team: int, idx: int, m_uid: String, delta: int) -> void:
+	var roster: Array[Dictionary] = _team_roster[team] as Array[Dictionary]
+	if idx < 0 or idx >= roster.size():
+		return
+	var entry: Dictionary = roster[idx]
+	var members: Array[Dictionary] = _get_roster_members(entry)
+	for mi in range(members.size()):
+		if String(members[mi]["unit_id"]) == m_uid:
+			members[mi]["count"] = clampi(int(members[mi]["count"]) + delta, MIN_SQUAD_COUNT, MAX_SQUAD_COUNT)
+			break
+	_write_roster_members(entry, members)
+	roster[idx] = entry
+	_refresh_team_column(team)
+
+
+func _remove_roster_member(team: int, idx: int, m_uid: String) -> void:
+	var roster: Array[Dictionary] = _team_roster[team] as Array[Dictionary]
+	if idx < 0 or idx >= roster.size():
+		return
+	var entry: Dictionary = roster[idx]
+	var members: Array[Dictionary] = _get_roster_members(entry)
+	var next_m: Array[Dictionary] = []
+	for m in members:
+		if String(m["unit_id"]) != m_uid:
+			next_m.append(m)
+	if next_m.is_empty():
+		var was_cmd: bool = bool(entry.get("is_commander", false))
+		roster.remove_at(idx)
+		if was_cmd and not roster.is_empty():
+			roster[0]["is_commander"] = true
+	else:
+		_write_roster_members(entry, next_m)
+		roster[idx] = entry
+	_refresh_team_column(team)
 
 
 func _on_start_pressed() -> void:

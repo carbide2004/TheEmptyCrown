@@ -541,6 +541,12 @@ func _refresh_squad_cards(world: BattleWorld, selected_ids: Array[int]) -> void:
 		else:
 			lbl_count.text = "%d/%d" % [alive_n, sq.initial_count]
 			bar_strength.value = clampf(float(alive_n) / float(maxi(1, sq.initial_count)) * 100.0, 0.0, 100.0)
+		if sq.is_mixed:
+			var comp_tip: String = sq.get_composition_tooltip_zh()
+			if comp_tip != String(w.get("last_comp_tip", "")):
+				w["last_comp_tip"] = comp_tip
+				panel.tooltip_text = comp_tip
+
 		var f_tier: int = sq.get_fatigue_tier()
 		var is_routing: bool = (sq.order == SquadSim.Order.ROUTING)
 		if sq.is_hero_squad and alive_n <= 0:
@@ -1122,26 +1128,29 @@ func _create_squad_card(
 	hk_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ribbon.add_child(hk_lbl)
 
-	var unit_name: String = String(sq.unit_def.get("name_zh", sq.unit_id))
+	var unit_name: String = sq.get_display_name_zh()
+	var comp_tooltip: String = sq.get_composition_tooltip_zh()
+	panel.tooltip_text = comp_tooltip
 	var name_lbl: Label = _make_label(unit_name, 13, COLOR_BORDER_GOLD if sq.is_hero_squad else COLOR_TEXT_MAIN)
 	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_lbl.clip_text = true
 	name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	name_lbl.tooltip_text = unit_name
+	name_lbl.tooltip_text = comp_tooltip
 	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ribbon.add_child(name_lbl)
 	# Rank mark kept separate so long unit names can never truncate it.
-	var rank_text: String = "帅" if sq.is_commander_squad else ("英" if sq.is_hero_squad else "")
+	var rank_text: String = "帅" if sq.is_commander_squad else ("英" if sq.is_hero_squad else ("混" if sq.is_mixed else ""))
 	if not rank_text.is_empty():
 		var rank_lbl: Label = _make_label(rank_text, 12, Color(0.12, 0.08, 0.05))
 		rank_lbl.add_theme_constant_override("outline_size", 0)
 		rank_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		rank_lbl.custom_minimum_size = Vector2(18.0, 18.0)
 		var seal: PanelContainer = PanelContainer.new()
-		var seal_sb: StyleBox = UITheme.make_panel_style(Color(0.62, 0.48, 0.22, 1.0) if sq.is_commander_squad else Color(0.55, 0.52, 0.46, 1.0), Color(0, 0, 0, 0), 0, 2, 0.0, 0.0)
+		var seal_col: Color = Color(0.62, 0.48, 0.22, 1.0) if sq.is_commander_squad else (Color(0.55, 0.52, 0.46, 1.0) if sq.is_hero_squad else Color(0.42, 0.62, 0.52, 1.0))
+		var seal_sb: StyleBox = UITheme.make_panel_style(seal_col, Color(0, 0, 0, 0), 0, 2, 0.0, 0.0)
 		seal.add_theme_stylebox_override("panel", seal_sb)
 		seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		seal.tooltip_text = "主帅" if (sq.is_hero_squad and sq.is_commander_squad) else ("英雄" if sq.is_hero_squad else "统帅")
+		seal.tooltip_text = "主帅" if (sq.is_hero_squad and sq.is_commander_squad) else ("英雄" if sq.is_hero_squad else ("统帅" if sq.is_commander_squad else comp_tooltip))
 		seal.add_child(rank_lbl)
 		ribbon.add_child(seal)
 

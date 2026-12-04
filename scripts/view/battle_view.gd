@@ -612,14 +612,22 @@ func spawn_squad_visuals(sq: SquadSim) -> void:
 	var is_fallback: bool = bool(_unit_is_fallback_tex.get(sq.unit_id, false))
 	var world_h: float = float(sq.unit_def.get("sprite_world_height", 2.6 if sq.is_mounted() else 2.0))
 
-	# Spawn each soldier paper-puppet node
+	# Spawn each soldier paper-puppet node (mixed squads use each soldier's own authentic sprite & scale!)
 	for s in sq.soldiers:
 		var shadow_idx: int = -1
 		if _shadows_mm != null and _next_shadow_idx < _shadows_mm.instance_count:
 			shadow_idx = _next_shadow_idx
 			_next_shadow_idx += 1
 			_shadows_mm.visible_instance_count = _next_shadow_idx
-		_spawn_soldier_visual(s, tex, world_h, is_fallback, f_secondary, shadow_idx)
+		var s_tex: Texture2D = tex
+		var s_fallback: bool = is_fallback
+		var s_world_h: float = world_h
+		if sq.is_mixed and not s.unit_id.is_empty():
+			var s_udef: Dictionary = s.unit_def if not s.unit_def.is_empty() else sq.unit_def
+			s_tex = _resolve_unit_texture(s.unit_id, s_udef)
+			s_fallback = bool(_unit_is_fallback_tex.get(s.unit_id, false))
+			s_world_h = float(s_udef.get("sprite_world_height", 2.6 if s.mounted else 2.0))
+		_spawn_soldier_visual(s, s_tex, s_world_h, s_fallback, f_secondary, shadow_idx)
 
 	# The cinematic camera never shows the tactical banners.
 	if not cinematic_mode:
@@ -1021,20 +1029,24 @@ func _unhandled_input(event: InputEvent) -> void:
 				gizmo_view.clear_preview(hud)
 
 
-func _resolve_squad_texture(sq: SquadSim) -> Texture2D:
-	if _unit_textures.has(sq.unit_id):
-		return _unit_textures[sq.unit_id] as Texture2D
-	var spath: String = String(sq.unit_def.get("sprite_path", ""))
+func _resolve_unit_texture(uid: String, udef: Dictionary) -> Texture2D:
+	if _unit_textures.has(uid):
+		return _unit_textures[uid] as Texture2D
+	var spath: String = String(udef.get("sprite_path", ""))
 	if not spath.is_empty():
 		var loaded: Texture2D = ViewAssetUtils.load_texture(spath)
 		if loaded != null:
-			_unit_textures[sq.unit_id] = loaded
-			_unit_is_fallback_tex[sq.unit_id] = false
+			_unit_textures[uid] = loaded
+			_unit_is_fallback_tex[uid] = false
 			return loaded
-	var fb: ImageTexture = _generate_fallback_unit_texture(sq.unit_def)
-	_unit_textures[sq.unit_id] = fb
-	_unit_is_fallback_tex[sq.unit_id] = true
+	var fb: ImageTexture = _generate_fallback_unit_texture(udef)
+	_unit_textures[uid] = fb
+	_unit_is_fallback_tex[uid] = true
 	return fb
+
+
+func _resolve_squad_texture(sq: SquadSim) -> Texture2D:
+	return _resolve_unit_texture(sq.unit_id, sq.unit_def)
 
 
 func _handle_key_press(keycode: int, shift_held: bool) -> void:
@@ -1863,7 +1875,7 @@ func _sync_squad_banners() -> void:
 
 
 func _format_squad_banner_text(sq: SquadSim, alive_n: int, c: Vector2, gy: float) -> String:
-	var unit_name: String = String(sq.unit_def.get("name_zh", sq.unit_id))
+	var unit_name: String = sq.get_display_name_zh()
 	var ally_tag: String = "[友军] " if sq.is_allied_ai else ""
 	if sq.is_hero_squad:
 		var h_prefix: String = "%s★ " % ally_tag if sq.is_commander_squad else ally_tag
@@ -1873,7 +1885,7 @@ func _format_squad_banner_text(sq: SquadSim, alive_n: int, c: Vector2, gy: float
 	if sq.order == SquadSim.Order.ROUTING:
 		return ("%s%s (%d) 溃散!" if sq.shattered else "%s%s (%d) 溃逃!") % [ally_tag, unit_name, alive_n]
 	var star: String = "★ " if sq.is_commander_squad else ""
-	var braced_tag: String = " [架枪]" if (sq.is_braced() and float(sq.unit_def.get("anti_cavalry_mult", 1.0)) >= 1.8) else ""
+	var braced_tag: String = " [架枪]" if (sq.is_braced() and (float(sq.unit_def.get("anti_cavalry_mult", 1.0)) >= 1.8 or sq._has_any_pike)) else ""
 	var terrain_tag: String = ""
 	if world.siege_layout != null and world.siege_layout.is_on_rampart(c):
 		terrain_tag = " 城头"

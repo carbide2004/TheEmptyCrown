@@ -16,7 +16,36 @@ static func simulate(
 	var tac_power_mult: float = float(mods.get("auto_resolve_power_mult", 1.0))
 	var tac_loss_mult: float = float(mods.get("auto_resolve_loss_mult", 1.0))
 
-	var n_specs: int = setup.squads.size()
+	# Flatten any mixed-unit squads into per-unit specs so army-level power, casualties,
+	# kills, XP, and debrief rows remain strictly pool-invariant and exact per unit_id.
+	var expanded_specs: Array[Dictionary] = []
+	for raw_spec in setup.squads:
+		var is_h_raw: bool = bool(raw_spec.get("is_hero", false))
+		var raw_comp: Variant = raw_spec.get("composition", [])
+		if not is_h_raw and raw_comp is Array and (raw_comp as Array).size() >= 2:
+			var dom_uid: String = String(raw_spec.get("unit_id", ""))
+			var cmd_assigned: bool = false
+			for mc_var in raw_comp as Array:
+				if not (mc_var is Dictionary):
+					continue
+				var mc: Dictionary = mc_var as Dictionary
+				var m_uid: String = String(mc.get("unit_id", ""))
+				var m_cnt: int = int(mc.get("count", 0))
+				if m_uid.is_empty() or m_cnt <= 0:
+					continue
+				var sub: Dictionary = raw_spec.duplicate(true)
+				sub.erase("composition")
+				sub["unit_id"] = m_uid
+				sub["count"] = m_cnt
+				var sub_cmd: bool = bool(raw_spec.get("is_commander", false)) and (m_uid == dom_uid) and not cmd_assigned
+				if sub_cmd:
+					cmd_assigned = true
+				sub["is_commander"] = sub_cmd
+				expanded_specs.append(sub)
+		else:
+			expanded_specs.append(raw_spec)
+
+	var n_specs: int = expanded_specs.size()
 	var spec_udefs: Array[Dictionary] = []
 	var spec_powers: Array[float] = []
 	var spec_teams: Array[int] = []
@@ -34,7 +63,7 @@ static func simulate(
 	var e_power: float = 0.0
 	var unit_pools_by_team: Array[Dictionary] = [{}, {}]
 	for i in range(n_specs):
-		var spec: Dictionary = setup.squads[i]
+		var spec: Dictionary = expanded_specs[i]
 		var team: int = int(spec["team"])
 		var is_h: bool = bool(spec.get("is_hero", false))
 		var udef: Dictionary = spec.get("unit_def_override", {}) as Dictionary
@@ -204,14 +233,14 @@ static func simulate(
 
 		# Sort heroes stably by hero_id + owner_party_id so hero RNG draws never depend on squad ordering
 		hero_indices.sort_custom(func(a: int, b: int) -> bool:
-			var ha: String = String(setup.squads[a].get("hero_id", ""))
-			var hb: String = String(setup.squads[b].get("hero_id", ""))
+			var ha: String = String(expanded_specs[a].get("hero_id", ""))
+			var hb: String = String(expanded_specs[b].get("hero_id", ""))
 			if ha != hb:
 				return ha < hb
-			return String(setup.squads[a].get("owner_party_id", "")) < String(setup.squads[b].get("owner_party_id", ""))
+			return String(expanded_specs[a].get("owner_party_id", "")) < String(expanded_specs[b].get("owner_party_id", ""))
 		)
 		for idx in hero_indices:
-			var spec: Dictionary = setup.squads[idx]
+			var spec: Dictionary = expanded_specs[idx]
 			var start_r: float = float(spec.get("start_hp_ratio", 1.0))
 			var max_hp: float = max_hp_by_spec[idx]
 			var ko_prob: float = 0.0
@@ -274,7 +303,7 @@ static func simulate(
 	# 4. Build per-squad BattleResult debrief rows
 	var sq_id: int = 1
 	for i in range(n_specs):
-		var spec: Dictionary = setup.squads[i]
+		var spec: Dictionary = expanded_specs[i]
 		var team: int = spec_teams[i]
 		var uid: String = String(spec["unit_id"])
 		var is_h: bool = spec_is_hero[i]

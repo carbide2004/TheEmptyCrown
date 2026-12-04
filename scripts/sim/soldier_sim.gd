@@ -14,6 +14,8 @@ var id: int = 0
 var squad_id: int = 0
 var team: int = 0
 var slot_index: int = 0
+var unit_id: String = ""
+var unit_def: Dictionary = {}
 
 var pos: Vector2 = Vector2.ZERO
 var vel: Vector2 = Vector2.ZERO

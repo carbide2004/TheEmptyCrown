@@ -49,7 +49,8 @@ func add_squad(
 	hero_id: String = "",
 	start_hp_ratio: float = 1.0,
 	is_allied_ai: bool = false,
-	owner_party_id: String = ""
+	owner_party_id: String = "",
+	composition: Array[Dictionary] = []
 ) -> void:
 	var rec: Dictionary = {
 		"team": team,
@@ -68,6 +69,16 @@ func add_squad(
 		rec["hero_id"] = hero_id
 		rec["is_hero"] = true
 		rec["start_hp_ratio"] = clampf(start_hp_ratio, 0.10, 1.0)
+	if composition.size() >= 2:
+		var clean_comp: Array[Dictionary] = []
+		for mc in composition:
+			if mc is Dictionary:
+				var m_uid: String = String((mc as Dictionary).get("unit_id", ""))
+				var m_cnt: int = int((mc as Dictionary).get("count", 0))
+				if not m_uid.is_empty() and m_cnt > 0:
+					clean_comp.append({"unit_id": m_uid, "count": m_cnt})
+		if clean_comp.size() >= 2:
+			rec["composition"] = clean_comp
 	squads.append(rec)
 
 
@@ -417,11 +428,20 @@ static func _deploy_custom_field_team(
 		var udef: Dictionary = registry.get_unit(uid)
 		if udef.is_empty():
 			continue
+		var raw_comp_cf: Array[Dictionary] = []
+		if entry.has("composition") and entry["composition"] is Array:
+			for mc in entry["composition"] as Array:
+				if mc is Dictionary:
+					var m_uid: String = String((mc as Dictionary).get("unit_id", ""))
+					var m_cnt: int = int((mc as Dictionary).get("count", 0))
+					if not m_uid.is_empty() and m_cnt > 0 and not registry.get_unit(m_uid).is_empty():
+						raw_comp_cf.append({"unit_id": m_uid, "count": m_cnt})
 		var item: Dictionary = {
 			"unit_id": uid,
-			"count": clampi(int(entry.get("count", int(udef.get("default_squad_size", 18)))), 4, 40),
+			"count": clampi(int(entry.get("count", int(udef.get("default_squad_size", 18)))), 4, 80 if raw_comp_cf.size() >= 2 else 40),
 			"is_commander": bool(entry.get("is_commander", false)),
 			"udef": udef,
+			"composition": raw_comp_cf,
 		}
 		if bool(item["is_commander"]):
 			has_cmd = true
@@ -460,14 +480,14 @@ static func _deploy_custom_field_team(
 			var wing_x: float = side * (32.0 + float(i / 2) * 10.0)
 			var wing_z: float = (33.0 + (7.0 if bool(c_item["is_commander"]) else 0.0)) * sign_z
 			var pos: Vector2 = _find_valid_field_spawn(terrain, Vector2(wing_x, wing_z), team)
-			setup.add_squad(team, String(c_item["unit_id"]), int(c_item["count"]), pos, facing, bool(c_item["is_commander"]))
+			setup.add_squad(team, String(c_item["unit_id"]), int(c_item["count"]), pos, facing, bool(c_item["is_commander"]), "", {}, "", 1.0, false, "", c_item.get("composition", []) as Array[Dictionary])
 		for j in range(horse_archers.size()):
 			var ha_item: Dictionary = horse_archers[j]
 			var side_ha: float = -1.0 if (j % 2 == 0) else 1.0
 			var wing_x_ha: float = side_ha * (34.0 + float(j / 2) * 11.0)
 			var wing_z_ha: float = 23.0 * sign_z
 			var pos_ha: Vector2 = _find_valid_field_spawn(terrain, Vector2(wing_x_ha, wing_z_ha), team)
-			setup.add_squad(team, String(ha_item["unit_id"]), int(ha_item["count"]), pos_ha, facing, bool(ha_item["is_commander"]))
+			setup.add_squad(team, String(ha_item["unit_id"]), int(ha_item["count"]), pos_ha, facing, bool(ha_item["is_commander"]), "", {}, "", 1.0, false, "", ha_item.get("composition", []) as Array[Dictionary])
 
 
 static func _place_line_group(
@@ -484,7 +504,7 @@ static func _place_line_group(
 		var item: Dictionary = group[i]
 		var x: float = (float(i) - float(n - 1) * 0.5) * spacing_x
 		var pos: Vector2 = _find_valid_field_spawn(terrain, Vector2(x, base_z), team)
-		setup.add_squad(team, String(item["unit_id"]), int(item["count"]), pos, facing, bool(item["is_commander"]))
+		setup.add_squad(team, String(item["unit_id"]), int(item["count"]), pos, facing, bool(item["is_commander"]), "", {}, "", 1.0, false, "", item.get("composition", []) as Array[Dictionary])
 
 
 static func _deploy_custom_siege_team(
@@ -504,11 +524,20 @@ static func _deploy_custom_siege_team(
 		var udef: Dictionary = registry.get_unit(uid)
 		if udef.is_empty():
 			continue
+		var raw_comp_cf: Array[Dictionary] = []
+		if entry.has("composition") and entry["composition"] is Array:
+			for mc in entry["composition"] as Array:
+				if mc is Dictionary:
+					var m_uid: String = String((mc as Dictionary).get("unit_id", ""))
+					var m_cnt: int = int((mc as Dictionary).get("count", 0))
+					if not m_uid.is_empty() and m_cnt > 0 and not registry.get_unit(m_uid).is_empty():
+						raw_comp_cf.append({"unit_id": m_uid, "count": m_cnt})
 		var item: Dictionary = {
 			"unit_id": uid,
-			"count": clampi(int(entry.get("count", int(udef.get("default_squad_size", 18)))), 4, 40),
+			"count": clampi(int(entry.get("count", int(udef.get("default_squad_size", 18)))), 4, 80 if raw_comp_cf.size() >= 2 else 40),
 			"is_commander": bool(entry.get("is_commander", false)),
 			"udef": udef,
+			"composition": raw_comp_cf,
 		}
 		if bool(item["is_commander"]):
 			has_cmd = true
@@ -542,13 +571,13 @@ static func _deploy_custom_siege_team(
 		]
 		for i in range(melee.size()):
 			var it: Dictionary = melee[i]
-			setup.add_squad(0, String(it["unit_id"]), int(it["count"]), _siege_slot_pos(att_melee_slots, i, true), facing, bool(it["is_commander"]))
+			setup.add_squad(0, String(it["unit_id"]), int(it["count"]), _siege_slot_pos(att_melee_slots, i, true), facing, bool(it["is_commander"]), "", {}, "", 1.0, false, "", it.get("composition", []) as Array[Dictionary])
 		for j in range(ranged.size()):
 			var it_r: Dictionary = ranged[j]
-			setup.add_squad(0, String(it_r["unit_id"]), int(it_r["count"]), _siege_slot_pos(att_ranged_slots, j, true), facing, bool(it_r["is_commander"]), "loose")
+			setup.add_squad(0, String(it_r["unit_id"]), int(it_r["count"]), _siege_slot_pos(att_ranged_slots, j, true), facing, bool(it_r["is_commander"]), "loose", {}, "", 1.0, false, "", it_r.get("composition", []) as Array[Dictionary])
 		for k in range(mounted_units.size()):
 			var it_c: Dictionary = mounted_units[k]
-			setup.add_squad(0, String(it_c["unit_id"]), int(it_c["count"]), _siege_slot_pos(att_mounted_slots, k, true), facing, bool(it_c["is_commander"]))
+			setup.add_squad(0, String(it_c["unit_id"]), int(it_c["count"]), _siege_slot_pos(att_mounted_slots, k, true), facing, bool(it_c["is_commander"]), "", {}, "", 1.0, false, "", it_c.get("composition", []) as Array[Dictionary])
 	else:
 		var def_ranged_slots: Array[Vector2] = [
 			Vector2(-11.5, -18.0), Vector2(11.5, -18.0), Vector2(-31.0, -18.0),
@@ -564,13 +593,13 @@ static func _deploy_custom_siege_team(
 		]
 		for j in range(ranged.size()):
 			var it_r: Dictionary = ranged[j]
-			setup.add_squad(1, String(it_r["unit_id"]), int(it_r["count"]), _siege_slot_pos(def_ranged_slots, j, false), facing, bool(it_r["is_commander"]), "line")
+			setup.add_squad(1, String(it_r["unit_id"]), int(it_r["count"]), _siege_slot_pos(def_ranged_slots, j, false), facing, bool(it_r["is_commander"]), "line", {}, "", 1.0, false, "", it_r.get("composition", []) as Array[Dictionary])
 		for i in range(melee.size()):
 			var it_m: Dictionary = melee[i]
-			setup.add_squad(1, String(it_m["unit_id"]), int(it_m["count"]), _siege_slot_pos(def_melee_slots, i, false), facing, bool(it_m["is_commander"]))
+			setup.add_squad(1, String(it_m["unit_id"]), int(it_m["count"]), _siege_slot_pos(def_melee_slots, i, false), facing, bool(it_m["is_commander"]), "", {}, "", 1.0, false, "", it_m.get("composition", []) as Array[Dictionary])
 		for k in range(mounted_units.size()):
 			var it_mc: Dictionary = mounted_units[k]
-			setup.add_squad(1, String(it_mc["unit_id"]), int(it_mc["count"]), _siege_slot_pos(def_mounted_slots, k, false), facing, bool(it_mc["is_commander"]))
+			setup.add_squad(1, String(it_mc["unit_id"]), int(it_mc["count"]), _siege_slot_pos(def_mounted_slots, k, false), facing, bool(it_mc["is_commander"]), "", {}, "", 1.0, false, "", it_mc.get("composition", []) as Array[Dictionary])
 
 
 static func _siege_slot_pos(slots: Array[Vector2], idx: int, is_attacker: bool) -> Vector2:
@@ -645,6 +674,14 @@ static func _deploy_campaign_siege_team(
 		var form_id: String = String(entry.get("formation_id", ""))
 		if form_id.is_empty() and is_rng and not is_mnt:
 			form_id = "loose" if team == 0 else "line"
+		var raw_comp: Array[Dictionary] = []
+		if not is_hero_entry and entry.has("composition") and entry["composition"] is Array:
+			for mc in entry["composition"] as Array:
+				if mc is Dictionary:
+					var m_uid: String = String((mc as Dictionary).get("unit_id", ""))
+					var m_cnt: int = int((mc as Dictionary).get("count", 0))
+					if not m_uid.is_empty() and m_cnt > 0 and not registry.get_unit(m_uid).is_empty():
+						raw_comp.append({"unit_id": m_uid, "count": m_cnt})
 		var item: Dictionary = {
 			"unit_id": uid,
 			"count": maxi(1, cnt),
@@ -656,6 +693,7 @@ static func _deploy_campaign_siege_team(
 			"start_hp_ratio": float(entry.get("start_hp_ratio", 1.0)),
 			"is_allied_ai": bool(entry.get("is_allied_ai", false)),
 			"owner_party_id": String(entry.get("owner_party_id", "")),
+			"composition": raw_comp,
 		}
 		if bool(item["is_commander"]):
 			has_cmd = true
@@ -734,7 +772,8 @@ static func _deploy_campaign_siege_team(
 			String(item["hero_id"]),
 			float(item["start_hp_ratio"]),
 			bool(item["is_allied_ai"]),
-			String(item["owner_party_id"])
+			String(item["owner_party_id"]),
+			item.get("composition", []) as Array[Dictionary]
 		)
 
 
@@ -769,6 +808,14 @@ static func _deploy_campaign_field_team(
 			continue
 		var idx: int = ordered.size()
 		var is_ally_ai: bool = bool(entry.get("is_allied_ai", false))
+		var raw_comp_f: Array[Dictionary] = []
+		if not is_hero_entry and entry.has("composition") and entry["composition"] is Array:
+			for mc in entry["composition"] as Array:
+				if mc is Dictionary:
+					var m_uid: String = String((mc as Dictionary).get("unit_id", ""))
+					var m_cnt: int = int((mc as Dictionary).get("count", 0))
+					if not m_uid.is_empty() and m_cnt > 0 and not registry.get_unit(m_uid).is_empty():
+						raw_comp_f.append({"unit_id": m_uid, "count": m_cnt})
 		var item: Dictionary = {
 			"unit_id": uid,
 			"count": maxi(1, cnt),
@@ -782,6 +829,7 @@ static func _deploy_campaign_field_team(
 			"is_hero": is_hero_entry,
 			"is_allied_ai": is_ally_ai,
 			"owner_party_id": String(entry.get("owner_party_id", "")),
+			"composition": raw_comp_f,
 		}
 		if bool(item["is_commander"]):
 			has_cmd = true
@@ -868,7 +916,8 @@ static func _deploy_campaign_field_team(
 			String(item["hero_id"]),
 			float(item["start_hp_ratio"]),
 			bool(item["is_allied_ai"]),
-			String(item["owner_party_id"])
+			String(item["owner_party_id"]),
+			item.get("composition", []) as Array[Dictionary]
 		)
 
 

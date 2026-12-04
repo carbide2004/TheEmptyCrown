@@ -294,7 +294,7 @@ static func update_assault(ai: Variant, world: Variant, intel: AITacticalIntel, 
 			m_idx += 1
 			continue
 		var mpos: Vector2 = msq.get_centroid()
-		if form_skill >= 2 and float(msq.unit_def.get("shield_block_front", 0.0)) >= 0.35 and mpos.y > -14.0:
+		if form_skill >= 2 and msq.get_effective_shield_block() >= 0.35 and mpos.y > -14.0:
 			# Raise shield wall while approaching through defender crossbow volleys!
 			ai.ensure_formation(msq, world, "shield_wall")
 		elif form_skill >= 2 and siege.is_on_rampart(mpos):
@@ -374,7 +374,7 @@ static func _pick_siege_defense_ranged_target(
 		if dist > 48.0:
 			continue
 		var score: float = 40.0 - dist * 0.45
-		var shield: float = float(esq.unit_def.get("shield_block_front", 0.0))
+		var shield: float = esq.get_effective_shield_block()
 		if shield < 0.30:
 			score += 22.0
 		if ep.y <= -8.0 and ep.y >= -18.0:

@@ -265,7 +265,7 @@ static func _step_line(
 			for sq in sorted_line:
 				if guard_target.has(sq.id) or (sq.engaged_in_melee and sq.get_centroid().distance_to(esq.get_centroid()) > 6.0):
 					continue
-				if esq.is_mounted() and float(sq.unit_def.get("anti_cavalry_mult", 1.0)) < 1.3 and not esq.engaged_in_melee:
+				if esq.is_mounted() and sq.get_effective_anti_cavalry() < 1.3 and not esq.engaged_in_melee:
 					continue # plain infantry cannot catch free-running horsemen
 				var gd: float = sq.get_centroid().distance_to(esq.get_centroid())
 				if gd < best_gd:
@@ -292,7 +292,7 @@ static func _step_line(
 				d_engage = d_e
 		if d_engage == INF:
 			d_engage = d_near
-		var has_shield: bool = float(sq.unit_def.get("shield_block_front", 0.0)) >= 0.35
+		var has_shield: bool = sq.get_effective_shield_block() >= 0.35
 
 		_line_formation(ai, world, sq, intel, form, has_shield, d_near)
 
@@ -307,7 +307,7 @@ static func _step_line(
 			claims[gt.id] = int(claims.get(gt.id, 0)) + 1
 			continue
 
-		var fragile: bool = conc >= 2 and float(sq.unit_def.get("morale_base", 75.0)) < 62.0 and not intel.main_line_engaged
+		var fragile: bool = conc >= 2 and sq.get_effective_morale_base() < 62.0 and not intel.main_line_engaged
 		var released: bool = (
 			sq.engaged_in_melee
 			or d_engage < (8.0 if fragile else ENGAGE_RADIUS)
@@ -364,7 +364,7 @@ static func _line_formation(ai: Variant, world: Variant, sq: SquadSim, intel: AI
 
 static func _pick_melee_target(sq: SquadSim, intel: AITacticalIntel, conc: int, claims: Dictionary) -> SquadSim:
 	var pos: Vector2 = sq.get_centroid()
-	var is_pike: bool = float(sq.unit_def.get("anti_cavalry_mult", 1.0)) >= CombatResolver.PIKE_BRACE_ANTI_CAV_THRESHOLD
+	var is_pike: bool = sq.get_effective_anti_cavalry() >= CombatResolver.PIKE_BRACE_ANTI_CAV_THRESHOLD
 	var best: SquadSim = null
 	var best_s: float = -INF
 	for esq in intel.enemy_all:
@@ -395,7 +395,7 @@ static func _pick_melee_target(sq: SquadSim, intel: AITacticalIntel, conc: int, 
 			if cnt >= 2:
 				s -= float(cnt - 1) * 16.0
 			# Shock infantry without shields is wasted against a frontal shield wall
-			if float(sq.unit_def.get("shield_block_front", 0.0)) < 0.3 and esq.formation_id == "shield_wall" and not esq.engaged_in_melee:
+			if sq.get_effective_shield_block() < 0.3 and esq.formation_id == "shield_wall" and not esq.engaged_in_melee:
 				s -= 6.0
 		if s > best_s:
 			best_s = s
@@ -873,7 +873,7 @@ static func _step_cavalry(ai: Variant, world: Variant, intel: AITacticalIntel, k
 		var facing_t: Vector2 = intel.get_squad_facing(tgt)
 		var from_t: Vector2 = (cpos - tpos).normalized()
 		var frontal: bool = facing_t.dot(from_t) > 0.35 and not (tgt.is_ranged() and tgt.has_ammo())
-		var shield_front: bool = frontal and float(tgt.unit_def.get("shield_block_front", 0.0)) >= 0.35
+		var shield_front: bool = frontal and tgt.get_effective_shield_block() >= 0.35
 		var pike_clear: float = 15.0 if cav >= 3 else 12.0
 		var blocked: bool = intel.is_segment_blocked_by_pikes(cpos, tpos, pike_clear, tgt.id)
 		var need_flank: bool = blocked or ((shield_front or tgt.is_braced()) and frontal and dist_t > 12.0 and cav >= 2 and not tgt.is_mounted())
@@ -976,7 +976,7 @@ static func _pick_cavalry_target(csq: SquadSim, intel: AITacticalIntel, cav: int
 		var ep: Vector2 = esq.get_centroid()
 		var d: float = cpos.distance_to(ep)
 		var s: float = 40.0 - d * 0.55
-		var anti_cav: float = float(esq.unit_def.get("anti_cavalry_mult", 1.0))
+		var anti_cav: float = esq.get_effective_anti_cavalry()
 		var facing: Vector2 = intel.get_squad_facing(esq)
 		var dot_front: float = facing.dot((cpos - ep).normalized())
 

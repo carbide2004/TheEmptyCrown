@@ -78,11 +78,11 @@ static func build(world: Variant, p_team: int, allied_only: bool = false) -> AIT
 				intel.own_cavalry.append(sq)
 			elif sq.is_ranged() and sq.has_ammo():
 				intel.own_ranged.append(sq)
-			elif float(sq.unit_def.get("anti_cavalry_mult", 1.0)) >= CombatResolver.PIKE_BRACE_ANTI_CAV_THRESHOLD:
+			elif sq.get_effective_anti_cavalry() >= CombatResolver.PIKE_BRACE_ANTI_CAV_THRESHOLD:
 				intel.own_pikes.append(sq)
 			else:
 				intel.own_infantry.append(sq)
-				if float(sq.unit_def.get("shield_block_front", 0.0)) >= 0.35:
+				if sq.get_effective_shield_block() >= 0.35:
 					intel.own_shield_inf.append(sq)
 				else:
 					intel.own_shock_inf.append(sq)
@@ -100,7 +100,7 @@ static func build(world: Variant, p_team: int, allied_only: bool = false) -> AIT
 				intel.enemy_cav.append(sq)
 			elif sq.is_ranged() and sq.has_ammo():
 				intel.enemy_ranged.append(sq)
-			elif float(sq.unit_def.get("anti_cavalry_mult", 1.0)) >= CombatResolver.PIKE_BRACE_ANTI_CAV_THRESHOLD:
+			elif sq.get_effective_anti_cavalry() >= CombatResolver.PIKE_BRACE_ANTI_CAV_THRESHOLD:
 				intel.enemy_pikes.append(sq)
 				intel.enemy_infantry.append(sq)
 			else:
@@ -198,7 +198,7 @@ func pick_focus_fire_target(
 	var s_y: float = terrain.get_height(s_pos.x, s_pos.y)
 	var base_range: float = float(shooter_sq.unit_def.get("attack_range", 36.0))
 	if prefer_anti_cav and shooter_sq.has_thrown_weapon() and not shooter_sq.is_ranged():
-		base_range = float(shooter_sq.unit_def.get("thrown_range", 18.0))
+		base_range = shooter_sq.get_effective_thrown_range()
 	var ap: float = float(shooter_sq.unit_def.get("armor_pierce", 0.35))
 
 	var best: SquadSim = null
@@ -213,8 +213,8 @@ func pick_focus_fire_target(
 		if dist > eff_range + 4.5:
 			continue
 
-		var shield: float = float(esq.unit_def.get("shield_block_front", 0.0))
-		var armor: float = float(esq.unit_def.get("armor", 20.0))
+		var shield: float = esq.get_effective_shield_block()
+		var armor: float = esq.get_effective_armor()
 		var score: float = 50.0 - dist * 0.45
 
 		# Penalize frontal shield wall; reward flanking shots into shield side/rear
@@ -240,7 +240,7 @@ func pick_focus_fire_target(
 				score += 38.0
 			elif focus_skill >= 2 and dist < 26.0:
 				score += 22.0
-		elif float(esq.unit_def.get("anti_cavalry_mult", 1.0)) >= CombatResolver.PIKE_BRACE_ANTI_CAV_THRESHOLD and not own_cavalry.is_empty() and focus_skill >= 2:
+		elif esq.get_effective_anti_cavalry() >= CombatResolver.PIKE_BRACE_ANTI_CAV_THRESHOLD and not own_cavalry.is_empty() and focus_skill >= 2:
 			score += 28.0
 
 		# Wavering / low-morale execution (Tier 4 & 5 force chain routs!)
@@ -367,6 +367,13 @@ func team_melee_foot() -> Array[SquadSim]:
 
 static func ranged_power(sq: SquadSim) -> float:
 	## Rough missile damage output per second (zero once the quivers are empty).
+	if sq.is_mixed:
+		var total_rp: float = 0.0
+		for s in sq.soldiers:
+			if s.is_active() and s.ammo > 0:
+				var sd: Dictionary = s.unit_def if not s.unit_def.is_empty() else sq.unit_def
+				total_rp += float(sd.get("attack_damage", 20.0)) / maxf(0.4, float(sd.get("attack_cooldown", 2.0)))
+		return total_rp
 	if not sq.has_ammo():
 		return 0.0
 	var dmg: float = float(sq.unit_def.get("attack_damage", 20.0))
@@ -376,6 +383,18 @@ static func ranged_power(sq: SquadSim) -> float:
 
 static func combat_value(sq: SquadSim) -> float:
 	## Lanchester-style fighting worth: men x toughness x damage output (melee or missile).
+	if sq.is_mixed:
+		var sum_val: float = 0.0
+		for s in sq.soldiers:
+			if not s.is_active():
+				continue
+			var su: Dictionary = s.unit_def if not s.unit_def.is_empty() else sq.unit_def
+			var s_tough: float = float(su.get("hp", 100.0)) * (1.0 + float(su.get("armor", 15.0)) / 40.0)
+			var s_dps: float = float(su.get("attack_damage", 15.0)) / maxf(0.4, float(su.get("attack_cooldown", 1.2)))
+			if s.mounted:
+				s_dps += float(su.get("charge_bonus", 0.0)) * 0.25
+			sum_val += sqrt(s_tough * s_dps)
+		return sum_val * clampf(sq.morale / 70.0, 0.4, 1.3)
 	var u: Dictionary = sq.unit_def
 	var tough: float = float(u.get("hp", 100.0)) * (1.0 + float(u.get("armor", 15.0)) / 40.0)
 	var dps: float = float(u.get("attack_damage", 15.0)) / maxf(0.4, float(u.get("attack_cooldown", 1.2)))
@@ -449,8 +468,8 @@ func pick_ranged_target(shooter_sq: SquadSim, world: Variant, focus_skill: int, 
 		var form_def_mult: float = float(esq.formation_def.get("defense_mult", 1.0))
 		var block: float = 0.0
 		if frontal:
-			block = clampf(float(edef.get("shield_block_front", 0.0)) * (0.85 + 0.25 * form_def_mult), 0.0, 0.85)
-		var armor: float = float(edef.get("armor", 20.0)) * clampf(form_def_mult, 0.8, 1.45)
+			block = clampf(esq.get_effective_shield_block() * (0.85 + 0.25 * form_def_mult), 0.0, 0.85)
+		var armor: float = esq.get_effective_armor() * clampf(form_def_mult, 0.8, 1.45)
 		var armor_factor: float = 100.0 / (100.0 + armor * (1.0 - clampf(ap, 0.0, 0.92)) * 1.85)
 		var vuln: float = float(esq.formation_def.get("ranged_vuln_mult", 1.0))
 		var elev: float = 1.0 + clampf((dh / 3.0) * 0.15, 0.0, 0.45) if dh > 0.3 else 1.0
@@ -476,7 +495,7 @@ func pick_ranged_target(shooter_sq: SquadSim, world: Variant, focus_skill: int, 
 				value += 0.25 # keeps pressure where our infantry already fights
 			if esq.is_commander_squad and esq.has_living_commander():
 				value += 0.2
-			if float(edef.get("anti_cavalry_mult", 1.0)) >= CombatResolver.PIKE_BRACE_ANTI_CAV_THRESHOLD and not own_cavalry.is_empty():
+			if esq.get_effective_anti_cavalry() >= CombatResolver.PIKE_BRACE_ANTI_CAV_THRESHOLD and not own_cavalry.is_empty():
 				value += 0.25
 		if focus_skill >= 4:
 			# concentrate volleys: two squads on one target break it far sooner than two half-hurt squads

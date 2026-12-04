@@ -15,6 +15,13 @@ var id: int = 0
 var team: int = 0
 var unit_id: String = ""
 var unit_def: Dictionary = {}
+## True when multiple unit types are mixed into this single tactical squad.
+var is_mixed: bool = false
+## Resolved member specs when is_mixed == true: [{"unit_id": String, "count": int, "unit_def": Dictionary}]
+var composition: Array[Dictionary] = []
+var _has_any_thrown: bool = false
+var _has_any_ranged: bool = false
+var _has_any_pike: bool = false
 var formation_id: String = "line"
 var formation_def: Dictionary = {}
 
@@ -81,12 +88,18 @@ func setup(
 	p_facing: Vector2,
 	p_is_commander: bool,
 	start_soldier_id: int,
-	rng: RandomNumberGenerator
+	rng: RandomNumberGenerator,
+	p_composition: Array[Dictionary] = []
 ) -> int:
 	id = p_id
 	team = p_team
 	unit_id = p_unit_id
 	unit_def = p_unit_def
+	is_mixed = p_composition.size() >= 2
+	composition.clear()
+	if is_mixed:
+		for mc in p_composition:
+			composition.append(mc.duplicate(true))
 	formation_id = p_formation_id
 	formation_def = p_formation_def
 	target_pos = p_pos
@@ -106,47 +119,128 @@ func setup(
 	rout_triggered = false
 	cached_avg_stamina = 100.0
 
+	# Build per-soldier spec list (for mixed squads, sort front-to-back: shield -> pike/melee -> ranged)
+	var soldier_specs: Array[Dictionary] = []
+	_has_any_thrown = false
+	_has_any_ranged = false
+	_has_any_pike = false
+	var morale_sum: float = 0.0
+	if is_mixed:
+		var sorted_comp: Array[Dictionary] = composition.duplicate()
+		sorted_comp.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			var ua: Dictionary = a.get("unit_def", {}) as Dictionary
+			var ub: Dictionary = b.get("unit_def", {}) as Dictionary
+			var ra: int = _mixed_rank_priority(ua)
+			var rb: int = _mixed_rank_priority(ub)
+			if ra != rb:
+				return ra < rb
+			return int(ua.get("tier", 1)) > int(ub.get("tier", 1))
+		)
+		for m in sorted_comp:
+			var m_uid: String = String(m.get("unit_id", unit_id))
+			var m_cnt: int = maxi(0, int(m.get("count", 0)))
+			var m_def: Dictionary = m.get("unit_def", unit_def) as Dictionary
+			if m_def.is_empty():
+				m_def = unit_def
+			if m_cnt <= 0:
+				continue
+			if int(m_def.get("thrown_ammo", 0)) > 0 and float(m_def.get("thrown_range", 0.0)) > 4.0:
+				_has_any_thrown = true
+			if int(m_def.get("ammo", 0)) > 0:
+				_has_any_ranged = true
+			if float(m_def.get("anti_cavalry_mult", 1.0)) >= 1.5:
+				_has_any_pike = true
+			morale_sum += float(m_def.get("morale_base", 75.0)) * float(m_cnt)
+			for _k in range(m_cnt):
+				soldier_specs.append({"unit_id": m_uid, "unit_def": m_def})
+	else:
+		_has_any_thrown = int(unit_def.get("thrown_ammo", 0)) > 0 and float(unit_def.get("thrown_range", 0.0)) > 4.0
+		_has_any_ranged = int(unit_def.get("ammo", 0)) > 0
+		_has_any_pike = float(unit_def.get("anti_cavalry_mult", 1.0)) >= 1.5
+		morale_sum = float(unit_def.get("morale_base", 75.0)) * float(maxi(1, p_count))
+
+	var total_n: int = soldier_specs.size() if is_mixed else p_count
 	var def_cols: int = int(formation_def.get("default_columns", 8))
-	columns = 1 if is_hero_squad else clampi(def_cols, 2, maxi(2, p_count))
-	morale = clampf(float(unit_def.get("morale_base", 75.0)) + (10.0 if is_commander_squad else 0.0), 20.0, 100.0)
+	columns = 1 if is_hero_squad else clampi(def_cols, 2, maxi(2, total_n))
+	var avg_morale_base: float = morale_sum / float(maxi(1, total_n))
+	morale = clampf(avg_morale_base + (10.0 if is_commander_squad else 0.0), 20.0, 100.0)
 	morale_max = 100.0
-	initial_count = p_count
+	initial_count = total_n
 	soldiers.clear()
 
-	var is_unit_mounted: bool = bool(unit_def.get("mounted", false))
-	var slots: Array[Vector2] = compute_formation_slots(target_pos, target_facing, columns, formation_def, p_count)
-	var base_hp: float = float(unit_def.get("hp", 100.0))
-	var base_ammo: int = int(unit_def.get("ammo", 0))
-	var base_thrown: int = int(unit_def.get("thrown_ammo", 0))
+	var slots: Array[Vector2] = compute_formation_slots(target_pos, target_facing, columns, formation_def, total_n)
 	var next_id: int = start_soldier_id
 
-	for i in range(p_count):
+	for i in range(total_n):
+		var s_uid: String = String(soldier_specs[i]["unit_id"]) if is_mixed else unit_id
+		var s_def: Dictionary = (soldier_specs[i]["unit_def"] as Dictionary) if is_mixed else unit_def
+		var s_mounted: bool = bool(s_def.get("mounted", false))
+		var s_base_hp: float = float(s_def.get("hp", 100.0))
+		var s_ammo: int = int(s_def.get("ammo", 0))
+		var s_thrown: int = int(s_def.get("thrown_ammo", 0))
 		var s: SoldierSim = SoldierSim.new()
 		s.id = next_id
 		next_id += 1
 		s.squad_id = id
 		s.team = team
 		s.slot_index = i
+		s.unit_id = s_uid
+		s.unit_def = s_def
 		s.is_commander = is_commander_squad and (i == 0)
 		s.is_hero = is_hero_squad
-		s.mounted = is_unit_mounted
-		s.max_hp = base_hp if is_hero_squad else (base_hp * (1.8 if s.is_commander else 1.0))
+		s.mounted = s_mounted
+		s.max_hp = s_base_hp if is_hero_squad else (s_base_hp * (1.8 if s.is_commander else 1.0))
 		s.hp = maxf(1.0, s.max_hp * clampf(start_hp_ratio, 0.10, 1.0)) if is_hero_squad else s.max_hp
 		s.stamina = 100.0
 		s.recent_fire_timer = 0.0
-		s.ammo = base_ammo
-		s.thrown_ammo = base_thrown
+		s.ammo = s_ammo
+		s.thrown_ammo = s_thrown
 		s.pos = slots[i] if i < slots.size() else target_pos
 		s.target_slot = s.pos
 		s.facing = target_facing
 		s.anim_phase = rng.randf_range(0.0, TAU)
 		s.attack_timer = rng.randf_range(0.0, 0.45)
-		s.thrown_timer = s.attack_timer if (base_thrown > 0 and base_ammo > 0) else (rng.randf_range(0.0, 0.45) if base_thrown > 0 else 0.0)
+		s.thrown_timer = s.attack_timer if (s_thrown > 0 and s_ammo > 0) else (rng.randf_range(0.0, 0.45) if s_thrown > 0 else 0.0)
 		s.death_fall_dir = 1.0 if rng.randf() >= 0.5 else -1.0
 		soldiers.append(s)
 
 	refresh_cache()
 	return next_id
+
+
+static func _mixed_rank_priority(udef: Dictionary) -> int:
+	if int(udef.get("ammo", 0)) > 0:
+		return 3
+	if float(udef.get("shield_block_front", 0.0)) >= 0.35:
+		return 0
+	if float(udef.get("anti_cavalry_mult", 1.0)) >= 1.5:
+		return 1
+	return 2
+
+
+func get_display_name_zh() -> String:
+	var base_name: String = String(unit_def.get("name_zh", unit_id))
+	if is_mixed and composition.size() >= 2:
+		return "%s 等混编" % base_name
+	return base_name
+
+
+func get_composition_tooltip_zh() -> String:
+	if not is_mixed or composition.size() < 2:
+		return String(unit_def.get("name_zh", unit_id))
+	var alive_by_uid: Dictionary = {}
+	for s in soldiers:
+		if s.alive and not s.exited_map:
+			alive_by_uid[s.unit_id] = int(alive_by_uid.get(s.unit_id, 0)) + 1
+	var parts: PackedStringArray = PackedStringArray()
+	for m in composition:
+		var m_uid: String = String(m.get("unit_id", ""))
+		var m_def: Dictionary = m.get("unit_def", {}) as Dictionary
+		var m_name: String = String(m_def.get("name_zh", m_uid))
+		var m_init: int = int(m.get("count", 0))
+		var m_alive: int = int(alive_by_uid.get(m_uid, 0))
+		parts.append("%s %d/%d" % [m_name, m_alive, m_init])
+	return "混编编队：\n" + "\n".join(parts)
 
 
 func set_formation(new_form_id: String, new_form_def: Dictionary, preserve_columns: bool = false) -> void:
@@ -623,7 +717,15 @@ func has_ammo() -> bool:
 
 
 func get_max_ammo() -> int:
-	return int(unit_def.get("ammo", 0)) if is_ranged() else 0
+	if not is_ranged():
+		return 0
+	if is_mixed:
+		var best_a: int = 0
+		for m in composition:
+			var m_def: Dictionary = m.get("unit_def", {}) as Dictionary
+			best_a = maxi(best_a, int(m_def.get("ammo", 0)))
+		return best_a if best_a > 0 else int(unit_def.get("ammo", 0))
+	return int(unit_def.get("ammo", 0))
 
 
 func get_average_ammo() -> float:
@@ -633,17 +735,28 @@ func get_average_ammo() -> float:
 	var count: int = 0
 	for s in soldiers:
 		if s.is_active():
+			if is_mixed and int(s.unit_def.get("ammo", 0)) <= 0:
+				continue
 			total_ammo += s.ammo
 			count += 1
 	return float(total_ammo) / float(count) if count > 0 else 0.0
 
 
 func has_thrown_weapon() -> bool:
-	return int(unit_def.get("thrown_ammo", 0)) > 0 and float(unit_def.get("thrown_range", 0.0)) > 4.0
+	return _has_any_thrown or (int(unit_def.get("thrown_ammo", 0)) > 0 and float(unit_def.get("thrown_range", 0.0)) > 4.0)
 
 
 func get_thrown_weapon_kind() -> String:
-	return String(unit_def.get("thrown_weapon", ""))
+	var primary_kind: String = String(unit_def.get("thrown_weapon", ""))
+	if not primary_kind.is_empty():
+		return primary_kind
+	if is_mixed:
+		for m in composition:
+			var m_def: Dictionary = m.get("unit_def", {}) as Dictionary
+			var mk: String = String(m_def.get("thrown_weapon", ""))
+			if not mk.is_empty():
+				return mk
+	return ""
 
 
 func has_thrown_ammo() -> bool:
@@ -656,7 +769,15 @@ func has_thrown_ammo() -> bool:
 
 
 func get_max_thrown_ammo() -> int:
-	return int(unit_def.get("thrown_ammo", 0)) if has_thrown_weapon() else 0
+	if not has_thrown_weapon():
+		return 0
+	if is_mixed:
+		var best_t: int = 0
+		for m in composition:
+			var m_def: Dictionary = m.get("unit_def", {}) as Dictionary
+			best_t = maxi(best_t, int(m_def.get("thrown_ammo", 0)))
+		return best_t if best_t > 0 else int(unit_def.get("thrown_ammo", 0))
+	return int(unit_def.get("thrown_ammo", 0))
 
 
 func get_average_thrown_ammo() -> float:
@@ -666,9 +787,101 @@ func get_average_thrown_ammo() -> float:
 	var count: int = 0
 	for s in soldiers:
 		if s.is_active():
+			if is_mixed and int(s.unit_def.get("thrown_ammo", 0)) <= 0:
+				continue
 			total_t += s.thrown_ammo
 			count += 1
 	return float(total_t) / float(count) if count > 0 else 0.0
+
+
+func get_effective_anti_cavalry() -> float:
+	## Returns squad-level anti-cavalry multiplier. For mixed squads with a meaningful pike
+	## contingent (>= 25% of fighting men), exposes their anti-cav brace strength to AI;
+	## smaller token counts only contribute proportionally so 1 pikeman cannot cheese AI.
+	if not is_mixed:
+		return float(unit_def.get("anti_cavalry_mult", 1.0))
+	var active_n: int = 0
+	var pike_n: int = 0
+	var pike_sum: float = 0.0
+	var total_sum: float = 0.0
+	for s in soldiers:
+		if not s.is_active():
+			continue
+		var ac: float = float(s.unit_def.get("anti_cavalry_mult", 1.0))
+		active_n += 1
+		total_sum += ac
+		if ac >= 1.5:
+			pike_n += 1
+			pike_sum += ac
+	if active_n <= 0:
+		return float(unit_def.get("anti_cavalry_mult", 1.0))
+	if float(pike_n) / float(active_n) >= 0.25:
+		return pike_sum / float(pike_n)
+	return total_sum / float(active_n)
+
+
+func get_effective_shield_block() -> float:
+	## Returns effective frontal shield block. Shieldmen auto-deploy to front ranks in mixed
+	## formations, so a >= 30% shield contingent grants front-weighted cover to AI evaluation.
+	if not is_mixed:
+		return float(unit_def.get("shield_block_front", 0.0))
+	var active_n: int = 0
+	var shield_n: int = 0
+	var shield_sum: float = 0.0
+	var total_sum: float = 0.0
+	for s in soldiers:
+		if not s.is_active():
+			continue
+		var sb: float = float(s.unit_def.get("shield_block_front", 0.0))
+		active_n += 1
+		total_sum += sb
+		if sb >= 0.35:
+			shield_n += 1
+			shield_sum += sb
+	if active_n <= 0:
+		return float(unit_def.get("shield_block_front", 0.0))
+	var avg_all: float = total_sum / float(active_n)
+	if float(shield_n) / float(active_n) >= 0.30:
+		var avg_sh: float = shield_sum / float(shield_n)
+		return avg_sh * 0.60 + avg_all * 0.40
+	return avg_all
+
+
+func get_effective_armor() -> float:
+	if not is_mixed:
+		return float(unit_def.get("armor", 20.0))
+	var active_n: int = 0
+	var armor_sum: float = 0.0
+	for s in soldiers:
+		if not s.is_active():
+			continue
+		active_n += 1
+		armor_sum += float(s.unit_def.get("armor", 20.0))
+	return (armor_sum / float(active_n)) if active_n > 0 else float(unit_def.get("armor", 20.0))
+
+
+func get_effective_morale_base() -> float:
+	if not is_mixed:
+		return float(unit_def.get("morale_base", 75.0))
+	var active_n: int = 0
+	var mor_sum: float = 0.0
+	for s in soldiers:
+		if not s.is_active():
+			continue
+		active_n += 1
+		mor_sum += float(s.unit_def.get("morale_base", 75.0))
+	return (mor_sum / float(active_n)) if active_n > 0 else float(unit_def.get("morale_base", 75.0))
+
+
+func get_effective_thrown_range() -> float:
+	if not is_mixed:
+		return float(unit_def.get("thrown_range", 18.0))
+	var best_r: float = 0.0
+	for m in composition:
+		var m_def: Dictionary = m.get("unit_def", {}) as Dictionary
+		if int(m_def.get("thrown_ammo", 0)) > 0:
+			best_r = maxf(best_r, float(m_def.get("thrown_range", 18.0)))
+	return best_r if best_r > 0.0 else float(unit_def.get("thrown_range", 18.0))
 
 
 func is_braced() -> bool:
@@ -681,7 +894,7 @@ func is_braced() -> bool:
 	var anti_cav: float = float(unit_def.get("anti_cavalry_mult", 1.0))
 	if order == Order.HOLD or formation_id == "shield_wall":
 		return true
-	if anti_cav >= 1.5 and (engaged_in_melee or cached_centroid.distance_to(target_pos) < 5.5):
+	if (anti_cav >= 1.5 or _has_any_pike) and (engaged_in_melee or cached_centroid.distance_to(target_pos) < 5.5):
 		return true
 	return false
 

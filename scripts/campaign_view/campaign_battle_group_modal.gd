@@ -25,6 +25,7 @@ var _bandit: CampaignParty = null
 var _overworld_battle: OverworldBattle = null
 var _unit_textures: Dictionary = {}
 var _groups: Array[Dictionary] = []
+var _selected_group_idx: int = -1
 var _deployed_hero_ids: Array[String] = []
 var _commander_hero_id: String = ""
 var _max_squads: int = 6
@@ -265,10 +266,21 @@ func _build_ui() -> void:
 	tool_hb.alignment = BoxContainer.ALIGNMENT_END
 	_detail_box.add_child(tool_hb)
 
-	var btn_smart: Button = UITheme.make_button("智能自动编组", Vector2(138.0, 32.0), 12)
+	var btn_role_mix: Button = UITheme.make_button("按兵种混编", Vector2(118.0, 32.0), 12)
+	btn_role_mix.tooltip_text = "按步兵 / 远程 / 骑兵 / 弓骑自动合并不同种类兵种为多兵种混编方阵"
+	btn_role_mix.pressed.connect(func() -> void:
+		if _campaign != null and _campaign.player != null:
+			_groups = _campaign.player.build_role_mixed_battle_groups(_campaign.registry, _max_squads)
+			_selected_group_idx = 0 if not _groups.is_empty() else -1
+			_refresh()
+	)
+	tool_hb.add_child(btn_role_mix)
+
+	var btn_smart: Button = UITheme.make_button("智能自动编组", Vector2(128.0, 32.0), 12)
 	btn_smart.pressed.connect(func() -> void:
 		if _campaign != null and _campaign.player != null:
 			_groups = _campaign.player.build_default_battle_groups(_campaign.registry, _max_squads)
+			_selected_group_idx = 0 if not _groups.is_empty() else -1
 			_refresh()
 	)
 	tool_hb.add_child(btn_smart)
@@ -276,6 +288,7 @@ func _build_ui() -> void:
 	var btn_clear: Button = UITheme.make_button("清空编组", Vector2(92.0, 32.0), 12)
 	btn_clear.pressed.connect(func() -> void:
 		_groups.clear()
+		_selected_group_idx = -1
 		_refresh()
 	)
 	tool_hb.add_child(btn_clear)
@@ -365,8 +378,8 @@ func _build_ui() -> void:
 	footer.add_child(_btn_auto)
 
 	_btn_fight = UITheme.make_button("亲自指挥 · 进入 3D 战场！", Vector2(265.0, 46.0), 16)
+	UITheme.apply_button_plaque(_btn_fight, Color(0.56, 0.36, 0.14, 1.0))
 	_btn_fight.add_theme_color_override("font_color", UITheme.GOLD)
-	_btn_fight.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color(0.32, 0.24, 0.12, 0.96), UITheme.GOLD, 2, 5, 10.0, 6.0))
 	_btn_fight.pressed.connect(func() -> void:
 		if not _groups.is_empty() or not _deployed_hero_ids.is_empty():
 			if _overworld_battle != null:
@@ -386,6 +399,10 @@ func _refresh() -> void:
 	var reg: DataRegistry = _campaign.registry
 
 	_groups = p.validate_battle_groups(_groups, reg, _max_squads)
+	if _groups.is_empty():
+		_selected_group_idx = -1
+	else:
+		_selected_group_idx = clampi(_selected_group_idx, 0, _groups.size() - 1)
 	var h_val: Dictionary = p.validate_deployed_heroes(_deployed_hero_ids, _commander_hero_id, _max_heroes)
 	_deployed_hero_ids = (h_val["hero_ids"] as Array[String]).duplicate()
 	_commander_hero_id = String(h_val.get("commander_id", ""))
@@ -495,7 +512,7 @@ func _refresh() -> void:
 	if _lbl_groups_header != null:
 		var hk_start: int = _deployed_hero_ids.size() + 1
 		var hk_end: int = _deployed_hero_ids.size() + _max_squads
-		_lbl_groups_header.text = "常规部曲编组（快捷键 [%d]~[%d] · 组上限 %d 队 · 主帅由英雄担任）" % [hk_start, hk_end, _max_squads]
+		_lbl_groups_header.text = "常规部曲编组（[%d]~[%d] · 上限 %d 队 · 点选编组可从左侧「+并入」自由混编）" % [hk_start, hk_end, _max_squads]
 
 	# Populate Hero Deployment Strip
 	if _lbl_heroes_header != null:
@@ -523,14 +540,15 @@ func _refresh() -> void:
 		"临近河谷渡口" if bool(feat.get("has_river", false)) else "开阔地形",
 	]
 
-	# Compute assigned counts per unit_id
+	# Compute assigned counts per unit_id (across both single-unit and mixed squads)
 	var assigned: Dictionary = {}
 	var deployed_total: int = 0
 	for g in _groups:
-		var uid: String = String(g["unit_id"])
-		var cnt: int = int(g["count"])
-		assigned[uid] = int(assigned.get(uid, 0)) + cnt
-		deployed_total += cnt
+		for m in CampaignParty.get_group_members(g):
+			var m_uid: String = String(m["unit_id"])
+			var m_cnt: int = int(m["count"])
+			assigned[m_uid] = int(assigned.get(m_uid, 0)) + m_cnt
+			deployed_total += m_cnt
 
 	var total_ready: int = p.get_ready_troops()
 	var reserve_n: int = maxi(0, total_ready - deployed_total)
@@ -566,14 +584,11 @@ func _refresh() -> void:
 
 	# Populate Right Configured Squads
 	if _groups.is_empty():
-		_groups_vbox.add_child(UITheme.make_label("尚未配置出战编组：请从左侧点击「+新建组」或点击上方「智能自动编组」。", 13, UITheme.TEXT_DIM))
+		_groups_vbox.add_child(UITheme.make_label("尚未配置出战编组：请从左侧点击「+新建组」、或点击上方「按兵种混编」/「智能自动编组」。", 13, UITheme.TEXT_DIM))
 	else:
 		for i in range(_groups.size()):
 			var g: Dictionary = _groups[i]
-			var uid: String = String(g["unit_id"])
-			var ready: int = p.get_ready_count_for(uid)
-			var free_n: int = maxi(0, ready - int(assigned.get(uid, 0)))
-			_add_group_row(i, g, free_n)
+			_add_group_row(i, g, assigned)
 
 
 func _set_odds(ours: float, theirs: float, ours_label: String) -> void:
@@ -666,37 +681,62 @@ func _add_pool_row(uid: String, ready: int, free_n: int, wounded: int) -> void:
 		)
 		hb.add_child(btn_half)
 
-	# If there's an existing squad of same unit_id and free_n > 0, offer quick merge
-	var existing_idx: int = _find_first_group_of_unit(uid)
-	if existing_idx >= 0 and free_n > 0:
-		var btn_merge: Button = UITheme.make_button("+并入", Vector2(54.0, 30.0), 12)
+	# Allow merging free troops into the currently selected squad (supports free multi-unit mixing!)
+	if not _groups.is_empty() and free_n > 0:
+		var tgt_idx: int = clampi(_selected_group_idx, 0, _groups.size() - 1)
+		var tgt_hk: int = _deployed_hero_ids.size() + tgt_idx + 1
+		var hk_tag: String = "[%d]" % tgt_hk if tgt_hk <= 9 else "#%d" % tgt_hk
+		var btn_merge: Button = UITheme.make_button("+并入%s" % hk_tag, Vector2(72.0, 30.0), 11)
+		btn_merge.tooltip_text = "将剩余 %d 名 %s 并入当前选中的 %s 队（支持不同兵种自由混编）" % [
+			free_n, String(udef.get("name_zh", uid)), hk_tag
+		]
+		btn_merge.add_theme_color_override("font_color", UITheme.GOLD)
 		btn_merge.pressed.connect(func() -> void:
-			_groups[existing_idx]["count"] = int(_groups[existing_idx]["count"]) + free_n
-			_refresh()
+			_add_unit_to_group(tgt_idx, uid, free_n)
 		)
 		hb.add_child(btn_merge)
 
 
-func _add_group_row(idx: int, g: Dictionary, free_for_unit: int) -> void:
+func _add_group_row(idx: int, g: Dictionary, assigned: Dictionary) -> void:
 	var uid: String = String(g["unit_id"])
 	var cnt: int = int(g["count"])
 	var form_id: String = String(g.get("formation_id", "line"))
 	var udef: Dictionary = _campaign.registry.get_unit(uid)
+	var members: Array[Dictionary] = CampaignParty.get_group_members(g)
+	var is_mixed: bool = members.size() >= 2
+	var is_sel: bool = (idx == _selected_group_idx)
 
 	var row: PanelContainer = PanelContainer.new()
-	row.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_ROW, UITheme.BORDER_MUTED, 1, 5, 8.0, 6.0))
+	var border_col: Color = UITheme.GOLD if is_sel else UITheme.BORDER_MUTED
+	var bg_col: Color = UITheme.BG_ROW.lerp(Color(0.26, 0.22, 0.14, 0.96), 0.22) if is_sel else UITheme.BG_ROW
+	row.add_theme_stylebox_override("panel", UITheme.make_panel_style(bg_col, border_col, 2 if is_sel else 1, 5, 8.0, 6.0))
+	row.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton:
+			var mb: InputEventMouseButton = ev as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and _selected_group_idx != idx:
+				_selected_group_idx = idx
+				_refresh()
+	)
 	_groups_vbox.add_child(row)
+
+	var outer_vb: VBoxContainer = VBoxContainer.new()
+	outer_vb.add_theme_constant_override("separation", 5)
+	row.add_child(outer_vb)
 
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 6)
-	row.add_child(hb)
+	outer_vb.add_child(hb)
 
 	var hk_num: int = _deployed_hero_ids.size() + idx + 1
-	var hk_lbl: Label = UITheme.make_label(("[%d]" % hk_num) if hk_num <= 9 else ("#%d" % hk_num), 14, UITheme.GOLD if hk_num <= 9 else UITheme.TEXT_DIM)
-	hk_lbl.custom_minimum_size = Vector2(30.0, 0.0)
-	if hk_num > 9:
-		hk_lbl.tooltip_text = "第 %d 队（超出 1-9 数字快捷键，战场内请用鼠标点击兵牌或框选）" % hk_num
-	hb.add_child(hk_lbl)
+	var hk_text: String = ("[%d]" % hk_num) if hk_num <= 9 else ("#%d" % hk_num)
+	var btn_sel: Button = UITheme.make_button(hk_text, Vector2(36.0, 28.0), 12)
+	btn_sel.add_theme_color_override("font_color", UITheme.GOLD if is_sel else (UITheme.TEXT_MAIN if hk_num <= 9 else UITheme.TEXT_DIM))
+	btn_sel.tooltip_text = "点选为并入目标编组（左侧点「+并入%s」即可把其他兵种混编入本队）" % hk_text
+	btn_sel.pressed.connect(func() -> void:
+		_selected_group_idx = idx
+		_refresh()
+	)
+	hb.add_child(btn_sel)
 
 	var thumb: TextureRect = TextureRect.new()
 	thumb.custom_minimum_size = Vector2(36.0, 36.0)
@@ -706,40 +746,44 @@ func _add_group_row(idx: int, g: Dictionary, free_for_unit: int) -> void:
 		thumb.texture = _unit_textures[uid] as Texture2D
 	hb.add_child(thumb)
 
-	var name_lbl: Label = UITheme.make_label(String(udef.get("name_zh", uid)), 13, UITheme.TEXT_MAIN)
+	var title_txt: String = ("%s 等混编 (%d种·%d人)" % [String(udef.get("name_zh", uid)), members.size(), cnt]) if is_mixed else String(udef.get("name_zh", uid))
+	var name_lbl: Label = UITheme.make_label(title_txt, 13, Color(0.86, 0.94, 0.78) if is_mixed else UITheme.TEXT_MAIN)
 	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_lbl.clip_text = true
+	name_lbl.tooltip_text = title_txt
 	hb.add_child(name_lbl)
 
-	# Count adjusters (-5, -1, label, +1, +5, 满)
-	var btn_m5: Button = UITheme.make_button("-5", Vector2(30.0, 28.0), 11)
-	btn_m5.disabled = (cnt <= 1)
-	btn_m5.pressed.connect(func() -> void: _adjust_group_count(idx, -5))
-	hb.add_child(btn_m5)
+	if not is_mixed:
+		var ready_u: int = _campaign.player.get_ready_count_for(uid)
+		var free_for_unit: int = maxi(0, ready_u - int(assigned.get(uid, 0)))
+		var btn_m5: Button = UITheme.make_button("-5", Vector2(30.0, 28.0), 11)
+		btn_m5.disabled = (cnt <= 1)
+		btn_m5.pressed.connect(func() -> void: _adjust_member_count(idx, uid, -5))
+		hb.add_child(btn_m5)
 
-	var btn_m1: Button = UITheme.make_button("-", Vector2(26.0, 28.0), 12)
-	btn_m1.disabled = (cnt <= 1)
-	btn_m1.pressed.connect(func() -> void: _adjust_group_count(idx, -1))
-	hb.add_child(btn_m1)
+		var btn_m1: Button = UITheme.make_button("-", Vector2(26.0, 28.0), 12)
+		btn_m1.disabled = (cnt <= 1)
+		btn_m1.pressed.connect(func() -> void: _adjust_member_count(idx, uid, -1))
+		hb.add_child(btn_m1)
 
-	var cnt_lbl: Label = UITheme.make_label("%d人" % cnt, 13, UITheme.TEXT_MAIN)
-	cnt_lbl.custom_minimum_size = Vector2(44.0, 0.0)
-	cnt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hb.add_child(cnt_lbl)
+		var cnt_lbl: Label = UITheme.make_label("%d人" % cnt, 13, UITheme.TEXT_MAIN)
+		cnt_lbl.custom_minimum_size = Vector2(44.0, 0.0)
+		cnt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		hb.add_child(cnt_lbl)
 
-	var btn_p1: Button = UITheme.make_button("+", Vector2(26.0, 28.0), 12)
-	btn_p1.disabled = (free_for_unit <= 0)
-	btn_p1.pressed.connect(func() -> void: _adjust_group_count(idx, 1))
-	hb.add_child(btn_p1)
+		var btn_p1: Button = UITheme.make_button("+", Vector2(26.0, 28.0), 12)
+		btn_p1.disabled = (free_for_unit <= 0)
+		btn_p1.pressed.connect(func() -> void: _adjust_member_count(idx, uid, 1))
+		hb.add_child(btn_p1)
 
-	var btn_p5: Button = UITheme.make_button("+5", Vector2(30.0, 28.0), 11)
-	btn_p5.disabled = (free_for_unit <= 0)
-	btn_p5.pressed.connect(func() -> void: _adjust_group_count(idx, 5))
-	hb.add_child(btn_p5)
+		var btn_p5: Button = UITheme.make_button("+5", Vector2(30.0, 28.0), 11)
+		btn_p5.disabled = (free_for_unit <= 0)
+		btn_p5.pressed.connect(func() -> void: _adjust_member_count(idx, uid, 5))
+		hb.add_child(btn_p5)
 
 	# Formation OptionButton
 	var opt_form: OptionButton = OptionButton.new()
-	opt_form.custom_minimum_size = Vector2(74.0, 28.0)
+	opt_form.custom_minimum_size = Vector2(72.0, 28.0)
 	opt_form.focus_mode = Control.FOCUS_NONE
 	opt_form.add_theme_font_size_override("font_size", 12)
 	var sel_idx: int = 0
@@ -754,9 +798,18 @@ func _add_group_row(idx: int, g: Dictionary, free_for_unit: int) -> void:
 	)
 	hb.add_child(opt_form)
 
-	# Split 50/50 button for quick tactical wing splitting
-	var btn_split: Button = UITheme.make_button("拆分", Vector2(44.0, 28.0), 11)
-	btn_split.disabled = (cnt < 2 or _groups.size() >= _max_squads)
+	# Merge into previous squad button (lets player combine adjacent infantry squads in 1 click!)
+	if idx > 0:
+		var btn_merge_up: Button = UITheme.make_button("并↑", Vector2(36.0, 28.0), 11)
+		btn_merge_up.tooltip_text = "将本组合并入上一组，组成多兵种混编方阵"
+		btn_merge_up.add_theme_color_override("font_color", Color(0.76, 0.92, 0.72))
+		btn_merge_up.pressed.connect(func() -> void: _merge_group_into(idx - 1, idx))
+		hb.add_child(btn_merge_up)
+
+	# Split button: extracts last member on mixed squad, or 50/50 split on single-unit squad
+	var btn_split: Button = UITheme.make_button("拆出" if is_mixed else "拆分", Vector2(44.0, 28.0), 11)
+	btn_split.tooltip_text = "将最后一种兵种拆出为独立编组" if is_mixed else "将本组人数对半拆分为两队"
+	btn_split.disabled = ((not is_mixed and cnt < 2) or _groups.size() >= _max_squads)
 	btn_split.pressed.connect(func() -> void: _split_group(idx))
 	hb.add_child(btn_split)
 
@@ -768,6 +821,10 @@ func _add_group_row(idx: int, g: Dictionary, free_for_unit: int) -> void:
 			var tmp: Dictionary = _groups[idx - 1]
 			_groups[idx - 1] = _groups[idx]
 			_groups[idx] = tmp
+			if _selected_group_idx == idx:
+				_selected_group_idx = idx - 1
+			elif _selected_group_idx == idx - 1:
+				_selected_group_idx = idx
 			_refresh()
 	)
 	hb.add_child(btn_up)
@@ -779,6 +836,10 @@ func _add_group_row(idx: int, g: Dictionary, free_for_unit: int) -> void:
 			var tmp: Dictionary = _groups[idx + 1]
 			_groups[idx + 1] = _groups[idx]
 			_groups[idx] = tmp
+			if _selected_group_idx == idx:
+				_selected_group_idx = idx + 1
+			elif _selected_group_idx == idx + 1:
+				_selected_group_idx = idx
 			_refresh()
 	)
 	hb.add_child(btn_dn)
@@ -789,6 +850,70 @@ func _add_group_row(idx: int, g: Dictionary, free_for_unit: int) -> void:
 		_refresh()
 	)
 	hb.add_child(btn_del)
+
+	# Mixed-squad member breakdown sub-rows (individual +/-/remove per troop type)
+	if is_mixed:
+		var sub_box: VBoxContainer = VBoxContainer.new()
+		sub_box.add_theme_constant_override("separation", 3)
+		outer_vb.add_child(sub_box)
+		for m in members:
+			var m_uid: String = String(m["unit_id"])
+			var m_cnt: int = int(m["count"])
+			var m_def: Dictionary = _campaign.registry.get_unit(m_uid)
+			var m_role: String = String(UITheme.ROLE_LABELS_ZH.get(String(m_def.get("role", "")), "步兵"))
+			var m_ready: int = _campaign.player.get_ready_count_for(m_uid)
+			var m_free: int = maxi(0, m_ready - int(assigned.get(m_uid, 0)))
+
+			var sub_hb: HBoxContainer = HBoxContainer.new()
+			sub_hb.add_theme_constant_override("separation", 5)
+			sub_box.add_child(sub_hb)
+
+			var indent: Control = Control.new()
+			indent.custom_minimum_size = Vector2(24.0, 0.0)
+			sub_hb.add_child(indent)
+
+			var m_thumb: TextureRect = TextureRect.new()
+			m_thumb.custom_minimum_size = Vector2(24.0, 24.0)
+			m_thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			m_thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			if _unit_textures.has(m_uid):
+				m_thumb.texture = _unit_textures[m_uid] as Texture2D
+			sub_hb.add_child(m_thumb)
+
+			var m_lbl: Label = UITheme.make_label("T%d %s [%s]" % [int(m_def.get("tier", 1)), String(m_def.get("name_zh", m_uid)), m_role], 12, UITheme.TEXT_DIM.lerp(UITheme.TEXT_MAIN, 0.65))
+			m_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			m_lbl.clip_text = true
+			sub_hb.add_child(m_lbl)
+
+			var bm5: Button = UITheme.make_button("-5", Vector2(28.0, 24.0), 10)
+			bm5.disabled = (m_cnt <= 1)
+			bm5.pressed.connect(func() -> void: _adjust_member_count(idx, m_uid, -5))
+			sub_hb.add_child(bm5)
+
+			var bm1: Button = UITheme.make_button("-", Vector2(24.0, 24.0), 11)
+			bm1.disabled = (m_cnt <= 1)
+			bm1.pressed.connect(func() -> void: _adjust_member_count(idx, m_uid, -1))
+			sub_hb.add_child(bm1)
+
+			var mc_lbl: Label = UITheme.make_label("%d人" % m_cnt, 12, UITheme.TEXT_MAIN)
+			mc_lbl.custom_minimum_size = Vector2(40.0, 0.0)
+			mc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			sub_hb.add_child(mc_lbl)
+
+			var bp1: Button = UITheme.make_button("+", Vector2(24.0, 24.0), 11)
+			bp1.disabled = (m_free <= 0)
+			bp1.pressed.connect(func() -> void: _adjust_member_count(idx, m_uid, 1))
+			sub_hb.add_child(bp1)
+
+			var bp5: Button = UITheme.make_button("+5", Vector2(28.0, 24.0), 10)
+			bp5.disabled = (m_free <= 0)
+			bp5.pressed.connect(func() -> void: _adjust_member_count(idx, m_uid, 5))
+			sub_hb.add_child(bp5)
+
+			var brm: Button = UITheme.make_button("×", Vector2(24.0, 24.0), 11)
+			brm.tooltip_text = "将 %s 移回预备兵池" % String(m_def.get("name_zh", m_uid))
+			brm.pressed.connect(func() -> void: _remove_member_from_group(idx, m_uid))
+			sub_hb.add_child(brm)
 
 
 func _add_new_squad(uid: String, count: int) -> void:
@@ -801,31 +926,140 @@ func _add_new_squad(uid: String, count: int) -> void:
 		"formation_id": DataRegistry.default_formation_for(udef),
 		"is_commander": _groups.is_empty(),
 	})
+	_selected_group_idx = _groups.size() - 1
 	_refresh()
 
 
-func _adjust_group_count(idx: int, delta: int) -> void:
+func _add_unit_to_group(idx: int, uid: String, add_count: int) -> void:
+	if idx < 0 or idx >= _groups.size() or add_count <= 0:
+		return
+	var g: Dictionary = _groups[idx]
+	var members: Array[Dictionary] = CampaignParty.get_group_members(g)
+	var found: bool = false
+	for mi in range(members.size()):
+		if String(members[mi]["unit_id"]) == uid:
+			members[mi]["count"] = int(members[mi]["count"]) + add_count
+			found = true
+			break
+	if not found:
+		members.append({"unit_id": uid, "count": add_count})
+	_write_members_to_group(g, members)
+	_groups[idx] = g
+	_selected_group_idx = idx
+	_refresh()
+
+
+func _merge_group_into(dst_idx: int, src_idx: int) -> void:
+	if dst_idx < 0 or dst_idx >= _groups.size() or src_idx < 0 or src_idx >= _groups.size() or dst_idx == src_idx:
+		return
+	var dst_g: Dictionary = _groups[dst_idx]
+	var src_g: Dictionary = _groups[src_idx]
+	var members: Array[Dictionary] = CampaignParty.get_group_members(dst_g)
+	for sm in CampaignParty.get_group_members(src_g):
+		var s_uid: String = String(sm["unit_id"])
+		var s_cnt: int = int(sm["count"])
+		var found: bool = false
+		for mi in range(members.size()):
+			if String(members[mi]["unit_id"]) == s_uid:
+				members[mi]["count"] = int(members[mi]["count"]) + s_cnt
+				found = true
+				break
+		if not found:
+			members.append({"unit_id": s_uid, "count": s_cnt})
+	_write_members_to_group(dst_g, members)
+	_groups[dst_idx] = dst_g
+	_groups.remove_at(src_idx)
+	_selected_group_idx = dst_idx if src_idx > dst_idx else maxi(0, dst_idx - 1)
+	_refresh()
+
+
+func _remove_member_from_group(idx: int, m_uid: String) -> void:
+	if idx < 0 or idx >= _groups.size():
+		return
+	var g: Dictionary = _groups[idx]
+	var members: Array[Dictionary] = CampaignParty.get_group_members(g)
+	var next_m: Array[Dictionary] = []
+	for m in members:
+		if String(m["unit_id"]) != m_uid:
+			next_m.append(m)
+	if next_m.is_empty():
+		_groups.remove_at(idx)
+	else:
+		_write_members_to_group(g, next_m)
+		_groups[idx] = g
+	_refresh()
+
+
+func _adjust_member_count(idx: int, m_uid: String, delta: int) -> void:
 	if idx < 0 or idx >= _groups.size() or _campaign == null or _campaign.player == null:
 		return
-	var uid: String = String(_groups[idx]["unit_id"])
-	var cur: int = int(_groups[idx]["count"])
+	var g: Dictionary = _groups[idx]
+	var members: Array[Dictionary] = CampaignParty.get_group_members(g)
+	var target_mi: int = -1
+	for mi in range(members.size()):
+		if String(members[mi]["unit_id"]) == m_uid:
+			target_mi = mi
+			break
+	if target_mi < 0:
+		return
+	var cur: int = int(members[target_mi]["count"])
 	if delta > 0:
-		var total_ready: int = _campaign.player.get_ready_count_for(uid)
+		var total_ready: int = _campaign.player.get_ready_count_for(m_uid)
 		var total_used: int = 0
-		for g in _groups:
-			if String(g["unit_id"]) == uid:
-				total_used += int(g["count"])
+		for og in _groups:
+			for om in CampaignParty.get_group_members(og):
+				if String(om["unit_id"]) == m_uid:
+					total_used += int(om["count"])
 		var free_n: int = maxi(0, total_ready - total_used)
 		delta = mini(delta, free_n)
-	var next_c: int = maxi(1, cur + delta)
-	_groups[idx]["count"] = next_c
+	members[target_mi]["count"] = maxi(1, cur + delta)
+	_write_members_to_group(g, members)
+	_groups[idx] = g
 	_refresh()
+
+
+func _write_members_to_group(g: Dictionary, members: Array[Dictionary]) -> void:
+	var total_c: int = 0
+	var dom_uid: String = ""
+	var dom_cnt: int = -1
+	var dom_tier: int = -1
+	for m in members:
+		var mu: String = String(m["unit_id"])
+		var mc: int = int(m["count"])
+		total_c += mc
+		var mt: int = int(_campaign.registry.get_unit(mu).get("tier", 1)) if _campaign != null else 1
+		if mc > dom_cnt or (mc == dom_cnt and mt > dom_tier):
+			dom_cnt = mc
+			dom_tier = mt
+			dom_uid = mu
+	g["unit_id"] = dom_uid
+	g["count"] = total_c
+	if members.size() >= 2:
+		g["composition"] = members
+	else:
+		g.erase("composition")
 
 
 func _split_group(idx: int) -> void:
 	if idx < 0 or idx >= _groups.size() or _groups.size() >= _max_squads:
 		return
 	var orig: Dictionary = _groups[idx]
+	var members: Array[Dictionary] = CampaignParty.get_group_members(orig)
+	if members.size() >= 2:
+		var extracted: Dictionary = members.pop_back()
+		_write_members_to_group(orig, members)
+		_groups[idx] = orig
+		var ex_uid: String = String(extracted["unit_id"])
+		var ex_def: Dictionary = _campaign.registry.get_unit(ex_uid)
+		_groups.insert(idx + 1, {
+			"unit_id": ex_uid,
+			"count": int(extracted["count"]),
+			"formation_id": DataRegistry.default_formation_for(ex_def),
+			"is_commander": false,
+		})
+		_selected_group_idx = idx + 1
+		_refresh()
+		return
 	var cur: int = int(orig.get("count", 0))
 	if cur < 2:
 		return
@@ -923,11 +1157,12 @@ func _compute_heroes_strength(hero_ids: Array[String], p: CampaignParty) -> floa
 func _compute_groups_strength(groups: Array[Dictionary], reg: DataRegistry) -> float:
 	var total: float = 0.0
 	for g in groups:
-		var cnt: int = int(g.get("count", 0))
-		if cnt <= 0:
-			continue
-		var udef: Dictionary = reg.get_unit(String(g.get("unit_id", "")))
-		total += DataRegistry.estimate_troop_strength(udef, cnt)
+		for m in CampaignParty.get_group_members(g):
+			var cnt: int = int(m.get("count", 0))
+			if cnt <= 0:
+				continue
+			var udef: Dictionary = reg.get_unit(String(m.get("unit_id", "")))
+			total += DataRegistry.estimate_troop_strength(udef, cnt)
 	return total
 
 
