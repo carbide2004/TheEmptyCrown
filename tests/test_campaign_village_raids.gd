@@ -15,6 +15,10 @@ func _initialize() -> void:
 	_test_player_defense(true)
 	_fixture()
 	_test_player_defense(false)
+	_fixture()
+	_test_interrupted_raid()
+	_fixture()
+	_test_peace_and_capture_cancel_raids()
 	print("Campaign village raids: %d failures" % _failures)
 	quit(int(_failures > 0))
 
@@ -93,6 +97,39 @@ func _test_player_defense(player_won: bool) -> void:
 	_world.apply_battle_result(result)
 	_check(not _world.village_raids.is_under_raid(_village.id) and _world.is_settlement_raided(_village) != player_won,
 		"Defense %s resolves the raid and updates the village" % ("victory" if player_won else "defeat"))
+
+
+func _test_interrupted_raid() -> void:
+	_start()
+	_world.player.pos = _village.pos
+	_world.village_raids.offer_nearby(_world)
+	_world.player.add_troops("aurelia_knight", 300)
+	var response: Dictionary = _world.lord_relations.challenge(_world, _raider.id)
+	_check(bool(response["ok"]) and not bool(response["fight"]) and not _world.village_raids.has_mission(_raider.id)
+		and _world.pending_encounter_bandit_id.is_empty(), "A challenge that forces retreat clears the raid and its pending encounter")
+	_world.campaign_hours += float(_world.rules["village_raids"]["raid_hours"]) + 1.0
+	_world.village_raids.step_lord(_world, _raider, 0.1)
+	_check(not _world.is_settlement_raided(_village), "A repelled raider cannot burn the village from a distance")
+
+
+func _test_peace_and_capture_cancel_raids() -> void:
+	_start()
+	_world.player.pos = _village.pos
+	_world.village_raids.offer_nearby(_world)
+	var terms: Dictionary = _world.diplomacy.make_peace(RAIDERS, DEFENDERS, _world.get_current_day())
+	_world.announce_peace(RAIDERS, DEFENDERS, terms)
+	_check(not _world.village_raids.has_mission(_raider.id) and _world.pending_encounter_bandit_id.is_empty(),
+		"A truce immediately removes both the raid and its defense encounter")
+
+	_fixture()
+	_start()
+	_world.player.pos = _village.pos
+	_world.village_raids.offer_nearby(_world)
+	var parent: CampaignSettlement = _world.get_settlement(_village.bound_to)
+	_world.diplomacy.declare_war(RAIDERS, "frostmarch", _world.get_current_day(), "另有交战")
+	var capture: Dictionary = _world.transfer_settlement(parent.id, "frostmarch")
+	_check(bool(capture["ok"]) and _village.faction_id == "frostmarch" and not _world.village_raids.has_mission(_raider.id)
+		and _world.pending_encounter_bandit_id.is_empty(), "A border raid expires when its village changes hands, even if both owners are enemies")
 
 
 func _check(ok: bool, label: String) -> void:

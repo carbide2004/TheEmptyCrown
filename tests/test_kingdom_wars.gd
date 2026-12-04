@@ -35,6 +35,7 @@ func _run() -> void:
 	_test_village_raid()
 	_test_join_side_choice()
 	_test_side_quests()
+	_test_stale_quests()
 	_test_main_story()
 	_test_save_round_trip()
 	_test_tutorial_has_no_wars()
@@ -397,6 +398,38 @@ func _test_side_quests() -> void:
 		if t2.begins_with("war_"):
 			gate_ok = false
 	_check("War quests are not offered to a free company", gate_ok)
+
+
+func _test_stale_quests() -> void:
+	var cw: CampaignWorld = _new_world(7014)
+	var quests: CampaignQuests = cw.quests
+	var giver: CampaignSettlement = cw.get_kingdom_capital("aurelia")
+	var day: int = cw.get_current_day()
+	var delivery: Dictionary = quests._build_quest(cw, "deliver_goods", giver, day)
+	quests.offers[giver.id] = delivery
+	var accepted: Dictionary = quests.accept(cw, giver.id, day)
+	_check("Delivery is accepted before conquest", bool(accepted["ok"]))
+	cw.player.add_item(String(delivery["item_id"]), int(delivery["qty"]))
+	quests.offers[giver.id] = delivery.duplicate(true)
+	var captured: Dictionary = cw.transfer_settlement(giver.id, "frostmarch")
+	_check("Conquest immediately removes stale quest and offer", bool(captured["ok"])
+		and quests.get_active(String(delivery["id"])).is_empty() and not quests.offers.has(giver.id))
+	_check("Conquered town cannot accept the former owner's delivery", not bool(quests.check_turn_in(cw, delivery, giver.id)["ok"])
+		and cw.player.get_item_count(String(delivery["item_id"])) >= int(delivery["qty"]))
+
+	cw.diplomacy.set_status("vassal", "aurelia", day)
+	cw.diplomacy.declare_war("aurelia", "greystone", day, "测试委托")
+	var fort: CampaignSettlement = cw.get_settlement("aurelia_keep_1")
+	var other: CampaignSettlement = cw.get_settlement("aurelia_keep_2")
+	quests.offers[fort.id] = quests._build_quest(cw, "war_raid", fort, day)
+	quests.offers[fort.id]["enemy_faction_id"] = "greystone"
+	var order: Dictionary = quests.accept(cw, fort.id, day)
+	quests.offers[other.id] = quests._build_quest(cw, "war_hunt_lord", other, day)
+	quests.offers[other.id]["enemy_faction_id"] = "greystone"
+	var terms: Dictionary = cw.diplomacy.make_peace("aurelia", "greystone", day)
+	cw.announce_peace("aurelia", "greystone", terms)
+	_check("Peace cancels accepted raid missions and offered hunt missions", bool(order["ok"]) and quests.active.is_empty()
+		and not quests.offers.has(other.id) and String(quests.history.back()["result"]) == "lapsed")
 
 
 func _test_main_story() -> void:

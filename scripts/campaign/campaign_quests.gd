@@ -108,7 +108,7 @@ func _generate_offer(world: CampaignWorld, s: CampaignSettlement, day: int) -> D
 		if bool(t.get("requires_liege", false)):
 			if dip.player_liege != s.faction_id or dip.get_enemies(s.faction_id).is_empty():
 				continue
-		if dip.is_kingdom(s.faction_id) and dip.is_faction_hostile_to_player(s.faction_id, world.get_faction_relation(s.faction_id)):
+		if world.is_faction_hostile_to_player(s.faction_id):
 			continue
 		eligible.append(String(t_id))
 	if eligible.is_empty():
@@ -223,8 +223,9 @@ func accept(world: CampaignWorld, settlement_id: String, day: int) -> Dictionary
 	var q: Dictionary = get_offer(settlement_id)
 	if q.is_empty():
 		return {"ok": false, "reason": "这里暂时没有委托"}
-	if world.is_faction_hostile_to_player(String(q.get("giver_faction_id", ""))):
-		return {"ok": false, "reason": "敌对势力不会把委托交给你"}
+	if not _quest_is_valid(world, q):
+		offers.erase(settlement_id)
+		return {"ok": false, "reason": "局势有变，这项委托已失效"}
 	if active.size() >= int(rules().get("max_active", 3)):
 		return {"ok": false, "reason": "同时最多接取 %d 个委托" % int(rules().get("max_active", 3))}
 	q = q.duplicate(true)
@@ -254,6 +255,9 @@ func check_turn_in(world: CampaignWorld, q: Dictionary, settlement_id: String) -
 	## Delivery-style quests are handed in at the giver settlement. Returns {"ok", "reason"}.
 	if String(q.get("target_settlement_id", "")) != settlement_id:
 		return {"ok": false, "reason": "需要回到 %s 交付" % _settlement_name(world, String(q.get("target_settlement_id", "")))}
+	var site: CampaignSettlement = world.get_settlement(settlement_id)
+	if site == null or site.faction_id != String(q.get("giver_faction_id", "")) or world.is_faction_hostile_to_player(site.faction_id):
+		return {"ok": false, "reason": "原委托方已离开此地，或与你处于敌对状态"}
 	var p: CampaignParty = world.player
 	match String(q.get("type", "")):
 		"deliver_goods", "village_supplies":
@@ -319,7 +323,7 @@ func _finish(world: CampaignWorld, q: Dictionary, result: String, day: int) -> D
 			world.change_faction_relation(fid, -pen)
 		world._log_event("委托失败「%s」：期限已过，关系 -%d。" % [title, pen], "warn")
 	elif result == "lapsed":
-		world._log_event("相关王国已灭亡，委托「%s」作废。" % title, "info")
+		world._log_event("局势有变，委托「%s」作废。" % title, "info")
 	else:
 		world._log_event("放弃了委托「%s」。" % title, "info")
 	if not String(q.get("party_id", "")).is_empty() and result != "done":
@@ -379,6 +383,25 @@ static func _remove_prisoners(p: CampaignParty, count: int) -> void:
 # Progress hooks (called by CampaignWorld)
 # ---------------------------------------------------------------------------
 
+func cancel_invalid(world: CampaignWorld, day: int) -> void:
+	for sid: String in offers.keys():
+		if not _quest_is_valid(world, offers[sid] as Dictionary):
+			offers.erase(sid)
+	for q: Dictionary in active.duplicate():
+		if not _quest_is_valid(world, q):
+			_finish(world, q, "lapsed", day)
+
+
+func _quest_is_valid(world: CampaignWorld, quest: Dictionary) -> bool:
+	var giver: String = String(quest.get("giver_faction_id", ""))
+	var site: CampaignSettlement = world.get_settlement(String(quest.get("giver_settlement_id", quest.get("target_settlement_id", ""))))
+	if site == null or site.faction_id != giver or world.is_faction_hostile_to_player(giver):
+		return false
+	if String(quest.get("type", "")) in ["war_raid", "war_hunt_lord"]:
+		return world.diplomacy.player_liege == giver and world.diplomacy.is_at_war(giver, String(quest.get("enemy_faction_id", "")))
+	return true
+
+
 func on_kingdom_extinct(world: CampaignWorld, fid: String, day: int) -> void:
 	for sid: String in offers.keys():
 		if _references_kingdom(offers[sid] as Dictionary, fid):
@@ -413,6 +436,9 @@ func on_village_raided(world: CampaignWorld, village_faction: String, day: int) 
 
 
 func _bump(world: CampaignWorld, q: Dictionary, day: int) -> void:
+	if not _quest_is_valid(world, q):
+		_finish(world, q, "lapsed", day)
+		return
 	q["progress"] = int(q.get("progress", 0)) + 1
 	if int(q["progress"]) >= int(q.get("qty", 1)):
 		_finish(world, q, "done", day)
@@ -426,6 +452,7 @@ func on_settlement_entered(world: CampaignWorld, settlement_id: String, day: int
 
 
 func daily_tick(world: CampaignWorld, day: int) -> void:
+	cancel_invalid(world, day)
 	for q in active.duplicate():
 		if day > int(q.get("deadline_day", day)):
 			_finish(world, q, "failed", day)
@@ -495,7 +522,7 @@ func advance_main(world: CampaignWorld, day: int) -> void:
 
 func can_present_letter_at(world: CampaignWorld, s: CampaignSettlement) -> bool:
 	return _current_stage_kind() == "present" and bool(main_flags.get("letter", false)) \
-		and s != null and s.kind == "town" and world.diplomacy.is_kingdom(s.faction_id) \
+		and s != null and s.kind == "town" and s.faction_id != CampaignCrown.REALM_ID and world.diplomacy.is_kingdom(s.faction_id) \
 		and world.get_kingdom_capital(s.faction_id) == s
 
 

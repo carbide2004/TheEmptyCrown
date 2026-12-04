@@ -12,13 +12,23 @@ func reset() -> void:
 func restore_missions(world: CampaignWorld) -> void:
 	reset()
 	for siege in world.sieges.active_sieges():
+		var attackers: Array = siege["attacker_party_ids"] as Array
+		if not attackers.is_empty() and String(attackers[0]) == world.player.id:
+			# Player army movement is owned by CampaignArmies. Let the AI assign fresh defenders on its next tick.
+			siege["relief_candidate_id"] = ""
+			siege["defend_party_id"] = ""
+			continue
 		remember_operation(siege)
+	for lord in world.lords:
+		if not has_mission(lord.id):
+			release_lord(world, lord.id)
 
 
 func remember_operation(siege: Dictionary) -> void:
 	var id: String = String(siege["id"])
 	for pid: String in (siege["attacker_party_ids"] as Array):
-		_mission_by_lord[pid] = id
+		if pid != "player":
+			_mission_by_lord[pid] = id
 	for field: String in ["relief_candidate_id", "defend_party_id"]:
 		var pid: String = String(siege.get(field, ""))
 		if not pid.is_empty():
@@ -30,13 +40,20 @@ func release_operation(world: CampaignWorld, siege: Dictionary) -> void:
 	for pid: String in _mission_by_lord.keys():
 		if _mission_by_lord[pid] != id:
 			continue
-		_mission_by_lord.erase(pid)
-		var lord: CampaignParty = world.get_lord(pid)
-		if lord != null and lord.ai_state in ["siege_march", "besiege", "defend", "relieve"]:
-			world._set_lord_navigation_intent(lord, "patrol")
-			lord.target_pos = lord.pos
-			lord.is_moving = false
-	world.armies.finish_ai_operation(world, siege)
+		release_lord(world, pid, id)
+	if not (siege["attacker_party_ids"] as Array).is_empty():
+		world.armies.finish_ai_operation(world, siege)
+
+
+func release_lord(world: CampaignWorld, lord_id: String, siege_id: String = "") -> void:
+	if not siege_id.is_empty() and _mission_by_lord.get(lord_id, "") != siege_id:
+		return
+	_mission_by_lord.erase(lord_id)
+	var lord: CampaignParty = world.get_lord(lord_id)
+	if lord != null and lord.ai_state in ["siege_march", "besiege", "defend", "relieve"]:
+		world._set_lord_navigation_intent(lord, "patrol")
+		lord.target_pos = lord.pos
+		lord.is_moving = false
 
 
 func has_mission(lord_id: String) -> bool:
@@ -69,7 +86,10 @@ func step_lord(world: CampaignWorld, lord: CampaignParty, hours: float) -> bool:
 	if not has_mission(lord.id):
 		return false
 	var siege: Dictionary = world.sieges.get_by_id(_mission_by_lord[lord.id])
-	var fort: CampaignSettlement = world.get_settlement(String(siege["settlement_id"]))
+	var fort: CampaignSettlement = world.get_settlement(String(siege.get("settlement_id", "")))
+	if fort == null or not world.sieges.is_active_operation(siege):
+		release_lord(world, lord.id)
+		return false
 	var radius: float = float(world.rules["siege"]["camp_radius"])
 	if String(siege.get("relief_candidate_id", "")) == lord.id:
 		var attackers: Array = siege["attacker_party_ids"] as Array
@@ -165,7 +185,7 @@ func _assign_defense(world: CampaignWorld, siege: Dictionary) -> void:
 			_mission_by_lord.erase(assigned.id)
 		siege[field] = ""
 	var fort: CampaignSettlement = world.get_settlement(String(siege["settlement_id"]))
-	if fort.faction_id != String(siege["defender_faction"]):
+	if fort == null or fort.faction_id != String(siege["defender_faction"]):
 		return
 	var cfg: Dictionary = world.rules["war_ai"] as Dictionary
 	var candidates: Array[CampaignParty] = _nearby_lords(_available_lords(world, fort.faction_id), fort.pos, float(cfg["relief_radius"]))

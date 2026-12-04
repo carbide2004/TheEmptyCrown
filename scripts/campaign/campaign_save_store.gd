@@ -242,7 +242,7 @@ static func deserialize_world(
 				var sd: Dictionary = s_var as Dictionary
 				var sid: String = String(sd.get("id", ""))
 				if not sid.is_empty():
-					saved_s_by_id[sid] = CampaignSettlement.from_dict(sd)
+					saved_s_by_id[sid] = CampaignSettlement.from_dict(sd, world.registry)
 					old_pos_by_sid[sid] = (saved_s_by_id[sid] as CampaignSettlement).pos
 		if saved_s_arr.size() < canon_s_specs.size():
 			coords_shifted = true
@@ -278,7 +278,7 @@ static func deserialize_world(
 			pads.append(s.pos)
 	else:
 		for s_var in saved_s_arr:
-			var s: CampaignSettlement = CampaignSettlement.from_dict(s_var as Dictionary)
+			var s: CampaignSettlement = CampaignSettlement.from_dict(s_var as Dictionary, world.registry)
 			if s.kind == "town" and s.market_target_stock.is_empty():
 				s.restock_town(world.registry, world.item_catalog, world.rng, true, world.rules)
 			world.settlements.append(s)
@@ -494,17 +494,23 @@ static func deserialize_world(
 	world.diplomacy.enabled = not world.is_tutorial_campaign
 	world.quests.load_from_dict(d.get("quests", {}) as Dictionary if d.get("quests", {}) is Dictionary else {})
 	world.lord_relations.load_from_dict(d.get("lord_relations", {}) as Dictionary)
-	world.armies.load_from_dict(d.get("armies", {}) as Dictionary)
+	world.armies.load_from_dict(d.get("armies", {}) as Dictionary if d.get("armies", {}) is Dictionary else {})
+	world.war_ai.reset()
+	world.village_raids.reset()
 	_restore_village_bindings(world, canon_s_specs)
 	world.diplomacy.compute_borders(world.settlements)
 	world.intercept_target_id = String(d.get("intercept_target_id", ""))
 	world.welcome_shown = bool(d.get("welcome_shown", true)) # older saves: the player has already been on the map
 	world.sanitize_kingdom_state()
+	world.sync_player_caravan_allegiance()
 	world.conquest.initialize_owners(world)
-	world.sieges.load_from_dict(world, d.get("sieges", {}) as Dictionary)
+	world.sieges.load_from_dict(world, d.get("sieges", {}) as Dictionary if d.get("sieges", {}) is Dictionary else {})
+	world.armies.sanitize_loaded(world)
+	world.sieges.restore_player_relief(world)
 	world.war_ai.restore_missions(world)
 	world.village_raids.load_from_dict(world, d.get("village_raids", {}) as Dictionary)
 	world.conquest.daily_tick(world)
+	world.quests.cancel_invalid(world, world.get_current_day())
 	if migrated_living:
 		world._log_event("旧版存档已平滑升级：六国领主大军与跨城商队已启程驰骋穹下大陆！", "gold")
 	elif coords_shifted or migrated_v011_world:

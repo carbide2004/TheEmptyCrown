@@ -162,6 +162,11 @@ func validate_player_camp(world: CampaignWorld) -> Dictionary:
 	if world.player.pos.distance_to(fort.pos) > float(_rules(world)["camp_radius"]):
 		_leave_player(world, siege, "战团已离开围城营地。")
 		return {}
+	if _is_player_leader(world, siege):
+		_sync_player_army(world, siege, fort)
+		if _ready_attackers(world, siege) < int(_rules(world)["min_attackers"]):
+			_leave_player(world, siege, "可战兵力不足，战团已撤围。")
+			return {}
 	return siege
 
 
@@ -182,8 +187,6 @@ func _step_operation(world: CampaignWorld, siege: Dictionary, hours: float) -> v
 	var cfg: Dictionary = _rules(world)
 	var radius: float = float(cfg["camp_radius"])
 	var ai_led: bool = not _is_player_leader(world, siege)
-	if not ai_led:
-		_sync_player_army(world, siege, fort)
 	var player_here: bool = (siege["attacker_party_ids"] as Array).has(world.player.id)
 	if not String(siege.get("relief_battle_id", "")).is_empty():
 		return
@@ -285,11 +288,15 @@ func estimate_defender_strength(world: CampaignWorld, fort: CampaignSettlement) 
 
 
 func daily_tick(world: CampaignWorld) -> void:
+	validate_player_camp(world)
 	var ratio: float = float(_rules(world)["defender_attrition_per_day"])
 	for siege in _records.values():
 		if String(siege["state"]) not in ["camp", "assault_ready"]:
 			continue
 		var fort: CampaignSettlement = world.get_settlement(String(siege["settlement_id"]))
+		if not _at_war(world, siege, fort):
+			_end_siege(world, siege, "交战条件已变，围城解除。")
+			continue
 		var roster: Array[Dictionary] = fort.garrison_troops.duplicate()
 		var running: int = 0
 		var casualties: int = 0
@@ -302,7 +309,7 @@ func daily_tick(world: CampaignWorld) -> void:
 
 func finish_relief(world: CampaignWorld, party_id: String, player_won: bool) -> void:
 	var siege: Dictionary = get_player_siege(world)
-	if siege.is_empty() or party_id.is_empty() or String(siege["relief_party_id"]) != party_id:
+	if siege.is_empty() or party_id.is_empty() or String(siege.get("relief_party_id", "")) != party_id:
 		return
 	siege["relief_party_id"] = ""
 	if not player_won:
@@ -322,6 +329,23 @@ func cancel_between(world: CampaignWorld, a: String, b: String) -> void:
 		var sides: Array = [String(siege["attacker_faction"]), String(siege["defender_faction"])]
 		if sides.has(a) and sides.has(b):
 			_end_siege(world, siege, "双方已停战，围城解除。")
+
+
+func detach_lord(world: CampaignWorld, lord_id: String) -> void:
+	for siege in active_sieges():
+		var attackers: Array = siege["attacker_party_ids"] as Array
+		if String(siege["state"]) != "assaulting" and attackers.has(lord_id):
+			if String(attackers[0]) == lord_id:
+				_end_siege(world, siege, "围城主将已离队，围城解除。")
+				continue
+			attackers.erase(lord_id)
+		for field: String in ["relief_candidate_id", "defend_party_id", "relief_party_id"]:
+			if String(siege.get(field, "")) == lord_id:
+				siege[field] = ""
+				if field == "relief_party_id" and world.pending_encounter_bandit_id == lord_id:
+					world.pending_encounter_bandit_id = ""
+					world.retreat_failed_bandit_id = ""
+	world.war_ai.release_lord(world, lord_id)
 
 
 func note_lord_attack(world: CampaignWorld, lord: CampaignParty) -> void:
@@ -421,11 +445,16 @@ func _resolve_ai_assault(world: CampaignWorld, siege: Dictionary, fort: Campaign
 	finish_assault(world, String(siege["id"]), CampaignWorld._aggregate_battle_squads(result), result.winner_team == 0)
 
 
-func finish_assault(world: CampaignWorld, siege_id: String, squads: Dictionary, attacker_won: bool) -> void:
+func finish_assault(world: CampaignWorld, siege_id: String, squads: Dictionary, attacker_won: bool) -> int:
 	var siege: Dictionary = get_by_id(siege_id)
 	if siege.is_empty() or String(siege["state"]) != "assaulting":
-		return
+		return 0
 	var fort: CampaignSettlement = world.get_settlement(String(siege["settlement_id"]))
+	if fort == null:
+		_end_siege(world, siege, "据点已失效，围城解除。")
+		return 0
+	var participants: Dictionary[String, CampaignParty] = {}
+	var knocked_out: Dictionary[String, bool] = {}
 	var enemies: Dictionary = squads["enemy_units_by_party"] as Dictionary
 	var lord_heroes: Dictionary = squads["enemy_heroes_by_party"] as Dictionary
 	for owner in enemies:
@@ -439,26 +468,41 @@ func finish_assault(world: CampaignWorld, siege_id: String, squads: Dictionary, 
 		else:
 			var lord: CampaignParty = world.get_lord(String(owner))
 			if lord != null:
+				participants[lord.id] = lord
 				for uid in units:
 					lord.remove_troops(String(uid), int((units[uid] as Dictionary)["casualties"]), true)
 	for owner in lord_heroes:
 		var lord: CampaignParty = world.get_lord(String(owner))
 		if lord == null:
 			continue
+		participants[lord.id] = lord
 		for row in (lord_heroes[owner] as Array):
 			var hero: CampaignHero = lord.get_hero(String((row as Dictionary)["hero_id"]))
 			if hero != null and int((row as Dictionary)["casualties"]) > 0:
 				hero.apply_knockout(world.hero_rules, world.rng, 0.0)
+				if hero == lord.get_primary_lord_hero():
+					knocked_out[lord.id] = true
 	var allies: Dictionary = squads["ally_units_by_party"] as Dictionary
 	var allied_heroes: Dictionary = squads["ally_heroes_by_party"] as Dictionary
+	var ally_casualties: int = 0
 	for lord in _attacking_lords(world, siege):
 		var records: Dictionary = allies.get(lord.id, {}) as Dictionary
+		var hero_rows: Array = allied_heroes.get(lord.id, []) as Array
+		if records.is_empty() and hero_rows.is_empty():
+			continue
+		participants[lord.id] = lord
 		for uid: String in records:
-			lord.remove_troops(uid, int(records[uid]["casualties"]), true)
-		for row: Dictionary in (allied_heroes.get(lord.id, []) as Array):
+			ally_casualties += lord.remove_troops(uid, int(records[uid]["casualties"]), true)
+		for row: Dictionary in hero_rows:
 			var hero: CampaignHero = lord.get_hero(String(row["hero_id"]))
 			if hero != null and int(row["casualties"]) > 0:
 				hero.apply_knockout(world.hero_rules, world.rng, 0.0)
+				if hero == lord.get_primary_lord_hero():
+					knocked_out[lord.id] = true
+				ally_casualties += 1
+	for lord in participants.values():
+		if lord.get_ready_troops() <= 0:
+			world._defeat_lord(lord, knocked_out.has(lord.id))
 	if attacker_won:
 		_capture_fort(world, siege, fort)
 	elif not _is_player_leader(world, siege):
@@ -468,6 +512,7 @@ func finish_assault(world: CampaignWorld, siege_id: String, squads: Dictionary, 
 		siege["prep_progress"] = float(siege["prep_progress"]) * float(_rules(world)["failed_assault_prep_ratio"])
 		if not validate_player_camp(world).is_empty():
 			world._log_event("总攻未能拿下%s，战团回到营地重整攻城器具。" % fort.name_zh, "warn")
+	return ally_casualties
 
 
 func prep_hours(world: CampaignWorld, fort: CampaignSettlement) -> float:
@@ -485,23 +530,78 @@ func to_dict() -> Dictionary:
 
 
 func load_from_dict(world: CampaignWorld, saved: Dictionary) -> void:
-	_next_id = int(saved.get("next_id", 1))
-	_records.assign((saved.get("records", {}) as Dictionary).duplicate(true))
-	for siege in _records.values():
-		if not siege.has("defender_faction"):
-			var fort: CampaignSettlement = world.get_settlement(String(siege["settlement_id"]))
-			siege["defender_faction"] = fort.faction_id if fort != null else ""
-		if String(siege["state"]) == "assaulting":
-			siege["state"] = "assault_ready" # Tactical scenes are not part of a campaign save.
-		if world.get_overworld_battle(String(siege.get("relief_battle_id", ""))) == null:
+	reset()
+	_next_id = maxi(1, int(saved.get("next_id", 1)))
+	var records: Variant = saved.get("records", {})
+	if not records is Dictionary:
+		return
+	for key: Variant in records:
+		var id: String = String(key)
+		var content: Variant = records[key]
+		if not content is Dictionary or not id.begins_with("siege_") or not id.trim_prefix("siege_").is_valid_int():
+			continue
+		_next_id = maxi(_next_id, int(id.trim_prefix("siege_")) + 1)
+		var siege: Dictionary = (content as Dictionary).duplicate(true)
+		var state: String = String(siege.get("state", ""))
+		var fort: CampaignSettlement = world.get_settlement(String(siege.get("settlement_id", "")))
+		if state not in ["march", "camp", "assault_ready", "assaulting", "lifted", "fallen"] or not siege.get("attacker_party_ids", []) is Array:
+			continue
+		siege["id"] = id
+		siege["attacker_faction"] = String(siege.get("attacker_faction", ""))
+		siege["defender_faction"] = String(siege.get("defender_faction", fort.faction_id if fort != null else ""))
+		siege["settlement_id"] = fort.id if fort != null else ""
+		var original: Array = siege.get("attacker_party_ids", []) as Array
+		var leader: String = String(original[0]) if not original.is_empty() else ""
+		var attackers: Array[String] = _restore_attackers(world, siege, original)
+		siege["attacker_party_ids"] = attackers
+		if _is_active(siege) and (fort == null or fort.kind == "village" or not _at_war(world, siege, fort) \
+				or attackers.is_empty() or attackers[0] != leader):
+			# Only a relief battle with the saved leader on its assault side belongs to this record.
+			var battle: OverworldBattle = world.get_overworld_battle(String(siege.get("relief_battle_id", "")))
+			if battle == null or not battle.side_a_ids.has(leader):
+				siege["relief_battle_id"] = ""
+			_end_siege(world, siege, "已清除失效的围城。")
+			continue
+		if fort == null or fort.kind == "village" or (_is_active(siege) and not get_for_settlement(fort.id).is_empty()):
+			continue
+		siege["started_hour"] = float(siege.get("started_hour", world.campaign_hours))
+		var hours: float = float(siege.get("prep_hours_required", 0.0))
+		siege["prep_hours_required"] = hours if hours > 0.0 else prep_hours(world, fort)
+		siege["prep_progress"] = clampf(float(siege.get("prep_progress", 0.0)), 0.0, float(siege["prep_hours_required"]))
+		if state == "assaulting":
+			siege["state"] = "assault_ready" # Tactical scenes are not serialized.
+		for field: String in ["relief_candidate_id", "defend_party_id", "relief_party_id"]:
+			var defender: CampaignParty = world.get_lord(String(siege.get(field, "")))
+			if defender == null or not defender.is_active_on_map() or defender.faction_id != String(siege["defender_faction"]):
+				siege[field] = ""
+		var relief_battle: OverworldBattle = world.get_overworld_battle(String(siege.get("relief_battle_id", "")))
+		if relief_battle == null or not relief_battle.side_a_ids.has(leader):
 			siege["relief_battle_id"] = ""
-	var active: Dictionary = get_player_siege(world)
-	if not active.is_empty() and not String(active["relief_party_id"]).is_empty():
-		var relief: CampaignParty = world.get_lord(String(active["relief_party_id"]))
-		if relief != null and relief.is_active_on_map():
-			world.pending_encounter_bandit_id = relief.id
-		else:
-			active["relief_party_id"] = ""
+		_records[id] = siege
+
+
+func restore_player_relief(world: CampaignWorld) -> void:
+	var active: Dictionary = validate_player_camp(world)
+	if active.is_empty():
+		return
+	var relief_id: String = String(active.get("relief_party_id", ""))
+	if not relief_id.is_empty():
+		world.pending_encounter_bandit_id = relief_id
+
+
+func _restore_attackers(world: CampaignWorld, siege: Dictionary, source: Array) -> Array[String]:
+	var attackers: Array[String] = []
+	var faction: String = String(siege["attacker_faction"])
+	for entry: Variant in source:
+		var id: String = String(entry)
+		var lord: CampaignParty = world.get_lord(id)
+		if attackers.has(id):
+			continue
+		if id == world.player.id and world.diplomacy.player_liege == faction:
+			attackers.append(id)
+		elif lord != null and lord.faction_id == faction and lord.is_active_on_map() and lord.get_ready_troops() > 0:
+			attackers.append(id)
+	return attackers
 
 
 func _assault_check(world: CampaignWorld, siege: Dictionary, fort: CampaignSettlement) -> Dictionary:
@@ -588,6 +688,9 @@ func _sync_player_army(world: CampaignWorld, siege: Dictionary, fort: CampaignSe
 	for lord in world.armies.nearby_lords(world, world.player, fort.pos):
 		if lord.pos.distance_to(fort.pos) <= float(_rules(world)["camp_radius"]) + 0.5:
 			members.append(lord.id)
+	for id: String in (siege["attacker_party_ids"] as Array):
+		if not members.has(id):
+			world.war_ai.release_lord(world, id, String(siege["id"]))
 	siege["attacker_party_ids"] = members
 
 
@@ -644,12 +747,16 @@ func _capture_fort(world: CampaignWorld, siege: Dictionary, fort: CampaignSettle
 
 func _at_war(world: CampaignWorld, siege: Dictionary, fort: CampaignSettlement) -> bool:
 	var attacker: String = String(siege["attacker_faction"])
-	return fort.faction_id == String(siege["defender_faction"]) \
+	return fort != null and fort.faction_id == String(siege["defender_faction"]) \
 		and world.diplomacy.is_at_war(attacker, fort.faction_id)
 
 
+func is_active_operation(siege: Dictionary) -> bool:
+	return _is_active(siege)
+
+
 func _is_active(siege: Dictionary) -> bool:
-	return String(siege["state"]) in ["march", "camp", "assault_ready", "assaulting"]
+	return String(siege.get("state", "")) in ["march", "camp", "assault_ready", "assaulting"]
 
 
 func _end_siege(world: CampaignWorld, siege: Dictionary, message: String) -> void:
@@ -659,8 +766,17 @@ func _end_siege(world: CampaignWorld, siege: Dictionary, message: String) -> voi
 	if battle != null:
 		for party_id: String in battle.side_a_ids + battle.side_b_ids:
 			var party: CampaignParty = world.get_ai_party(party_id)
-			if party != null and party.active_battle_id == battle.id:
-				world._finish_npc_battle_victory(party)
+			if party == null or party.active_battle_id != battle.id:
+				continue
+			party.active_battle_id = ""
+			if party.kind == "lord" and party.get_ready_troops() <= 0:
+				world._defeat_lord(party)
+			elif party.kind == "lord":
+				world._set_lord_navigation_intent(party, "patrol")
+				party.target_pos = party.pos
+				party.is_moving = false
+			else:
+				party.ai_state = "trade" if party.kind == "caravan" else "patrol"
 		world._remove_overworld_battle_by_id(battle.id)
 		if world.pending_join_battle_id == battle.id:
 			world.pending_join_battle_id = ""
@@ -682,11 +798,13 @@ func _leave_player(world: CampaignWorld, siege: Dictionary, message: String) -> 
 		_end_siege(world, siege, message)
 	else:
 		(siege["attacker_party_ids"] as Array).erase(world.player.id)
+		world.war_ai.release_lord(world, world.player.id, String(siege["id"]))
 		world._log_event(message, "info")
 
 
 func _is_player_leader(world: CampaignWorld, siege: Dictionary) -> bool:
-	return String((siege["attacker_party_ids"] as Array)[0]) == world.player.id
+	var attackers: Array = siege["attacker_party_ids"] as Array
+	return not attackers.is_empty() and String(attackers[0]) == world.player.id
 
 
 func _attacking_lords(world: CampaignWorld, siege: Dictionary) -> Array[CampaignParty]:

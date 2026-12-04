@@ -60,13 +60,13 @@ func _test_campaign_operation() -> void:
 	if siege.is_empty():
 		return
 	var id: String = String(siege["id"])
+	var had_defender: bool = _has_defending_lord(siege)
 	for _i: int in range(60):
 		world.step(0.1)
+		had_defender = had_defender or _has_defending_lord(siege)
 		if not String(siege.get("relief_battle_id", "")).is_empty():
 			break
-	_check(not String(siege.get("relief_candidate_id", "")).is_empty()
-		or not String(siege.get("defend_party_id", "")).is_empty()
-		or not String(siege.get("relief_battle_id", "")).is_empty(),
+	_check(had_defender,
 		"A nearby defending lord receives a relief or fort defense objective")
 	_check(world.sieges.get_player_siege(world).is_empty(), "An unjoined AI siege does not acquire the player")
 	var payload: Dictionary = JSON.parse_string(JSON.stringify(world.to_dict())) as Dictionary
@@ -80,6 +80,12 @@ func _test_campaign_operation() -> void:
 		site.erase("last_capture_day")
 	_check(loaded.load_from_dict(old, world.registry) and loaded.get_settlement(target.id).faction_id == target.faction_id,
 		"Pre-war-AI snapshots load without capture cooldown fields")
+
+
+func _has_defending_lord(siege: Dictionary) -> bool:
+	return not String(siege.get("relief_candidate_id", "")).is_empty() \
+		or not String(siege.get("defend_party_id", "")).is_empty() \
+		or not String(siege.get("relief_battle_id", "")).is_empty()
 
 
 func _test_year() -> void:

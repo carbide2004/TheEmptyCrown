@@ -42,7 +42,7 @@ func daily_tick(world: CampaignWorld) -> void:
 	for lord_id: String in _active.keys():
 		var lord: CampaignParty = world.get_lord(lord_id)
 		var village: CampaignSettlement = village_for_lord(world, lord_id)
-		if not _valid(world, lord, village):
+		if not _valid(world, lord, village, _active[lord_id] as Dictionary):
 			_clear(world, lord_id)
 		else:
 			busy[lord.faction_id] = true
@@ -73,6 +73,7 @@ func daily_tick(world: CampaignWorld) -> void:
 					nearest_village = village
 		if nearest_lord != null:
 			_active[nearest_lord.id] = {"village_id": nearest_village.id, "deadline": 0.0,
+				"attacker_faction": nearest_lord.faction_id, "defender_faction": nearest_village.faction_id,
 				"march_until": world.campaign_hours + float(cfg["max_march_hours"]), "ignored": false}
 			_next_day[faction] = day + int(cfg["kingdom_cooldown_days"])
 
@@ -81,11 +82,11 @@ func step_lord(world: CampaignWorld, lord: CampaignParty, hours: float) -> bool:
 	if not _active.has(lord.id):
 		return false
 	var village: CampaignSettlement = village_for_lord(world, lord.id)
-	if not _valid(world, lord, village):
+	var record: Dictionary = _active[lord.id] as Dictionary
+	if not _valid(world, lord, village, record):
 		_clear(world, lord.id)
 		return false
 	var cfg: Dictionary = world.rules["village_raids"] as Dictionary
-	var record: Dictionary = _active[lord.id] as Dictionary
 	var deadline: float = float(record["deadline"])
 	if deadline > 0.0:
 		if world.campaign_hours >= deadline:
@@ -119,7 +120,7 @@ func offer_nearby(world: CampaignWorld) -> void:
 			continue
 		var village: CampaignSettlement = village_for_lord(world, lord_id)
 		var lord: CampaignParty = world.get_lord(lord_id)
-		if village == null or not _valid(world, lord, village) or village.faction_id != world.diplomacy.player_liege \
+		if village == null or not _valid(world, lord, village, record) or village.faction_id != world.diplomacy.player_liege \
 			or not world._is_directly_reachable(world.player.pos, village.pos, radius):
 			continue
 		if not world.pending_encounter_bandit_id.is_empty() and world.pending_encounter_bandit_id != lord_id:
@@ -143,8 +144,9 @@ func decline(world: CampaignWorld, lord_id: String) -> bool:
 	return true
 
 
-func finish_player_defense(world: CampaignWorld, lord_id: String, defended: bool) -> void:
-	var village: CampaignSettlement = defense_village(world, lord_id)
+func finish_player_defense(world: CampaignWorld, lord_id: String, defended: bool, village: CampaignSettlement = null) -> void:
+	if village == null:
+		village = defense_village(world, lord_id)
 	if village == null:
 		return
 	var lord: CampaignParty = world.get_lord(lord_id)
@@ -152,7 +154,7 @@ func finish_player_defense(world: CampaignWorld, lord_id: String, defended: bool
 		var line: String = "驰援成功，%s 保住了家园。" % village.name_zh
 		world._battle_notes.append(line)
 		world._log_event(line, "good")
-	elif lord != null and lord.get_ready_troops() > 0:
+	elif lord != null and lord.get_ready_troops() > 0 and _active.has(lord_id) and _valid(world, lord, village, _active[lord_id] as Dictionary):
 		_burn(world, lord, village)
 	_clear(world, lord_id)
 
@@ -165,10 +167,20 @@ func load_from_dict(world: CampaignWorld, payload: Dictionary) -> void:
 	reset()
 	_active = (payload.get("active", {}) as Dictionary).duplicate(true)
 	_next_day = (payload.get("next_day", {}) as Dictionary).duplicate(true)
-	for lord_id: String in _active.keys():
-		if not _valid(world, world.get_lord(lord_id), village_for_lord(world, lord_id)):
-			_clear(world, lord_id)
+	cancel_invalid(world)
 	offer_nearby(world)
+
+
+func cancel_lord(world: CampaignWorld, lord_id: String) -> void:
+	if _active.has(lord_id):
+		_clear(world, lord_id)
+
+
+func cancel_invalid(world: CampaignWorld) -> void:
+	for lord_id: String in _active.keys():
+		var record: Variant = _active[lord_id]
+		if not record is Dictionary or not _valid(world, world.get_lord(lord_id), village_for_lord(world, lord_id), record):
+			_clear(world, lord_id)
 
 
 func _available(world: CampaignWorld, lord: CampaignParty) -> bool:
@@ -177,9 +189,12 @@ func _available(world: CampaignWorld, lord: CampaignParty) -> bool:
 		and lord.rest_timer_hours <= 0.0 and not world._lord_needs_replenish(lord)
 
 
-func _valid(world: CampaignWorld, lord: CampaignParty, village: CampaignSettlement) -> bool:
-	return village != null and _available(world, lord) and not world.is_settlement_raided(village) \
-		and world.diplomacy.is_at_war(lord.faction_id, village.faction_id)
+func _valid(world: CampaignWorld, lord: CampaignParty, village: CampaignSettlement, record: Dictionary) -> bool:
+	return village != null and village.kind == "village" and _available(world, lord) and not world.is_settlement_raided(village) \
+		and lord.faction_id == String(record.get("attacker_faction", lord.faction_id)) \
+		and village.faction_id == String(record.get("defender_faction", village.faction_id)) \
+		and world.diplomacy.is_at_war(lord.faction_id, village.faction_id) \
+		and (float(record.get("deadline", 0.0)) <= 0.0 or world._is_directly_reachable(lord.pos, village.pos, float(world.rules["settlement_interact_radius"])))
 
 
 func _has_target(village_id: String) -> bool:
@@ -193,6 +208,10 @@ func _clear(world: CampaignWorld, lord_id: String) -> void:
 	_active.erase(lord_id)
 	if offered_lord_id == lord_id:
 		offered_lord_id = ""
+	if world.pending_encounter_bandit_id == lord_id:
+		world.pending_encounter_bandit_id = ""
+	if world.retreat_failed_bandit_id == lord_id:
+		world.retreat_failed_bandit_id = ""
 	var lord: CampaignParty = world.get_lord(lord_id)
 	if lord != null and lord.ai_state in ["raiding", "raid_march"]:
 		world._set_lord_navigation_intent(lord, "patrol")
@@ -216,6 +235,8 @@ func _resolve_unopposed(world: CampaignWorld, raider: CampaignParty, village: Ca
 	else:
 		world._log_event("%s 的民兵击退了 %s。" % [village.name_zh, raider.name_zh], "good")
 	_clear(world, raider.id)
+	if raider.get_ready_troops() <= 0:
+		world._defeat_lord(raider)
 
 
 func _burn(world: CampaignWorld, raider: CampaignParty, village: CampaignSettlement) -> void:

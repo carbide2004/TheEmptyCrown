@@ -189,6 +189,7 @@ func challenge(world: CampaignWorld, lord_id: String) -> Dictionary:
 	var cfg: Dictionary = data["rules"] as Dictionary
 	var threshold: float = float(cfg["challenge_power_ratio"]) + float(_trait(lord_id, "valor")) * float(cfg["challenge_valor_factor"])
 	if own_power > their_power * threshold:
+		world.clear_lord_campaign_operations(lord_id)
 		var away: Vector2 = world.player.pos.direction_to(lord.pos)
 		if away.is_zero_approx():
 			away = world.player.facing

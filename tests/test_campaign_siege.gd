@@ -8,6 +8,9 @@ func _initialize() -> void:
 	_test_assault()
 	_test_automatic_assault()
 	_test_relief()
+	_test_player_army_save_and_attrition()
+	_test_depleted_siege_participants()
+	_test_cancelled_relief()
 	print("Campaign siege summary: %d failed" % _failed)
 	quit(0 if _failed == 0 else 1)
 
@@ -194,6 +197,116 @@ func _test_relief() -> void:
 	_check(setup != null and not setup.scene_params.is_siege(), "Relief uses the existing field battle setup")
 	world.apply_battle_result(_result(1, helper.id))
 	_check(world.sieges.get_player_siege(world).is_empty(), "Losing the relief battle lifts the siege")
+
+
+func _test_player_army_save_and_attrition() -> void:
+	var world: CampaignWorld = _world()
+	_begin_war(world)
+	var fort: CampaignSettlement = world.get_kingdom_capital("frostmarch")
+	var ally: CampaignParty = _active_lord(world, "aurelia")
+	world.player.renown = int(world.rules["army"]["min_renown"])
+	world.armies.influence = 100
+	ally.pos = fort.pos
+	ally.rest_timer_hours = 0.0
+	world.lord_relations.change_relation(ally.id, 100)
+	var invite: Dictionary = world.armies.invite(world, ally.id)
+	var camp: Dictionary = world.sieges.start(world, fort.id)
+	if not bool(invite["ok"]) or not bool(camp["ok"]):
+		_check(false, "Player army and siege fixtures start")
+		return
+	var id: String = String(camp["siege_id"])
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(world.to_dict())) as Dictionary
+	var record: Dictionary = saved["sieges"]["records"][id]
+	record.erase("relief_party_id")
+	record["attacker_party_ids"].append("missing_lord")
+	var player_army: Dictionary = saved["armies"]["armies"]["army_player"]
+	player_army["member_party_ids"].append("missing_lord")
+	player_army["member_party_ids"].append(ally.id)
+	player_army["siege_id"] = "siege_missing"
+	var loaded: CampaignWorld = CampaignWorld.new()
+	if not loaded.load_from_dict(saved, world.registry):
+		_check(false, "Player army and siege load")
+		return
+	var restored: Dictionary = loaded.sieges.get_by_id(id)
+	_check((restored["attacker_party_ids"] as Array).size() == 2
+		and loaded.armies.get_player_army(loaded)["member_party_ids"].size() == 1
+		and not loaded.armies.get_player_army(loaded).has("siege_id")
+		and not loaded.war_ai.has_mission(ally.id) and not loaded.war_ai.has_mission(loaded.player.id),
+		"Loading a player-led siege cleans missing/duplicate IDs and leaves the army under player control")
+	loaded.armies.dismiss_member(loaded, ally.id)
+	_check(not restored["attacker_party_ids"].has(ally.id) and not loaded.war_ai.has_mission(ally.id),
+		"Dismissing a siege escort releases its campaign assignment immediately")
+	var defending: CampaignSettlement = loaded.get_settlement(fort.id)
+	var size: int = defending.get_garrison_total()
+	loaded.player.troops.clear()
+	loaded.player.add_troops("aurelia_levy", 1)
+	loaded.sieges.daily_tick(loaded)
+	_check(loaded.sieges.get_player_siege(loaded).is_empty() and defending.get_garrison_total() == size,
+		"A siege below minimum strength lifts before inflicting daily attrition")
+	saved["diplomacy"]["wars"].clear()
+	_check(loaded.load_from_dict(saved, world.registry) and loaded.sieges.get_player_siege(loaded).is_empty()
+		and not loaded.war_ai.has_mission(ally.id), "A save may not restore a siege between kingdoms at peace")
+
+
+func _test_depleted_siege_participants() -> void:
+	var world: CampaignWorld = _world()
+	_begin_war(world)
+	var fort: CampaignSettlement = world.get_kingdom_capital("frostmarch")
+	var ally: CampaignParty = _active_lord(world, "aurelia")
+	var enemy: CampaignParty = _active_lord(world, "frostmarch")
+	for lord: CampaignParty in [ally, enemy]:
+		lord.pos = fort.pos
+		lord.troops.clear()
+		lord.rest_timer_hours = 0.0
+	ally.add_troops("aurelia_levy", 3)
+	enemy.add_troops("frostmarch_recruit", 3)
+	enemy.target_settlement_id = fort.id
+	enemy.ai_state = "defend"
+	var opened: Dictionary = world.sieges.start(world, fort.id)
+	if not bool(opened["ok"]):
+		_check(false, "Assault casualties fixture starts")
+		return
+	var id: String = String(opened["siege_id"])
+	var camp: Dictionary = world.sieges.get_by_id(id)
+	camp["attacker_party_ids"].append(ally.id)
+	camp["state"] = "assaulting"
+	world.active_battle_context = {"mode": "encounter", "siege_id": id, "bandit_id": "", "bandit_name_zh": fort.name_zh}
+	var result: BattleResult = _result(1, enemy.id, 3)
+	result.squad_results.append({"team": 0, "owner_party_id": ally.id, "is_allied_ai": true,
+		"unit_id": "aurelia_levy", "initial": 3, "casualties": 3})
+	var debrief: Dictionary = world.apply_battle_result(result)
+	_check(int(debrief.get("ally_casualties", 0)) == 3 and not ally.is_active_on_map() and not enemy.is_active_on_map()
+		and ally.respawn_timer_hours > 0.0 and enemy.respawn_timer_hours > 0.0,
+		"Assault records three allied casualties and sends both exhausted lords through the defeat pipeline")
+
+
+func _test_cancelled_relief() -> void:
+	var world: CampaignWorld = _world()
+	_begin_war(world)
+	var fort: CampaignSettlement = world.get_kingdom_capital("frostmarch")
+	var attacker: CampaignParty = _active_lord(world, "aurelia")
+	var defender: CampaignParty = _active_lord(world, "frostmarch")
+	attacker.pos = fort.pos
+	defender.pos = fort.pos
+	var siege: Dictionary = world.sieges.start_ai_march(world, fort.id, [attacker.id])
+	if siege.is_empty() or not world.sieges.try_start_ai_relief(world, siege, defender, attacker):
+		_check(false, "Cancelled relief fixture starts")
+		return
+	var battle_id: String = String(siege["relief_battle_id"])
+	var attack_renown: int = attacker.renown
+	var defense_renown: int = defender.renown
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(world.to_dict())) as Dictionary
+	saved["diplomacy"]["wars"].clear()
+	var restored: CampaignWorld = CampaignWorld.new()
+	_check(restored.load_from_dict(saved, world.registry) and restored.sieges.get_for_settlement(fort.id).is_empty()
+		and restored.get_overworld_battle(battle_id) == null and not restored.war_ai.has_mission(attacker.id)
+		and restored.get_lord(attacker.id).renown == attack_renown and restored.get_lord(defender.id).renown == defense_renown,
+		"Loading a stale peacetime siege cancels relief without granting renown")
+	var terms: Dictionary = world.diplomacy.make_peace("aurelia", "frostmarch", world.get_current_day())
+	world.announce_peace("aurelia", "frostmarch", terms)
+	_check(world.get_overworld_battle(battle_id) == null and attacker.active_battle_id.is_empty() and defender.active_battle_id.is_empty()
+		and attacker.renown == attack_renown and defender.renown == defense_renown and not world.war_ai.has_mission(attacker.id),
+		"Stopping an active relief battle clears references without treating either side as the winner")
 
 
 func _active_lord(world: CampaignWorld, faction_id: String) -> CampaignParty:
