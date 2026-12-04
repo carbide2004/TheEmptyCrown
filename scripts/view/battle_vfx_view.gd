@@ -1,8 +1,10 @@
 class_name BattleVfxView
 extends Node3D
 ## Visual layer for 3D ballistic projectiles (bolts, arrows, spinning axes, javelins)
-## and lightweight procedural battle VFX (crescent sword slashes, spear/lance thrust flashes,
-## shield-block golden sparks, cavalry charge speed streaks, hoof dust puffs, shockwave rings).
+## and lightweight procedural battle VFX. Combat feedback is deliberately muted to sit inside the
+## gritty hand-painted art direction: thin dry-brush blade strokes, a few faint shield-block flecks,
+## small dark blood spatters, wood splinters and dust -- no glowing stars, halos or neon rings.
+## (Ground rings remain for command / rally feedback only.)
 
 static var _shared_proj_meshes: Dictionary = {} # kind -> {"flight": ArrayMesh, "stuck": ArrayMesh}
 static var _shared_vfx_meshes: Dictionary = {}
@@ -32,6 +34,8 @@ var _thrust_tex: ImageTexture
 var _spark_tex: ImageTexture
 var _streak_tex: ImageTexture
 var _dust_tex: ImageTexture
+var _blood_tex: ImageTexture
+var _blood_mesh: QuadMesh
 var _initialized: bool = false
 ## Cinematics: drop gameplay-readability flourishes (block-spark rings).
 var cinematic: bool = false
@@ -66,19 +70,23 @@ func ensure_initialized() -> void:
 		_shared_vfx_textures["spark"] = _build_spark_texture()
 		_shared_vfx_textures["streak"] = _build_streak_texture()
 		_shared_vfx_textures["dust"] = _build_dust_texture()
+		_shared_vfx_textures["blood"] = _build_blood_texture()
 	_slash_arc_tex = _shared_vfx_textures["slash"] as ImageTexture
 	_thrust_tex = _shared_vfx_textures["thrust"] as ImageTexture
 	_spark_tex = _shared_vfx_textures["spark"] as ImageTexture
 	_streak_tex = _shared_vfx_textures["streak"] as ImageTexture
 	_dust_tex = _shared_vfx_textures["dust"] as ImageTexture
+	_blood_tex = _shared_vfx_textures["blood"] as ImageTexture
 
 	if _shared_vfx_meshes.is_empty():
 		var m_slash: QuadMesh = QuadMesh.new()
-		m_slash.size = Vector2(2.35, 1.75)
+		m_slash.size = Vector2(2.1, 1.55)
 		var m_spark: QuadMesh = QuadMesh.new()
-		m_spark.size = Vector2(1.55, 1.55)
+		m_spark.size = Vector2(1.2, 1.2)
 		var m_streak: QuadMesh = QuadMesh.new()
-		m_streak.size = Vector2(2.6, 0.52)
+		m_streak.size = Vector2(2.2, 0.30)
+		var m_blood: QuadMesh = QuadMesh.new()
+		m_blood.size = Vector2(0.82, 0.82)
 		var m_dust: QuadMesh = QuadMesh.new()
 		m_dust.size = Vector2(1.35, 1.15)
 		var m_ring: TorusMesh = TorusMesh.new()
@@ -88,11 +96,12 @@ func ensure_initialized() -> void:
 		m_ring.ring_segments = 6
 		_shared_vfx_meshes = {
 			"slash": m_slash,
-			"thrust": _build_crossed_thrust_mesh(2.55, 0.74),
+			"thrust": _build_crossed_thrust_mesh(1.3, 0.40),
 			"spark": m_spark,
 			"streak": m_streak,
 			"dust": m_dust,
 			"ring": m_ring,
+			"blood": m_blood,
 		}
 	_slash_mesh = _shared_vfx_meshes["slash"] as QuadMesh
 	_thrust_mesh = _shared_vfx_meshes["thrust"] as ArrayMesh
@@ -100,6 +109,7 @@ func ensure_initialized() -> void:
 	_streak_mesh = _shared_vfx_meshes["streak"] as QuadMesh
 	_dust_mesh = _shared_vfx_meshes["dust"] as QuadMesh
 	_ring_mesh = _shared_vfx_meshes["ring"] as TorusMesh
+	_blood_mesh = _shared_vfx_meshes["blood"] as QuadMesh
 
 
 func get_ring_mesh() -> TorusMesh:
@@ -217,6 +227,53 @@ func _projectile_mesh(kind: String, stuck: bool) -> Mesh:
 	return set_d["stuck" if stuck else "flight"] as Mesh
 
 
+## Muted painterly palette for melee feedback.
+const COL_STEEL: Color = Color(0.90, 0.88, 0.82, 0.68)
+const COL_STEEL_HEAVY: Color = Color(0.88, 0.85, 0.78, 0.80)
+const COL_BLOCK_SPARK: Color = Color(1.0, 0.88, 0.60, 0.88)
+const COL_BLOOD: Color = Color(0.42, 0.06, 0.05, 0.92)
+const COL_SPLINTER: Color = Color(0.42, 0.33, 0.22, 0.75)
+const COL_LEAF: Color = Color(0.36, 0.42, 0.26, 0.70)
+const COL_DUST: Color = Color(0.60, 0.55, 0.45, 0.42)
+
+
+static func hit_flash_modulate(base: Color, hit_flash: float) -> Color:
+	## Brief, restrained "struck" tint: a slight pale lift with a hint of warmth, never a glow.
+	var hf: float = clampf(hit_flash, 0.0, 1.0)
+	return base.lerp(Color(1.45, 1.22, 1.10, base.a), hf * 0.75)
+
+
+func spawn_melee_hit(pos: Vector3, dir_2d: Vector2, blocked: bool, canopy_blocked: bool, heavy: bool, style: String) -> void:
+	if canopy_blocked:
+		spawn_slash(pos, COL_LEAF, 0.9, dir_2d, "splinter")
+	elif blocked:
+		spawn_slash(pos, COL_BLOCK_SPARK, 1.35 if heavy else 1.15, dir_2d, "block")
+	elif style == "thrust":
+		spawn_slash(pos, COL_STEEL_HEAVY if heavy else COL_STEEL, 1.15 if heavy else 1.0, dir_2d, "thrust")
+		spawn_slash(pos, COL_BLOOD, 1.0 if heavy else 0.8, dir_2d, "blood")
+	elif style == "cleave":
+		spawn_slash(pos, COL_STEEL_HEAVY, 1.3, dir_2d, "cleave")
+		spawn_slash(pos, COL_BLOOD, 1.15, dir_2d, "blood")
+	else:
+		spawn_slash(pos, COL_STEEL_HEAVY if heavy else COL_STEEL, 1.15 if heavy else 1.0, dir_2d, "slash")
+		spawn_slash(pos, COL_BLOOD, 1.0 if heavy else 0.8, dir_2d, "blood")
+
+
+func spawn_charge_impact(pos: Vector3, dir_2d: Vector2, countered: bool) -> void:
+	## Cavalry impact reads through dust and debris rather than glowing rings.
+	var ground: Vector3 = Vector3(pos.x, pos.y - 0.55, pos.z)
+	spawn_dust_puff(ground, 1.15, COL_DUST)
+	spawn_dust_puff(ground + Vector3(0.7, 0.1, -0.5), 0.9, COL_DUST)
+	spawn_dust_puff(ground + Vector3(-0.6, 0.08, 0.45), 0.8, COL_DUST)
+	if countered:
+		# Broken lances / braced pikes: wood splinters fly back toward the rider
+		spawn_slash(pos, COL_SPLINTER, 1.25, -dir_2d, "splinter")
+		spawn_slash(pos + Vector3(0.0, 0.2, 0.0), COL_SPLINTER, 0.95, -dir_2d, "splinter")
+	else:
+		spawn_slash(pos + Vector3(0.0, 0.15, 0.0), COL_STEEL_HEAVY, 1.35, dir_2d, "thrust")
+		spawn_slash(pos, COL_BLOOD, 1.1, dir_2d, "blood")
+
+
 func spawn_slash(
 	pos: Vector3,
 	color: Color,
@@ -230,6 +287,27 @@ func spawn_slash(
 	var dir_n: Vector2 = dir_2d.normalized() if dir_2d.length_squared() > 0.001 else Vector2.RIGHT
 	var yaw: float = atan2(dir_n.x, dir_n.y)
 
+	if style == "blood" or style == "splinter":
+		var slot_f: Dictionary = _acquire_vfx_slot(style, _blood_mesh if style == "blood" else _spark_mesh, _blood_tex if style == "blood" else _spark_tex, true)
+		var mi_f: MeshInstance3D = slot_f["node"] as MeshInstance3D
+		var mat_f: StandardMaterial3D = slot_f["mat"] as StandardMaterial3D
+		mat_f.albedo_color = color
+		var jit: float = fposmod(pos.x * 7.31 + pos.z * 3.17, 1.0)
+		mi_f.position = pos + Vector3(dir_n.x * 0.18, -0.05 + jit * 0.1, dir_n.y * 0.18)
+		mi_f.rotation = Vector3(0.0, 0.0, jit * TAU)
+		mi_f.scale = Vector3.ONE * (scale_mult * 0.7)
+		_vfx_items.append({
+			"node": mi_f,
+			"mat": mat_f,
+			"kind": style,
+			"age": 0.0,
+			"life": 0.42 if style == "blood" else 0.30,
+			"start_scale": scale_mult,
+			"start_alpha": color.a,
+			"vel": Vector3(dir_n.x * 1.1, 0.9 if style == "blood" else 1.6, dir_n.y * 1.1),
+		})
+		return
+
 	if style == "block":
 		if cinematic:
 			return
@@ -238,15 +316,16 @@ func spawn_slash(
 		var mat_b: StandardMaterial3D = slot_b["mat"] as StandardMaterial3D
 		mat_b.albedo_color = color
 		mi_b.position = pos
-		mi_b.rotation = Vector3.ZERO
-		mi_b.scale = Vector3.ONE * (scale_mult * 0.72)
+		mi_b.rotation = Vector3(0.0, 0.0, fposmod(pos.x * 5.7 + pos.z * 9.1, TAU))
+		mi_b.scale = Vector3.ONE * (scale_mult * 0.8)
 		_vfx_items.append({
 			"node": mi_b,
 			"mat": mat_b,
 			"kind": "spark",
 			"age": 0.0,
-			"life": 0.22,
+			"life": 0.16,
 			"start_scale": scale_mult,
+			"start_alpha": color.a,
 		})
 		return
 
@@ -263,8 +342,9 @@ func spawn_slash(
 			"mat": mat_t,
 			"kind": "thrust",
 			"age": 0.0,
-			"life": 0.22,
+			"life": 0.18,
 			"start_scale": scale_mult,
+			"start_alpha": color.a,
 			"dir3": Vector3(dir_n.x, 0.0, dir_n.y),
 		})
 		return
@@ -285,8 +365,9 @@ func spawn_slash(
 		"mat": mat,
 		"kind": "slash",
 		"age": 0.0,
-		"life": 0.25 if style == "cleave" else 0.22,
+		"life": 0.22 if style == "cleave" else 0.18,
 		"start_scale": sc0,
+		"start_alpha": color.a,
 		"base_pitch": -0.78,
 		"start_yaw": start_yaw,
 		"sweep_yaw": roll_sign * 1.15,
@@ -385,23 +466,30 @@ func update_vfx(delta: float) -> void:
 				float(item["start_yaw"]) + float(item["sweep_yaw"]) * ease_out,
 				float(item["base_roll"])
 			)
-			mat.albedo_color.a = clampf((1.0 - t * t) * 0.96, 0.0, 1.0)
+			mat.albedo_color.a = float(item.get("start_alpha", 0.45)) * (1.0 - t * t)
 		elif kind == "thrust":
 			var d3: Vector3 = item["dir3"] as Vector3
 			var sc_t: float = float(item["start_scale"])
-			node.position += d3 * (delta * 7.5 * (1.0 - t * 0.5))
-			node.scale = Vector3(sc_t * (1.0 - t * 0.28), sc_t * (1.0 - t * 0.28), sc_t * (0.75 + ease_out * 0.72))
-			mat.albedo_color.a = clampf((1.0 - t) * 0.98, 0.0, 1.0)
+			node.position += d3 * (delta * 2.6 * (1.0 - t * 0.5))
+			node.scale = Vector3(sc_t * (1.0 - t * 0.3), sc_t * (1.0 - t * 0.3), sc_t * (0.8 + ease_out * 0.3))
+			mat.albedo_color.a = float(item.get("start_alpha", 0.45)) * (1.0 - t)
 		elif kind == "spark":
-			var sc_s: float = float(item["start_scale"]) * (0.65 + ease_out * 0.92)
+			var sc_s: float = float(item["start_scale"]) * (0.7 + ease_out * 0.45)
 			node.scale = Vector3.ONE * sc_s
-			mat.albedo_color.a = clampf((1.0 - t * t) * 0.98, 0.0, 1.0)
+			mat.albedo_color.a = float(item.get("start_alpha", 0.6)) * (1.0 - t) * (1.0 - t)
+		elif kind == "blood" or kind == "splinter":
+			var vel: Vector3 = item["vel"] as Vector3
+			vel.y -= 7.5 * delta
+			item["vel"] = vel
+			node.position += vel * delta
+			node.scale = Vector3.ONE * (float(item["start_scale"]) * (0.7 + ease_out * 0.35))
+			mat.albedo_color.a = float(item.get("start_alpha", 0.75)) * (1.0 - pow(t, 2.5))
 		elif kind == "streak":
 			var d3s: Vector3 = item["dir3"] as Vector3
 			var sc_k: float = float(item["start_scale"])
 			node.position += d3s * (delta * 5.2)
 			node.scale = Vector3(sc_k * (0.9 + ease_out * 0.65), sc_k * (0.85 - t * 0.4), sc_k)
-			mat.albedo_color.a = clampf((1.0 - t) * 0.78, 0.0, 1.0)
+			mat.albedo_color.a = clampf((1.0 - t) * 0.55, 0.0, 1.0)
 		elif kind == "dust":
 			node.position.y += delta * 1.15
 			var sc_d: float = float(item["start_scale"]) * (0.85 + t * 1.35)
@@ -461,68 +549,122 @@ static func _add_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Ve
 	st.add_vertex(d)
 
 
+static func _hash01(i: int, salt: int) -> float:
+	var h: int = (i * 374761393 + salt * 668265263) & 0x7fffffff
+	h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff
+	return float(h & 0xffff) / 65535.0
+
+
 static func _build_slash_arc_texture() -> ImageTexture:
-	## Painterly crescent sword-arc texture (bright white core + tapered razor tips).
-	const SZ: int = 64
+	## Thin dry-brush blade stroke: a narrow arc made of broken bristle lines that run dry toward
+	## the tail -- reads as a painted motion line rather than a glowing crescent.
+	const SZ: int = 128
+	const BRISTLES: int = 7
 	var img: Image = Image.create(SZ, SZ, false, Image.FORMAT_RGBA8)
+	var b_len: Array[float] = []
+	var b_gain: Array[float] = []
+	for b in range(BRISTLES):
+		b_len.append(0.35 + _hash01(b, 11) * 0.55)
+		b_gain.append(0.45 + _hash01(b, 23) * 0.55)
 	for py in range(SZ):
 		var v: float = (float(py) + 0.5) / float(SZ) * 2.0 - 1.0
 		for px in range(SZ):
 			var u: float = (float(px) + 0.5) / float(SZ) * 2.0 - 1.0
-			# Upper crescent arc centered slightly below origin
-			var dx: float = u
 			var dy: float = v + 0.35
-			var r: float = sqrt(dx * dx + dy * dy)
-			# Focus arc on top half (v < 0.35)
-			var ang_top: float = atan2(-dy, dx) # 0..PI across top
-			if ang_top < 0.12 or ang_top > PI - 0.12:
+			var r: float = sqrt(u * u + dy * dy)
+			var ang_top: float = atan2(-dy, u)
+			var s_t: float = (ang_top - 0.2) / (PI - 0.4) # 0 = tail, 1 = leading tip
+			if s_t <= 0.0 or s_t >= 1.0:
 				img.set_pixel(px, py, Color(1.0, 1.0, 1.0, 0.0))
 				continue
-			var arch_t: float = sin(clampf((ang_top - 0.12) / (PI - 0.24), 0.0, 1.0) * PI)
-			var target_r: float = 0.84
-			var half_thick: float = 0.06 + arch_t * 0.22
-			var dr: float = absf(r - target_r)
-			var a: float = clampf(1.0 - dr / maxf(0.02, half_thick), 0.0, 1.0)
-			a = pow(a, 1.25) * pow(arch_t, 0.65)
-			# Brighter leading outer edge
-			var edge_bright: float = clampf(0.75 + (r - target_r) * 1.4, 0.65, 1.0)
-			img.set_pixel(px, py, Color(edge_bright, edge_bright, edge_bright, a))
+			# Stroke body swells slightly behind the tip and tapers hard at both ends
+			var body: float = pow(sin(pow(s_t, 1.6) * PI), 0.8)
+			var half_thick: float = 0.016 + body * 0.10
+			var k: float = (r - 0.84) / maxf(0.008, half_thick) # -1..1 across the stroke
+			if absf(k) >= 1.0:
+				img.set_pixel(px, py, Color(1.0, 1.0, 1.0, 0.0))
+				continue
+			var bi: int = clampi(int((k + 1.0) * 0.5 * float(BRISTLES)), 0, BRISTLES - 1)
+			# Each bristle runs out of paint at its own point along the stroke (dry-brush tail)
+			var reach: float = 1.0 - b_len[bi]
+			var paint: float = clampf((s_t - reach) / 0.18, 0.0, 1.0)
+			var grain: float = 0.75 + 0.25 * _hash01(px * 131 + py, 7)
+			var edge: float = 1.0 - pow(absf(k), 3.0)
+			var a: float = edge * paint * b_gain[bi] * grain * body
+			img.set_pixel(px, py, Color(1.0, 1.0, 1.0, clampf(a, 0.0, 1.0)))
 	return ImageTexture.create_from_image(img)
 
 
 static func _build_thrust_texture() -> ImageTexture:
-	## Sharp tapered lance/spear thrust flash (v=0 base -> v=1 spear tip).
+	## Narrow tapered stab line (v=0 tail -> v=1 point) with a few faint parallel bristles.
 	const SZ: int = 64
 	var img: Image = Image.create(SZ, SZ, false, Image.FORMAT_RGBA8)
 	for py in range(SZ):
-		var v: float = (float(py) + 0.5) / float(SZ) # 0=tail, 1=tip
-		# Taper width: narrow tail, sharpest bright tip at v~0.82, pointed end at v=1.0
-		var profile: float = sin(pow(v, 0.72) * PI)
-		var half_w: float = 0.05 + profile * 0.36
+		var v: float = (float(py) + 0.5) / float(SZ)
+		var half_w: float = 0.08 + sin(pow(v, 0.8) * PI) * 0.22
 		for px in range(SZ):
-			var u: float = absf((float(px) + 0.5) / float(SZ) * 2.0 - 1.0)
+			var uu: float = (float(px) + 0.5) / float(SZ) * 2.0 - 1.0
+			var u: float = absf(uu)
 			var a: float = clampf(1.0 - u / maxf(0.02, half_w), 0.0, 1.0)
-			a = pow(a, 1.3) * clampf(v * 2.4, 0.0, 1.0) * clampf((1.0 - v) * 5.0 + 0.2, 0.0, 1.0)
-			var core: float = clampf(0.78 + (1.0 - u / maxf(0.02, half_w)) * 0.22, 0.72, 1.0)
-			img.set_pixel(px, py, Color(core, core, core, a))
+			var bristle: float = 0.65 + 0.35 * absf(sin(uu * 17.0))
+			a = pow(a, 1.6) * bristle * clampf(v * 3.0, 0.0, 1.0) * clampf((1.0 - v) * 6.0, 0.0, 1.0)
+			img.set_pixel(px, py, Color(1.0, 1.0, 1.0, a))
 	return ImageTexture.create_from_image(img)
 
 
 static func _build_spark_texture() -> ImageTexture:
-	## Crisp 6-ray metallic shield-block star flash with subtle ring.
+	## A handful of thin, short, uneven flecks thrown off to one side -- metal on metal, not a star
+	## badge. Also tinted brown for wood splinters / green for leaf litter.
 	const SZ: int = 64
 	var img: Image = Image.create(SZ, SZ, false, Image.FORMAT_RGBA8)
+	img.fill(Color(1.0, 1.0, 1.0, 0.0))
+	var center: Vector2 = Vector2(0.42, 0.55) * float(SZ)
+	for i in range(7):
+		var ang: float = -1.9 + _hash01(i, 3) * 2.6
+		var d0: float = (0.05 + _hash01(i, 5) * 0.12) * float(SZ)
+		var ln: float = (0.12 + _hash01(i, 9) * 0.22) * float(SZ)
+		var wid: float = 0.9 + _hash01(i, 13) * 0.8
+		var gain: float = 0.55 + _hash01(i, 17) * 0.45
+		var dir: Vector2 = Vector2(cos(ang), sin(ang))
+		var steps: int = int(ln * 2.0)
+		for st in range(steps):
+			var f: float = float(st) / float(maxi(1, steps - 1))
+			var p: Vector2 = center + dir * (d0 + f * ln)
+			var w: float = wid * (1.0 - f * 0.7)
+			for oy in range(-2, 3):
+				for ox in range(-2, 3):
+					var q: Vector2i = Vector2i(int(p.x) + ox, int(p.y) + oy)
+					if q.x < 0 or q.y < 0 or q.x >= SZ or q.y >= SZ:
+						continue
+					var dist: float = Vector2(float(q.x) + 0.5, float(q.y) + 0.5).distance_to(p)
+					var a: float = clampf(1.0 - dist / maxf(0.5, w), 0.0, 1.0) * gain * (1.0 - f * 0.6)
+					if a > img.get_pixel(q.x, q.y).a:
+						img.set_pixel(q.x, q.y, Color(1.0, 1.0, 1.0, a))
+	return ImageTexture.create_from_image(img)
+
+
+static func _build_blood_texture() -> ImageTexture:
+	## Small irregular spatter: one main blot, a few droplets and a short drip, hard painted edges.
+	const SZ: int = 64
+	var img: Image = Image.create(SZ, SZ, false, Image.FORMAT_RGBA8)
+	var blobs: Array[Vector3] = [Vector3(0.0, 0.0, 0.20)]
+	for i in range(6):
+		var ang: float = _hash01(i, 41) * TAU
+		var dd: float = 0.28 + _hash01(i, 43) * 0.42
+		blobs.append(Vector3(cos(ang) * dd, sin(ang) * dd, 0.04 + _hash01(i, 47) * 0.07))
 	for py in range(SZ):
 		var v: float = (float(py) + 0.5) / float(SZ) * 2.0 - 1.0
 		for px in range(SZ):
 			var u: float = (float(px) + 0.5) / float(SZ) * 2.0 - 1.0
-			var r: float = sqrt(u * u + v * v)
-			var ang: float = atan2(v, u)
-			var rays: float = pow(absf(cos(ang * 3.0)), 6.0) * clampf(1.0 - r * 1.05, 0.0, 1.0)
-			var core: float = clampf(1.0 - r * 2.3, 0.0, 1.0)
-			var ring: float = clampf(1.0 - absf(r - 0.58) * 9.0, 0.0, 1.0) * 0.65
-			var a: float = clampf(maxf(core, maxf(rays, ring)), 0.0, 1.0)
-			img.set_pixel(px, py, Color(1.0, 1.0, 1.0, a))
+			var a: float = 0.0
+			for bl in blobs:
+				var d: float = Vector2(u - bl.x, v - bl.y).length() / bl.z
+				a = maxf(a, clampf((1.0 - d) * 3.0, 0.0, 1.0))
+			# Short drip below the main blot
+			if absf(u - 0.04) < 0.05 and v > 0.0 and v < 0.48:
+				a = maxf(a, clampf((0.05 - absf(u - 0.04)) * 30.0, 0.0, 1.0) * (1.0 - v / 0.48))
+			var shade: float = 0.85 + 0.15 * _hash01(px * 61 + py, 59)
+			img.set_pixel(px, py, Color(shade, shade, shade, a))
 	return ImageTexture.create_from_image(img)
 
 

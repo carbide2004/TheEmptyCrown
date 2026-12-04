@@ -1770,9 +1770,9 @@ func _sync_soldier_visuals(delta: float) -> void:
 		sprite.scale = Vector3(absf(safe_flip) * sx_mult, sy_mult, 1.0)
 		sprite.rotation = Vector3(0.0, cam_yaw_y, tilt_z)
 
-		# Hit flash modulate (bright warm flash on taking damage)
+		# Hit flash modulate (restrained pale lift on taking damage -- painterly, not a glow)
 		if s.hit_flash > 0.01:
-			_set_soldier_sprite_modulate(v, sprite, base_mod.lerp(Color(2.4, 2.1, 1.7, 1.0), clampf(s.hit_flash, 0.0, 1.0)))
+			_set_soldier_sprite_modulate(v, sprite, BattleVfxView.hit_flash_modulate(base_mod, s.hit_flash))
 		else:
 			_set_soldier_sprite_modulate(v, sprite, base_mod)
 
@@ -1944,19 +1944,7 @@ func _consume_sim_events() -> void:
 		var canopy_blocked: bool = bool(hit.get("canopy_blocked", false))
 		var heavy: bool = bool(hit.get("heavy", false))
 		var style: String = String(hit.get("style", "slash"))
-		if canopy_blocked:
-			vfx_view.spawn_slash(pos, Color(0.45, 0.78, 0.36, 0.92), 0.88, hit_dir, "block")
-		elif blocked:
-			vfx_view.spawn_slash(pos, Color(1.0, 0.88, 0.38, 0.96), 1.20 if heavy else 1.02, hit_dir, "block")
-		elif style == "cleave":
-			vfx_view.spawn_slash(pos, Color(1.0, 0.56, 0.28, 0.96), 1.55, hit_dir, "cleave")
-			vfx_view.spawn_slash(pos + Vector3(0.0, 0.15, 0.0), Color(1.0, 0.88, 0.48, 0.88), 1.05, hit_dir, "block")
-		elif style == "thrust":
-			var t_col: Color = Color(1.0, 0.74, 0.38, 0.96) if heavy else Color(0.95, 0.95, 0.88, 0.92)
-			vfx_view.spawn_slash(pos, t_col, 1.38 if heavy else 1.12, hit_dir, "thrust")
-		else:
-			var s_col: Color = Color(1.0, 0.50, 0.32, 0.95) if heavy else Color(0.96, 0.94, 0.86, 0.90)
-			vfx_view.spawn_slash(pos, s_col, 1.38 if heavy else 1.08, hit_dir, "slash")
+		vfx_view.spawn_melee_hit(pos, hit_dir, blocked, canopy_blocked, heavy, style)
 
 	for ch in world.recent_charge_impacts:
 		var pos: Vector3 = ch["pos"] as Vector3
@@ -1967,17 +1955,8 @@ func _consume_sim_events() -> void:
 			vfx_view.spawn_dust_puff(pos, 1.6)
 			vfx_view.spawn_dust_puff(pos + Vector3(0.75, 0.12, -0.55), 1.3)
 			vfx_view.spawn_dust_puff(pos + Vector3(-0.65, 0.10, 0.50), 1.2)
-		elif countered:
-			vfx_view.spawn_ground_ring(Vector3(pos.x, pos.y - 0.85, pos.z), Color(0.38, 0.92, 0.56), 3.9, 0.52)
-			vfx_view.spawn_slash(pos, Color(0.84, 1.0, 0.72, 0.98), 1.85, cdir, "thrust")
-			vfx_view.spawn_slash(pos, Color(1.0, 0.92, 0.48, 0.95), 1.35, cdir, "block")
 		else:
-			vfx_view.spawn_ground_ring(Vector3(pos.x, pos.y - 0.85, pos.z), Color(1.0, 0.65, 0.24), 4.6, 0.58)
-			vfx_view.spawn_slash(pos + Vector3(0.0, 0.15, 0.0), Color(1.0, 0.76, 0.34, 0.98), 1.95, cdir, "thrust")
-			vfx_view.spawn_charge_streak(pos + Vector3(0.0, 0.25, 0.0), cdir, Color(1.0, 0.86, 0.48, 0.90), 1.45)
-			vfx_view.spawn_dust_puff(pos, 1.25)
-			vfx_view.spawn_dust_puff(pos + Vector3(0.75, 0.12, -0.55), 0.98)
-			vfx_view.spawn_dust_puff(pos + Vector3(-0.65, 0.10, 0.50), 0.88)
+			vfx_view.spawn_charge_impact(pos, cdir, countered)
 
 	# Consume Assault Ladder siege events
 	for sev in world.recent_siege_events:
