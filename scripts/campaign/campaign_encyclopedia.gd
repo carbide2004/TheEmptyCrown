@@ -26,6 +26,15 @@ const STAT_FORMATS: Dictionary = {"anti_cavalry_mult": "multiplier", "armor_pier
 const RANK_LABELS: Dictionary = {"mercenary": "受雇佣兵", "vassal": "效忠封臣", "king": "君主"}
 const UNKNOWN_INTEL: String = "情报未知"
 const GARRISON_LABELS: Array[String] = ["少", "中", "多", "很多"]
+const CHRONICLE_KEY: String = "chronicle:all"
+const RELATED_EVENTS_LIMIT: int = 10
+const EVENT_LABELS: Dictionary = {
+	"war_declared": "宣战", "peace_signed": "议和", "siege_started": "围城开始", "siege_lifted": "解围",
+	"settlement_taken": "据点易主", "kingdom_extinct": "王国灭亡", "kingdom_founded": "独立建国",
+	"hero_captured": "领主被俘", "hero_released": "领主获释", "hero_exiled": "领主流亡", "hero_died": "人物阵亡",
+	"army_formed": "军团成立", "army_disbanded": "军团解散", "village_raided": "村庄遭劫",
+	"campaign_ending": "达成终局",
+}
 
 var _registry: DataRegistry
 var _data: Dictionary = {}
@@ -152,7 +161,8 @@ func configure(registry: DataRegistry) -> bool:
 
 
 func has_entry(key: String, world: CampaignWorld = null) -> bool:
-	return _index.has(key) or (key == _realm_key() and not _runtime_faction(world).is_empty())
+	return _index.has(key) or (key == _realm_key() and not _runtime_faction(world).is_empty()) \
+		or (key == CHRONICLE_KEY and world != null)
 
 
 func get_diagnostics() -> Array[String]:
@@ -174,12 +184,18 @@ func get_categories(world: CampaignWorld = null) -> Array[Dictionary]:
 			var record: Dictionary = category.duplicate()
 			record["count"] = count
 			out.append(record)
+	if world != null:
+		out.append({"id": "chronicle", "name_zh": "编年史", "count": 1})
 	return out
 
 
 func get_entries(category: String = "", query: String = "", world: CampaignWorld = null) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var words: PackedStringArray = query.strip_edges().to_lower().replace("　", " ").replace("\t", " ").split(" ", false)
+	if category == "chronicle":
+		if world != null and _matches_search("编年史 帝历 " + CHRONICLE_KEY, words):
+			out.append(_chronicle_entry())
+		return out
 	var live_lords: Dictionary[String, CampaignParty] = {}
 	if world != null and (category.is_empty() or category == "hero"):
 		for lord: CampaignParty in world.lords:
@@ -205,6 +221,8 @@ func get_entries(category: String = "", query: String = "", world: CampaignWorld
 
 
 func get_page(key: String, world: CampaignWorld = null) -> Dictionary:
+	if key == CHRONICLE_KEY:
+		return get_chronicle_page(world)
 	var page: Dictionary = _pages.get(key, {}).duplicate(true)
 	if page.is_empty() and key == _realm_key():
 		page = _runtime_entry(world)
@@ -235,6 +253,22 @@ func get_page(key: String, world: CampaignWorld = null) -> Dictionary:
 				if site.kind == "village" and site.recruits_unit_id == key.trim_prefix("unit:"):
 					village_ids.append(site.id)
 			_add_recruitment(sections, key, village_ids, String(page.get("faction_id", "")), world)
+	page["events"] = _present_events(_related_events(key, world), world)
+	return page
+
+
+func get_chronicle_page(
+	world: CampaignWorld, year: int = -1, kingdom_id: String = "", kind: String = ""
+) -> Dictionary:
+	if world == null:
+		return {}
+	var page: Dictionary = _chronicle_entry()
+	var all_records: Array[Dictionary] = world.chronicle.get_events("", -1)
+	var records: Array[Dictionary] = all_records if year <= 0 and kingdom_id.is_empty() and kind.is_empty() \
+		else world.chronicle.get_events("", -1, year if year > 0 else -1, kingdom_id, kind)
+	page["events"] = _present_events(records, world)
+	page["sections"] = []
+	page["filters"] = _chronicle_filters(all_records, world)
 	return page
 
 
@@ -481,6 +515,8 @@ func _show_live_hero(sections: Array[Dictionary], page: Dictionary, world: Campa
 	_add_field(fields, key, "所属势力", "", _entity_key("kingdom", String(page.get("faction_id", ""))), world)
 	var status: String = "未曾谋面"
 	var captive: bool = false
+	var sighting: Dictionary = world.intel.lord_sighting(id) if group == "lord" else {}
+	var exact: bool = party != null and _party_is_known(world, party)
 	if group == "lord":
 		for record: Dictionary in world.diplomacy.captive_lords:
 			if String(record.get("party_id", "")) == id or String(record.get("hero_id", "")) == id:
@@ -493,18 +529,43 @@ func _show_live_hero(sections: Array[Dictionary], page: Dictionary, world: Campa
 		status = "阵亡"
 	elif party != null and party.ai_state == "exile":
 		status = "流亡"
-	elif hero != null and hero.wounded_days > 0.0:
+	elif hero != null and hero.wounded_days > 0.0 and exact:
 		status = "负伤"
-	elif party != null:
+	elif party != null and (exact or group != "lord"):
 		status = "同行" if group == "companion" else ("统领部队" if party.is_active_on_map() else "休整中")
+	elif not sighting.is_empty():
+		status = "曾见其部队"
 	elif group == "companion":
 		status = "尚未招募"
 	_add_field(fields, key, "当前状态", status)
 	if group == "lord":
 		var relation: int = world.lord_relations.get_relation(id)
 		_add_field(fields, key, "与玩家关系", "%+d · %s" % [relation, _relation_label(relation)])
-		var exact: bool = party != null and not captive and _party_is_known(world, party)
-		_add_field(fields, key, "兵力", "%d 人" % party.get_ready_troops() if exact else UNKNOWN_INTEL)
+		if exact and not captive:
+			_add_field(fields, key, "兵力", "%d 人" % party.get_ready_troops())
+		elif not sighting.is_empty():
+			var estimate: String = _strength_estimate(int(sighting.get("count", -1)))
+			_add_field(fields, key, "兵力", "%s（目击估计）" % estimate if not estimate.is_empty() else UNKNOWN_INTEL)
+		else:
+			_add_field(fields, key, "兵力", UNKNOWN_INTEL)
+		if world.intel.reveal_traits(id, relation):
+			var traits: PackedStringArray = _revealed_traits(world.lord_relations.get_personality(id))
+			_add_field(fields, key, "特质", " · ".join(traits))
+		if not sighting.is_empty() and (not exact or party == null or not party.is_active_on_map() or captive):
+			var last_site: String = String(sighting.get("settlement_near", ""))
+			var last_day: int = int(sighting.get("day", world.get_current_day()))
+			var age: int = maxi(0, world.get_current_day() - last_day)
+			var text: String = _intel_age(age)
+			var site_title: String = _entry_title(_entity_key("settlement", last_site), world)
+			if not site_title.is_empty():
+				text += " · %s附近" % site_title
+			if age >= int(_dictionary(_data.get("rules")).get("last_seen_stale_days", 7)):
+				text += "（旧情报）"
+			_add_field(fields, key, "最后出现", text, _entity_key("settlement", last_site), world)
+	if exact and party.is_active_on_map() and not captive and group in ["lord", "player"]:
+		var current: CampaignSettlement = world.find_nearest_settlement(party.pos, false)
+		if current != null:
+			_add_field(fields, key, "当前位置", "%s附近" % current.name_zh, "settlement:" + current.id, world)
 	if party != null and (group == "lord" or group == "player"):
 		if group == "player":
 			_add_field(fields, key, "兵力", "%d 人" % party.get_ready_troops())
@@ -532,6 +593,8 @@ func _show_live_kingdom(sections: Array[Dictionary], page: Dictionary, world: Ca
 		if ruler != null and not extinct:
 			_add_field(fields, key, "君主或首领", "", _party_hero_key(world, ruler.id), world)
 		_add_field(fields, key, "当前状态", "已灭亡" if extinct else "存续")
+		if extinct:
+			_describe_extinction(fields, key, faction, world)
 		if not extinct:
 			var army_size: int = 0
 			if _same_realm(world, faction):
@@ -621,9 +684,23 @@ func _show_live_settlement(sections: Array[Dictionary], page: Dictionary, world:
 	if site.kind == "village":
 		_add_field(fields, key, "征募兵种", "", _entity_key("unit", site.recruits_unit_id), world)
 	else:
-		var own: bool = _same_realm(world, site.faction_id) or (world.player != null and site.owner_lord_id == world.player.id)
+		var direct: bool = world.player != null and site.owner_lord_id == world.player.id \
+			and not world.is_faction_hostile_to_player(site.faction_id)
+		var own: bool = _same_realm(world, site.faction_id) or direct
 		var garrison: int = site.get_garrison_total()
 		_add_field(fields, key, "驻军", "%d 人" % garrison if own else _garrison_band(garrison))
+		if not own:
+			var report: Dictionary = world.intel.settlement_report(site.id)
+			var reported_count: int = int(report.get("count", -1))
+			if reported_count >= 0:
+				var age: int = maxi(0, world.get_current_day() - int(report.get("day", world.get_current_day())))
+				var note: String = "%s记录：%d 人" % [_intel_age(age), reported_count]
+				var recorded_faction: String = String(report.get("faction_at_visit", ""))
+				if not recorded_faction.is_empty() and recorded_faction != site.faction_id:
+					note += "（易主前的旧情报）"
+				else:
+					note += "（历史情报）"
+				_add_field(fields, key, "驻军情报", note)
 	for id: String in site.completed_buildings:
 		var building: Dictionary = _dictionary(world.fief_economy.buildings.get(id))
 		_add_field(fields, key, "已建建筑", String(building.get("name_zh", "")))
@@ -765,6 +842,110 @@ func _garrison_band(count: int) -> String:
 	for threshold: Variant in bands:
 		rank += int(count >= int(threshold))
 	return GARRISON_LABELS[rank]
+
+
+func _revealed_traits(personality: Dictionary) -> PackedStringArray:
+	var out: PackedStringArray = []
+	var labels: Dictionary = _dictionary(_data.get("trait_labels"))
+	for id: String in labels:
+		var score: int = int(personality.get(id, 0))
+		var label: String = String(_dictionary(labels.get(id)).get(str(score), ""))
+		if not label.is_empty():
+			out.append(label)
+	return out
+
+
+static func _strength_estimate(count: int) -> String:
+	if count < 0:
+		return ""
+	if count < 10:
+		return "不足十人"
+	if count < 100:
+		return "数十人"
+	if count < 200:
+		return "百余人"
+	return "数百人"
+
+
+static func _intel_age(days: int) -> String:
+	return "当日" if days <= 0 else "%d 天前" % days
+
+
+func _describe_extinction(fields: Array[Dictionary], key: String, extinct_id: String, world: CampaignWorld) -> void:
+	for event: Dictionary in world.chronicle.get_events(key, -1, -1, "", "kingdom_extinct"):
+		var details: Dictionary = _dictionary(event.get("details"))
+		if String(details.get("extinct_faction", "")) != extinct_id:
+			continue
+		_add_field(fields, key, "灭亡时间", world.chronicle.date_zh(int(event.get("day", 1))))
+		var conqueror: String = String(details.get("conqueror", ""))
+		_add_field(fields, key, "征服方", "", _entity_key("kingdom", conqueror), world)
+		return
+
+
+func _related_events(key: String, world: CampaignWorld) -> Array[Dictionary]:
+	if not key.begins_with("clan:"):
+		return world.chronicle.get_events(key, RELATED_EVENTS_LIMIT)
+	var clan_refs: Dictionary[String, bool] = {key: true}
+	for member_id: String in _clan_members.get(key.trim_prefix("clan:"), []):
+		clan_refs["hero:" + member_id] = true
+	var records: Array[Dictionary] = []
+	for event: Dictionary in world.chronicle.get_events("", -1):
+		for ref: String in event.get("refs", []):
+			if clan_refs.has(ref):
+				records.append(event)
+				break
+		if records.size() >= RELATED_EVENTS_LIMIT:
+			break
+	return records
+
+
+func _present_events(events: Array[Dictionary], world: CampaignWorld) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for event: Dictionary in events:
+		var relevant: Array[Dictionary] = []
+		for ref: String in event.get("refs", []):
+			if has_entry(ref, world):
+				relevant.append({"link": ref, "text": _entry_title(ref, world)})
+		out.append({
+			"date": world.chronicle.date_zh(int(event.get("day", 1))), "text": String(event.get("text_zh", "")),
+			"kind": String(event.get("kind", "")), "refs": relevant,
+		})
+	return out
+
+
+func _chronicle_filters(records: Array[Dictionary], world: CampaignWorld) -> Dictionary:
+	var year_ids: Dictionary[int, bool] = {}
+	var kingdom_ids: Dictionary[String, bool] = {}
+	var kinds: Dictionary[String, bool] = {}
+	for event: Dictionary in records:
+		var year: int = world.chronicle.date_year(int(event.get("day", 1)))
+		year_ids[year] = true
+		var kind: String = String(event.get("kind", ""))
+		if EVENT_LABELS.has(kind):
+			kinds[kind] = true
+		for ref: String in event.get("refs", []):
+			if ref.begins_with("kingdom:") and has_entry(ref, world):
+				kingdom_ids[ref.trim_prefix("kingdom:")] = true
+	var years: Array[int] = year_ids.keys()
+	years.sort()
+	years.reverse()
+	var kingdom_keys: Array[String] = kingdom_ids.keys()
+	kingdom_keys.sort()
+	var kingdoms: Array[Dictionary] = []
+	for kingdom: String in kingdom_keys:
+		kingdoms.append({"id": kingdom, "title": _entry_title("kingdom:" + kingdom, world)})
+	var filters: Array[Dictionary] = []
+	for kind: String in EVENT_LABELS:
+		if kinds.has(kind):
+			filters.append({"id": kind, "title": EVENT_LABELS.get(kind, "")})
+	return {"years": years, "kingdoms": kingdoms, "kinds": filters}
+
+
+static func _chronicle_entry() -> Dictionary:
+	return {
+		"key": CHRONICLE_KEY, "category": "chronicle", "title": "帝历编年史", "subtitle": "战役大事",
+		"group": "", "faction_id": "", "portrait_unit_id": "", "color": Color.WHITE,
+	}
 
 
 func _compute_tier_averages() -> void:

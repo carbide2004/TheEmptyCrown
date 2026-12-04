@@ -240,7 +240,7 @@ func _resolve_unopposed(world: CampaignWorld, raider: CampaignParty, village: Ca
 
 
 func _burn(world: CampaignWorld, raider: CampaignParty, village: CampaignSettlement) -> void:
-	world.apply_village_raid_damage(village, raider.faction_id)
+	world.apply_village_raid_damage(village, raider.faction_id, raider.id)
 	var line: String = "%s 劫掠了 %s，村庄暂时无法征募。" % [raider.name_zh, village.name_zh]
 	world._log_event(line, "warn")
 	if offered_lord_id == raider.id:

@@ -3,12 +3,16 @@
   "rules": {
     "personality_reveal_relation": 20,
     "last_seen_stale_days": 7,
+    "last_seen_interval_hours": 1.5,
+    "last_seen_move_distance": 6.0,
     "intel_garrison_bands": [
       30,
       80,
       140
     ],
-    "chronicle_max": 600
+    "chronicle_max": 600,
+    "calendar_start_year": 612,
+    "calendar_days_per_year": 365
   },
   "categories": [
     {

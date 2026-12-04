@@ -13,6 +13,7 @@ func _initialize() -> void:
 	_check_search(model)
 	_check_dynamic_pages(model)
 	_check_troop_tree(model)
+	_check_intel_and_chronicle(model)
 	print("Encyclopedia summary: %d failures" % _failed)
 	quit(0 if _failed == 0 else 1)
 
@@ -179,3 +180,105 @@ func _check_troop_tree(model: CampaignEncyclopedia) -> void:
 	_check(valid and (faction_tree.get("nodes", []) as Array).size() >= nodes.size(),
 		"Unit and kingdom troop trees connect real unit pages")
 	_check((page.get("stats", []) as Array).size() == 9, "All nine requested troop attributes are comparable")
+
+func _check_intel_and_chronicle(model: CampaignEncyclopedia) -> void:
+	var world: CampaignWorld = CampaignWorld.new()
+	if not world.start_new_campaign("aurelia", "情报档案测试", 528):
+		_check(false, "Campaign for intelligence tests starts")
+		return
+	var lord: CampaignParty = world.get_lord("lord_frostmarch_1")
+	var hero_key: String = "hero:" + lord.id
+	var first: Vector2 = world.player.pos
+	lord.pos = first + Vector2(100.0, 0.0)
+	lord.rest_timer_hours = 0.0
+	world.intel.observe_lord(world, lord, 15.0)
+	var unseen: Dictionary = model.get_page(hero_key, world)
+	_check(world.intel.lord_sighting(lord.id).is_empty() and not _has_field(unseen, "最后出现", "")
+		and not _has_field(unseen, "当前位置", "") and not _has_field(unseen, "特质", ""),
+		"An unseen non-allied lord exposes neither position nor traits")
+	lord.pos = first
+	world.intel.observe_lord(world, lord, 15.0)
+	var glimpse: Dictionary = world.intel.lord_sighting(lord.id)
+	lord.pos += Vector2(1.0, 0.0)
+	world.intel.observe_lord(world, lord, 15.0)
+	_check(not glimpse.is_empty() and glimpse == world.intel.lord_sighting(lord.id),
+		"Nearby settlement and force estimate are not refreshed on every campaign frame")
+	lord.pos = first + Vector2(100.0, 0.0)
+	lord.troops.clear()
+	world.campaign_hours += 3.0
+	world.intel.observe_lord(world, lord, 15.0)
+	var sighted: Dictionary = model.get_page(hero_key, world)
+	_check(glimpse == world.intel.lord_sighting(lord.id) and _has_field(sighted, "最后出现", "")
+		and not _has_field(sighted, "当前位置", "") and not _has_field(sighted, "兵力", "", "0 人"),
+		"Outside vision the encyclopedia keeps the old sighting and does not reveal live forces")
+	lord.pos = first
+	world.lord_relations.approach_id = lord.id
+	_check(world.lord_relations.try_arrival(world, lord) and _has_field(model.get_page(hero_key, world), "特质", ""),
+		"Meeting a lord reveals known traits")
+
+	var fort: CampaignSettlement = world.get_kingdom_capital("frostmarch")
+	var report: Dictionary = world.lord_relations.rumor(world, lord.id)
+	_check(bool(report.get("ok", false)) and not (world.intel.to_dict().get("settlement_intel", {}) as Dictionary).is_empty(),
+		"Lord rumors create a structured garrison record")
+	var site_key: String = "settlement:" + fort.id
+	world.notify_settlement_entered(fort.id)
+	_check(_has_field(model.get_page(site_key, world), "驻军情报", ""), "A visited neutral fort displays a dated garrison report")
+
+	var old: Dictionary = JSON.parse_string(JSON.stringify(world.to_dict())) as Dictionary
+	old["schema_version"] = 11
+	old.erase("campaign_intel")
+	old.erase("campaign_chronicle")
+	world.diplomacy.set_status("vassal", "aurelia", world.get_current_day())
+	world.conquest.grant_player_fief(world, world.get_settlement("aurelia_capital"))
+	var founded: Dictionary = world.crown.found(world, "编年史测试王国", Color("#3f8587"))
+	var realm: String = CampaignCrown.REALM_ID
+	var capital_id: String = fort.id
+	for site: CampaignSettlement in world.settlements:
+		if site.faction_id == "frostmarch" and site.kind != "village":
+			world.transfer_settlement(site.id, realm)
+	var captures: Array[Dictionary] = world.chronicle.get_events(site_key, 1, -1, "", "settlement_taken")
+	var demise: Array[Dictionary] = world.chronicle.get_events("kingdom:frostmarch", 1, -1, "", "kingdom_extinct")
+	_check(bool(founded.get("ok", false)) and not captures.is_empty() and not demise.is_empty()
+		and (captures[0].get("refs", []) as Array).has("kingdom:" + realm)
+		and (demise[0].get("refs", []) as Array).has("kingdom:" + realm)
+		and _has_field(model.get_page("kingdom:frostmarch", world), "征服方", "kingdom:" + realm),
+		"Capture and extinction retain typed refs and display the conqueror")
+	_check(not (model.get_chronicle_page(world, 612, realm).get("events", []) as Array).is_empty()
+		and (model.get_chronicle_page(world, 611, realm).get("events", []) as Array).is_empty(),
+		"Chronicle filters use imperial year and kingdom references")
+
+	var rolling: CampaignChronicle = CampaignChronicle.new()
+	rolling.reset({"chronicle_max": 2})
+	rolling.record(1, "kingdom_founded", "Founding", ["kingdom:aurelia"])
+	rolling.record(2, "settlement_taken", "Capture", ["settlement:" + capital_id])
+	for i: int in range(3, 9):
+		rolling.record(i, "war_declared", "Routine", ["kingdom:aurelia"])
+	var left: Array[Dictionary] = rolling.get_events("", -1)
+	_check(left.size() == 4 and int(left[1].get("day", 0)) == 7
+		and not rolling.get_events("", -1, -1, "", "kingdom_founded").is_empty()
+		and not rolling.get_events("", -1, -1, "", "settlement_taken").is_empty(),
+		"The chronicle evicts the oldest routine records while keeping major events")
+
+	var snapshot: Dictionary = JSON.parse_string(JSON.stringify(world.to_dict())) as Dictionary
+	var intel_dump: Dictionary = snapshot.get("campaign_intel", {}) as Dictionary
+	var raw_sightings: Dictionary = intel_dump.get("last_seen", {}) as Dictionary
+	raw_sightings["removed_lord"] = glimpse
+	var malformed_site: Dictionary = (raw_sightings.get(lord.id, {}) as Dictionary).duplicate()
+	malformed_site["settlement_near"] = "removed_site"
+	raw_sightings[lord.id] = malformed_site
+	(intel_dump.get("met_heroes", []) as Array).append("removed_hero")
+	var raw_events: Dictionary = snapshot.get("campaign_chronicle", {}) as Dictionary
+	(raw_events.get("records", []) as Array).append({"day": 1, "kind": "war_declared", "text_zh": "bad", "refs": ["hero:removed_hero"]})
+	var expected: int = world.chronicle.get_events("", -1).size()
+	_check(world.load_from_dict(snapshot, world.registry) and world.intel.lord_sighting("removed_lord").is_empty()
+		and String(world.intel.lord_sighting(lord.id).get("settlement_near", "missing")) == ""
+		and not world.intel.settlement_report(capital_id).is_empty()
+		and world.intel.reveal_traits(lord.id, 0) and not world.intel.reveal_traits("removed_hero", 0)
+		and world.chronicle.get_events("", -1).size() == expected, "Round-trip keeps valid historical state and cleans removed IDs")
+	_check(world.load_from_dict(old, world.registry) and world.intel.lord_sighting(lord.id).is_empty()
+		and world.intel.settlement_report(capital_id).is_empty() and not world.intel.reveal_traits(lord.id, 0)
+		and world.chronicle.get_events("", -1).is_empty(), "Loading version 11 on the same world has no intelligence or chronicle carryover")
+	_check(world.load_from_dict(snapshot, world.registry)
+		and world.start_new_campaign("greystone", "新档", 529, world.registry)
+		and world.intel.lord_sighting(lord.id).is_empty() and world.chronicle.get_events("", -1).is_empty()
+		and not model.has_entry("kingdom:" + realm, world), "Starting a new campaign removes state and runtime realm from the previous save")

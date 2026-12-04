@@ -94,6 +94,7 @@ func try_arrival(world: CampaignWorld, lord: CampaignParty) -> bool:
 		return false
 	world.stop_player()
 	pending_lord_id = lord.id
+	world.intel.record_met(lord.id)
 	return true
 
 
@@ -115,6 +116,7 @@ func rumor(world: CampaignWorld, lord_id: String) -> Dictionary:
 	if not bool(check["ok"]):
 		return check
 	var lord: CampaignParty = world.get_lord(lord_id)
+	world.intel.record_met(lord_id)
 	var report: PackedStringArray = [_text("rumors", _voice(lord_id))]
 	var enemies: PackedStringArray = []
 	for fid in world.diplomacy.get_enemies(lord.faction_id):
@@ -127,6 +129,7 @@ func rumor(world: CampaignWorld, lord_id: String) -> Dictionary:
 	report.append(_fill(_text("rumors", "current_order"), {"order": order}))
 	var fort: CampaignSettlement = world._find_nearest_faction_settlement(lord.faction_id, lord.pos)
 	if fort != null:
+		world.intel.record_settlement_intel(world, fort)
 		report.append(_fill(_text("rumors", "fort"), {"settlement": fort.name_zh, "intel": world.garrison.intel_text(world, fort)}))
 	else:
 		report.append(_text("rumors", "no_fort"))

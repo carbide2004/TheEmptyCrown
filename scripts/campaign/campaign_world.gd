@@ -71,6 +71,10 @@ var last_debrief: Dictionary = {}
 
 # Campaign event ticker
 var event_log: Array[Dictionary] = []
+var intel: CampaignIntel = CampaignIntel.new()
+var chronicle: CampaignChronicle = CampaignChronicle.new()
+var encyclopedia_rules: Dictionary = {}
+var _encyclopedia: CampaignEncyclopedia
 
 # Kingdom wars, diplomacy, player standing (free -> mercenary -> vassal) & quests
 var diplomacy: CampaignDiplomacy = CampaignDiplomacy.new()
@@ -130,6 +134,7 @@ func load_static_data(p_registry: DataRegistry = null) -> bool:
 		return false
 
 	campaign_data = parsed as Dictionary
+	encyclopedia_rules = DataRegistry._load_json_dict("res://data/encyclopedia.json").get("rules", {}) as Dictionary
 	rules = campaign_data.get("rules", {}) as Dictionary
 	bandit_templates = campaign_data.get("bandit_templates", []) as Array
 	caravan_templates = campaign_data.get("caravan_templates", []) as Array
@@ -208,6 +213,7 @@ func start_new_campaign(
 	last_debrief.clear()
 	active_bounty.clear()
 	event_log.clear()
+	reset_encyclopedia_state()
 	overworld_battles.clear()
 	crown.reset()
 	diplomacy.kingdoms.erase(CampaignCrown.REALM_ID)
@@ -1071,8 +1077,10 @@ func _step_lords(dh: float) -> void:
 	var player_safe: bool = (not resting_settlement_id.is_empty()) or (not pending_settlement_id.is_empty())
 	var player_str: float = -1.0
 	var war_str_cache: Dictionary = {}
+	var player_vision: float = get_player_vision_radius()
 
 	for l in lords:
+		intel.observe_lord(self, l, player_vision)
 		if l.ai_state == "exile":
 			continue
 		if l.respawn_timer_hours > 0.0:
@@ -5411,12 +5419,45 @@ func get_kingdom_overview() -> Array[Dictionary]:
 	return out
 
 
+func reset_encyclopedia_state() -> void:
+	intel.reset(encyclopedia_rules)
+	chronicle.reset(encyclopedia_rules)
+	_encyclopedia = null
+
+
+func get_encyclopedia() -> CampaignEncyclopedia:
+	if _encyclopedia == null:
+		_encyclopedia = CampaignEncyclopedia.new()
+		_encyclopedia.configure(registry)
+	return _encyclopedia
+
+
+func is_encyclopedia_ref(key: String) -> bool:
+	return get_encyclopedia().has_entry(key, self)
+
+
+func chronicle_party_ref(party_id: String) -> String:
+	var hero: CampaignHero = null
+	if player != null and party_id == player.id:
+		hero = player.get_player_hero()
+	else:
+		var lord: CampaignParty = get_lord(party_id)
+		if lord != null:
+			hero = lord.get_primary_lord_hero()
+	return "hero:" + hero.id if hero != null else ""
+
+
+func record_chronicle(kind: String, message: String, refs: Array[String], details: Dictionary = {}) -> void:
+	chronicle.record(get_current_day(), kind, message, refs, details)
+
+
 func announce_war(aggressor: String, defender: String, why_zh: String) -> void:
 	quests.cancel_invalid(self, get_current_day())
 	var an: String = String(registry.get_faction(aggressor).get("name_zh", aggressor))
 	var dn: String = String(registry.get_faction(defender).get("name_zh", defender))
 	var msg: String = "⚔ %s向%s宣战！（%s）" % [an, dn, why_zh if not why_zh.is_empty() else "边境摩擦"]
 	diplomacy.log_event(get_current_day(), msg, "danger")
+	record_chronicle("war_declared", msg, ["kingdom:" + aggressor, "kingdom:" + defender])
 	var liege: String = diplomacy.player_liege
 	if liege == aggressor or liege == defender:
 		var foe_n: String = dn if liege == aggressor else an
@@ -5438,6 +5479,7 @@ func announce_peace(a: String, b: String, res: Dictionary) -> void:
 	var msg: String = "☮ %s与%s议和停战%s。" % [an, bn, tail]
 	diplomacy.log_event(get_current_day(), msg, "good")
 	_log_event(msg, "good")
+	record_chronicle("peace_signed", msg, ["kingdom:" + a, "kingdom:" + b])
 
 
 func _add_war_score_for_defeat(winner_fid: String, loser: CampaignParty) -> void:
@@ -5746,6 +5788,8 @@ func _defeat_party_after_player_battle(p: CampaignParty) -> void:
 					_add_merit(int(mc.get("lord_captured", 10)), "俘获 %s" % lh.name_zh)
 				_battle_notes.append("俘获了 %s！可在「王国」面板索取赎金（约 %d 第纳尔）或释放以换取好感。" % [lh.name_zh, get_captive_ransom(diplomacy.captive_lords.size() - 1)])
 				_log_event("★ 俘获敌国领主 %s！" % lh.name_zh, "gold")
+				record_chronicle("hero_captured", "战团俘获了%s。" % lh.name_zh,
+					["hero:" + lh.id, chronicle_party_ref(player.id), "kingdom:" + fid])
 			else:
 				_battle_notes.append("%s 负伤败走，退回领地重整。" % p.name_zh)
 			quests.on_party_defeated(self, p.id, "lord", fid, day)
@@ -5783,6 +5827,8 @@ func _free_captive(idx: int, respawn_hours: float) -> Dictionary:
 	var lord: CampaignParty = get_lord(String(c.get("party_id", "")))
 	if lord != null:
 		lord.respawn_timer_hours = maxf(1.0, respawn_hours)
+		record_chronicle("hero_released", "%s离开战团的拘押，获准回国。" % String(c.get("name_zh", lord.name_zh)),
+			[chronicle_party_ref(lord.id), chronicle_party_ref(player.id), "kingdom:" + lord.faction_id])
 	return c
 
 
@@ -5900,7 +5946,7 @@ func _complete_village_raid(m: CampaignParty) -> void:
 	var food_id: String = _pick_regional_food_id(s.faction_id)
 	if not food_id.is_empty():
 		player.add_item(food_id, packs)
-	apply_village_raid_damage(s, diplomacy.player_liege)
+	apply_village_raid_damage(s, diplomacy.player_liege, player.id)
 	var pen: int = int(diplomacy.cfg("player_hostility").get("raid_relation_penalty", 10))
 	change_faction_relation(s.faction_id, -pen)
 	if not diplomacy.player_liege.is_empty() and diplomacy.is_at_war(diplomacy.player_liege, s.faction_id):
@@ -5912,11 +5958,15 @@ func _complete_village_raid(m: CampaignParty) -> void:
 	_log_event(msg, "warn")
 
 
-func apply_village_raid_damage(s: CampaignSettlement, attacker_faction: String) -> void:
+func apply_village_raid_damage(s: CampaignSettlement, attacker_faction: String, raider_id: String = "") -> void:
 	var rc: Dictionary = diplomacy.cfg("raid")
 	s.raided_until_hour = campaign_hours + float(rc["raided_hours"])
 	s.prosperity = maxf(0.3, s.prosperity * (1.0 - float(rc["prosperity_loss"])))
 	s.recruits_available = 0
+	var refs: Array[String] = ["settlement:" + s.id, "kingdom:" + s.faction_id, chronicle_party_ref(raider_id)]
+	if not attacker_faction.is_empty():
+		refs.append("kingdom:" + attacker_faction)
+	record_chronicle("village_raided", "%s遭到劫掠。" % s.name_zh, refs)
 	if diplomacy.is_at_war(attacker_faction, s.faction_id):
 		diplomacy.add_war_score(attacker_faction, s.faction_id, int(diplomacy.cfg("diplomacy").get("score_village_raided", 3)))
 
@@ -5995,6 +6045,9 @@ func get_join_side_info(ob: OverworldBattle) -> Dictionary:
 # ---------------------------------------------------------------------------
 
 func notify_settlement_entered(settlement_id: String) -> void:
+	var site: CampaignSettlement = get_settlement(settlement_id)
+	if site != null and not is_faction_hostile_to_player(site.faction_id):
+		intel.record_settlement_intel(self, site)
 	quests.on_settlement_entered(self, settlement_id, get_current_day())
 
 

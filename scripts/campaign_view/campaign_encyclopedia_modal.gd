@@ -5,21 +5,26 @@ extends Control
 signal closed()
 
 const PAGE_SIZE: int = 36
+const CHRONICLE_PAGE_SIZE: int = 12
+const CHRONICLE_KEY: String = "chronicle:all"
 const HISTORY_LIMIT: int = 48
 const SEARCH_DELAY: float = 0.12
 const LINK_COLOR: Color = Color(0.98, 0.81, 0.51)
 const CATEGORY_MARKS: Dictionary = {
-	"hero": "人", "clan": "族", "kingdom": "国", "settlement": "城", "unit": "兵", "concept": "史",
+	"hero": "人", "clan": "族", "kingdom": "国", "settlement": "城", "unit": "兵", "concept": "史", "chronicle": "纪",
 }
 
 var _world: CampaignWorld
-var _model: CampaignEncyclopedia = CampaignEncyclopedia.new()
+var _model: CampaignEncyclopedia
 var _categories: Array[Dictionary] = []
 var _entries: Array[Dictionary] = []
 var _category: String = ""
 var _entry_key: String = ""
 var _query: String = ""
 var _list_page: int = 0
+var _chronicle_page: int = 0
+var _chronicle_year: int = -1
+var _chronicle_kingdom: String = ""
 var _back: Array[Dictionary] = []
 var _forward: Array[Dictionary] = []
 
@@ -53,15 +58,19 @@ func _ready() -> void:
 func open_modal(world: CampaignWorld, key: String = "") -> void:
 	if world == null or world.registry == null:
 		return
-	if _world != world:
+	var model: CampaignEncyclopedia = world.get_encyclopedia()
+	if _world != world or _model != model:
 		_world = world
-		_model.configure(world.registry)
+		_model = model
 		_back.clear()
 		_forward.clear()
 		_category = ""
 		_entry_key = ""
 		_query = ""
 		_list_page = 0
+		_chronicle_page = 0
+		_chronicle_year = -1
+		_chronicle_kingdom = ""
 	_categories = _model.get_categories(_world)
 	if key.is_empty() or not _open_page(key, false):
 		_refresh()
@@ -246,6 +255,9 @@ func _open_current_category() -> void:
 
 
 func _open_category(id: String) -> void:
+	if id == "chronicle":
+		open_entry(CHRONICLE_KEY)
+		return
 	if _category == id and _entry_key.is_empty() and _query.is_empty():
 		return
 	_push_history()
@@ -259,7 +271,7 @@ func _open_category(id: String) -> void:
 func _open_page(key: String, keep_results: bool) -> bool:
 	if _world == null or key.is_empty():
 		return false
-	var page: Dictionary = _model.get_page(key, _world)
+	var page: Dictionary = _get_page(key)
 	if page.is_empty():
 		return false
 	var scroll_y: int = _list_scroll.scroll_vertical
@@ -296,8 +308,15 @@ func _reveal_row(row: Control) -> void:
 		_list_scroll.ensure_control_visible(row)
 
 
+func _get_page(key: String) -> Dictionary:
+	if key == CHRONICLE_KEY:
+		return _model.get_chronicle_page(_world, _chronicle_year, _chronicle_kingdom)
+	return _model.get_page(key, _world)
+
+
 func _snapshot() -> Dictionary:
-	return {"key": _entry_key, "category": _category, "query": _query, "page": _list_page}
+	return {"key": _entry_key, "category": _category, "query": _query, "page": _list_page,
+		"chronicle_year": _chronicle_year, "chronicle_kingdom": _chronicle_kingdom, "chronicle_page": _chronicle_page}
 
 
 func _push_history() -> void:
@@ -312,6 +331,9 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
 	_category = String(snapshot.get("category", ""))
 	_query = String(snapshot.get("query", ""))
 	_list_page = int(snapshot.get("page", 0))
+	_chronicle_year = int(snapshot.get("chronicle_year", -1))
+	_chronicle_kingdom = String(snapshot.get("chronicle_kingdom", ""))
+	_chronicle_page = int(snapshot.get("chronicle_page", 0))
 	_refresh()
 
 
@@ -321,7 +343,7 @@ func _refresh(page: Dictionary = {}) -> void:
 		_search.text = _query
 	var selected: Dictionary = page
 	if selected.is_empty() and not _entry_key.is_empty():
-		selected = _model.get_page(_entry_key, _world)
+		selected = _get_page(_entry_key)
 		if selected.is_empty():
 			_entry_key = ""
 	_prev.disabled = _back.is_empty()
@@ -439,6 +461,9 @@ func _render_article(page: Dictionary) -> void:
 	if not subtitle.is_empty():
 		header.add_child(_wrap(subtitle, 16, UITheme.TEXT_MAIN))
 	_detail.add_child(HSeparator.new())
+	if _entry_key == CHRONICLE_KEY:
+		_render_chronicle(page)
+		return
 	var tree: Dictionary = page.get("troop_tree", {}) as Dictionary
 	var stats: Array = _rows(page.get("stats", []))
 	var tree_inserted: bool = false
@@ -453,6 +478,133 @@ func _render_article(page: Dictionary) -> void:
 		if not tree_inserted and not _rows(tree.get("nodes", [])).is_empty():
 			_render_troop_tree(tree, _category == "kingdom")
 			tree_inserted = true
+	_render_related_events(_rows(page.get("events", [])))
+
+
+func _render_chronicle(page: Dictionary) -> void:
+	var toolbar: VBoxContainer = _panel(_detail)
+	toolbar.name = "EncyclopediaChronicleFilters"
+	var filter_data: Dictionary = page.get("filters", {}) as Dictionary
+	var filter_row: HBoxContainer = HBoxContainer.new()
+	filter_row.add_theme_constant_override("separation", 8)
+	toolbar.add_child(filter_row)
+	filter_row.add_child(UITheme.make_label("年份", 14, UITheme.TEXT_DIM))
+	var years: OptionButton = _chronicle_option(
+		filter_row, "EncyclopediaChronicleYear", "全部年份", -1, _chronicle_year, _on_chronicle_year
+	)
+	for year: Variant in _rows(filter_data.get("years", [])):
+		var number: int = int(year)
+		_option_add(years, "帝历 %d 年" % number, number, _chronicle_year)
+	filter_row.add_child(UITheme.make_label("王国", 14, UITheme.TEXT_DIM))
+	var kingdoms: OptionButton = _chronicle_option(
+		filter_row, "EncyclopediaChronicleKingdom", "全部王国", "", _chronicle_kingdom, _on_chronicle_kingdom
+	)
+	kingdoms.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for kingdom: Dictionary in _rows(filter_data.get("kingdoms", [])):
+		var id: String = String(kingdom.get("id", ""))
+		if not id.is_empty():
+			_option_add(kingdoms, String(kingdom.get("title", id)), id, _chronicle_kingdom)
+
+	var events: Array = _rows(page.get("events", []))
+	var total_pages: int = maxi(1, ceili(float(events.size()) / float(CHRONICLE_PAGE_SIZE)))
+	_chronicle_page = clampi(_chronicle_page, 0, total_pages - 1)
+	var nav: HBoxContainer = HBoxContainer.new()
+	nav.add_theme_constant_override("separation", 6)
+	toolbar.add_child(nav)
+	var info: Label = _wrap("共 %d 条记载" % events.size(), 14, UITheme.TEXT_MAIN)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nav.add_child(info)
+	if total_pages > 1:
+		var previous: Button = _action(nav, "上一页", Vector2(61, 28), _turn_chronicle_page.bind(-1))
+		previous.name = "EncyclopediaChroniclePrevious"
+		previous.disabled = _chronicle_page == 0
+		nav.add_child(UITheme.make_label("%d / %d" % [_chronicle_page + 1, total_pages], 14, UITheme.TEXT_DIM))
+		var next: Button = _action(nav, "下一页", Vector2(61, 28), _turn_chronicle_page.bind(1))
+		next.name = "EncyclopediaChronicleNext"
+		next.disabled = _chronicle_page + 1 >= total_pages
+	if events.is_empty():
+		_detail.add_child(_wrap("本战役尚无记载。" if _chronicle_year < 0 and _chronicle_kingdom.is_empty() else "没有符合筛选条件的记载。", 15, UITheme.TEXT_DIM))
+		return
+	var first: int = _chronicle_page * CHRONICLE_PAGE_SIZE
+	for index: int in range(first, mini(events.size(), first + CHRONICLE_PAGE_SIZE)):
+		_render_event(_detail, events[index] as Dictionary)
+
+
+func _render_related_events(events: Array) -> void:
+	if events.is_empty():
+		return
+	var card: VBoxContainer = _panel(_detail)
+	card.name = "EncyclopediaRelatedEvents"
+	var row: HBoxContainer = HBoxContainer.new()
+	card.add_child(row)
+	row.add_child(_wrap("相关事件", 17, UITheme.GOLD))
+	_action(row, "查看编年史", Vector2(95, 30), open_entry.bind(CHRONICLE_KEY))
+	for index: int in range(mini(10, events.size())):
+		_render_event(card, events[index] as Dictionary)
+
+
+func _render_event(parent: VBoxContainer, event: Dictionary) -> void:
+	var card: VBoxContainer = _panel(parent, UITheme.BORDER_MUTED, 10, 6)
+	card.name = "EncyclopediaChronicleEvent"
+	card.add_theme_constant_override("separation", 4)
+	card.add_child(_wrap(String(event.get("date", "")), 13, UITheme.GOLD))
+	card.add_child(_wrap(String(event.get("text", "")), 15, UITheme.TEXT_MAIN))
+	var refs: Array = _rows(event.get("refs", []))
+	if refs.is_empty():
+		return
+	var links: Array[Dictionary] = [{"text": "相关条目　"}]
+	for ref: Dictionary in refs:
+		var key: String = String(ref.get("link", ""))
+		if key.is_empty():
+			continue
+		if links.size() > 1:
+			links.append({"text": "　·　"})
+		links.append({"link": key, "text": String(ref.get("text", key))})
+	if links.size() > 1:
+		_make_rich(card, links)
+
+
+func _turn_chronicle_page(delta: int) -> void:
+	_chronicle_page = maxi(0, _chronicle_page + delta)
+	_refresh_chronicle()
+
+
+func _on_chronicle_year(value: Variant) -> void:
+	_chronicle_year = int(value)
+	_chronicle_page = 0
+	_refresh_chronicle()
+
+
+func _on_chronicle_kingdom(value: Variant) -> void:
+	_chronicle_kingdom = String(value)
+	_chronicle_page = 0
+	_refresh_chronicle()
+
+
+func _refresh_chronicle() -> void:
+	if _entry_key == CHRONICLE_KEY:
+		_render_article(_get_page(CHRONICLE_KEY))
+
+
+static func _chronicle_option(
+	parent: HBoxContainer, option_name: String, all_text: String, all_value: Variant, selected: Variant, callback: Callable
+) -> OptionButton:
+	var button: OptionButton = OptionButton.new()
+	button.name = option_name
+	button.custom_minimum_size = Vector2(135, 34)
+	button.add_theme_font_size_override("font_size", 14)
+	button.item_selected.connect(func(index: int) -> void: callback.call(button.get_item_metadata(index)))
+	parent.add_child(button)
+	_option_add(button, all_text, all_value, selected)
+	return button
+
+
+static func _option_add(option: OptionButton, label: String, value: Variant, selected: Variant) -> void:
+	var index: int = option.item_count
+	option.add_item(label)
+	option.set_item_metadata(index, value)
+	if value == selected:
+		option.select(index)
 
 
 func _render_troop_tree(tree: Dictionary, full_kingdom: bool) -> void:

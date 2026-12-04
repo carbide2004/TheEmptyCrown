@@ -87,6 +87,8 @@ func invite(world: CampaignWorld, lord_id: String) -> Dictionary:
 	var army: Dictionary = get_player_army(world)
 	if army.is_empty():
 		army = _create(world.player.id, world.diplomacy.player_liege, [] as Array[String])
+		world.record_chronicle("army_formed", "战团召集%s，组建军团。" % _lord_name(lord),
+			[world.chronicle_party_ref(world.player.id), world.chronicle_party_ref(lord.id), "kingdom:" + lord.faction_id])
 	_add_member(army, lord)
 	var message: String = "%s响应了军团召集，正在赶来会合。" % _lord_name(lord)
 	world._log_event(message, "good")
@@ -119,7 +121,12 @@ func create_ai_army(world: CampaignWorld, attacker_ids: Array[String], siege_id:
 	var army: Dictionary = _create(leader.id, leader.faction_id, members)
 	army["siege_id"] = siege_id
 	var faction: String = String(world.registry.get_faction(leader.faction_id).get("name_zh", leader.faction_id))
-	world.diplomacy.log_event(world.get_current_day(), "%s委任%s为元帅，集结 %d 支领主部队。" % [faction, _lord_name(leader), attacker_ids.size()], "info")
+	var note: String = "%s委任%s为元帅，集结 %d 支领主部队。" % [faction, _lord_name(leader), attacker_ids.size()]
+	world.diplomacy.log_event(world.get_current_day(), note, "info")
+	var refs: Array[String] = ["kingdom:" + leader.faction_id]
+	for id: String in attacker_ids:
+		refs.append(world.chronicle_party_ref(id))
+	world.record_chronicle("army_formed", note, refs)
 
 
 func finish_ai_operation(world: CampaignWorld, siege: Dictionary) -> void:
@@ -403,10 +410,16 @@ func _remove_member(world: CampaignWorld, army: Dictionary, id: String) -> void:
 
 
 func _disband(world: CampaignWorld, army: Dictionary) -> void:
+	var fid: String = String(army.get("faction_id", ""))
+	var leader: String = String(army.get("leader_party_id", ""))
+	var refs: Array[String] = ["kingdom:" + fid, world.chronicle_party_ref(leader)]
 	for id: String in _members(army):
+		refs.append(world.chronicle_party_ref(id))
 		_release_lord(world, id)
-	_release_lord(world, String(army["leader_party_id"]))
+	_release_lord(world, leader)
 	_armies.erase(String(army["id"]))
+	var name: String = String(world.registry.get_faction(fid).get("name_zh", fid))
+	world.record_chronicle("army_disbanded", "%s的一支军团已解散。" % name, refs)
 
 
 func _release_lord(world: CampaignWorld, id: String) -> void:

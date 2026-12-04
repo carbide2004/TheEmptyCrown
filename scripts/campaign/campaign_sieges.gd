@@ -83,7 +83,9 @@ func start(world: CampaignWorld, settlement_id: String) -> Dictionary:
 	var siege: Dictionary = _create_record(world, fort, world.diplomacy.player_liege, [world.player.id], "camp")
 	_enter_camp(world, fort)
 	_sync_player_army(world, siege, fort)
-	world._log_event("战团在%s城外扎营，开始打造攻城梯。" % fort.name_zh, "warn")
+	var note: String = "战团在%s城外扎营，开始打造攻城梯。" % fort.name_zh
+	world._log_event(note, "warn")
+	_record_siege(world, siege, "siege_started", note)
 	return {"ok": true, "reason_zh": "", "siege_id": String(siege["id"])}
 
 
@@ -738,6 +740,7 @@ func _capture_fort(world: CampaignWorld, siege: Dictionary, fort: CampaignSettle
 	world.war_ai.release_operation(world, siege)
 	var capture: Dictionary = world.transfer_settlement(fort.id, String(siege["attacker_faction"]), owner, "player_siege" if player_led else "siege")
 	if bool(capture["ok"]):
+		_record_siege(world, siege, "siege_fallen", String(capture.get("message_zh", "")))
 		if attackers.has(world.player.id):
 			world._battle_notes.append(String(capture["message_zh"]))
 			world._add_merit(int(world.rules["army"]["siege_victory_merit"]), "攻陷%s" % fort.name_zh)
@@ -760,6 +763,8 @@ func _is_active(siege: Dictionary) -> bool:
 
 
 func _end_siege(world: CampaignWorld, siege: Dictionary, message: String) -> void:
+	var fort: CampaignSettlement = world.get_settlement(String(siege.get("settlement_id", "")))
+	_record_siege(world, siege, "siege_lifted", "%s：%s" % [fort.name_zh, message] if fort != null else message)
 	siege["state"] = "lifted"
 	siege["ended_hour"] = world.campaign_hours
 	var battle: OverworldBattle = world.get_overworld_battle(String(siege.get("relief_battle_id", "")))
@@ -840,9 +845,18 @@ func _announce_ai_camp(world: CampaignWorld, siege: Dictionary, fort: CampaignSe
 	var faction: String = String(siege["attacker_faction"])
 	var name: String = String(world.registry.get_faction(faction).get("name_zh", faction))
 	var text: String = "%s在%s城外扎营，开始围城。" % [name, fort.name_zh]
+	_record_siege(world, siege, "siege_started", text)
 	world.diplomacy.log_event(world.get_current_day(), text, "warn")
 	if faction == world.diplomacy.player_liege or fort.faction_id == world.diplomacy.player_liege:
 		world._log_event(text, "warn")
+
+
+func _record_siege(world: CampaignWorld, siege: Dictionary, kind: String, message: String) -> void:
+	var refs: Array[String] = ["settlement:" + String(siege.get("settlement_id", "")),
+		"kingdom:" + String(siege.get("attacker_faction", "")), "kingdom:" + String(siege.get("defender_faction", ""))]
+	for party_id: String in (siege.get("attacker_party_ids", []) as Array):
+		refs.append(world.chronicle_party_ref(party_id))
+	world.record_chronicle(kind, message, refs)
 
 
 func _rules(world: CampaignWorld) -> Dictionary:

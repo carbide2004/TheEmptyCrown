@@ -79,6 +79,12 @@ func found(world: CampaignWorld, requested_name: String, flag: Color) -> Diction
 	world.conquest.daily_tick(world)
 	world.diplomacy.compute_borders(world.settlements)
 	world._log_event("★ %s宣布独立，你成为新王国的君主！" % name_zh, "gold")
+	var refs: Array[String] = ["kingdom:" + REALM_ID, world.chronicle_party_ref(world.player.id)]
+	if not former_liege.is_empty():
+		refs.append("kingdom:" + former_liege)
+	for fort_id: String in fort_ids:
+		refs.append("settlement:" + fort_id)
+	world.record_chronicle("kingdom_founded", "%s宣布独立建国。" % name_zh, refs)
 	if world.diplomacy.declare_war(REALM_ID, former_liege, world.get_current_day(), "封臣宣布独立"):
 		world.announce_war(REALM_ID, former_liege, "封臣宣布独立")
 	world.quests.cancel_invalid(world, world.get_current_day())
@@ -243,7 +249,12 @@ func check_ending(world: CampaignWorld) -> void:
 	ending = {"id": id, "day": world.get_current_day(), "battles": battle_count,
 		"towns": controlled_towns, "forts": controlled_forts, "all_towns": all_towns,
 		"title_zh": conditions[id]["title_zh"], "description_zh": conditions[id]["description_zh"]}
-	world._log_event("★ 达成战役终局：%s。" % String(ending["title_zh"]), "gold")
+	var message: String = "★ 达成战役终局：%s。" % String(ending["title_zh"])
+	world._log_event(message, "gold")
+	var refs: Array[String] = [world.chronicle_party_ref(world.player.id)]
+	if not liege.is_empty():
+		refs.append("kingdom:" + liege)
+	world.record_chronicle("campaign_ending", message, refs)
 
 
 func _leads_renown(world: CampaignWorld, fid: String) -> bool:

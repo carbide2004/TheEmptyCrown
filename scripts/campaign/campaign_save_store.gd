@@ -7,7 +7,7 @@ const DEFAULT_SAVE_PATH: String = "user://empty_crown_campaign_save.json"
 const TUTORIAL_SAVE_PATH: String = "user://empty_crown_tutorial_save.json"
 const LEGACY_SAVE_PATH: String = "user://calardia_campaign_save.json"
 const WORLD_EXPANSION_SCHEMA_VERSION: int = 4
-const CURRENT_SAVE_SCHEMA_VERSION: int = 11
+const CURRENT_SAVE_SCHEMA_VERSION: int = 12
 
 
 static func get_backup_path(path: String) -> String:
@@ -62,6 +62,8 @@ static func serialize_world(world: CampaignWorld) -> Dictionary:
 		"faction_relations": world.faction_relations.duplicate(true),
 		"active_bounty": world.active_bounty.duplicate(true),
 		"event_log": world.event_log.duplicate(true),
+		"campaign_intel": world.intel.to_dict(),
+		"campaign_chronicle": world.chronicle.to_dict(),
 		"diplomacy": world.diplomacy.to_dict(),
 		"quests": world.quests.to_dict(),
 		"lord_relations": world.lord_relations.to_dict(),
@@ -202,6 +204,7 @@ static func deserialize_world(
 ) -> bool:
 	if not world.load_static_data(p_registry):
 		return false
+	world.reset_encyclopedia_state()
 	world.diplomacy.kingdoms.erase(CampaignCrown.REALM_ID)
 	world.crown.load_from_dict(world, d.get("crown", {}) as Dictionary)
 	world.world_seed = int(d.get("world_seed", 420619))
@@ -511,6 +514,8 @@ static func deserialize_world(
 	world.village_raids.load_from_dict(world, d.get("village_raids", {}) as Dictionary)
 	world.conquest.daily_tick(world)
 	world.quests.cancel_invalid(world, world.get_current_day())
+	world.intel.load_from_dict(world, d.get("campaign_intel"), world.encyclopedia_rules)
+	world.chronicle.load_from_dict(d.get("campaign_chronicle"), world.encyclopedia_rules, world.is_encyclopedia_ref)
 	if migrated_living:
 		world._log_event("旧版存档已平滑升级：六国领主大军与跨城商队已启程驰骋穹下大陆！", "gold")
 	elif coords_shifted or migrated_v011_world:

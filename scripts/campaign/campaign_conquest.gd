@@ -104,12 +104,12 @@ func transfer_settlement(
 	var message: String = "%s攻陷了%s%s%s！" % [name_zh, fort.name_zh, village_note, owner_note]
 	world.diplomacy.log_event(world.get_current_day(), message, "good")
 	world._log_event(message, "gold")
-	if not daily_tick(world):
+	if not daily_tick(world, old_faction, new_faction):
 		world.diplomacy.compute_borders(world.settlements)
 	return {"ok": true, "message_zh": message, "owner_lord_id": new_owner, "villages": villages}
 
 
-func daily_tick(world: CampaignWorld) -> bool:
+func daily_tick(world: CampaignWorld, captured_from: String = "", captor: String = "") -> bool:
 	var fort_factions: Dictionary = {}
 	for settlement in world.settlements:
 		if settlement.kind != "village":
@@ -117,7 +117,7 @@ func daily_tick(world: CampaignWorld) -> bool:
 	var changed: bool = false
 	for fid in world.diplomacy.kingdoms:
 		if world.diplomacy.is_kingdom(fid) and not fort_factions.has(fid):
-			_eliminate(world, fid)
+			_eliminate(world, fid, captor if fid == captured_from else "")
 			changed = true
 	if changed:
 		world.diplomacy.compute_borders(world.settlements)
@@ -142,7 +142,13 @@ func _take_ownership(world: CampaignWorld, settlement: CampaignSettlement, facti
 			world.diplomacy.fief_ids.erase(settlement.id)
 			world._log_event("你失去了封地「%s」。" % settlement.name_zh, "warn")
 		settlement.owner_lord_id = owner
+	var former: String = settlement.faction_id
 	settlement.change_faction(world.registry, faction)
+	if former != faction:
+		var name: String = String(world.registry.get_faction(faction).get("name_zh", faction))
+		world.record_chronicle("settlement_taken", "%s易主，现归%s管辖。" % [settlement.name_zh, name],
+			["settlement:" + settlement.id, "kingdom:" + former, "kingdom:" + faction, world.chronicle_party_ref(owner)],
+			{"former_faction": former, "new_faction": faction})
 	world.quests.offers.erase(settlement.id)
 	if settlement.kind == "town":
 		# A new regional equilibrium develops over time without destroying the current inventory.
@@ -165,7 +171,7 @@ func _relocate_lords(world: CampaignWorld, fallen: CampaignSettlement, old_facti
 			world._set_lord_replenish_target(lord)
 
 
-func _eliminate(world: CampaignWorld, fid: String) -> void:
+func _eliminate(world: CampaignWorld, fid: String, conqueror: String) -> void:
 	if world.diplomacy.player_liege == fid:
 		world.armies.disband_player(world)
 	world.diplomacy.eliminate_kingdom(fid)
@@ -184,6 +190,8 @@ func _eliminate(world: CampaignWorld, fid: String) -> void:
 		if party.faction_id == fid and not party.is_player_caravan():
 			if party.kind == "lord":
 				world.clear_lord_campaign_operations(party.id)
+				world.record_chronicle("hero_exiled", "%s在王国灭亡后流亡。" % party.name_zh,
+					[world.chronicle_party_ref(party.id), "kingdom:" + fid])
 			party.ai_state = "exile"
 			party.home_settlement_id = ""
 			party.active_battle_id = ""
@@ -216,6 +224,10 @@ func _eliminate(world: CampaignWorld, fid: String) -> void:
 	var message: String = "%s失去最后一处城池，领主流亡，王国灭亡。" % faction_name
 	world.diplomacy.log_event(world.get_current_day(), message, "danger")
 	world._log_event(message, "danger")
+	var refs: Array[String] = ["kingdom:" + fid]
+	if not conqueror.is_empty():
+		refs.append("kingdom:" + conqueror)
+	world.record_chronicle("kingdom_extinct", message, refs, {"extinct_faction": fid, "conqueror": conqueror})
 
 
 func _move_home(lord: CampaignParty, home: CampaignSettlement) -> void:
