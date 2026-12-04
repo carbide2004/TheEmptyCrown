@@ -287,12 +287,17 @@ func _build_fortified_body(mods: Dictionary) -> void:
 
 func _build_siege_action() -> void:
 	var s: CampaignSettlement = _settlement
-	if not _campaign.is_faction_hostile_to_player(s.faction_id):
+	var siege: Dictionary = _campaign.sieges.get_for_settlement(s.id)
+	if siege.is_empty() and not _campaign.is_faction_hostile_to_player(s.faction_id):
 		return
-	var active: Dictionary = _campaign.sieges.get_player_siege(_campaign)
-	var is_here: bool = active.get("settlement_id", "") == s.id
+	var present: bool = not siege.is_empty()
+	var is_here: bool = present and (siege["attacker_party_ids"] as Array).has(_campaign.player.id)
+	var siege_id: String = String(siege.get("id", ""))
+	var allied: bool = siege.get("attacker_faction", "") == _campaign.diplomacy.player_liege and present
 	var check: Dictionary = _campaign.sieges.start_check(_campaign, s.id)
-	var can_start: bool = bool(check.get("ok", false))
+	if allied and not is_here:
+		check = _campaign.sieges.join_check(_campaign, siege_id)
+	var enabled: bool = is_here or bool(check.get("ok", false))
 	var card: PanelContainer = PanelContainer.new()
 	card.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 1, 5, 12.0, 8.0))
 	_body_container.add_child(card)
@@ -302,18 +307,28 @@ func _build_siege_action() -> void:
 	var text: VBoxContainer = VBoxContainer.new()
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(text)
-	text.add_child(UITheme.make_label("敌方据点 · " + _campaign.garrison.intel_text(_campaign, s), 15, UITheme.GOLD))
-	var description: String = "你的部队正在城外扎营。" if is_here else ("扎营准备云梯，期间会消耗军粮。" if can_start else String(check.get("reason_zh", "")))
+	var title: String = "敌方据点 · " + _campaign.garrison.intel_text(_campaign, s)
+	if present:
+		var attacker: String = String(siege["attacker_faction"])
+		var attacker_name: String = String(_campaign.registry.get_faction(attacker).get("name_zh", attacker))
+		title = "%s正向此处进军" % attacker_name if siege["state"] == "march" else "%s正在围攻此地" % attacker_name
+	text.add_child(UITheme.make_label(title, 15, UITheme.GOLD))
+	var description: String = String(check.get("reason_zh", ""))
+	if is_here:
+		description = "你的部队已在围城营地。"
+	elif enabled:
+		description = "加入友军营地。准备就绪后，可参加总攻。" if allied else "扎营准备云梯，期间会消耗军粮。"
 	text.add_child(UITheme.make_label(description, 13, UITheme.TEXT_DIM))
-	var btn: Button = UITheme.make_button("返回围城营地" if is_here else "扎营围城", Vector2(152.0, 40.0), 15)
-	btn.disabled = not (is_here or can_start)
+	var action: String = "返回围城营地" if is_here else ("加入围城" if allied else "扎营围城")
+	var btn: Button = UITheme.make_button(action, Vector2(152.0, 40.0), 15)
+	btn.disabled = not enabled
 	btn.tooltip_text = description
 	if not btn.disabled:
 		UITheme.apply_button_plaque(btn, Color(0.56, 0.36, 0.14))
 		btn.add_theme_color_override("font_color", UITheme.GOLD)
 	btn.pressed.connect(func() -> void:
 		if not is_here:
-			var result: Dictionary = _campaign.sieges.start(_campaign, s.id)
+			var result: Dictionary = _campaign.sieges.join(_campaign, siege_id) if allied else _campaign.sieges.start(_campaign, s.id)
 			if not bool(result.get("ok", false)):
 				_set_feedback(String(result.get("reason_zh", "")))
 				return

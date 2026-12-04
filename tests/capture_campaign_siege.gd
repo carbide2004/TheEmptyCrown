@@ -4,6 +4,7 @@ extends SceneTree
 
 var _out: String = "build/_shots/campaign_siege"
 var _size: Vector2i = Vector2i(1280, 720)
+var _allied: bool = false
 
 
 func _initialize() -> void:
@@ -13,6 +14,8 @@ func _initialize() -> void:
 		elif arg.begins_with("--size="):
 			var dims: PackedStringArray = arg.trim_prefix("--size=").split("x")
 			_size = Vector2i(int(dims[0]), int(dims[1]))
+		elif arg == "--allied":
+			_allied = true
 	_run.call_deferred()
 
 
@@ -95,6 +98,76 @@ func _capture_conquest(cw: CampaignWorld, view: CampaignView) -> bool:
 	return true
 
 
+func _capture_allied_siege(cw: CampaignWorld, view: CampaignView, fort: CampaignSettlement, approach: Vector3) -> void:
+	var leader: CampaignParty
+	for lord in cw.lords:
+		if lord.faction_id == cw.diplomacy.player_liege and lord.is_active_on_map():
+			leader = lord
+			break
+	if not _expect(leader != null, "没有可用的友方领主"):
+		return
+	leader.add_troops("aurelia_sergeant", 26)
+	leader.pos = fort.pos + Vector2(10.0, -4.0)
+	var parties: Array[String] = [leader.id]
+	var siege: Dictionary = cw.sieges.start_ai_march(cw, fort.id, parties.duplicate())
+	if not _expect(not siege.is_empty(), "AI 领主未能发动围城"):
+		return
+	await _shot("01_allies_marching")
+	leader.pos = fort.pos + Vector2(1.4, 0.0)
+	cw.sieges.step(cw, 2.0)
+	if not _expect(siege["state"] == "camp", "AI 领主没有扎营"):
+		return
+	await _shot("02_allies_preparing_without_player")
+	_click(view.cam_rig.camera.unproject_position(approach), MOUSE_BUTTON_RIGHT)
+	await _shot("03_join_allied_siege")
+	if not _press(view.hud.settlement_modal, "加入围城") or not _expect(cw.sieges.get_player_siege(cw) == siege, "加入围城未登记玩家"):
+		return
+	cw.time_speed = 2.5
+	_advance_to(cw, siege, 1.0)
+	await _shot("04_allied_assault_ready")
+	if not _press(view.hud, "发起总攻"):
+		return
+	await _shot("05_allied_deployment")
+	if not _press(view.hud.battle_group_modal, "亲自率军 · 登城！"):
+		return
+	await scene_changed
+	var battle: BattleView = current_scene as BattleView
+	if not _expect(battle != null and battle.current_params.is_siege(), "联军未切入战术攻城"):
+		return
+	battle.paused = true
+	battle.rts_camera.reset_to_overview(Vector2(0.0, -6.0), 66.0)
+	await _shot("06_allied_tactical_siege")
+	if not _press(battle.hud, "撤退回大地图") or not _press(battle.hud, "确认撤退？"):
+		return
+	await scene_changed
+	if not _expect(siege["state"] == "lifted", "联军总攻撤退后未解除围城"):
+		return
+	view.hud.close_debrief()
+	view.hud.dismiss_callout()
+
+	# AI calls off a lost assault. Start a fresh operation to verify the other choice.
+	leader.pos = fort.pos + Vector2(1.4, 0.0)
+	siege = cw.sieges.start_ai_march(cw, fort.id, parties)
+	cw.sieges.step(cw, 1.0)
+	_click(view.cam_rig.camera.unproject_position(approach), MOUSE_BUTTON_RIGHT)
+	await _shot("07_rejoin_new_operation")
+	if not _press(view.hud.settlement_modal, "加入围城"):
+		return
+	_advance_to(cw, siege, 1.0)
+	await process_frame
+	view.hud.refresh_hud(cw, view.cam_rig.focus_xz)
+	if not _press(view.hud, "自动结算"):
+		return
+	if not _expect(view.hud.is_debrief_open() and fort.owner_lord_id == leader.id, "联军没有攻陷据点并交给领队"):
+		return
+	await _shot("08_allied_victory")
+	view.hud.close_debrief()
+	root.warp_mouse(view.cam_rig.camera.unproject_position(approach))
+	await create_timer(0.3).timeout
+	await _shot("09_allied_conquest_map")
+	quit(0)
+
+
 func _run() -> void:
 	root.size = _size
 	_out = ProjectSettings.globalize_path("res://" + _out)
@@ -123,7 +196,11 @@ func _run() -> void:
 	view.hud.dismiss_callout()
 	view.cam_rig.reset_to(fort.pos, 42.0)
 	var y: float = cw.terrain.get_height(fort.pos.x, fort.pos.y) + 4.0
-	_click(view.cam_rig.camera.unproject_position(Vector3(fort.pos.x, y, fort.pos.y)), MOUSE_BUTTON_RIGHT)
+	var approach: Vector3 = Vector3(fort.pos.x, y, fort.pos.y)
+	if _allied:
+		await _capture_allied_siege(cw, view, fort, approach)
+		return
+	_click(view.cam_rig.camera.unproject_position(approach), MOUSE_BUTTON_RIGHT)
 	await _shot("01_settlement_siege_choice")
 	if not _press(view.hud.settlement_modal, "扎营围城"):
 		return

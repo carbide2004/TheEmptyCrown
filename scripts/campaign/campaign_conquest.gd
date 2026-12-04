@@ -78,6 +78,7 @@ func transfer_settlement(
 			former_lord.add_troops(String(stack["unit_id"]), int(stack["count"]), int(stack["wounded"]), int(stack["xp"]))
 
 	_take_ownership(world, fort, new_faction, new_owner)
+	fort.last_capture_day = world.get_current_day()
 	fort.prosperity *= 1.0 - float(cfg["prosperity_loss_on_capture"])
 	var garrison_size: int = roundi(float(world.garrison.capacity(world, fort)) * float(cfg["garrison_left_ratio"]))
 	world.garrison.reseed(world, fort, garrison_size)

@@ -43,7 +43,7 @@ func daily_tick(world: CampaignWorld, day: int) -> void:
 		for stack in settlement.garrison_troops:
 			var wounded: int = int(stack["wounded"])
 			stack["wounded"] = wounded - ceili(float(wounded) * heal_ratio)
-		if not world.sieges.get_for_settlement(settlement.id).is_empty():
+		if world.sieges.blocks_reinforcement(settlement.id):
 			continue
 		var room: int = floori(float(capacity(world, settlement)) * regen_ratio) - settlement.get_garrison_total()
 		var count: int = mini(room, int(regen.get(settlement.kind, 0)))

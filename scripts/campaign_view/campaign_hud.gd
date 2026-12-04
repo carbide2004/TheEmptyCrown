@@ -78,9 +78,9 @@ var _siege_status: Label
 var _siege_progress: ProgressBar
 var _siege_attack: Button
 var _siege_auto: Button
-var _siege_marker: PanelContainer
-var _siege_marker_progress: ProgressBar
-var _siege_marker_status: Label
+var _siege_hint: Label
+var _siege_lift: Button
+var _siege_markers: Dictionary[String, SiegeMapMarker] = {}
 var _callout_wrap: CenterContainer
 var _callout_panel: PanelContainer
 var _lbl_callout: Label
@@ -216,6 +216,10 @@ func update_settlement_hover(campaign: CampaignWorld, settlement: CampaignSettle
 	var intel: String = campaign.garrison.intel_text(campaign, settlement)
 	if not intel.is_empty():
 		info += "\n" + intel
+	var siege: Dictionary = campaign.sieges.get_for_settlement(settlement.id)
+	if not siege.is_empty() and _siege_markers.has(String(siege["id"])):
+		var attacker: String = String(siege["attacker_faction"])
+		info += "\n%s · %s" % [String(campaign.registry.get_faction(attacker).get("name_zh", attacker)), _siege_stage_zh(siege, campaign.sieges.progress_ratio(siege))]
 	_settlement_hover_info.text = info
 	var bounds: Vector2 = _root.size
 	var size: Vector2 = _settlement_hover.get_combined_minimum_size()
@@ -228,21 +232,21 @@ func update_settlement_hover(campaign: CampaignWorld, settlement: CampaignSettle
 	_settlement_hover.size = size
 
 
-func update_siege_marker(camera: Camera3D, terrain: CampaignTerrain) -> void:
-	if _siege_target == null or is_any_modal_open():
-		_siege_marker.hide()
-		return
-	var target: Vector2 = _siege_target.pos
-	var anchor: Vector3 = Vector3(target.x, terrain.get_height(target.x, target.y) + 3.2, target.y)
-	if camera.is_position_behind(anchor):
-		_siege_marker.hide()
-		return
-	var projected: Vector2 = camera.unproject_position(anchor)
-	var pos: Vector2 = projected + Vector2(56.0, 14.0)
-	if pos.x + _siege_marker.size.x > _root.size.x:
-		pos.x = projected.x - 56.0 - _siege_marker.size.x
-	_siege_marker.position = pos
-	_siege_marker.visible = _root.get_rect().has_point(projected)
+func update_siege_markers(camera: Camera3D, terrain: CampaignTerrain) -> void:
+	for marker: SiegeMapMarker in _siege_markers.values():
+		var target: Vector2 = marker.target
+		var anchor: Vector3 = Vector3(target.x, terrain.get_height(target.x, target.y) + 3.2, target.y)
+		if is_any_modal_open() or camera.is_position_behind(anchor):
+			marker.hide()
+			continue
+		var projected: Vector2 = camera.unproject_position(anchor)
+		var pos: Vector2 = projected + Vector2(56.0, 14.0)
+		if pos.x + marker.size.x > _root.size.x:
+			pos.x = projected.x - 56.0 - marker.size.x
+		if pos.y + marker.size.y > _root.size.y:
+			pos.y = projected.y - marker.size.y - 14.0
+		marker.position = pos
+		marker.visible = _root.get_rect().has_point(projected)
 
 
 func show_callout(text: String, color: Color = UITheme.GOLD, duration: float = 3.0) -> void:
@@ -265,6 +269,7 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 	_lbl_status.add_theme_color_override("font_color", Color(0.62, 0.94, 0.62) if campaign.is_time_flowing() else UITheme.TEXT_DIM)
 
 	var mods: Dictionary = campaign.get_player_modifiers()
+	var vision: float = campaign.get_player_vision_radius(mods)
 	var cat: ItemCatalog = campaign.item_catalog
 	_last_campaign = campaign
 	_set_stat(_lbl_gold, "金 %d" % p.gold, "第纳尔（金币）：招募、购买军粮与发饷")
@@ -306,6 +311,7 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 	_btn_camp.text = "停止扎营" if campaign.waiting_in_camp else "扎营休整"
 	_btn_stop_rest.visible = not campaign.resting_settlement_id.is_empty()
 	_refresh_siege_panel(campaign, siege)
+	_refresh_siege_markers(campaign, vision)
 
 	var can_up: bool = p.has_any_upgradable_troops(campaign.registry, campaign.rules, mods)
 	var has_h_pts: bool = p.has_any_hero_progression_pending(campaign.skill_data)
@@ -340,7 +346,7 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 
 	# Minimap refresh
 	if _minimap != null:
-		_minimap.update_snapshot(campaign, cam_focus, campaign.get_player_vision_radius(mods))
+		_minimap.update_snapshot(campaign, cam_focus, vision)
 
 	sync_tutorial_overlay()
 
@@ -628,18 +634,52 @@ func _refresh_siege_panel(campaign: CampaignWorld, siege: Dictionary) -> void:
 	if _siege_target == null:
 		return
 	var ready: bool = String(siege["state"]) == "assault_ready"
+	var allied: bool = (siege["attacker_party_ids"] as Array).front() != campaign.player.id
 	var progress: float = campaign.sieges.progress_ratio(siege)
-	var pct: int = floori(progress * 100.0)
-	_siege_title.text = "围城 · %s" % _siege_target.name_zh
-	_siege_status.text = "云梯就绪 · 可发起总攻" if ready else "正在打造云梯 · 准备 %d%%" % pct
+	_siege_title.text = "%s · %s" % ["联军围城" if allied else "围城", _siege_target.name_zh]
+	_siege_status.text = "云梯就绪 · 可发起总攻" if ready else _siege_stage_zh(siege, progress)
+	_siege_hint.text = "驻扎消耗军粮。离营后，友军仍可继续围城。" if allied else "驻扎消耗军粮。撤离营地将解除围城。"
 	_siege_progress.value = progress
-	_siege_marker_progress.value = progress
-	_siege_marker_status.text = "云梯就绪" if ready else "围城 %d%%" % pct
 	_siege_attack.disabled = not ready
 	_siege_auto.disabled = not ready
+	_siege_lift.text = "退出围城" if allied else "撤围"
 
 
-func _make_siege_progress(height: float) -> ProgressBar:
+static func _siege_stage_zh(siege: Dictionary, progress: float) -> String:
+	match String(siege["state"]):
+		"march": return "向据点进军"
+		"assault_ready": return "云梯就绪"
+		"assaulting": return "正在总攻"
+		_: return "云梯准备 %d%%" % floori(progress * 100.0)
+
+
+func _refresh_siege_markers(campaign: CampaignWorld, vision: float) -> void:
+	var alive: Dictionary = {}
+	for siege: Dictionary in campaign.sieges.active_sieges():
+		var sid: String = String(siege["id"])
+		var fort: CampaignSettlement = campaign.get_settlement(String(siege["settlement_id"]))
+		var allied: bool = siege["attacker_faction"] == campaign.diplomacy.player_liege
+		if not allied and campaign.player.pos.distance_squared_to(fort.pos) > vision * vision:
+			continue
+		alive[sid] = true
+		if not _siege_markers.has(sid):
+			var new_marker: SiegeMapMarker = SiegeMapMarker.new()
+			new_marker.name = "SiegeMarker_" + sid
+			_root.add_child(new_marker)
+			_siege_markers[sid] = new_marker
+		var marker: SiegeMapMarker = _siege_markers[sid]
+		var tint: Color = UITheme.GOLD if sid == _siege_id else (UITheme.ACCENT_GOOD if allied else UITheme.ACCENT_BAD)
+		var progress: float = campaign.sieges.progress_ratio(siege)
+		marker.target = fort.pos
+		marker.set_stage(_siege_stage_zh(siege, progress), progress, tint)
+	for sid in _siege_markers.keys():
+		if not alive.has(sid):
+			_siege_markers[sid].hide()
+			_siege_markers[sid].queue_free()
+			_siege_markers.erase(sid)
+
+
+static func _make_siege_progress(height: float) -> ProgressBar:
 	var progress: ProgressBar = ProgressBar.new()
 	progress.max_value = 1.0
 	progress.step = 0.0
@@ -652,32 +692,6 @@ func _make_siege_progress(height: float) -> ProgressBar:
 
 
 func _build_siege_panel() -> void:
-	_siege_marker = PanelContainer.new()
-	_siege_marker.name = "SiegeMarker"
-	_siege_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_siege_marker.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.BORDER_MUTED, 1, 4, 7.0, 4.0))
-	_siege_marker.hide()
-	_root.add_child(_siege_marker)
-	var marker_row: HBoxContainer = HBoxContainer.new()
-	marker_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_siege_marker.add_child(marker_row)
-	var icon: TextureRect = TextureRect.new()
-	icon.texture = ViewAssetUtils.load_texture("res://assets/sprites/siege/war_tent.png")
-	icon.custom_minimum_size = Vector2(34.0, 28.0)
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	marker_row.add_child(icon)
-	var marker_text: VBoxContainer = VBoxContainer.new()
-	marker_text.custom_minimum_size.x = 72.0
-	marker_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	marker_text.add_theme_constant_override("separation", 2)
-	marker_row.add_child(marker_text)
-	_siege_marker_status = UITheme.make_label("", 13, UITheme.GOLD)
-	marker_text.add_child(_siege_marker_status)
-	_siege_marker_progress = _make_siege_progress(5.0)
-	marker_text.add_child(_siege_marker_progress)
-
 	_siege_panel = PanelContainer.new()
 	_siege_panel.name = "SiegeCampPanel"
 	_siege_panel.position = Vector2(14.0, 111.0)
@@ -694,7 +708,8 @@ func _build_siege_panel() -> void:
 	content.add_child(_siege_status)
 	_siege_progress = _make_siege_progress(9.0)
 	content.add_child(_siege_progress)
-	content.add_child(UITheme.make_label("驻扎消耗军粮。撤离营地将解除围城。", 12, UITheme.TEXT_DIM))
+	_siege_hint = UITheme.make_label("", 12, UITheme.TEXT_DIM)
+	content.add_child(_siege_hint)
 	var actions: HBoxContainer = HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 6)
 	content.add_child(actions)
@@ -707,9 +722,48 @@ func _build_siege_panel() -> void:
 	_siege_auto.tooltip_text = "使用默认出战编组；自动结算时，守军占据城墙优势。"
 	_siege_auto.pressed.connect(func() -> void: siege_quick_resolve_requested.emit(_siege_id))
 	actions.add_child(_siege_auto)
-	var lift: Button = UITheme.make_button("撤围", Vector2(82.0, 35.0), 14)
-	lift.pressed.connect(func() -> void: siege_lift_requested.emit(_siege_id))
-	actions.add_child(lift)
+	_siege_lift = UITheme.make_button("撤围", Vector2(82.0, 35.0), 14)
+	_siege_lift.pressed.connect(func() -> void: siege_lift_requested.emit(_siege_id))
+	actions.add_child(_siege_lift)
+
+
+class SiegeMapMarker extends PanelContainer:
+	var target: Vector2
+	var _progress: ProgressBar
+	var _status: Label
+	var _tint: Color
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.BORDER_MUTED, 1, 4, 7.0, 4.0))
+		hide()
+		var row: HBoxContainer = HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(row)
+		var icon: TextureRect = TextureRect.new()
+		icon.texture = ViewAssetUtils.load_texture("res://assets/sprites/siege/war_tent.png")
+		icon.custom_minimum_size = Vector2(34.0, 28.0)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(icon)
+		var text: VBoxContainer = VBoxContainer.new()
+		text.custom_minimum_size.x = 80.0
+		text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		text.add_theme_constant_override("separation", 2)
+		row.add_child(text)
+		_status = UITheme.make_label("", 13, UITheme.GOLD)
+		text.add_child(_status)
+		_progress = CampaignHUD._make_siege_progress(5.0)
+		text.add_child(_progress)
+
+	func set_stage(caption: String, ratio: float, tint: Color) -> void:
+		_status.text = caption
+		_progress.value = ratio
+		if tint != _tint:
+			_tint = tint
+			_status.add_theme_color_override("font_color", tint)
+			_progress.add_theme_stylebox_override("fill", UITheme.make_bar_fill(tint))
 
 
 func _build_top_bar() -> void:

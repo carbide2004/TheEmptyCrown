@@ -489,14 +489,18 @@ func _refresh() -> void:
 		var preview: Dictionary = _campaign.sieges.get_assault_preview(_campaign, _siege_id)
 		_join_blocked_reason = "" if bool(preview.get("ok", false)) else String(preview.get("reason_zh", "无法发起总攻"))
 		_side_choice_box.visible = false
-		_lbl_ally_intel.visible = false
+		var ally_count: int = int(preview.get("ally_count", 0))
+		var ally_strength: float = float(preview.get("ally_strength", 0.0))
+		_lbl_ally_intel.visible = ally_count > 0
+		_lbl_ally_intel.text = "友军 %d 人协同攻城，保有各自指挥。" % ally_count
 		_lbl_title.text = "总攻 · %s" % String(preview.get("settlement_name_zh", "围城据点"))
 		_btn_retreat.text = "返回围城营地"
 		_btn_retreat.disabled = false
 		_btn_rearguard.visible = false
 		_btn_auto.text = "坐镇攻城 · 自动结算"
 		_btn_fight.text = "亲自率军 · 登城！"
-		_set_odds(deployed_str, float(preview.get("defender_strength", 0.0)), "我方出战 %.0f" % deployed_str)
+		var ally_label: String = " + 友军 %.0f" % ally_strength if ally_count > 0 else ""
+		_set_odds(deployed_str + ally_strength, float(preview.get("defender_strength", 0.0)), "我方出战 %.0f%s" % [deployed_str, ally_label])
 		_lbl_enemy_intel.text = String(preview.get("defender_intel_zh", ""))
 		if int(preview.get("reserve_count", 0)) > 0:
 			_lbl_enemy_intel.text += "   ·   部分守军留作后备"

@@ -158,6 +158,7 @@ func _init() -> void:
 	_validate_garrison(_extract_subdict(rules, "garrison", CAMPAIGN_PATH), units)
 	_validate_siege(_extract_subdict(rules, "siege", CAMPAIGN_PATH))
 	_validate_conquest(_extract_subdict(rules, "conquest", CAMPAIGN_PATH), campaign.get("settlements", []) as Array)
+	_validate_war_ai(_extract_subdict(rules, "war_ai", CAMPAIGN_PATH))
 	_validate_battle_templates()
 
 	if _errors.is_empty():
@@ -404,6 +405,21 @@ func _validate_conquest(conquest: Dictionary, settlements: Array) -> void:
 		bindings[fort_id] = int(bindings.get(fort_id, 0)) + 1
 		if int(bindings[fort_id]) > (3 if fort["kind"] == "town" else 2):
 			_add_error("Fort %s has too many bound villages." % fort_id)
+
+
+func _validate_war_ai(cfg: Dictionary) -> void:
+	for key: String in ["siege_strength_ratio", "town_value_mult", "siege_search_radius", "relief_radius", "march_timeout_hours"]:
+		var value: Variant = cfg.get(key)
+		if not _is_number(value) or float(value) <= 0.0:
+			_add_error("War AI %s must be positive." % key)
+	for key: String in ["capital_score_mult", "relief_min_strength_ratio"]:
+		var value: Variant = cfg.get(key)
+		if not _is_number(value) or float(value) <= 0.0 or float(value) > 1.0:
+			_add_error("War AI %s must be in (0, 1]." % key)
+	for key: String in ["max_concurrent_sieges_per_kingdom", "min_war_days", "recapture_cooldown_days", "max_attack_lords", "failed_siege_retry_days"]:
+		var value: Variant = cfg.get(key)
+		if not _is_whole_int(value) or int(value) <= 0:
+			_add_error("War AI %s must be a positive integer." % key)
 
 
 func _validate_factions(factions: Dictionary) -> void:

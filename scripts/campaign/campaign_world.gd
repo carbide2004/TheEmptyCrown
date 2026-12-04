@@ -78,6 +78,7 @@ var quests: CampaignQuests = CampaignQuests.new()
 var garrison: CampaignGarrison = CampaignGarrison.new()
 var sieges: CampaignSieges = CampaignSieges.new()
 var conquest: CampaignConquest = CampaignConquest.new()
+var war_ai: CampaignWarAI = CampaignWarAI.new()
 var welcome_shown: bool = false # the one-time map welcome tip has been shown for this campaign
 var intercept_target_id: String = "" # lord / caravan the player ordered to attack (bandits are always attackable)
 var _aggression_applied_for: String = "" # transient: party id whose attack penalty was already applied this encounter
@@ -207,6 +208,7 @@ func start_new_campaign(
 	diplomacy.enabled = true
 	quests.reset()
 	sieges.reset()
+	war_ai.reset()
 	intercept_target_id = ""
 	_aggression_applied_for = ""
 	join_side_override = ""
@@ -1025,6 +1027,8 @@ func _step_lords(dh: float) -> void:
 			_set_lord_navigation_intent(l, "battle")
 			l.is_moving = false
 			continue
+		if war_ai.step_lord(self, l, dh):
+			continue
 
 		# Resting & recruiting at own faction settlement
 		if l.rest_timer_hours > 0.0:
@@ -1652,7 +1656,7 @@ func _step_overworld_battles(dh: float) -> void:
 		# Check if player marched into this active battle (explicit target_battle_id ignores encounter_cooldown)
 		if not player_safe:
 			var is_ordered_ob: bool = (player.target_battle_id == ob.id)
-			if is_ordered_ob or player.encounter_cooldown <= 0.0:
+			if is_ordered_ob or (player.encounter_cooldown <= 0.0 and sieges.can_interrupt_player_for_battle(self, ob)):
 				var trigger_r: float = float(rules.get("ai_battle_join_radius", 4.4)) if is_ordered_ob else 2.5
 				if _is_directly_reachable(player.pos, ob.pos, trigger_r):
 					stop_player()
@@ -1816,6 +1820,7 @@ func _finalize_overworld_battle(ob: OverworldBattle) -> void:
 	elif a_wins and spotted_now:
 		_log_event("战报：%s 击溃了 %s！" % [label_a, label_b], "good")
 
+	sieges.finish_overworld_relief(self, ob, "a" if a_wins else "b")
 	_remove_overworld_battle_by_id(ob.id)
 	if pending_join_battle_id == ob.id:
 		pending_join_battle_id = ""
@@ -2075,6 +2080,7 @@ func _process_daily_tick(day_idx: int) -> void:
 	# 7. Kingdom diplomacy (war / peace), captive lords, contracts, quests
 	conquest.daily_tick(self)
 	_process_kingdom_daily()
+	war_ai.daily_tick(self)
 
 
 func _process_weekly_payroll() -> void:
@@ -3402,6 +3408,7 @@ func _apply_allied_join_battle_aftermath(
 			if ally != null:
 				_finish_npc_battle_victory(ally)
 		if ob != null:
+			sieges.finish_overworld_relief(self, ob, String(ctx.get("player_side", "a")))
 			_remove_overworld_battle_by_id(ob.id)
 
 		var has_car: bool = bool(ctx.get("has_caravan_ally", false))
@@ -3476,6 +3483,7 @@ func _apply_allied_join_battle_aftermath(
 				continue
 			_finish_npc_battle_defeat(ally, lead_enemy, bool(ally_hero_ko_map.get(aid_s, false)))
 		if ob != null:
+			sieges.finish_overworld_relief(self, ob, "b" if String(ctx.get("player_side", "a")) == "a" else "a")
 			_remove_overworld_battle_by_id(ob.id)
 		aid_msg_zh = "联军失利，友军被迫溃退重整。"
 
@@ -5207,6 +5215,7 @@ func announce_war(aggressor: String, defender: String, why_zh: String) -> void:
 
 
 func announce_peace(a: String, b: String, res: Dictionary) -> void:
+	sieges.cancel_between(self, a, b)
 	var an: String = String(registry.get_faction(a).get("name_zh", a))
 	var bn: String = String(registry.get_faction(b).get("name_zh", b))
 	var payer: String = String(res.get("payer", ""))

@@ -4,11 +4,9 @@
 .DESCRIPTION
     Schedules independent Godot 4 headless test suites concurrently across CPU cores using
     Longest-Processing-Time-First (LPT) ordering.
-    -Mode fast : All 17 standard verification suites (data, battle mechanics, balance, factions,
-                 siege, campaign sim, skills, living continent, troop trees, world expansion,
-                 scenes smoke, tutorial, tutorial battle flow, intro CG, Round 1/2/3 regressions).
+    -Mode fast : Standard verification suites for combat, campaign, assets, and scene flows.
     -Mode full : Everything in -Mode fast PLUS sharded 5-tier AI ladder (test_ai_tiers.gd)
-                 and sharded randomized campaign invariant fuzzer (fuzz_campaign_invariants.gd).
+                 and randomized campaign invariants and a full year of AI border wars.
 .EXAMPLE
     pwsh -File tools/run_tests.ps1
     pwsh -File tools/run_tests.ps1 -Mode full
@@ -45,6 +43,11 @@ if ($Jobs -le 0) {
 $plan = [System.Collections.Generic.List[hashtable]]::new()
 
 if ($Mode -eq "full") {
+    $plan.Add(@{
+        Name = "test_war_ai_sieges[year]"
+        Script = "res://tests/test_war_ai_sieges.gd"
+        Args = @("--year")
+    })
     # Sharded campaign invariant fuzzer (3 seeds x FuzzActions)
     foreach ($si in 0..2) {
         $plan.Add(@{
@@ -78,6 +81,7 @@ $standardSuites = @(
     "res://tests/test_garrison.gd",
     "res://tests/test_campaign_siege.gd",
     "res://tests/test_conquest.gd",
+    "res://tests/test_war_ai_sieges.gd",
     "res://tests/test_round1_regressions.gd",
     "res://tests/test_round2_regressions.gd",
     "res://tests/test_round3_regressions.gd",

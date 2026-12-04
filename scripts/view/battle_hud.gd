@@ -1326,8 +1326,12 @@ func set_campaign_withdraw_block(reason: String) -> void:
 	if _btn_campaign_retreat == null:
 		return
 	_btn_campaign_retreat.disabled = not reason.is_empty()
-	var info: String = "撤出战场：已有伤亡保留；回到围城营地后需重新准备云梯" if not GameSession.pending_siege_id.is_empty() else "撤出战场：已有伤亡保留；回到大地图后敌军仍会追击，需再战或留下断后部队"
-	_btn_campaign_retreat.tooltip_text = reason if not reason.is_empty() else info
+	var info: String = "回到大地图后敌军仍会追击，需再战或留下断后部队"
+	if not GameSession.pending_siege_id.is_empty():
+		var campaign: CampaignWorld = GameSession.active_campaign as CampaignWorld
+		var siege: Dictionary = campaign.sieges.get_by_id(GameSession.pending_siege_id)
+		info = "回到围城营地后需重新准备云梯" if (siege["attacker_party_ids"] as Array).front() == campaign.player.id else "友军将结束这次围城"
+	_btn_campaign_retreat.tooltip_text = reason if not reason.is_empty() else "撤出战场：已有伤亡保留；" + info
 	if not reason.is_empty() and _retreat_confirm_timer > 0.0:
 		_retreat_confirm_timer = 0.0
 		_btn_campaign_retreat.text = "撤退回大地图"

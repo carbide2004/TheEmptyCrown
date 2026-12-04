@@ -48,6 +48,20 @@
       "relation_penalty_capture": -15,
       "owner_pick": "attacker_lord_or_king"
     },
+    "war_ai": {
+      "siege_strength_ratio": 1.6,
+      "max_concurrent_sieges_per_kingdom": 1,
+      "min_war_days": 5,
+      "recapture_cooldown_days": 30,
+      "capital_score_mult": 0.55,
+      "town_value_mult": 1.35,
+      "siege_search_radius": 56.0,
+      "relief_radius": 28.0,
+      "relief_min_strength_ratio": 0.7,
+      "max_attack_lords": 2,
+      "march_timeout_hours": 60.0,
+      "failed_siege_retry_days": 5
+    },
     "town_rest_cost_per_day": 25,
     "encounter_radius": 3.4,
     "retreat": {

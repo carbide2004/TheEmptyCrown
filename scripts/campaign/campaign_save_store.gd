@@ -7,7 +7,7 @@ const DEFAULT_SAVE_PATH: String = "user://empty_crown_campaign_save.json"
 const TUTORIAL_SAVE_PATH: String = "user://empty_crown_tutorial_save.json"
 const LEGACY_SAVE_PATH: String = "user://calardia_campaign_save.json"
 const WORLD_EXPANSION_SCHEMA_VERSION: int = 4
-const CURRENT_SAVE_SCHEMA_VERSION: int = 7
+const CURRENT_SAVE_SCHEMA_VERSION: int = 8
 
 
 static func get_backup_path(path: String) -> String:
@@ -479,6 +479,7 @@ static func deserialize_world(
 	world.sanitize_kingdom_state()
 	world.conquest.initialize_owners(world)
 	world.sieges.load_from_dict(world, d.get("sieges", {}) as Dictionary)
+	world.war_ai.restore_missions(world)
 	world.conquest.daily_tick(world)
 	if migrated_living:
 		world._log_event("旧版存档已平滑升级：六国领主大军与跨城商队已启程驰骋穹下大陆！", "gold")

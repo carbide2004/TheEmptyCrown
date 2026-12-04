@@ -12,6 +12,7 @@ var kind: String = "village" # "town" | "castle" | "village"
 var faction_id: String = "aurelia"
 var owner_lord_id: String = ""
 var bound_to: String = "" # Villages follow their parent town or castle when it changes hands.
+var last_capture_day: int = -1
 var pos: Vector2 = Vector2.ZERO
 var prosperity: float = 1.0
 var region_zh: String = ""
@@ -365,6 +366,7 @@ func to_dict() -> Dictionary:
 		"faction_id": faction_id,
 		"owner_lord_id": owner_lord_id,
 		"bound_to": bound_to,
+		"last_capture_day": last_capture_day,
 		"garrison_troops": garrison_troops.duplicate(true),
 		"garrison_last_weekly_wage": garrison_last_weekly_wage,
 		"pos": [pos.x, pos.y],
@@ -394,6 +396,7 @@ static func from_dict(d: Dictionary) -> CampaignSettlement:
 	s.faction_id = String(d.get("faction_id", "aurelia"))
 	s.owner_lord_id = String(d.get("owner_lord_id", ""))
 	s.bound_to = String(d.get("bound_to", ""))
+	s.last_capture_day = int(d.get("last_capture_day", -1))
 	s.garrison_troops = CampaignParty.troop_stacks_from_dict(d.get("garrison_troops", []) as Array)
 	s.garrison_last_weekly_wage = int(d.get("garrison_last_weekly_wage", 0))
 	var pos_arr: Array = d.get("pos", [0.0, 0.0]) as Array

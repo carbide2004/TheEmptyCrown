@@ -272,7 +272,7 @@ func _process(delta: float) -> void:
 		hud.refresh_hud(campaign, cam_rig.focus_xz)
 		map_mesh.refresh_settlement_badges(campaign)
 		_update_settlement_hover()
-	hud.update_siege_marker(cam_rig.camera, campaign.terrain)
+	hud.update_siege_markers(cam_rig.camera, campaign.terrain)
 
 
 func _update_settlement_hover() -> void:
@@ -403,6 +403,10 @@ func _handle_order_click(screen_pos: Vector2, force_attack: bool = false) -> voi
 	if settle_hit["target"] != null:
 		# Settlements take priority over non-fighting friendly parties passing near the gates
 		var sc_s: float = float(settle_hit["dist"]) - 2.0
+		var fort: CampaignSettlement = settle_hit["target"] as CampaignSettlement
+		var siege: Dictionary = campaign.sieges.get_for_settlement(fort.id)
+		if not force_attack and siege.get("attacker_faction", "") == campaign.diplomacy.player_liege and not siege.is_empty():
+			sc_s -= 8.0
 		if sc_s < best_score:
 			best_score = sc_s
 			best_kind = "settlement"
@@ -462,7 +466,10 @@ func _handle_order_click(screen_pos: Vector2, force_attack: bool = false) -> voi
 		var fname: String = String(fdef.get("name_zh", picked_ally.faction_id))
 		var rel: int = campaign.get_faction_relation(picked_ally.faction_id)
 		if picked_ally.kind == "lord":
-			var st_zh: String = "追剿盗匪中" if picked_ally.ai_state == "hunt" else ("回城补员中" if picked_ally.ai_state == "replenish" else "巡防领地中")
+			var st_zh: String = String({
+				"hunt": "追剿盗匪中", "replenish": "回城补员中", "siege_march": "正赶往围城",
+				"besiege": "在围城营地", "relieve": "正赶往解围", "defend": "驻守城防",
+			}.get(picked_ally.ai_state, "巡防领地中"))
 			hud.show_callout("▲ 跟随 %s [%s · 关系 %+d] — 兵力 %d 人（%s）%s" % [
 				picked_ally.name_zh, fname, rel, picked_ally.get_total_troops() + picked_ally.get_living_heroes().size(), st_zh,
 				"" if picked_ally.faction_id == campaign.diplomacy.player_liege else "  · Ctrl+右键 强行攻击"
@@ -922,6 +929,14 @@ func _sync_lord_tokens(_delta: float, vision_radius_override: float = -1.0, refr
 			elif l.ai_state == "hunt":
 				var hunted: CampaignParty = campaign.get_ai_party(l.target_party_id)
 				tag = " [征讨]" if hunted != null and hunted.kind != "bandit" else " [清匪]"
+			elif l.ai_state == "siege_march":
+				tag = " [进军]"
+			elif l.ai_state == "besiege":
+				tag = " [围城]"
+			elif l.ai_state == "relieve":
+				tag = " [解围]"
+			elif l.ai_state == "defend":
+				tag = " [守城]"
 			elif l_hostile:
 				tag = " [敌]"
 			elif l.ai_state == "replenish":
@@ -1236,9 +1251,11 @@ func _on_settlement_rest_started(_settlement_id: String) -> void:
 
 
 func _on_siege_lift_requested(siege_id: String) -> void:
+	var siege: Dictionary = campaign.sieges.get_by_id(siege_id)
+	var allied: bool = not siege.is_empty() and (siege["attacker_party_ids"] as Array).front() != campaign.player.id
 	var result: Dictionary = campaign.sieges.lift(campaign, siege_id)
 	if bool(result["ok"]):
-		hud.show_callout("已撤围。", UITheme.GOLD)
+		hud.show_callout("已退出围城。友军将继续行动。" if allied else "已撤围。", UITheme.GOLD)
 	else:
 		hud.show_callout(String(result["reason_zh"]), UITheme.ACCENT_BAD)
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
