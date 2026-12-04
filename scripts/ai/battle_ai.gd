@@ -116,11 +116,21 @@ func _update_village(village: VillageLayout, intel: AITacticalIntel) -> void:
 		var pos: Vector2 = squad.get_centroid()
 		var enemy: SquadSim = intel.find_nearest_squad(pos, intel.enemy_all)
 		var enemy_pos: Vector2 = enemy.get_centroid()
-		if pos.distance_to(enemy_pos) < (14.0 if attacking else 9.0) or squad.is_mounted():
+		var lane: float = (float(i % 3) - 1.0) * village.radius * 0.55
+		var post: Vector2 = village.goal + Vector2(lane, (float(i / 3) + 0.4) * 2.5 * face.y)
+		var armed_ranged: bool = squad.fire_at_will and squad.has_ammo()
+		if armed_ranged:
+			squad.set_focus_target(enemy.id)
+			var skirmish: bool = squad.is_horse_archer() and pos.distance_to(enemy_pos) < float(squad.unit_def["attack_range"])
+			if attacking or skirmish:
+				# A normal attack keeps foot archers at firing distance and lets horse archers skirmish.
+				squad.issue_attack(enemy.id)
+			else:
+				var firing_post: Vector2 = village.goal + Vector2(lane, -6.0 - float(i / 3) * 2.5)
+				move_or_hold(squad, firing_post, pos.direction_to(enemy_pos), 2.5, true)
+		elif pos.distance_to(enemy_pos) < (14.0 if attacking else 9.0) or squad.is_mounted():
 			squad.issue_attack(enemy.id, squad.is_mounted())
 		else:
-			var lane: float = (float(i % 3) - 1.0) * village.radius * 0.55
-			var post: Vector2 = village.goal + Vector2(lane, (float(i / 3) + 0.4) * 2.5 * face.y)
 			move_or_hold(squad, post, face, 2.5, true)
 
 

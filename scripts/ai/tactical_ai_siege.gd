@@ -186,15 +186,35 @@ static func update_defense(ai: Variant, world: Variant, intel: AITacticalIntel, 
 
 
 static func _defend_market(ai: Variant, intel: AITacticalIntel, siege: SiegeLayout) -> void:
+	var ground_targets: Array[SquadSim] = _courtyard_ground_targets(intel, siege)
 	for i in range(intel.own_all.size()):
 		var squad: SquadSim = intel.own_all[i]
 		var pos: Vector2 = squad.get_centroid()
-		var enemy: SquadSim = intel.find_nearest_squad(pos, intel.enemy_all)
-		if siege.is_inside_courtyard(pos) and siege.is_inside_courtyard(enemy.get_centroid()) and pos.distance_to(enemy.get_centroid()) < 12.0:
-			squad.issue_attack(enemy.id, false)
+		var armed_ranged: bool = squad.fire_at_will and squad.has_ammo()
+		var enemy: SquadSim = intel.find_nearest_squad(pos, ground_targets if squad.is_mounted() else intel.enemy_all)
+		var post: Vector2 = siege.flag_pos + Vector2((float(i % 3) - 1.0) * 6.0, -float(i / 3) * 3.0)
+		if armed_ranged:
+			squad.set_focus_target(enemy.id if enemy != null else -1)
+			if squad.is_horse_archer() and enemy != null and siege.is_inside_courtyard(pos) \
+					and pos.distance_to(enemy.get_centroid()) < float(squad.unit_def["attack_range"]):
+				squad.issue_attack(enemy.id)
+			else:
+				var face: Vector2 = pos.direction_to(enemy.get_centroid()) if enemy != null else Vector2.DOWN
+				ai.move_or_hold(squad, post + Vector2.UP * 5.0, face, 3.0, true)
+		elif enemy != null and siege.is_inside_courtyard(pos) and siege.is_inside_courtyard(enemy.get_centroid()) \
+				and pos.distance_to(enemy.get_centroid()) < 12.0:
+			squad.issue_attack(enemy.id)
 		else:
-			var post: Vector2 = siege.flag_pos + Vector2((float(i % 3) - 1.0) * 6.0, -float(i / 3) * 3.0)
 			ai.move_or_hold(squad, post, Vector2.DOWN, 3.0, true)
+
+
+static func _courtyard_ground_targets(intel: AITacticalIntel, siege: SiegeLayout) -> Array[SquadSim]:
+	var targets: Array[SquadSim] = []
+	for enemy: SquadSim in intel.enemy_all:
+		var pos: Vector2 = enemy.get_centroid()
+		if siege.is_inside_courtyard(pos) and not siege.is_in_ramp_corridor(pos):
+			targets.append(enemy)
+	return targets
 
 
 static func _ensure_keep_guard(world: Variant, intel: AITacticalIntel, siege: SiegeLayout, intruders: Array[SquadSim]) -> void:
@@ -233,21 +253,29 @@ static func _ensure_keep_guard(world: Variant, intel: AITacticalIntel, siege: Si
 static func capture_empty_town(world: Variant, intel: AITacticalIntel, siege: SiegeLayout) -> void:
 	for squad: SquadSim in intel.own_all:
 		if not siege.can_capture_keep():
-			if squad.is_mounted():
+			if not squad.has_fighting_infantry():
 				continue
-			if not siege.is_any_ladder_raised():
+			var pos: Vector2 = Vector2.ZERO
+			var infantry_count: int = 0
+			for soldier: SoldierSim in squad.soldiers:
+				if soldier.is_fighting() and not soldier.mounted:
+					pos += soldier.pos
+					infantry_count += 1
+			pos /= float(infantry_count)
+			if siege.is_gate_breached() or siege.is_any_ladder_raised() \
+					or siege.is_inside_courtyard(pos) or siege.is_on_rampart(pos):
+				squad.issue_move(siege.get_wall_post(pos.x), Vector2.UP)
+			else:
 				var nearest: SiegeEngineSim = null
 				var best_distance: float = INF
 				for engine: SiegeEngineSim in world.siege_engines:
-					if engine.alive and engine.kind == SiegeEngineSim.Kind.LADDER:
-						var distance: float = squad.get_centroid().distance_squared_to(engine.pos)
+					if engine.alive and engine.kind == SiegeEngineSim.Kind.LADDER and engine.team == squad.team:
+						var distance: float = pos.distance_squared_to(engine.pos)
 						if distance < best_distance:
 							best_distance = distance
 							nearest = engine
 				if nearest != null:
 					world.command_squad_to_engine(squad.id, nearest.id)
-			else:
-				squad.issue_move(siege.get_wall_post(squad.get_centroid().x), Vector2.UP)
 		else:
 			squad.issue_move(siege.flag_pos, Vector2.UP)
 
@@ -299,8 +327,9 @@ static func update_assault(ai: Variant, world: Variant, intel: AITacticalIntel, 
 					rsq.issue_attack(nearest_e.id, false)
 				else:
 					rsq.issue_move(siege.flag_pos, Vector2(0.0, -1.0))
-			elif siege.is_any_ladder_raised():
-				rsq.issue_move(siege.flag_pos, Vector2(0.0, -1.0))
+			elif siege.is_any_ladder_raised() or siege.is_gate_breached():
+				var objective: Vector2 = siege.flag_pos if siege.can_capture_keep() else siege.get_wall_post(rpos.x)
+				rsq.issue_move(objective, Vector2.UP)
 			elif not west_ladders.is_empty():
 				world.command_squad_to_engine(rsq.id, west_ladders[0].id)
 			elif not east_ladders.is_empty():
@@ -323,12 +352,15 @@ static func update_assault(ai: Variant, world: Variant, intel: AITacticalIntel, 
 		var face_e: Vector2 = (epos - hpos).normalized()
 		ai.move_or_hold(hasq, desired_h, face_e if face_e.length_squared() > 0.001 else Vector2(0.0, -1.0), 4.0, false)
 
+	var ground_targets: Array[SquadSim] = _courtyard_ground_targets(intel, siege)
 	for csq in intel.own_cavalry:
 		var pos: Vector2 = csq.get_centroid()
-		if siege.is_gate_breached() and not siege.is_inside_courtyard(pos):
-			csq.issue_move(siege.flag_pos, Vector2.UP)
-		elif siege.is_gate_breached():
-			csq.issue_attack(intel.find_nearest_squad(pos, intel.enemy_all).id, true)
+		if siege.is_gate_breached():
+			var target: SquadSim = intel.find_nearest_squad(pos, ground_targets) if siege.is_inside_courtyard(pos) else null
+			if target != null:
+				csq.issue_attack(target.id, true)
+			else:
+				ai.move_or_hold(csq, siege.flag_pos, Vector2.UP, 3.0, true)
 		else:
 			ai.move_or_hold(csq, pos, Vector2.UP, 4.0, false)
 

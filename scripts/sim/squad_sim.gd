@@ -393,7 +393,10 @@ func compute_formation_slots(
 	var use_cols: int = columns if cols <= 0 else cols
 	var use_form: Dictionary = formation_def if form_def.is_empty() else form_def
 	var use_count: int = get_alive_count() if slot_count < 0 else slot_count
-	return compute_reachable_slots(use_center, use_facing, use_cols, use_form, use_count, is_mounted(), _terrain_ref, _siege_ref)
+	var mounted_projection: bool = is_mounted()
+	if mounted_projection and _siege_ref != null and _siege_ref.is_on_rampart(use_center) and has_fighting_infantry():
+		mounted_projection = false
+	return compute_reachable_slots(use_center, use_facing, use_cols, use_form, use_count, mounted_projection, _terrain_ref, _siege_ref)
 
 
 static func compute_reachable_slots(
@@ -569,6 +572,15 @@ func get_fighting_count() -> int:
 	if order == Order.ROUTING:
 		return 0
 	return cached_alive_count
+
+
+func has_fighting_infantry() -> bool:
+	if order == Order.ROUTING:
+		return false
+	for soldier: SoldierSim in soldiers:
+		if soldier.is_fighting() and not soldier.mounted:
+			return true
+	return false
 
 
 func get_routed_count() -> int:

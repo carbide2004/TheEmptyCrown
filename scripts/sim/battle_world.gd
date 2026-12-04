@@ -323,7 +323,7 @@ func command_squad_to_engine(squad_id: int, engine_id: int) -> bool:
 	var eng: SiegeEngineSim = get_siege_engine(engine_id)
 	if sq == null or eng == null or not eng.alive:
 		return false
-	if sq.team != eng.team or sq.get_fighting_count() <= 0 or sq.is_mounted():
+	if sq.team != eng.team or not sq.has_fighting_infantry():
 		return false
 	if eng.kind != SiegeEngineSim.Kind.LADDER:
 		return false
@@ -1083,6 +1083,10 @@ func _step_routing_soldier(
 			var to_keep: Vector2 = def_wp - s.pos
 			if to_keep.length_squared() > 0.01:
 				flee_dir = to_keep.normalized()
+	elif village_layout != null:
+		var retreat_z: float = (TerrainHeightField.HALF_SIZE + 5.0) * (1.0 if sq.team == village_layout.attacker_team else -1.0)
+		var escape_wp: Vector2 = village_layout.waypoint(s.pos, Vector2(s.pos.x, retreat_z), false)
+		flee_dir = s.pos.direction_to(escape_wp)
 	elif absf(s.pos.x) > 52.0:
 		flee_dir = Vector2(signf(s.pos.x), flee_dir.y * 0.5).normalized()
 	var flee_speed: float = base_speed * 1.18 * maxf(0.75, SoldierSim.get_fatigue_speed_mult(s.stamina))
@@ -1704,11 +1708,17 @@ func _check_battle_end() -> void:
 		battle_over = true
 		winner_team = -1
 	elif t1_fighting <= 0:
-		# The city remains contested until its objective falls. An all-mounted warband
-		# cannot claim a wall walk and wins on eliminating the garrison instead.
+		# An empty town still requires capture when its objectives are reachable.
 		if siege_layout != null and siege_layout.has_wall_stage():
-			for squad: SquadSim in squads:
-				if squad.team == 0 and not squad.is_mounted() and squad.get_fighting_count() > 0:
+			var outside_access: bool = siege_layout.is_gate_breached()
+			for engine: SiegeEngineSim in siege_engines:
+				if engine.alive and engine.kind == SiegeEngineSim.Kind.LADDER and engine.team == 0:
+					outside_access = true
+					break
+			for soldier: SoldierSim in all_soldiers:
+				if soldier.team != 0 or not soldier.is_fighting() or soldier.mounted:
+					continue
+				if outside_access or siege_layout.is_inside_courtyard(soldier.pos) or siege_layout.is_on_rampart(soldier.pos):
 					return
 		battle_over = true
 		winner_team = 0

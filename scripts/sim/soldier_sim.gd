@@ -72,6 +72,10 @@ func is_active() -> bool:
 	return alive and not exited_map
 
 
+func is_fighting() -> bool:
+	return is_active() and not routing
+
+
 static func get_fatigue_tier(stam: float) -> int:
 	if stam >= 75.0:
 		return FatigueTier.FRESH

@@ -535,15 +535,16 @@ func _resolve_mounted_movement(prev_pos: Vector2, p: Vector2) -> Vector2:
 
 
 func get_assault_waypoint(from_pos: Vector2, target_pos: Vector2, mounted: bool) -> Vector2:
-	## Routes around the curtain wall via live ladders and courtyard stairs.
-	## Attackers targeting any enemy on the battlements or courtyard automatically route to the
-	## nearest raised (or nearest raisable) ladder!
+	## Routes around the curtain wall via ladders, the breached gate and courtyard stairs.
 
 	var inside: bool = is_inside_courtyard(from_pos)
 	var target_inside: bool = is_inside_courtyard(target_pos)
+	var target_on_wall: bool = is_on_rampart(target_pos)
 	if inside and target_inside and not house_blockers.is_empty():
 		return _courtyard_waypoint(from_pos, target_pos)
-	if is_gate_breached() and target_inside and not inside and not is_on_rampart(from_pos) and not is_climbing_ladder(from_pos):
+	var wall_via_gate: bool = target_on_wall and not mounted and not is_wing_ladder_raised(target_pos.x < gate_pos.x)
+	if is_gate_breached() and (target_inside or wall_via_gate) and not inside \
+			and not is_on_rampart(from_pos) and not is_climbing_ladder(from_pos):
 		if from_pos.y > wall_front_z + 0.6 and absf(from_pos.x - gate_pos.x) > gate_passage_half_width - 0.8:
 			return Vector2(gate_pos.x, wall_front_z + 2.0)
 		return Vector2(gate_pos.x, wall_back_z - 2.2)
@@ -551,21 +552,21 @@ func get_assault_waypoint(from_pos: Vector2, target_pos: Vector2, mounted: bool)
 	# Case 1: Unit is south of wall (or climbing a ladder) trying to reach battlements or courtyard
 	if (from_pos.y > wall_front_z or is_climbing_ladder(from_pos)) and not is_on_rampart(from_pos) and target_pos.y < wall_front_z - 0.2:
 		if mounted:
-			return Vector2(clampf(from_pos.x, ramp_inner_z + 2.0, 26.0), ladder_start_z + 0.5)
+			return Vector2(clampf(from_pos.x, -wall_half_width, wall_half_width), ladder_start_z + 0.5)
 
 		# Already climbing a raised ladder -> push cleanly onto battlements!
 		if is_climbing_ladder(from_pos):
 			var climb_lx: float = _find_nearest_ladder_x(from_pos.x, true)
-			if is_on_rampart(target_pos) and ((from_pos.x - gate_pos.x) * (target_pos.x - gate_pos.x) > 0.0) and from_pos.y < wall_front_z + 1.8:
+			if target_on_wall and ((from_pos.x - gate_pos.x) * (target_pos.x - gate_pos.x) > 0.0) and from_pos.y < wall_front_z + 1.8:
 				return target_pos
 			return Vector2(climb_lx, wall_center_z + 0.5)
 
-		# Target is on West or East Front Rampart -> prefer nearest raised ladder on that wing, else nearest raisable ladder on that wing
-		if is_on_rampart(target_pos):
+		# Prefer a raised ladder on the target wing, then any raised ladder if this wing has none.
+		if target_on_wall:
 			var target_west: bool = target_pos.x < gate_pos.x
 			var wing_filter: int = -1 if target_west else 1
-			if is_wing_ladder_raised(target_west):
-				var lx: float = _find_nearest_ladder_x(from_pos.x, true, wing_filter)
+			if is_any_ladder_raised():
+				var lx: float = _find_nearest_ladder_x(from_pos.x, true, wing_filter if is_wing_ladder_raised(target_west) else 0)
 				if from_pos.y > ladder_approach_outer_z + 1.3 or absf(from_pos.x - lx) > 2.0:
 					return Vector2(lx, ladder_approach_outer_z + 0.7)
 				return Vector2(lx, wall_center_z + 0.5)
@@ -584,7 +585,7 @@ func get_assault_waypoint(from_pos: Vector2, target_pos: Vector2, mounted: bool)
 	if not mounted and is_on_rampart(from_pos):
 		var is_west: bool = from_pos.x < gate_pos.x
 		var wing_x: float = west_ramp_center_x if is_west else east_ramp_center_x
-		var target_opposite_rampart: bool = is_on_rampart(target_pos) and ((from_pos.x - gate_pos.x) * (target_pos.x - gate_pos.x) < 0.0)
+		var target_opposite_rampart: bool = target_on_wall and ((from_pos.x - gate_pos.x) * (target_pos.x - gate_pos.x) < 0.0)
 		if target_pos.y < wall_back_z - 0.2 or target_opposite_rampart:
 			if absf(from_pos.x - wing_x) > 2.8:
 				return Vector2(wing_x, wall_center_z - 1.5)
@@ -604,6 +605,8 @@ func get_assault_waypoint(from_pos: Vector2, target_pos: Vector2, mounted: bool)
 	# Case 3: Infantry currently on Inner Courtyard Stone Stair
 	if not mounted and _is_on_inner_stair(from_pos):
 		var stair_x: float = west_ramp_center_x if from_pos.x < gate_pos.x else east_ramp_center_x
+		if target_on_wall and (from_pos.x < gate_pos.x) != (target_pos.x < gate_pos.x):
+			return Vector2(stair_x, ramp_inner_z - 1.4)
 		if target_pos.y >= wall_back_z:
 			return Vector2(stair_x, wall_center_z)
 		if target_pos.y < ramp_inner_z and absf(target_pos.x - stair_x) > 4.2:
@@ -611,10 +614,10 @@ func get_assault_waypoint(from_pos: Vector2, target_pos: Vector2, mounted: bool)
 
 	# Case 4: Unit currently inside Courtyard trying to reach Rampart or South of Wall
 	if is_inside_courtyard(from_pos):
-		if is_on_rampart(target_pos) and not mounted:
+		if target_on_wall and not mounted:
 			var stair_x: float = west_ramp_center_x if target_pos.x < gate_pos.x else east_ramp_center_x
 			if from_pos.y < ramp_inner_z - 0.6 or absf(from_pos.x - stair_x) > 3.2:
-				return Vector2(stair_x, ramp_inner_z - 1.4)
+				return _courtyard_waypoint(from_pos, Vector2(stair_x, ramp_inner_z - 1.4))
 			return Vector2(stair_x, wall_center_z)
 		if target_pos.y > wall_front_z + 0.5 and not mounted:
 			var target_west: bool = from_pos.x < gate_pos.x

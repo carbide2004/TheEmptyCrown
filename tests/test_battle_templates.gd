@@ -15,8 +15,11 @@ func _initialize() -> void:
 		quit(1)
 		return
 	_test_selection()
+	_test_deployment_clearance()
 	for id: String in TOWN_IDS:
 		_test_town(id)
+		_test_empty_town_paths(id)
+	_test_courtyard_roles()
 	for id: String in FORT_IDS:
 		_test_ai_battle(id)
 	print("Battle templates: %d failures" % _failures)
@@ -58,6 +61,45 @@ func _params(id: String) -> BattleSceneParams:
 	params.battle_template_id = id
 	params.has_river = id == "town_walled_river"
 	return params
+
+
+func _test_deployment_clearance() -> void:
+	var definitions: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SiegeLayout.TEMPLATES_PATH)) as Dictionary
+	for id: String in definitions:
+		var data: Dictionary = SiegeLayout.get_template(id)
+		var blockers: Array[Rect2] = []
+		var spawns: Array[Vector2] = []
+		if String(data["battle_mode"]) == "village":
+			var params: BattleSceneParams = _params(id)
+			var village: VillageLayout = VillageLayout.for_params(params)
+			for house: Dictionary in village.houses:
+				blockers.append(house["bounds"] as Rect2)
+			blockers.append_array(village.fences)
+			for barricade: VillageLayout.Barricade in village.barricades:
+				blockers.append(barricade.bounds)
+			for team in range(2):
+				var side: String = "attacker" if team == village.attacker_team else "defender"
+				for i in range((village.deployment[side] as Array).size()):
+					spawns.append(village.deploy_pos(team, i))
+		else:
+			var siege: SiegeLayout = SiegeLayout.from_template(data)
+			blockers.append_array(siege.house_blockers)
+			for team in range(2):
+				for role: String in siege.deploy["attacker" if team == 0 else "defender"]:
+					spawns.append_array(siege.get_deployment_slots(team, role))
+		var clear: bool = true
+		for pos: Vector2 in spawns:
+			for rect: Rect2 in blockers:
+				if rect.grow(3.0).has_point(pos):
+					_check(false, "%s deploy point %s touches %s with formation clearance" % [id, pos, rect])
+					clear = false
+		for i in range(blockers.size()):
+			for j in range(i):
+				if blockers[i].grow(0.65).intersects(blockers[j].grow(0.65)):
+					_check(false, "%s detour boxes %d and %d overlap" % [id, i, j])
+					clear = false
+		if clear:
+			_check(true, "%s deploy points and detours clear" % id)
 
 
 func _test_town(id: String) -> void:
@@ -111,6 +153,82 @@ func _test_town(id: String) -> void:
 		var river_x: float = world.terrain.river_center_x(-33.0)
 		_check(world.terrain.is_in_water(river_x, -33.0) and not world.terrain.is_in_water(0.0, -33.0),
 			"River variant leaves water on the perimeter and the market road dry")
+
+
+func _test_empty_town_paths(id: String) -> void:
+	var setup: BattleSetup = BattleSetup.new()
+	setup.scene_params = _params(id)
+	setup.scene_params.team0_ai_tier = 3
+	var mixed: Array[Dictionary] = [
+		{"unit_id": "aurelia_sergeant", "count": 8},
+		{"unit_id": "aurelia_knight", "count": 2},
+	]
+	setup.add_squad(0, "aurelia_sergeant", 10, Vector2(-18.0, 6.0), Vector2.UP,
+		true, "", {}, "", 1.0, false, "", mixed)
+	var world: BattleWorld = BattleWorld.new()
+	world.initialize(setup, _registry, true)
+	var attackers: SquadSim = world.squads[0]
+	for soldier: SoldierSim in attackers.soldiers:
+		if not soldier.mounted:
+			soldier.alive = false
+	attackers.refresh_cache()
+	world._check_battle_end()
+	_check(attackers.is_mixed and not attackers.is_mounted() and attackers.get_fighting_count() == 2
+		and world.battle_over and world.winner_team == 0,
+		"%s mixed squad with only cavalry can win an empty town" % id)
+
+	world.initialize(setup, _registry, true)
+	for engine: SiegeEngineSim in world.siege_engines:
+		engine.alive = false
+	world.step(0.05)
+	_check(world.battle_over and world.winner_team == 0 and not world.siege_layout.wall_taken,
+		"%s sealed empty town with no ladders settles immediately" % id)
+
+	setup.squads[0]["unit_id"] = "aurelia_knight"
+	world.initialize(setup, _registry, true)
+	var siege: SiegeLayout = world.siege_layout
+	siege.gate_hp = 0.0
+	for engine: SiegeEngineSim in world.siege_engines:
+		engine.alive = false
+	world.step(0.05)
+	_check(not world.battle_over, "%s breach keeps both objectives active with no ladders" % id)
+	for _tick in range(1800):
+		world.step(0.05)
+		world.clear_visual_events()
+		if world.battle_over:
+			break
+	_check(world.battle_over and world.winner_team == 0 and siege.wall_taken and siege.capture_progress >= 1.0,
+		"%s infantry uses breach and inner stairs then holds the market: %.1fs (wall=%s, market=%.2f, pos=%s)" %
+		[id, world.elapsed_time, siege.wall_taken, siege.capture_progress, world.squads[0].get_centroid()])
+
+
+func _test_courtyard_roles() -> void:
+	var setup: BattleSetup = BattleSetup.new()
+	setup.scene_params = _params("town_walled_plain")
+	setup.add_squad(0, "aurelia_knight", 3, Vector2(-12.0, -25.0), Vector2.UP)
+	setup.add_squad(1, "aurelia_sergeant", 3, Vector2(-12.0, -18.0), Vector2.DOWN)
+	setup.add_squad(1, "aurelia_crossbowman", 3, Vector2(-12.0, -33.0), Vector2.DOWN)
+	setup.add_squad(1, "ashland_horse_archer", 3, Vector2(5.0, -32.0), Vector2.DOWN)
+	var world: BattleWorld = BattleWorld.new()
+	world.initialize(setup, _registry, false)
+	var siege: SiegeLayout = world.siege_layout
+	siege.gate_hp = 0.0
+	var cavalry: SquadSim = world.squads[0]
+	var wall: SquadSim = world.squads[1]
+	var crossbows: SquadSim = world.squads[2]
+	var horse_archers: SquadSim = world.squads[3]
+	var assault: BattleAI = BattleAI.new(0, 3, _registry)
+	TacticalAISiege.update_assault(assault, world, AITacticalIntel.build(world, 0, false), assault.profile)
+	_check(cavalry.target_squad_id == crossbows.id and cavalry.target_squad_id != wall.id,
+		"Courtyard cavalry charges a ground squad despite nearer wall defenders")
+	siege.wall_taken = true
+	var defense: BattleAI = BattleAI.new(1, 3, _registry)
+	TacticalAISiege.update_defense(defense, world, AITacticalIntel.build(world, 1, false), defense.profile)
+	_check(crossbows.has_ammo() and crossbows.focus_target_squad_id == cavalry.id
+		and crossbows.order != SquadSim.Order.ATTACK_SQUAD and crossbows.order != SquadSim.Order.CHARGE,
+		"Market crossbows hold a firing post during a close cavalry attack")
+	_check(horse_archers.has_ammo() and horse_archers.order == SquadSim.Order.ATTACK_SQUAD
+		and horse_archers.target_squad_id == cavalry.id, "Market horse archers use skirmish orders")
 
 
 func _test_ai_battle(id: String) -> void:

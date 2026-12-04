@@ -10,8 +10,11 @@ func _initialize() -> void:
 		quit(1)
 		return
 	_test_real_raid_and_legacy_save()
+	_test_prop_material()
 	for id: String in TEMPLATES:
 		_test_village(id)
+		_test_retreat_paths(id)
+	_test_ranged_roles()
 	print("Village battles: %d failures" % _failures)
 	quit(int(_failures > 0))
 
@@ -39,6 +42,21 @@ func _test_real_raid_and_legacy_save() -> void:
 	var loaded: CampaignWorld = CampaignWorld.new()
 	_check(loaded.load_from_dict(saved, _registry) and loaded.get_settlement(village.id).battle_template == village.battle_template,
 		"Old campaign saves choose the same village layout")
+
+
+func _test_prop_material() -> void:
+	var view: VillageBattleView = VillageBattleView.new()
+	view._terrain = TerrainHeightField.new()
+	view._sprite(null, Vector2.ZERO, 4.0)
+	_check(view.get_child_count() == 0, "Village skips a missing prop texture")
+	var texture: ImageTexture = ImageTexture.create_from_image(Image.create_empty(2, 2, false, Image.FORMAT_RGBA8))
+	view._sprite(texture, Vector2.ZERO, 4.0)
+	view._sprite(texture, Vector2.ONE, 4.0)
+	var first: Sprite3D = view.get_child(0) as Sprite3D
+	var second: Sprite3D = view.get_child(1) as Sprite3D
+	_check(first.billboard == BaseMaterial3D.BILLBOARD_DISABLED and first.material_override is ShaderMaterial
+		and first.material_override == second.material_override, "Village paper props use shared shader billboards")
+	view.free()
 
 
 func _test_village(id: String) -> void:
@@ -98,6 +116,63 @@ func _setup(params: BattleSceneParams) -> BattleSetup:
 		{"unit_id": "greystone_tribesman", "count": 15, "is_commander": true},
 		{"unit_id": "greystone_crossbowman", "count": 10},
 	])
+
+
+func _test_retreat_paths(id: String) -> void:
+	var params: BattleSceneParams = BattleSceneParams.create_field_default(204811)
+	params.battle_mode = "village"
+	params.battle_template_id = id
+	for attacker in range(2):
+		params.village_attacker_team = attacker
+		var world: BattleWorld = BattleWorld.new()
+		world.initialize(_setup(params), _registry, false)
+		var village: VillageLayout = world.village_layout
+		var obstacles: Array[Rect2] = [
+			village.houses[0]["bounds"] as Rect2, village.fences[0], village.barricades[0].bounds,
+		]
+		for team in range(2):
+			var squad: SquadSim = world.squads[0 if team == 0 else 2]
+			var soldier: SoldierSim = squad.soldiers[0]
+			var direction: float = 1.0 if team == attacker else -1.0
+			for rect: Rect2 in obstacles:
+				soldier.pos = Vector2(rect.get_center().x, rect.get_center().y - direction * (rect.size.y * 0.5 + 2.0))
+				soldier.vel = Vector2.ZERO
+				soldier.stamina = 100.0
+				soldier.exited_map = false
+				for _tick in range(1000):
+					world._step_routing_soldier(soldier, squad, 0.05, 4.0, 1.0, false, 0.0, 0.0)
+					if soldier.exited_map:
+						break
+				_check(soldier.exited_map and soldier.pos.y * direction >= TerrainHeightField.HALF_SIZE - 1.5,
+					"%s team %d (attacker %d) retreats around %s to its own edge: %s" %
+					[id, team, attacker, rect, soldier.pos])
+		_check(not village.barricades[0].destroyed, "%s routing units leave barricades intact" % id)
+
+
+func _test_ranged_roles() -> void:
+	var params: BattleSceneParams = BattleSceneParams.create_field_default(204811)
+	params.battle_mode = "village"
+	params.battle_template_id = "village_farm"
+	var setup: BattleSetup = BattleSetup.new()
+	setup.scene_params = params
+	setup.add_squad(0, "aurelia_crossbowman", 3, Vector2(-4.0, 6.0), Vector2.UP)
+	setup.add_squad(0, "ashland_horse_archer", 3, Vector2(5.0, 4.0), Vector2.UP)
+	setup.add_squad(1, "aurelia_footman", 3, Vector2.ZERO, Vector2.DOWN)
+	var world: BattleWorld = BattleWorld.new()
+	world.initialize(setup, _registry, false)
+	var ai: BattleAI = BattleAI.new(0, 3, _registry)
+	ai._update_village(world.village_layout, AITacticalIntel.build(world, 0, false))
+	var crossbows: SquadSim = world.squads[0]
+	var horse_archers: SquadSim = world.squads[1]
+	var enemy: SquadSim = world.squads[2]
+	_check(crossbows.order == SquadSim.Order.ATTACK_SQUAD and crossbows.focus_target_squad_id == enemy.id,
+		"Village attacking crossbows are ordered to fire without charging")
+	_check(horse_archers.order == SquadSim.Order.ATTACK_SQUAD and horse_archers.target_squad_id == enemy.id,
+		"Village horse archers skirmish while carrying ammo")
+	for soldier: SoldierSim in horse_archers.soldiers:
+		soldier.ammo = 0
+	ai._update_village(world.village_layout, AITacticalIntel.build(world, 0, false))
+	_check(horse_archers.order == SquadSim.Order.CHARGE, "Village horse archers can charge after using their ammo")
 
 
 func _check(ok: bool, text: String) -> void:

@@ -8,6 +8,7 @@ const PINE: String = "res://assets/sprites/props/pine_tree.png"
 var _terrain: TerrainHeightField
 var _layout: VillageLayout
 var _barricades: Array[Node3D] = []
+var _sprite_materials: Dictionary[Texture2D, ShaderMaterial] = {}
 var _goal_label: Label3D
 var _goal_mat: StandardMaterial3D
 
@@ -127,12 +128,16 @@ func _build_goal() -> void:
 
 
 func _sprite(texture: Texture2D, pos: Vector2, height: float) -> void:
+	if texture == null:
+		return
 	var sprite: Sprite3D = Sprite3D.new()
 	sprite.texture = texture
 	sprite.pixel_size = height / float(texture.get_height())
-	sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	sprite.shaded = true
-	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	sprite.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if not _sprite_materials.has(texture):
+		_sprite_materials[texture] = ViewAssetUtils.make_paper_sprite_material(texture, Color.WHITE, true, 0.42)
+	sprite.material_override = _sprite_materials[texture]
 	sprite.position = Vector3(pos.x, _terrain.get_baked_height(pos.x, pos.y) + height * 0.42, pos.y)
 	add_child(sprite)
 
