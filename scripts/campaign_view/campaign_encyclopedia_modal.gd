@@ -56,13 +56,13 @@ func open_modal(world: CampaignWorld, key: String = "") -> void:
 	if _world != world:
 		_world = world
 		_model.configure(world.registry)
-		_categories = _model.get_categories()
 		_back.clear()
 		_forward.clear()
 		_category = ""
 		_entry_key = ""
 		_query = ""
 		_list_page = 0
+	_categories = _model.get_categories(_world)
 	if key.is_empty() or not _open_page(key, false):
 		_refresh()
 	show()
@@ -287,8 +287,13 @@ func _reveal_entry() -> void:
 				_render_rows()
 			var row_index: int = i % PAGE_SIZE
 			if row_index < _results.get_child_count():
-				_list_scroll.ensure_control_visible.call_deferred(_results.get_child(row_index) as Control)
+				_reveal_row.call_deferred(_results.get_child(row_index))
 			return
+
+
+func _reveal_row(row: Control) -> void:
+	if is_instance_valid(row) and _list_scroll.is_ancestor_of(row):
+		_list_scroll.ensure_control_visible(row)
 
 
 func _snapshot() -> Dictionary:
@@ -434,9 +439,100 @@ func _render_article(page: Dictionary) -> void:
 	if not subtitle.is_empty():
 		header.add_child(_wrap(subtitle, 16, UITheme.TEXT_MAIN))
 	_detail.add_child(HSeparator.new())
+	var tree: Dictionary = page.get("troop_tree", {}) as Dictionary
+	var stats: Array = _rows(page.get("stats", []))
+	var tree_inserted: bool = false
 	for section_v: Variant in _rows(page.get("sections", [])):
-		if section_v is Dictionary:
-			_render_section(section_v as Dictionary)
+		if not section_v is Dictionary:
+			continue
+		var section: Dictionary = section_v as Dictionary
+		if not stats.is_empty() and (section.get("kind") == "unit_stats" or section.get("title") == "战斗属性"):
+			_render_stat_comparison(stats)
+		else:
+			_render_section(section)
+		if not tree_inserted and not _rows(tree.get("nodes", [])).is_empty():
+			_render_troop_tree(tree, _category == "kingdom")
+			tree_inserted = true
+
+
+func _render_troop_tree(tree: Dictionary, full_kingdom: bool) -> void:
+	var card: VBoxContainer = _panel(_detail)
+	var row: HBoxContainer = HBoxContainer.new()
+	card.add_child(row)
+	row.add_child(_wrap("完整兵种树" if full_kingdom else "兵种谱系", 17, UITheme.GOLD))
+	var board: ScrollContainer = ScrollContainer.new()
+	board.name = "EncyclopediaTroopTreeScroll"
+	board.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	board.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	board.follow_focus = true
+	var graph: CampaignEncyclopediaTroopTree = CampaignEncyclopediaTroopTree.new()
+	graph.name = "EncyclopediaTroopTree"
+	graph.setup(tree)
+	graph.entry_selected.connect(open_entry)
+	# The detail column handles vertical scrolling. A wide tree scrolls independently left/right.
+	board.custom_minimum_size.y = graph.custom_minimum_size.y + 12.0
+	board.add_child(graph)
+	card.add_child(board)
+	if full_kingdom:
+		board.hide()
+		var toggle: Button = UITheme.make_button("展开兵种树", Vector2(94, 29), 13)
+		toggle.name = "EncyclopediaTroopTreeToggle"
+		toggle.pressed.connect(func() -> void:
+			board.visible = not board.visible
+			toggle.text = "收起兵种树" if board.visible else "展开兵种树"
+		)
+		row.add_child(toggle)
+
+
+func _render_stat_comparison(stats: Array) -> void:
+	var card: VBoxContainer = _panel(_detail)
+	card.name = "EncyclopediaStatComparison"
+	card.add_child(_wrap("战斗属性", 17, UITheme.GOLD))
+	card.add_child(_wrap("金色高于同阶均值，灰色低于均值，短线标记均值。", 13, UITheme.TEXT_DIM))
+	for stat: Dictionary in stats:
+		var label: String = String(stat.get("label", ""))
+		var value: float = float(stat.get("value", 0.0))
+		var average: float = float(stat.get("average", 0.0))
+		var row: HBoxContainer = HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		card.add_child(row)
+		var name_label: Label = UITheme.make_label(label, 14, UITheme.TEXT_MAIN)
+		name_label.custom_minimum_size.x = 62.0
+		row.add_child(name_label)
+
+		var fill: Color = UITheme.GOLD if value > average else Color(0.54, 0.54, 0.55)
+		if is_equal_approx(value, average):
+			fill = Color(0.64, 0.56, 0.46)
+		var bar: ProgressBar = ProgressBar.new()
+		bar.show_percentage = false
+		bar.max_value = maxf(0.001, maxf(value, average * 2.0))
+		bar.value = value
+		bar.custom_minimum_size = Vector2(35, 8)
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bar.add_theme_stylebox_override("background", UITheme.make_bar_bg())
+		bar.add_theme_stylebox_override("fill", UITheme.make_bar_fill(fill))
+		bar.tooltip_text = "%s · 同阶均值 %s" % [label, String(stat.get("average_text", _stat_number(average)))]
+		row.add_child(bar)
+		var mark: ColorRect = ColorRect.new()
+		mark.color = Color(0.95, 0.85, 0.70, 0.85)
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var fraction: float = clampf(average / bar.max_value, 0.0, 1.0)
+		mark.anchor_left = fraction
+		mark.anchor_right = fraction
+		mark.anchor_bottom = 1.0
+		mark.offset_left = -1.0
+		mark.offset_right = 1.0
+		bar.add_child(mark)
+
+		var readable: Label = UITheme.make_label(String(stat.get("text", _stat_number(value))), 14, fill.lightened(0.21))
+		readable.custom_minimum_size.x = 55.0
+		readable.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(readable)
+
+
+static func _stat_number(value: float) -> String:
+	return "%.2f" % value if not is_equal_approx(value, floorf(value)) else str(int(value))
 
 
 func _render_section(section: Dictionary) -> void:
