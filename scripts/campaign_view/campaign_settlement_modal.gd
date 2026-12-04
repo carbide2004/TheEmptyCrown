@@ -7,6 +7,7 @@ extends Control
 signal closed()
 signal state_changed()
 signal rest_started(settlement_id: String)
+signal encyclopedia_requested(entry_key: String)
 
 var _campaign: CampaignWorld = null
 var _settlement: CampaignSettlement = null
@@ -82,6 +83,13 @@ func _build_ui() -> void:
 	_lbl_title = UITheme.make_label("定居点", 24, UITheme.GOLD)
 	_lbl_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_lbl_title)
+
+	var encyclopedia: Button = UITheme.make_button("查看百科", Vector2(98.0, 34.0), 13)
+	encyclopedia.name = "SettlementEncyclopediaButton"
+	encyclopedia.pressed.connect(func() -> void:
+		encyclopedia_requested.emit("settlement:" + _settlement.id)
+	)
+	header.add_child(encyclopedia)
 
 	var btn_leave: Button = UITheme.make_button("离开定居点 (Esc)", Vector2(150.0, 36.0), 13)
 	btn_leave.pressed.connect(close_modal)

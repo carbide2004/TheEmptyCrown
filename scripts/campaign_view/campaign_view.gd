@@ -40,6 +40,7 @@ var _token_meta_timer: float = 0.0
 var _anim_clock: float = 0.0
 var _last_lighting_hour: float = -1.0
 var _space_camp_held: bool = false
+var _encyclopedia_pointer_captured: bool = false
 var _token_mesh_player: CylinderMesh = null
 var _token_mesh_lord: CylinderMesh = null
 var _token_mesh_other: CylinderMesh = null
@@ -287,6 +288,12 @@ func _update_settlement_hover() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _encyclopedia_pointer_captured and event is InputEventMouseButton:
+		var mouse: InputEventMouseButton = event as InputEventMouseButton
+		if mouse.button_index == MOUSE_BUTTON_LEFT and not mouse.pressed:
+			_encyclopedia_pointer_captured = false
+			get_viewport().set_input_as_handled()
+			return
 	# Always release hold-to-camp even if a modal opened (e.g., ambush) while Space was held
 	if _space_camp_held and event is InputEventKey:
 		var kev: InputEventKey = event as InputEventKey
@@ -303,7 +310,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var kev: InputEventKey = event as InputEventKey
 		if hud.encyclopedia_modal.visible:
-			if kev.pressed and not kev.echo and kev.keycode in [KEY_ESCAPE, KEY_N]:
+			if kev.pressed and not kev.echo and (kev.keycode == KEY_ESCAPE \
+				or (kev.keycode == KEY_N and not hud.encyclopedia_modal.is_text_input_focused())):
 				hud.encyclopedia_modal.close_modal()
 				get_viewport().set_input_as_handled()
 			return
@@ -384,6 +392,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.alt_pressed:
+			if mb.pressed:
+				_encyclopedia_pointer_captured = true
+				cam_rig.consume_lmb_map_click()
+				_open_map_encyclopedia(mb.position)
+			get_viewport().set_input_as_handled()
+			return
 		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
 			_handle_order_click(mb.position, mb.ctrl_pressed, mb.alt_pressed)
 		elif mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
@@ -1226,6 +1241,36 @@ func _open_kingdom_modal(tab: String = CampaignKingdomModal.TAB_REALM) -> void:
 func _on_encyclopedia_requested(entry_key: String) -> void:
 	if not hud.is_any_modal_open():
 		hud.open_encyclopedia(entry_key)
+
+
+func _open_map_encyclopedia(pos: Vector2) -> void:
+	var site_hit: Dictionary = _pick_settlement_near_screen_scored(pos, 35.0)
+	var site: CampaignSettlement = site_hit.get("target") as CampaignSettlement
+	var best: float = float(site_hit.get("dist", INF)) if site != null else INF
+	var vision: float = campaign.get_player_vision_radius()
+	var key: String = "settlement:" + site.id if site != null else ""
+	for hit: Dictionary in [
+		_pick_friendly_party_near_screen_scored(pos, 30.0, vision),
+		_pick_bandit_near_screen_scored(pos, 30.0, vision),
+	]:
+		var party: CampaignParty = hit.get("target") as CampaignParty
+		var distance: float = float(hit.get("dist", INF))
+		if party == null or distance >= best:
+			continue
+		var hero: CampaignHero = party.get_primary_lord_hero()
+		var party_key: String = "hero:" + hero.id if hero != null else ""
+		if not campaign.is_encyclopedia_ref(party_key):
+			party_key = "unit:" + party.get_leader_unit_id(campaign.registry)
+		if campaign.is_encyclopedia_ref(party_key):
+			key = party_key
+			best = distance
+	var player_pos: Vector2 = campaign.player.pos
+	var height: float = campaign.terrain.get_height(player_pos.x, player_pos.y)
+	var player_distance: float = _screen_dist_to_vertical_span(player_pos, height + 0.4, height + 4.9, pos)
+	if player_distance < minf(best, 24.0):
+		key = campaign.chronicle_party_ref(campaign.player.id)
+	if not key.is_empty():
+		hud.open_encyclopedia(key)
 
 
 func _open_character_modal(hero_id: String = "") -> void:

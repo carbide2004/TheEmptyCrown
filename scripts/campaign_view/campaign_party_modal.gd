@@ -6,6 +6,7 @@ extends Control
 signal closed()
 signal party_changed()
 signal open_character_requested(hero_id: String)
+signal encyclopedia_requested(entry_key: String)
 
 var _campaign: CampaignWorld = null
 var _unit_textures: Dictionary = {}
@@ -542,6 +543,13 @@ func _add_troop_row(st: Dictionary, mods: Dictionary) -> void:
 		],
 		11, UITheme.TEXT_DIM
 	))
+
+	if not udef.is_empty():
+		var encyclopedia: Button = UITheme.make_button("兵种图鉴", Vector2(82.0, 24.0), 11)
+		encyclopedia.name = "TroopEncyclopedia_" + uid
+		encyclopedia.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		encyclopedia.pressed.connect(func() -> void: encyclopedia_requested.emit("unit:" + uid))
+		top_hb.add_child(encyclopedia)
 
 	# Destructive and rarely needed: a quiet flat button that asks for a second click.
 	var btn_dismiss: Button = UITheme.make_button("遣散", Vector2(52.0, 24.0), 11)

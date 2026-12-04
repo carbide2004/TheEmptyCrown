@@ -176,6 +176,7 @@ func _test_scene_load_and_lifecycle() -> void:
 		)
 
 		_test_encyclopedia_modal(cv)
+		_test_encyclopedia_jumps(cv, town_s, label_screen)
 
 		var groups: Array[Dictionary] = cv.campaign.get_initial_battle_groups_for_player()
 		var setup_locked_check: BattleSetup = cv.campaign.prepare_encounter_battle(b0.id, groups)
@@ -454,12 +455,124 @@ func _test_encyclopedia_modal(view: CampaignView) -> void:
 		opened = opened and modal.current_entry_key() == first
 	_check("The first entry in each encyclopedia category renders", opened)
 	modal.open_entry("settlement:aurelia_capital")
-	modal.open_entry("kingdom:aurelia")
+	var clicked: bool = false
+	for item: Node in modal.find_children("*", "RichTextLabel", true, false):
+		var rich: RichTextLabel = item as RichTextLabel
+		var name: String = String(view.campaign.registry.get_faction("aurelia").get("name_zh", ""))
+		if not name.is_empty() and rich.get_parsed_text().strip_edges() == name:
+			rich.meta_clicked.emit("kingdom:aurelia")
+			clicked = modal.current_entry_key() == "kingdom:aurelia"
+			break
 	modal.go_back()
-	_check("Encyclopedia navigation returns to the previous page", modal.current_entry_key() == "settlement:aurelia_capital")
+	_check("Encyclopedia links open a page and Back restores the previous page",
+		clicked and modal.current_entry_key() == "settlement:aurelia_capital")
+	modal.open_entry("settlement:aurelia_capital")
+	var bookmark: Button = modal.find_child("EncyclopediaBookmarkToggle", true, false) as Button
+	if bookmark != null:
+		bookmark.pressed.emit()
+	_check("The encyclopedia star updates the campaign's bookmarks",
+		view.campaign.encyclopedia_bookmarks.has("settlement:aurelia_capital"))
+	modal.open_entry("chronicle:all")
+	_check("The chronicle has its own browsable page", modal.current_entry_key() == "chronicle:all")
 	modal.close_modal()
 	view._open_kingdom_modal()
 	key.keycode = KEY_N
 	view._unhandled_input(key)
 	_check("N does not replace an existing campaign modal", not modal.visible and view.hud.kingdom_modal.visible)
 	view.hud.kingdom_modal.close_modal()
+
+func _test_encyclopedia_jumps(view: CampaignView, town: CampaignSettlement, screen_pos: Vector2) -> void:
+	var hud: CampaignHUD = view.hud
+	var modal: CampaignEncyclopediaModal = hud.encyclopedia_modal
+	var world: CampaignWorld = view.campaign
+	var escape: InputEventKey = InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	var lord: CampaignParty = world.get_lord("lord_aurelia_1")
+	hud.lord_dialogue_modal.open_for_lord(world, lord, {})
+	var speech: String = hud.lord_dialogue_modal._speech.text
+	var lord_button: Button = hud.lord_dialogue_modal.find_child("LordEncyclopediaButton", true, false) as Button
+	var opened: bool = _open_encyclopedia_from(lord_button, modal, "hero:" + lord.id)
+	view._unhandled_input(escape)
+	_check("The lord dialogue opens a person page and Escape preserves its dialogue",
+		opened and not modal.visible and hud.lord_dialogue_modal.visible and hud.lord_dialogue_modal._speech.text == speech)
+	hud.lord_dialogue_modal.close_modal()
+
+	hud.settlement_modal.open_for_settlement(world, town, {})
+	hud.settlement_modal._open_settlement_tab("tavern")
+	var town_button: Button = hud.settlement_modal.find_child("SettlementEncyclopediaButton", true, false) as Button
+	opened = _open_encyclopedia_from(town_button, modal, "settlement:" + town.id)
+	view._unhandled_input(escape)
+	_check("The settlement jump preserves its original tavern tab after Escape",
+		opened and not modal.visible and hud.settlement_modal.visible and hud.settlement_modal._town_tab == "tavern")
+	hud.settlement_modal.close_modal()
+
+	view._open_party_modal()
+	var stack: Dictionary = world.player.troops[0]
+	var unit: String = String(stack.get("unit_id", ""))
+	var troop_button: Button = hud.party_modal.find_child("TroopEncyclopedia_" + unit, true, false) as Button
+	opened = _open_encyclopedia_from(troop_button, modal, "unit:" + unit)
+	view._unhandled_input(escape)
+	_check("Troop rows open the selected troop article and preserve the roster", opened and hud.party_modal.visible)
+	hud.party_modal.close_modal()
+
+	view._open_kingdom_modal()
+	var polity_button: Button = hud.kingdom_modal.find_child("KingdomEncyclopedia_aurelia", true, false) as Button
+	opened = _open_encyclopedia_from(polity_button, modal, "kingdom:aurelia")
+	view._unhandled_input(escape)
+	_check("The kingdom table opens the corresponding article and preserves the panel", opened and hud.kingdom_modal.visible)
+	hud.kingdom_modal.close_modal()
+
+	world.player.is_moving = true
+	var route: Vector2 = world.player.pos + Vector2(5.0, 1.0)
+	world.player.target_pos = route
+	world.player.nav_path.assign([route])
+	var old_party: String = world.player.target_party_id
+	var old_encounter: String = world.pending_encounter_bandit_id
+	var old_site: String = world.pending_settlement_id
+	var click: InputEventMouseButton = InputEventMouseButton.new()
+	click.position = screen_pos
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.alt_pressed = true
+	click.pressed = true
+	view._unhandled_input(click)
+	var targeted: bool = modal.visible and modal.current_entry_key() == "settlement:" + town.id
+	click.pressed = false
+	click.alt_pressed = false
+	view._input(click)
+	_check("Alt+left-click jumps to a settlement and consumes release even if Alt is released first",
+		targeted and not view._encyclopedia_pointer_captured and world.player.is_moving
+		and world.player.nav_path == [route] and world.player.target_pos == route
+		and world.player.target_party_id == old_party and world.pending_encounter_bandit_id == old_encounter
+		and world.pending_settlement_id == old_site)
+	modal.close_modal()
+
+	var player_pos: Vector2 = world.player.pos
+	var lord_pos: Vector2 = lord.pos
+	var lord_rest: float = lord.rest_timer_hours
+	world.player.pos = town.pos
+	lord.pos = world.terrain.clamp_to_passable(town.pos + Vector2(10.0, 7.0))
+	lord.rest_timer_hours = 0.0
+	view.cam_rig.reset_to(lord.pos, 34.0, 0.0, 0.0)
+	var ground: float = world.terrain.get_height(lord.pos.x, lord.pos.y)
+	click.position = view.cam_rig.camera.unproject_position(Vector3(lord.pos.x, ground + 2.4, lord.pos.y))
+	click.alt_pressed = true
+	click.pressed = true
+	view._unhandled_input(click)
+	click.pressed = false
+	view._input(click)
+	_check("Alt+left-click opens a spotted lord's article without issuing an encounter",
+		modal.visible and modal.current_entry_key() == "hero:" + lord.id and world.player.nav_path == [route]
+		and world.player.target_party_id == old_party and world.pending_encounter_bandit_id == old_encounter)
+	modal.close_modal()
+	lord.pos = lord_pos
+	lord.rest_timer_hours = lord_rest
+	world.player.pos = player_pos
+	world.stop_player()
+
+
+func _open_encyclopedia_from(button: Button, modal: CampaignEncyclopediaModal, key: String) -> bool:
+	if button == null or not button.visible or button.disabled:
+		return false
+	button.pressed.emit()
+	return modal.visible and modal.current_entry_key() == key

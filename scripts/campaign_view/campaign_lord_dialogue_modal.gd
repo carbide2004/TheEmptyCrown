@@ -4,6 +4,7 @@ extends Control
 
 signal finished()
 signal allegiance_changed()
+signal encyclopedia_requested(entry_key: String)
 
 var _campaign: CampaignWorld
 var _lord: CampaignParty
@@ -55,6 +56,14 @@ func _ready() -> void:
 	identity.add_child(_name)
 	identity.add_child(_title)
 	identity.add_child(_standing)
+	var encyclopedia: Button = UITheme.make_button("查看百科", Vector2(98.0, 30.0), 13)
+	encyclopedia.name = "LordEncyclopediaButton"
+	encyclopedia.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	encyclopedia.pressed.connect(func() -> void:
+		var hero: CampaignHero = _lord.get_primary_lord_hero()
+		encyclopedia_requested.emit("hero:" + (hero.id if hero != null else _lord.id))
+	)
+	header.add_child(encyclopedia)
 
 	var report: PanelContainer = PanelContainer.new()
 	report.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 1, 5, 13, 11))

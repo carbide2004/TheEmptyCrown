@@ -557,6 +557,7 @@ func _build_ui() -> void:
 	party_modal.party_changed.connect(func() -> void: modal_state_changed.emit())
 	party_modal.closed.connect(func() -> void: modal_state_changed.emit())
 	party_modal.open_character_requested.connect(func(hid: String) -> void: character_modal_requested.emit(hid))
+	party_modal.encyclopedia_requested.connect(open_encyclopedia)
 	_root.add_child(party_modal)
 
 	character_modal = CampaignCharacterModal.new()
@@ -570,11 +571,13 @@ func _build_ui() -> void:
 	kingdom_modal.name = "CampaignKingdomModal"
 	kingdom_modal.state_changed.connect(func() -> void: modal_state_changed.emit())
 	kingdom_modal.closed.connect(func() -> void: modal_state_changed.emit())
+	kingdom_modal.encyclopedia_requested.connect(open_encyclopedia)
 	_root.add_child(kingdom_modal)
 	lord_dialogue_modal = CampaignLordDialogueModal.new()
 	lord_dialogue_modal.name = "CampaignLordDialogueModal"
 	lord_dialogue_modal.finished.connect(func() -> void: modal_state_changed.emit())
 	lord_dialogue_modal.allegiance_changed.connect(func() -> void: modal_state_changed.emit())
+	lord_dialogue_modal.encyclopedia_requested.connect(open_encyclopedia)
 	_root.add_child(lord_dialogue_modal)
 
 	settlement_modal = CampaignSettlementModal.new()
@@ -582,6 +585,7 @@ func _build_ui() -> void:
 	settlement_modal.state_changed.connect(func() -> void: modal_state_changed.emit())
 	settlement_modal.closed.connect(func() -> void: modal_state_changed.emit())
 	settlement_modal.rest_started.connect(func(sid: String) -> void: settlement_rest_started.emit(sid))
+	settlement_modal.encyclopedia_requested.connect(open_encyclopedia)
 	_root.add_child(settlement_modal)
 
 	battle_group_modal = CampaignBattleGroupModal.new()
@@ -878,7 +882,7 @@ func _build_controls_hint_and_bounty() -> void:
 	_root.add_child(hint_panel)
 
 	var hlbl: Label = UITheme.make_label(
-		"右键：行军 / 进城 / 交谈 / 追击 / 助战  |  Alt+右键：敌前交涉  |  Ctrl+右键：强攻  |  滚轮：缩放  |  WASD：平移  |  Space：扎营  |  F：回中  |  N：百科  |  H：提示",
+		"右键：行军 / 进城 / 交谈 / 追击 / 助战  |  Alt+左键：百科  |  Alt+右键：交涉  |  Ctrl+右键：强攻  |  滚轮：缩放  |  WASD：平移  |  Space：扎营  |  F：回中  |  N：百科  |  H：提示",
 		11, UITheme.TEXT_DIM
 	)
 	hlbl.mouse_filter = Control.MOUSE_FILTER_IGNORE

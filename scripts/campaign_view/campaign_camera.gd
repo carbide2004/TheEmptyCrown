@@ -118,7 +118,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			target_distance = clampf(target_distance * 0.87, MIN_DISTANCE, MAX_DISTANCE)
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
 			target_distance = clampf(target_distance * 1.14, MIN_DISTANCE, MAX_DISTANCE)
-		elif mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+		elif mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and not mb.alt_pressed:
 			_lmb_held = true
 			_lmb_pressed_on_map = true
 			_lmb_drag_dist = 0.0

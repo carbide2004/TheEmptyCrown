@@ -13,6 +13,7 @@ func _initialize() -> void:
 	_check_search(model)
 	_check_dynamic_pages(model)
 	_check_troop_tree(model)
+	_check_filters(model)
 	_check_intel_and_chronicle(model)
 	print("Encyclopedia summary: %d failures" % _failed)
 	quit(0 if _failed == 0 else 1)
@@ -49,7 +50,15 @@ func _check_coverage(model: CampaignEncyclopedia, registry: DataRegistry) -> voi
 		if not notable.is_empty() and not model.has_entry("hero:notable_" + id):
 			missing.append("hero:notable_" + id)
 	_check(missing.is_empty(), "All authored units, factions, settlements and people are indexed: %s" % str(missing))
-	_check(model.get_entries("concept").size() >= 10, "History and game mechanics are both available offline")
+	var lore_count: int = 0
+	var mechanics_count: int = 0
+	for entry: Dictionary in model.get_entries("concept"):
+		if entry.get("group", "") == "lore":
+			lore_count += 1
+		elif entry.get("group", "") == "mechanic":
+			mechanics_count += 1
+	_check(lore_count >= 15 and lore_count <= 25 and mechanics_count == 25,
+		"History and exactly twenty-five mechanics are available offline")
 
 
 func _check_pages(model: CampaignEncyclopedia) -> void:
@@ -85,6 +94,7 @@ func _check_content(model: CampaignEncyclopedia, node: Variant, key: String, err
 func _check_search(model: CampaignEncyclopedia) -> void:
 	_check(_matches(model, "奥瑞恩", "kingdom:aurelia"), "Chinese substring lookup")
 	_check(_matches(model, "AURELIA", "kingdom:aurelia"), "Case-insensitive English lookup")
+	_check(_matches(model, "金狮王国", "kingdom:aurelia"), "Familiar short names resolve through the alias index")
 
 
 func _matches(model: CampaignEncyclopedia, query: String, key: String) -> bool:
@@ -228,6 +238,7 @@ func _check_intel_and_chronicle(model: CampaignEncyclopedia) -> void:
 	old["schema_version"] = 11
 	old.erase("campaign_intel")
 	old.erase("campaign_chronicle")
+	old.erase("encyclopedia_bookmarks")
 	world.diplomacy.set_status("vassal", "aurelia", world.get_current_day())
 	world.conquest.grant_player_fief(world, world.get_settlement("aurelia_capital"))
 	var founded: Dictionary = world.crown.found(world, "编年史测试王国", Color("#3f8587"))
@@ -259,7 +270,16 @@ func _check_intel_and_chronicle(model: CampaignEncyclopedia) -> void:
 		and not rolling.get_events("", -1, -1, "", "settlement_taken").is_empty(),
 		"The chronicle evicts the oldest routine records while keeping major events")
 
+	var royal_article: String = "kingdom:" + realm
+	_check(world.toggle_encyclopedia_bookmark(royal_article) and world.toggle_encyclopedia_bookmark(site_key)
+		and not world.toggle_encyclopedia_bookmark("unit:removed") and not world.toggle_encyclopedia_bookmark("chronicle:all"),
+		"Only real entries can be bookmarked, including the runtime kingdom")
+	var home: Dictionary = model.get_home_page(world, [hero_key])
+	_check(_has_field(home, "", royal_article) and _has_field(home, "", hero_key)
+		and (home.get("events", []) as Array).size() == 5, "Home links to the realm, recent reading and five current events")
 	var snapshot: Dictionary = JSON.parse_string(JSON.stringify(world.to_dict())) as Dictionary
+	var raw_bookmarks: Array = snapshot.get("encyclopedia_bookmarks", []) as Array
+	raw_bookmarks.append_array(["unit:removed", royal_article, "chronicle:all"])
 	var intel_dump: Dictionary = snapshot.get("campaign_intel", {}) as Dictionary
 	var raw_sightings: Dictionary = intel_dump.get("last_seen", {}) as Dictionary
 	raw_sightings["removed_lord"] = glimpse
@@ -274,11 +294,32 @@ func _check_intel_and_chronicle(model: CampaignEncyclopedia) -> void:
 		and String(world.intel.lord_sighting(lord.id).get("settlement_near", "missing")) == ""
 		and not world.intel.settlement_report(capital_id).is_empty()
 		and world.intel.reveal_traits(lord.id, 0) and not world.intel.reveal_traits("removed_hero", 0)
-		and world.chronicle.get_events("", -1).size() == expected, "Round-trip keeps valid historical state and cleans removed IDs")
+		and world.chronicle.get_events("", -1).size() == expected
+		and world.encyclopedia_bookmarks == [royal_article, site_key], "Round-trip keeps valid historical state and cleans removed IDs")
 	_check(world.load_from_dict(old, world.registry) and world.intel.lord_sighting(lord.id).is_empty()
 		and world.intel.settlement_report(capital_id).is_empty() and not world.intel.reveal_traits(lord.id, 0)
-		and world.chronicle.get_events("", -1).is_empty(), "Loading version 11 on the same world has no intelligence or chronicle carryover")
+		and world.chronicle.get_events("", -1).is_empty() and world.encyclopedia_bookmarks.is_empty(),
+		"Version 11 on the same world has no intelligence, chronicle or bookmark carryover")
 	_check(world.load_from_dict(snapshot, world.registry)
 		and world.start_new_campaign("greystone", "新档", 529, world.registry)
 		and world.intel.lord_sighting(lord.id).is_empty() and world.chronicle.get_events("", -1).is_empty()
-		and not model.has_entry("kingdom:" + realm, world), "Starting a new campaign removes state and runtime realm from the previous save")
+		and world.encyclopedia_bookmarks.is_empty() and not model.has_entry("kingdom:" + realm, world),
+		"A new campaign removes encyclopedic state and the runtime realm from the previous save")
+
+func _check_filters(model: CampaignEncyclopedia) -> void:
+	var notables: Array[Dictionary] = model.get_entries("hero", "", null, {"group": "notable"})
+	var towns: Array[Dictionary] = model.get_entries("settlement", "", null, {"faction_id": "aurelia", "group": "town"})
+	var specialists: Array[Dictionary] = model.get_entries("unit", "", null, {"faction_id": "aurelia", "tier": "3", "role": "crossbowman"})
+	_check(notables.size() == 20 and towns.size() == 3 and not specialists.is_empty(),
+		"Independent notable, realm, settlement type, tier and role filters compose")
+	var world: CampaignWorld = CampaignWorld.new()
+	world.start_new_campaign("aurelia", "筛选测试", 224)
+	var captive: CampaignParty = world.get_lord("lord_aurelia_3")
+	world.diplomacy.captive_lords.append({"party_id": captive.id, "faction_id": captive.faction_id})
+	var prisoners: Array[Dictionary] = model.get_entries("hero", "", world, {"status": "captured"})
+	_check(prisoners.size() == 1 and String(prisoners[0].get("key", "")) == "hero:" + captive.id,
+		"The captive filter follows the current campaign rather than the static roster")
+	world.lord_relations.change_relation(captive.id, 75)
+	var ranked: Array[Dictionary] = model.get_entries("hero", "", world, {"group": "lord"}, "relation")
+	_check(not ranked.is_empty() and String(ranked[0].get("key", "")) == "hero:" + captive.id,
+		"Relation sorting uses the campaign's actual standing")

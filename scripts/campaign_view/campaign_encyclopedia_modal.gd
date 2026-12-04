@@ -8,10 +8,18 @@ const PAGE_SIZE: int = 36
 const CHRONICLE_PAGE_SIZE: int = 12
 const CHRONICLE_KEY: String = "chronicle:all"
 const HISTORY_LIMIT: int = 48
+const RECENT_LIMIT: int = 12
 const SEARCH_DELAY: float = 0.12
 const LINK_COLOR: Color = Color(0.98, 0.81, 0.51)
 const CATEGORY_MARKS: Dictionary = {
-	"hero": "人", "clan": "族", "kingdom": "国", "settlement": "城", "unit": "兵", "concept": "史", "chronicle": "纪",
+	"hero": "人", "clan": "族", "kingdom": "国", "settlement": "城", "unit": "兵", "concept": "史", "chronicle": "纪", "bookmarks": "☆",
+}
+const FILTER_CONTROLS: Dictionary = {
+	"faction_id": ["势力", "EncyclopediaFilterFaction"],
+	"group": ["类别", "EncyclopediaFilterGroup"],
+	"status": ["状态", "EncyclopediaFilterStatus"],
+	"tier": ["阶级", "EncyclopediaFilterTier"],
+	"role": ["兵种定位", "EncyclopediaFilterRole"],
 }
 
 var _world: CampaignWorld
@@ -21,6 +29,10 @@ var _entries: Array[Dictionary] = []
 var _category: String = ""
 var _entry_key: String = ""
 var _query: String = ""
+var _filters: Dictionary = {}
+var _sort_by: String = "title"
+var _recent_entries: Array[String] = []
+var _previous_focus: WeakRef
 var _list_page: int = 0
 var _chronicle_page: int = 0
 var _chronicle_year: int = -1
@@ -29,6 +41,8 @@ var _back: Array[Dictionary] = []
 var _forward: Array[Dictionary] = []
 
 var _search: LineEdit
+var _bookmark_button: Button
+var _directory_tools: GridContainer
 var _search_timer: Timer
 var _prev: Button
 var _next: Button
@@ -58,6 +72,11 @@ func _ready() -> void:
 func open_modal(world: CampaignWorld, key: String = "") -> void:
 	if world == null or world.registry == null:
 		return
+	if not visible:
+		var focus: Control = get_viewport().gui_get_focus_owner()
+		_previous_focus = weakref(focus) if focus != null and not is_ancestor_of(focus) else null
+		if _previous_focus != null:
+			focus.release_focus()
 	var model: CampaignEncyclopedia = world.get_encyclopedia()
 	if _world != world or _model != model:
 		_world = world
@@ -67,12 +86,20 @@ func open_modal(world: CampaignWorld, key: String = "") -> void:
 		_category = ""
 		_entry_key = ""
 		_query = ""
+		_filters.clear()
+		_sort_by = "title"
+		_recent_entries.clear()
 		_list_page = 0
 		_chronicle_page = 0
 		_chronicle_year = -1
 		_chronicle_kingdom = ""
 	_categories = _model.get_categories(_world)
-	if key.is_empty() or not _open_page(key, false):
+	if key.is_empty():
+		if _is_home():
+			_refresh()
+		else:
+			_open_category("")
+	elif not _open_page(key, false):
 		_refresh()
 	show()
 	set_process_input(true)
@@ -86,6 +113,14 @@ func close_modal() -> void:
 	set_process_input(false)
 	hide()
 	closed.emit()
+	var previous: Control = _previous_focus.get_ref() as Control if _previous_focus != null else null
+	_previous_focus = null
+	if is_instance_valid(previous) and previous.is_visible_in_tree():
+		previous.grab_focus()
+
+
+func is_text_input_focused() -> bool:
+	return _search != null and _search.has_focus()
 
 
 func current_entry_key() -> String:
@@ -115,7 +150,14 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey:
 		var key: InputEventKey = event as InputEventKey
-		if not key.pressed or key.echo or not key.alt_pressed:
+		if not key.pressed or key.echo:
+			return
+		if key.keycode == KEY_ESCAPE or (key.keycode == KEY_N and not is_text_input_focused()
+				and not key.alt_pressed and not key.ctrl_pressed and not key.meta_pressed):
+			get_viewport().set_input_as_handled()
+			close_modal()
+			return
+		if not key.alt_pressed:
 			return
 		if key.keycode == KEY_LEFT:
 			go_back()
@@ -184,6 +226,9 @@ func _build_ui() -> void:
 	_search.text_changed.connect(_search_changed)
 	_search.text_submitted.connect(_search_submit)
 	header.add_child(_search)
+	_bookmark_button = _action(header, "☆ 收藏", Vector2(86, 34), _toggle_bookmark)
+	_bookmark_button.name = "EncyclopediaBookmarkToggle"
+	_bookmark_button.hide()
 	_action(header, "关闭  Esc", Vector2(92, 34), close_modal)
 	shell.add_child(HSeparator.new())
 
@@ -209,6 +254,12 @@ func _build_ui() -> void:
 	_result_title.clip_text = true
 	listings.add_child(_result_title)
 	listings.add_child(HSeparator.new())
+	_directory_tools = GridContainer.new()
+	_directory_tools.name = "EncyclopediaDirectoryFilters"
+	_directory_tools.columns = 2
+	_directory_tools.add_theme_constant_override("h_separation", 6)
+	_directory_tools.add_theme_constant_override("v_separation", 4)
+	listings.add_child(_directory_tools)
 	_list_scroll = _scroll(listings)
 	_results = _scroll_contents(_list_scroll, 5)
 	_pager = HBoxContainer.new()
@@ -250,6 +301,10 @@ func _search_submit(_text: String) -> void:
 		_search.release_focus()
 
 
+func _is_home() -> bool:
+	return _category.is_empty() and _entry_key.is_empty() and _query.is_empty()
+
+
 func _open_current_category() -> void:
 	_open_category(_category)
 
@@ -261,6 +316,9 @@ func _open_category(id: String) -> void:
 	if _category == id and _entry_key.is_empty() and _query.is_empty():
 		return
 	_push_history()
+	if _category != id or id.is_empty():
+		_filters.clear()
+		_sort_by = "title"
 	_category = id
 	_entry_key = ""
 	_query = ""
@@ -280,8 +338,17 @@ func _open_page(key: String, keep_results: bool) -> bool:
 	if not keep_results:
 		_query = ""
 		_list_page = 0
-	_category = String(page.get("category", key.get_slice(":", 0)))
+	var category: String = String(page.get("category", key.get_slice(":", 0)))
+	if keep_results and _category == "bookmarks":
+		category = _category
+	if category != _category:
+		_filters.clear()
+		_sort_by = "title"
+	if not keep_results and category == "hero" and page.get("group") == "notable" and _filters.get("group", "") != "all":
+		_filters["group"] = "notable"
+	_category = category
 	_entry_key = key
+	_remember_entry()
 	_refresh(page)
 	if keep_results:
 		_list_scroll.set_deferred("scroll_vertical", scroll_y)
@@ -316,6 +383,7 @@ func _get_page(key: String) -> Dictionary:
 
 func _snapshot() -> Dictionary:
 	return {"key": _entry_key, "category": _category, "query": _query, "page": _list_page,
+		"filters": _filters.duplicate(), "sort": _sort_by,
 		"chronicle_year": _chronicle_year, "chronicle_kingdom": _chronicle_kingdom, "chronicle_page": _chronicle_page}
 
 
@@ -331,6 +399,9 @@ func _apply_snapshot(snapshot: Dictionary) -> void:
 	_category = String(snapshot.get("category", ""))
 	_query = String(snapshot.get("query", ""))
 	_list_page = int(snapshot.get("page", 0))
+	_filters = (snapshot.get("filters", {}) as Dictionary).duplicate()
+	_sort_by = String(snapshot.get("sort", "title"))
+	_remember_entry()
 	_chronicle_year = int(snapshot.get("chronicle_year", -1))
 	_chronicle_kingdom = String(snapshot.get("chronicle_kingdom", ""))
 	_chronicle_page = int(snapshot.get("chronicle_page", 0))
@@ -353,22 +424,27 @@ func _refresh(page: Dictionary = {}) -> void:
 	_crumb_divider.visible = not _entry_key.is_empty()
 	_crumb_entry.text = String(selected.get("title", ""))
 	_render_categories()
+	_render_directory_tools()
 	_refresh_results()
+	_refresh_bookmark()
 	_render_article(selected)
 
 
 func _render_categories() -> void:
 	_clear_children(_category_list)
-	var home: Button = _action(_category_list, "全部条目", Vector2(0, 34), _open_category.bind(""))
+	var home: Button = _action(_category_list, "百科首页", Vector2(0, 34), _open_category.bind(""))
+	home.name = "EncyclopediaHomeCategory"
 	home.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	if _category.is_empty():
 		_select_button(home)
 	for row in _categories:
 		var id: String = String(row.get("id", ""))
 		var caption: String = "%s  %s" % [String(CATEGORY_MARKS.get(id, "·")), String(row.get("name_zh", id))]
-		if int(row.get("count", 0)) > 0:
-			caption += "  %d" % int(row["count"])
+		if int(row.get("count", 0)) > 0 or id == "bookmarks":
+			caption += "  %d" % int(row.get("count", 0))
 		var button: Button = _action(_category_list, caption, Vector2(0, 34), _open_category.bind(id))
+		if id == "bookmarks":
+			button.name = "EncyclopediaBookmarksCategory"
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.clip_text = true
 		if id == _category:
@@ -377,9 +453,11 @@ func _render_categories() -> void:
 
 func _refresh_results() -> void:
 	var phrase: String = _query.strip_edges()
-	var scope: String = _category if phrase.is_empty() else ""
-	_entries = _model.get_entries(scope, phrase, _world)
-	_result_title.text = "%s · %d" % ["搜索结果" if not phrase.is_empty() else _category_name(scope), _entries.size()]
+	var global_search: bool = not phrase.is_empty()
+	var scope: String = "" if global_search else _category
+	_entries = _model.get_entries(scope, phrase, _world, {} if global_search else _filters, "title" if global_search else _sort_by)
+	_result_title.text = "%s · %d" % ["全局搜索" if global_search else _category_name(scope), _entries.size()]
+	_directory_tools.visible = not global_search and _directory_tools.get_child_count() > 0
 	_render_rows()
 
 
@@ -393,7 +471,8 @@ func _render_rows() -> void:
 	_page_prev.disabled = _list_page == 0
 	_page_next.disabled = _list_page + 1 == pages
 	if _entries.is_empty():
-		_results.add_child(_wrap("未找到条目。", 14, UITheme.TEXT_DIM))
+		var hint: String = "点条目右上角的星标，即可在这里查看。" if _category == "bookmarks" and _query.is_empty() else "未找到条目。"
+		_results.add_child(_wrap(hint, 14, UITheme.TEXT_DIM))
 		return
 	var grouped: bool = not _query.strip_edges().is_empty()
 	var last_group: String = ""
@@ -406,7 +485,7 @@ func _render_rows() -> void:
 			_results.add_child(UITheme.make_label(_category_name(group), 13, UITheme.GOLD))
 			last_group = group
 		var title: String = String(entry.get("title", key))
-		var subtitle: String = String(entry.get("subtitle", ""))
+		var subtitle: String = _entry_subtitle(entry)
 		var button: Button = _action(_results, title if subtitle.is_empty() else "%s\n%s" % [title, subtitle], Vector2(0, 48 if not subtitle.is_empty() else 35), _open_page.bind(key, true))
 		button.name = "EncyclopediaEntry"
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -421,17 +500,136 @@ func _turn_list_page(step: int) -> void:
 	_render_rows()
 
 
+func _render_directory_tools() -> void:
+	_clear_children(_directory_tools)
+	var available: Dictionary = _model.get_filters(_category, _world)
+	var sorts: Array[Dictionary] = _model.get_sorts(_category)
+	if available.is_empty() and sorts.size() <= 1:
+		_directory_tools.hide()
+		return
+	for filter: String in FILTER_CONTROLS:
+		if not available.has(filter):
+			continue
+		var descriptor: Array = FILTER_CONTROLS[filter]
+		_add_directory_option(String(descriptor[0]), String(descriptor[1]), available[filter] as Array,
+			_filters.get(filter, ""), _on_directory_filter.bind(filter))
+	if sorts.size() > 1:
+		_add_directory_option("排序", "EncyclopediaSort", sorts, _sort_by, _on_directory_sort)
+	_directory_tools.visible = _query.strip_edges().is_empty()
+
+
+func _add_directory_option(label: String, node_name: String, options: Array, selected: Variant, callback: Callable) -> void:
+	var box: VBoxContainer = VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 2)
+	_directory_tools.add_child(box)
+	box.add_child(UITheme.make_label(label, 12, UITheme.TEXT_DIM))
+	var choice: OptionButton = OptionButton.new()
+	choice.name = node_name
+	choice.fit_to_longest_item = false
+	choice.clip_text = true
+	choice.custom_minimum_size = Vector2(104, 30)
+	choice.add_theme_font_size_override("font_size", 13)
+	choice.item_selected.connect(func(index: int) -> void: callback.call(choice.get_item_metadata(index)))
+	box.add_child(choice)
+	for option: Dictionary in options:
+		var id: Variant = option.get("id", "")
+		_option_add(choice, str(option.get("title", id)), id, selected)
+
+
+func _on_directory_filter(value: Variant, filter: String) -> void:
+	if str(value).is_empty():
+		_filters.erase(filter)
+	else:
+		_filters[filter] = value
+	_list_page = 0
+	_refresh_results()
+
+
+func _on_directory_sort(value: Variant) -> void:
+	_sort_by = String(value)
+	_list_page = 0
+	_refresh_results()
+
+
+func _toggle_bookmark() -> void:
+	if _entry_key.is_empty() or _world == null:
+		return
+	_world.toggle_encyclopedia_bookmark(_entry_key)
+	_categories = _model.get_categories(_world)
+	_render_categories()
+	_refresh_bookmark()
+	if _category == "bookmarks":
+		_refresh_results()
+
+
+func _refresh_bookmark() -> void:
+	_bookmark_button.visible = not _entry_key.is_empty() and _model.has_entry(_entry_key, _world)
+	if _bookmark_button.visible:
+		var saved: bool = _world.encyclopedia_bookmarks.has(_entry_key)
+		_bookmark_button.text = "★ 已收藏" if saved else "☆ 收藏"
+		_bookmark_button.tooltip_text = "移出收藏" if saved else "将当前条目加入收藏"
+
+
+func _remember_entry() -> void:
+	if _entry_key.is_empty():
+		return
+	_recent_entries.erase(_entry_key)
+	_recent_entries.push_front(_entry_key)
+	if _recent_entries.size() > RECENT_LIMIT:
+		_recent_entries.pop_back()
+
+
+func _entry_subtitle(entry: Dictionary) -> String:
+	var display: String = String(entry.get("subtitle", ""))
+	for tag: String in ["faction_title", "status_zh"]:
+		var extra: String = String(entry.get(tag, ""))
+		if not extra.is_empty() and not display.contains(extra):
+			display += (" · " if not display.is_empty() else "") + extra
+	return display
+
+
+func _render_home() -> void:
+	var page: Dictionary = _model.get_home_page(_world, _recent_entries)
+	var cover: HBoxContainer = HBoxContainer.new()
+	cover.add_theme_constant_override("separation", 14)
+	_detail.add_child(cover)
+	cover.add_child(UITheme.make_crown_emblem(Vector2(62, 62)))
+	var heading: VBoxContainer = VBoxContainer.new()
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cover.add_child(heading)
+	heading.add_child(_wrap(String(page.get("title", "穹下百科")), 27, UITheme.GOLD))
+	heading.add_child(_wrap(String(page.get("subtitle", "查阅大陆上的人物、王国、据点与兵种。")), 15, UITheme.TEXT_DIM))
+	_detail.add_child(HSeparator.new())
+	for section: Dictionary in _rows(page.get("sections", [])):
+		_render_section(section)
+	var current_events: Array = _rows(page.get("events", []))
+	if not current_events.is_empty():
+		var highlights: VBoxContainer = _panel(_detail)
+		highlights.name = "EncyclopediaHomeEvents"
+		var row: HBoxContainer = HBoxContainer.new()
+		highlights.add_child(row)
+		row.add_child(_wrap("最新战报", 17, UITheme.GOLD))
+		_action(row, "查看编年史", Vector2(95, 30), open_entry.bind(CHRONICLE_KEY))
+		for index: int in range(mini(5, current_events.size())):
+			_render_event(highlights, current_events[index] as Dictionary)
+
+
 func _render_article(page: Dictionary) -> void:
 	_clear_children(_detail)
 	_detail_scroll.set_deferred("scroll_vertical", 0)
 	if page.is_empty():
+		if _category.is_empty():
+			_render_home()
+			return
 		var emblem: TextureRect = UITheme.make_crown_emblem(Vector2(56, 56))
 		emblem.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		_detail.add_child(emblem)
-		var title: Label = _wrap("穹下百科" if _category.is_empty() else _category_name(_category), 26, UITheme.GOLD)
+		var title: Label = _wrap(_category_name(_category), 26, UITheme.GOLD)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_detail.add_child(title)
-		var intro: Label = _wrap("查阅大陆上的人物、王国、据点与兵种。\n从左侧选择分类，从列表点开条目；也可使用上方搜索。", 16, UITheme.TEXT_MAIN)
+		var intro: Label = _wrap("从列表点开条目，也可使用上方搜索。", 16, UITheme.TEXT_MAIN)
 		intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_detail.add_child(intro)
 		return
@@ -603,7 +801,7 @@ static func _option_add(option: OptionButton, label: String, value: Variant, sel
 	var index: int = option.item_count
 	option.add_item(label)
 	option.set_item_metadata(index, value)
-	if value == selected:
+	if str(value) == str(selected):
 		option.select(index)
 
 

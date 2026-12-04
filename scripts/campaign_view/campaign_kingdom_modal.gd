@@ -5,6 +5,7 @@ extends Control
 
 signal closed()
 signal state_changed()
+signal encyclopedia_requested(entry_key: String)
 
 const TAB_REALM: String = "realm"
 const TAB_JOURNAL: String = "journal"
@@ -239,7 +240,11 @@ func _build_realm() -> void:
 		var extinct: bool = bool(row_d["extinct"])
 		var col: Color = Color.from_string(String(row_d.get("color", "#888888")), Color.GRAY).lightened(0.25)
 		var name_tag: String = " · 灭亡" if extinct else (" ★" if bool(row_d["is_liege"]) else "")
-		grid.add_child(UITheme.make_label("■ %s%s" % [String(row_d["name_zh"]), name_tag], 14, EXTINCT_TINT if extinct else col))
+		var kingdom_cell: HBoxContainer = HBoxContainer.new()
+		kingdom_cell.add_child(UITheme.make_label("■ %s%s" % [String(row_d["name_zh"]), name_tag], 14, EXTINCT_TINT if extinct else col))
+		var faction_id: String = String(row_d["faction_id"])
+		_add_encyclopedia_button(kingdom_cell, "KingdomEncyclopedia_" + faction_id, "kingdom:" + faction_id)
+		grid.add_child(kingdom_cell)
 		grid.add_child(UITheme.make_label("%d（%d / %d）" % [int(row_d["settlement_count"]), int(row_d["town_count"]), int(row_d["castle_count"])],
 			13, EXTINCT_TINT if extinct else UITheme.TEXT_MAIN))
 		if extinct:
@@ -343,7 +348,17 @@ func _build_army_row(cw: CampaignWorld, lord: CampaignParty, member: bool) -> vo
 	action.pressed.connect(func() -> void:
 		_army_result(cw.armies.dismiss_member(cw, lord.id) if member else cw.armies.invite(cw, lord.id))
 	)
+	var hero: CampaignHero = lord.get_primary_lord_hero()
+	_add_encyclopedia_button(row, "ArmyEncyclopedia_" + lord.id, "hero:" + (hero.id if hero != null else lord.id))
 	row.add_child(action)
+
+
+func _add_encyclopedia_button(row: HBoxContainer, node_name: String, key: String) -> void:
+	var encyclopedia: Button = UITheme.make_button("百科", Vector2(52.0, 25.0), 12)
+	encyclopedia.name = node_name
+	encyclopedia.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	encyclopedia.pressed.connect(func() -> void: encyclopedia_requested.emit(key))
+	row.add_child(encyclopedia)
 
 
 func _army_result(result: Dictionary) -> void:

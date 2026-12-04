@@ -74,6 +74,7 @@ var event_log: Array[Dictionary] = []
 var intel: CampaignIntel = CampaignIntel.new()
 var chronicle: CampaignChronicle = CampaignChronicle.new()
 var encyclopedia_rules: Dictionary = {}
+var encyclopedia_bookmarks: Array[String] = []
 var _encyclopedia: CampaignEncyclopedia
 
 # Kingdom wars, diplomacy, player standing (free -> mercenary -> vassal) & quests
@@ -5422,6 +5423,7 @@ func get_kingdom_overview() -> Array[Dictionary]:
 func reset_encyclopedia_state() -> void:
 	intel.reset(encyclopedia_rules)
 	chronicle.reset(encyclopedia_rules)
+	encyclopedia_bookmarks.clear()
 	_encyclopedia = null
 
 
@@ -5434,6 +5436,26 @@ func get_encyclopedia() -> CampaignEncyclopedia:
 
 func is_encyclopedia_ref(key: String) -> bool:
 	return get_encyclopedia().has_entry(key, self)
+
+
+func toggle_encyclopedia_bookmark(key: String) -> bool:
+	if key.begins_with("chronicle:") or not is_encyclopedia_ref(key):
+		return false
+	if encyclopedia_bookmarks.has(key):
+		encyclopedia_bookmarks.erase(key)
+		return false
+	encyclopedia_bookmarks.append(key)
+	return true
+
+
+func restore_encyclopedia_bookmarks(saved: Variant) -> void:
+	encyclopedia_bookmarks.clear()
+	if not saved is Array:
+		return
+	for key: Variant in saved:
+		if key is String and not key.begins_with("chronicle:") \
+			and not encyclopedia_bookmarks.has(key) and is_encyclopedia_ref(key):
+			encyclopedia_bookmarks.append(key)
 
 
 func chronicle_party_ref(party_id: String) -> String:

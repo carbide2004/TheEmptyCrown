@@ -64,6 +64,7 @@ static func serialize_world(world: CampaignWorld) -> Dictionary:
 		"event_log": world.event_log.duplicate(true),
 		"campaign_intel": world.intel.to_dict(),
 		"campaign_chronicle": world.chronicle.to_dict(),
+		"encyclopedia_bookmarks": world.encyclopedia_bookmarks.duplicate(),
 		"diplomacy": world.diplomacy.to_dict(),
 		"quests": world.quests.to_dict(),
 		"lord_relations": world.lord_relations.to_dict(),
@@ -516,6 +517,7 @@ static func deserialize_world(
 	world.quests.cancel_invalid(world, world.get_current_day())
 	world.intel.load_from_dict(world, d.get("campaign_intel"), world.encyclopedia_rules)
 	world.chronicle.load_from_dict(d.get("campaign_chronicle"), world.encyclopedia_rules, world.is_encyclopedia_ref)
+	world.restore_encyclopedia_bookmarks(d.get("encyclopedia_bookmarks"))
 	if migrated_living:
 		world._log_event("旧版存档已平滑升级：六国领主大军与跨城商队已启程驰骋穹下大陆！", "gold")
 	elif coords_shifted or migrated_v011_world:
