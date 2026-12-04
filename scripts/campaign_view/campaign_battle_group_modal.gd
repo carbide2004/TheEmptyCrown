@@ -424,6 +424,9 @@ func _refresh() -> void:
 	_commander_hero_id = String(h_val.get("commander_id", ""))
 
 	var deployed_str: float = _compute_groups_strength(_groups, reg) + _compute_heroes_strength(_deployed_hero_ids, p)
+	var defense: CampaignSettlement = null
+	if _bandit != null:
+		defense = _campaign.village_raids.defense_village(_campaign, _bandit.id)
 	if _overworld_battle != null:
 		_lbl_title.text = "驰援助战：%s" % _overworld_battle.label_zh
 		_btn_retreat.text = "放弃介入"
@@ -547,6 +550,21 @@ func _refresh() -> void:
 			_lbl_title.text = "劫掠村庄：%s（%d 人）" % [_bandit.name_zh, enemy_total_n]
 			_btn_retreat.text = "放弃劫掠"
 
+		if defense != null:
+			_lbl_title.text = "驰援 %s：击退 %s" % [defense.name_zh, _bandit.name_zh]
+			_lbl_ally_intel.visible = true
+			var militia: CampaignParty = _campaign.build_village_militia(defense)
+			var militia_strength: float = militia.get_combat_strength(reg, _campaign.hero_rules)
+			_lbl_ally_intel.text = "%d 名民兵并肩作战。击溃劫掠者，守住村心。" % militia.get_ready_troops()
+			_set_odds(deployed_str + militia_strength, e_str, "我方出战 %.0f + 民兵 %.0f" % [deployed_str, militia_strength])
+			_btn_auto.text = "坐镇守村 · 自动结算"
+			_btn_fight.text = "亲自驰援 · 守住村庄！"
+			_lbl_retreat_info.visible = true
+			_lbl_retreat_info.text = "放弃驰援后，村民将独自抵挡。"
+			_btn_retreat.text = "放弃驰援"
+			_btn_retreat.disabled = false
+			_btn_rearguard.visible = false
+
 	if _lbl_groups_header != null:
 		var hk_start: int = _deployed_hero_ids.size() + 1
 		var hk_end: int = _deployed_hero_ids.size() + _max_squads
@@ -569,7 +587,10 @@ func _refresh() -> void:
 			for h in living_h:
 				_add_hero_deploy_card(h)
 
-	if _siege_id.is_empty():
+	if defense != null:
+		var template: Dictionary = SiegeLayout.get_template(defense.battle_template)
+		_lbl_terrain_intel.text = "%s · 守住村道与中心据点" % String(template["name_zh"])
+	elif _siege_id.is_empty():
 		var feat: Dictionary = _campaign.get_encounter_terrain_preview(_overworld_battle.pos if _overworld_battle != null else null)
 		var biome_zh: String = _biome_label_zh(String(feat.get("biome", "temperate")))
 		_lbl_terrain_intel.text = "当地战场环境：%s   ·   起伏 %.0f%%   ·   林木 %.0f%%   ·   %s" % [

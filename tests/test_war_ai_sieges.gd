@@ -95,6 +95,8 @@ func _test_year() -> void:
 			ownership[settlement.id] = settlement.faction_id
 	var first_extinction: int = 0
 	var captures: int = 0
+	var last_raid_by_village: Dictionary = {}
+	var raids: int = 0
 	var last_day: int = 0
 	print("Day,", ",".join(world.diplomacy.kingdoms), ",Captures")
 	for _step_index: int in range(23000):
@@ -112,6 +114,9 @@ func _test_year() -> void:
 		var counts: Dictionary = {}
 		for settlement: CampaignSettlement in world.settlements:
 			if settlement.kind == "village":
+				if settlement.raided_until_hour > float(last_raid_by_village.get(settlement.id, 0.0)):
+					raids += 1
+					last_raid_by_village[settlement.id] = settlement.raided_until_hour
 				continue
 			counts[settlement.faction_id] = int(counts.get(settlement.faction_id, 0)) + 1
 			if ownership[settlement.id] != settlement.faction_id:
@@ -127,4 +132,5 @@ func _test_year() -> void:
 			break
 	_check(last_day == 365, "No-player simulation reaches day 365")
 	_check(captures >= 3, "At least three forts change hands in one year (%d, seed %d)" % [captures, seed])
+	_check(raids > 0, "Idle lords complete border raids during the year (%d)" % raids)
 	_check(first_extinction == 0 or first_extinction >= 60, "No kingdom dies before day 60 (first=%d)" % first_extinction)

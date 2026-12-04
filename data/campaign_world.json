@@ -62,6 +62,15 @@
       "march_timeout_hours": 60.0,
       "failed_siege_retry_days": 5
     },
+    "village_raids": {
+      "min_war_days": 9,
+      "kingdom_cooldown_days": 22,
+      "search_radius": 28.0,
+      "max_march_hours": 17.0,
+      "raid_hours": 18.0,
+      "defense_radius": 9.0,
+      "min_raiders": 25
+    },
     "town_rest_cost_per_day": 25,
     "encounter_radius": 3.4,
     "retreat": {

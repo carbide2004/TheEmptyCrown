@@ -496,7 +496,8 @@ func _refresh_siege_bar(world: BattleWorld) -> void:
 		for barricade in village.barricades:
 			intact += int(not barricade.destroyed)
 		_set_siege_label("ladders", _lbl_ladders_count, "路障 %d/%d" % [intact, village.barricades.size()], COLOR_TEXT_MAIN)
-		_set_siege_label("keep", _lbl_keep_cap, "%s%s: %d%%" % [village.objective_name_zh, "争夺" if village.contested else "占领",
+		var side: String = "敌军" if village.attacker_team == 1 else ""
+		_set_siege_label("keep", _lbl_keep_cap, "%s%s%s: %d%%" % [side, village.objective_name_zh, "争夺" if village.contested else "占领",
 			roundi(village.progress * 100.0)], COLOR_BORDER_GOLD)
 		_bar_keep_cap.value = village.progress * 100.0
 		return

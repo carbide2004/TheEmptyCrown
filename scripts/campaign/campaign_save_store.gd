@@ -65,6 +65,7 @@ static func serialize_world(world: CampaignWorld) -> Dictionary:
 		"diplomacy": world.diplomacy.to_dict(),
 		"quests": world.quests.to_dict(),
 		"lord_relations": world.lord_relations.to_dict(),
+		"village_raids": world.village_raids.to_dict(),
 		"sieges": world.sieges.to_dict(),
 		"intercept_target_id": world.intercept_target_id,
 		"welcome_shown": world.welcome_shown,
@@ -490,6 +491,7 @@ static func deserialize_world(
 	world.conquest.initialize_owners(world)
 	world.sieges.load_from_dict(world, d.get("sieges", {}) as Dictionary)
 	world.war_ai.restore_missions(world)
+	world.village_raids.load_from_dict(world, d.get("village_raids", {}) as Dictionary)
 	world.conquest.daily_tick(world)
 	if migrated_living:
 		world._log_event("旧版存档已平滑升级：六国领主大军与跨城商队已启程驰骋穹下大陆！", "gold")

@@ -160,6 +160,10 @@ func _init() -> void:
 	_validate_conquest(_extract_subdict(rules, "conquest", CAMPAIGN_PATH), campaign.get("settlements", []) as Array)
 	_validate_war_ai(_extract_subdict(rules, "war_ai", CAMPAIGN_PATH))
 	_validate_battle_templates()
+	var raids: Dictionary = _extract_subdict(rules, "village_raids", CAMPAIGN_PATH)
+	for key: String in ["min_war_days", "kingdom_cooldown_days", "search_radius", "max_march_hours", "raid_hours", "defense_radius", "min_raiders"]:
+		if float(raids.get(key, 0.0)) <= 0.0:
+			_add_error("rules.village_raids.%s must be positive." % key)
 	_validate_lord_dialogue()
 
 	if _errors.is_empty():

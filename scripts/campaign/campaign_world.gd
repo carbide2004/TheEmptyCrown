@@ -79,6 +79,7 @@ var garrison: CampaignGarrison = CampaignGarrison.new()
 var sieges: CampaignSieges = CampaignSieges.new()
 var conquest: CampaignConquest = CampaignConquest.new()
 var war_ai: CampaignWarAI = CampaignWarAI.new()
+var village_raids: CampaignVillageRaids = CampaignVillageRaids.new()
 var lord_relations: CampaignLordRelations = CampaignLordRelations.new()
 var welcome_shown: bool = false # the one-time map welcome tip has been shown for this campaign
 var intercept_target_id: String = "" # lord / caravan the player ordered to attack (bandits are always attackable)
@@ -211,6 +212,7 @@ func start_new_campaign(
 	lord_relations.reset()
 	sieges.reset()
 	war_ai.reset()
+	village_raids.reset()
 	intercept_target_id = ""
 	_aggression_applied_for = ""
 	join_side_override = ""
@@ -798,6 +800,7 @@ func step(real_dt: float) -> void:
 	if player.is_moving:
 		_step_player_movement(dh)
 	sieges.step(self, dh)
+	village_raids.offer_nearby(self)
 	if not pending_join_battle_id.is_empty() or not pending_settlement_id.is_empty() or not pending_encounter_bandit_id.is_empty() or not lord_relations.pending_lord_id.is_empty():
 		return
 
@@ -809,6 +812,7 @@ func step(real_dt: float) -> void:
 		return
 
 	_step_lords(dh)
+	village_raids.offer_nearby(self)
 	if not pending_encounter_bandit_id.is_empty():
 		return
 	_step_caravans(dh)
@@ -1055,7 +1059,7 @@ func _step_lords(dh: float) -> void:
 			_set_lord_navigation_intent(l, "battle")
 			l.is_moving = false
 			continue
-		if war_ai.step_lord(self, l, dh):
+		if war_ai.step_lord(self, l, dh) or village_raids.step_lord(self, l, dh):
 			continue
 
 		# Resting & recruiting at own faction settlement
@@ -2109,6 +2113,7 @@ func _process_daily_tick(day_idx: int) -> void:
 	conquest.daily_tick(self)
 	_process_kingdom_daily()
 	war_ai.daily_tick(self)
+	village_raids.daily_tick(self)
 
 
 func _process_weekly_payroll() -> void:
@@ -2713,6 +2718,8 @@ func get_retreat_preview(bandit_id: String) -> Dictionary:
 func attempt_retreat_from_encounter(bandit_id: String) -> Dictionary:
 	## One retreat attempt per encounter. On failure the encounter stays pending (the enemy caught up):
 	## the player must fight or leave a rearguard (retreat_with_rearguard).
+	if village_raids.decline(self, bandit_id):
+		return {"ok": true, "cost_gold": 0}
 	var b: CampaignParty = get_ai_party(bandit_id)
 	if b == null:
 		pending_encounter_bandit_id = ""
@@ -2927,7 +2934,16 @@ func prepare_encounter_battle(
 	if team1_entries.is_empty():
 		return null
 
+	var defense: CampaignSettlement = village_raids.defense_village(self, b.id)
 	var params: BattleSceneParams = terrain.build_battle_scene_params(player.pos, b.ai_tier)
+	if defense != null:
+		params = BattleSceneParams.create_for_settlement(defense, terrain)
+		params.village_attacker_team = 1
+		params.team1_ai_tier = b.ai_tier
+		for militia: Dictionary in build_village_militia(defense).build_default_battle_groups(registry):
+			militia["is_allied_ai"] = true
+			militia["owner_party_id"] = defense.id
+			team0_entries.append(militia)
 	if b.kind == "militia":
 		var village: CampaignSettlement = get_settlement(b.home_settlement_id)
 		if village != null:
@@ -2952,6 +2968,7 @@ func prepare_encounter_battle(
 	active_battle_context = {
 		"mode": "encounter",
 		"bandit_id": b.id,
+		"village_defense": defense != null,
 		"bandit_name_zh": b.name_zh,
 		"bandit_template_id": b.template_id,
 		"bandit_region_faction": b.faction_id,
@@ -3283,6 +3300,7 @@ func apply_battle_result(result: BattleResult, player_retreated: bool = false) -
 		return {}
 
 	var is_join_battle: bool = (String(ctx.get("mode", "encounter")) == "join_battle")
+	var defending_village: bool = bool(ctx.get("village_defense", false))
 	var siege_id: String = String(ctx.get("siege_id", ""))
 	var mods: Dictionary = get_player_modifiers()
 	var bandit_party: CampaignParty = get_ai_party(String(ctx.get("bandit_id", "")))
@@ -3297,6 +3315,8 @@ func apply_battle_result(result: BattleResult, player_retreated: bool = false) -
 		sieges.finish_assault(self, siege_id, squads, player_won)
 	else:
 		sieges.finish_relief(self, String(ctx.get("bandit_id", "")), player_won)
+	if defending_village:
+		village_raids.finish_player_defense(self, String(ctx["bandit_id"]), player_won)
 	var ally_aftermath: Dictionary = {}
 	if is_join_battle:
 		ally_aftermath = _apply_allied_join_battle_aftermath(ctx, squads, player_won, effective_retreat, mods)
@@ -3313,7 +3333,7 @@ func apply_battle_result(result: BattleResult, player_retreated: bool = false) -
 	# next to us, so the player must fight on or buy the escape with a rearguard (no free "attack, then
 	# instantly withdraw" escape). Casualties suffered before the withdrawal stay applied.
 	var still_engaged: bool = false
-	if effective_retreat and not is_join_battle and not bool(aftermath["regrouped"]):
+	if effective_retreat and not is_join_battle and not defending_village and not bool(aftermath["regrouped"]):
 		var foe: CampaignParty = get_ai_party(String(ctx.get("bandit_id", "")))
 		if foe != null and foe.is_active_on_map() and foe.kind != "militia" and not foe.is_in_overworld_battle():
 			var pv: Dictionary = get_retreat_preview(foe.id)
@@ -5628,9 +5648,12 @@ func get_raid_check(settlement_id: String) -> Dictionary:
 		return {"ok": false, "reason": "需要效忠的王国与之交战"}
 	if player.get_ready_troops() < 4:
 		return {"ok": false, "reason": "至少需要 4 名健康士兵"}
+	return {"ok": true, "militia": _village_militia_count(s)}
+
+
+func _village_militia_count(s: CampaignSettlement) -> int:
 	var rc: Dictionary = diplomacy.cfg("raid")
-	var militia_n: int = int(rc.get("militia_base", 10)) + int(round(float(rc.get("militia_per_prosperity", 8)) * s.prosperity))
-	return {"ok": true, "militia": militia_n}
+	return int(rc["militia_base"]) + roundi(float(rc["militia_per_prosperity"]) * s.prosperity)
 
 
 func start_village_raid(settlement_id: String) -> Dictionary:
@@ -5640,6 +5663,19 @@ func start_village_raid(settlement_id: String) -> Dictionary:
 		return chk
 	var s: CampaignSettlement = get_settlement(settlement_id)
 	_cleanup_raid_militia()
+	var m: CampaignParty = build_village_militia(s)
+	if m.get_total_troops() <= 0:
+		return {"ok": false, "reason": "村庄无人防守（数据缺失）"}
+	bandits.append(m)
+	pending_settlement_id = ""
+	stop_player()
+	pending_encounter_bandit_id = m.id
+	_aggression_applied_for = m.id
+	_log_event("你下令劫掠 %s！%d 名民兵抄起草叉列阵抵抗。" % [s.name_zh, m.get_total_troops()], "danger")
+	return {"ok": true, "party_id": m.id}
+
+
+func build_village_militia(s: CampaignSettlement) -> CampaignParty:
 	var m: CampaignParty = CampaignParty.new()
 	m.id = "militia_%s" % s.id
 	m.name_zh = "%s民兵" % s.name_zh
@@ -5653,22 +5689,14 @@ func start_village_raid(settlement_id: String) -> Dictionary:
 	m.home_pos = m.pos
 	m.target_pos = m.pos
 	m.patrol_radius = 0.0
-	var n: int = int(chk["militia"])
+	var n: int = _village_militia_count(s)
 	var t1: String = s.recruits_unit_id if registry.has_unit(s.recruits_unit_id) else CampaignSettlement._find_faction_t1_unit(registry, s.faction_id)
 	var t0: String = CampaignSettlement._find_faction_t1_unit(registry, s.faction_id)
 	if registry.has_unit(t1):
 		m.add_troops(t1, maxi(1, n - n / 3))
 	if registry.has_unit(t0):
 		m.add_troops(t0, maxi(1, n / 3))
-	if m.get_total_troops() <= 0:
-		return {"ok": false, "reason": "村庄无人防守（数据缺失）"}
-	bandits.append(m)
-	pending_settlement_id = ""
-	stop_player()
-	pending_encounter_bandit_id = m.id
-	_aggression_applied_for = m.id
-	_log_event("你下令劫掠 %s！%d 名民兵抄起草叉列阵抵抗。" % [s.name_zh, m.get_total_troops()], "danger")
-	return {"ok": true, "party_id": m.id}
+	return m
 
 
 func _complete_village_raid(m: CampaignParty) -> void:
@@ -5683,19 +5711,25 @@ func _complete_village_raid(m: CampaignParty) -> void:
 	var food_id: String = _pick_regional_food_id(s.faction_id)
 	if not food_id.is_empty():
 		player.add_item(food_id, packs)
-	s.raided_until_hour = campaign_hours + float(rc.get("raided_hours", 96.0))
-	s.prosperity = maxf(0.3, s.prosperity * (1.0 - float(rc.get("prosperity_loss", 0.08))))
-	s.recruits_available = 0
+	apply_village_raid_damage(s, diplomacy.player_liege)
 	var pen: int = int(diplomacy.cfg("player_hostility").get("raid_relation_penalty", 10))
 	change_faction_relation(s.faction_id, -pen)
 	if not diplomacy.player_liege.is_empty() and diplomacy.is_at_war(diplomacy.player_liege, s.faction_id):
-		diplomacy.add_war_score(diplomacy.player_liege, s.faction_id, int(diplomacy.cfg("diplomacy").get("score_village_raided", 3)))
 		_add_merit(int(diplomacy.cfg("merit").get("village_raided", 4)), "焚掠 %s" % s.name_zh)
 	quests.on_village_raided(self, s.faction_id, get_current_day())
 	var food_name: String = String(item_catalog.get_item(food_id).get("name_zh", food_id)) if not food_id.is_empty() else ""
 	var msg: String = "劫掠 %s 得手：+%d 第纳尔%s，关系 -%d。" % [s.name_zh, loot, ("、%s ×%d" % [food_name, packs]) if not food_name.is_empty() else "", pen]
 	_battle_notes.append(msg)
 	_log_event(msg, "warn")
+
+
+func apply_village_raid_damage(s: CampaignSettlement, attacker_faction: String) -> void:
+	var rc: Dictionary = diplomacy.cfg("raid")
+	s.raided_until_hour = campaign_hours + float(rc["raided_hours"])
+	s.prosperity = maxf(0.3, s.prosperity * (1.0 - float(rc["prosperity_loss"])))
+	s.recruits_available = 0
+	if diplomacy.is_at_war(attacker_faction, s.faction_id):
+		diplomacy.add_war_score(attacker_faction, s.faction_id, int(diplomacy.cfg("diplomacy").get("score_village_raided", 3)))
 
 
 func _cleanup_raid_militia() -> void:

@@ -191,7 +191,8 @@ func refresh_settlement_badges(campaign: CampaignWorld) -> void:
 		var lbl: Label3D = rec["label"] as Label3D
 		if s.kind == "village":
 			var r_tag: String = " [招%d]" % s.recruits_available if s.recruits_available > 0 else ""
-			lbl.text = "%s%s" % [s.name_zh, r_tag]
+			var raid_tag: String = " · 遭劫" if campaign.village_raids.is_under_raid(s.id) else (" · 已遭洗劫" if campaign.is_settlement_raided(s) else "")
+			lbl.text = "%s%s%s" % [s.name_zh, r_tag, raid_tag]
 		elif s.kind == "town":
 			var has_turnin: bool = (
 				not campaign.active_bounty.is_empty()
