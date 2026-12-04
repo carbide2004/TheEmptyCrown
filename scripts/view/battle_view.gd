@@ -64,6 +64,7 @@ var _shadows_mm: MultiMesh
 # Caches & per-entity visual state
 var _unit_textures: Dictionary = {} # unit_id -> Texture2D
 var _unit_is_fallback_tex: Dictionary = {} # unit_id -> bool
+var _unit_sprite_materials: Dictionary = {} # Texture2D -> ShaderMaterial
 var _soldier_visuals: Dictionary = {} # soldier_id -> Dictionary
 var _squad_banners: Dictionary = {} # squad_id -> Dictionary
 
@@ -546,6 +547,7 @@ func _start_battle_with_params(p_params: BattleSceneParams, prepared_world: Batt
 func _preload_unit_textures() -> void:
 	_unit_textures.clear()
 	_unit_is_fallback_tex.clear()
+	_unit_sprite_materials.clear()
 
 	for uid in registry.get_all_unit_ids():
 		var udef: Dictionary = registry.get_unit(uid)
@@ -665,6 +667,7 @@ func _spawn_soldier_visual(
 
 	# Paper-soldier Sprite3D anchored cleanly at feet (manual Y-billboard in _sync_soldier_visuals
 	# so local Z roll/tilt animations — gallop rock, charge lean, melee chop, hit recoil — actually render!)
+	# Uses view-independent 2.5D lighting shader so rotating the camera 180 deg never turns sprites black.
 	var sprite: Sprite3D = Sprite3D.new()
 	sprite.texture = tex
 	sprite.centered = true
@@ -675,6 +678,9 @@ func _spawn_soldier_visual(
 	sprite.double_sided = true
 	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sprite.material_override = _get_paper_sprite_material(tex)
+	var base_mod_init: Color = Color(1.06, 1.02, 0.94, 1.0) if s.is_commander else Color.WHITE
+	sprite.set_instance_shader_parameter("modulate_color", base_mod_init)
 
 	var tex_h: float = float(tex.get_height()) if tex != null else 512.0
 	var bottom_margin_px: float = 14.0 if is_fallback else 28.0
@@ -714,8 +720,24 @@ func _spawn_soldier_visual(
 		"dead_yaw": 0.0,
 		"dust_timer": 0.0,
 		"streak_timer": 0.0,
-		"base_modulate": Color(1.06, 1.02, 0.94, 1.0) if s.is_commander else Color.WHITE,
+		"base_modulate": base_mod_init,
+		"last_modulate": base_mod_init,
 	}
+
+
+func _get_paper_sprite_material(tex: Texture2D) -> ShaderMaterial:
+	if _unit_sprite_materials.has(tex):
+		return _unit_sprite_materials[tex] as ShaderMaterial
+	var mat: ShaderMaterial = ViewAssetUtils.make_paper_sprite_material(tex, Color.WHITE, false, 0.42)
+	_unit_sprite_materials[tex] = mat
+	return mat
+
+
+func _set_soldier_sprite_modulate(v: Dictionary, sprite: Sprite3D, col: Color) -> void:
+	var prev: Color = v.get("last_modulate", Color.WHITE) as Color
+	if not col.is_equal_approx(prev):
+		v["last_modulate"] = col
+		sprite.set_instance_shader_parameter("modulate_color", col)
 
 
 func _spawn_squad_banner(sq: SquadSim, primary: Color, secondary: Color) -> void:
@@ -1580,7 +1602,7 @@ func _sync_soldier_visuals(delta: float) -> void:
 			var flip_last: float = float(v["flip_x"])
 			sprite.flip_h = (flip_last < 0.0)
 			sprite.scale = Vector3(1.0, 1.0, 1.0)
-			sprite.modulate = Color.WHITE.lerp(Color(0.50, 0.46, 0.44, 0.90), ease_fall)
+			_set_soldier_sprite_modulate(v, sprite, Color.WHITE.lerp(Color(0.50, 0.46, 0.44, 0.90), ease_fall))
 			if fall_t >= 1.0:
 				v["dead_settled"] = true
 			continue
@@ -1750,9 +1772,9 @@ func _sync_soldier_visuals(delta: float) -> void:
 
 		# Hit flash modulate (bright warm flash on taking damage)
 		if s.hit_flash > 0.01:
-			sprite.modulate = base_mod.lerp(Color(2.4, 2.1, 1.7, 1.0), clampf(s.hit_flash, 0.0, 1.0))
+			_set_soldier_sprite_modulate(v, sprite, base_mod.lerp(Color(2.4, 2.1, 1.7, 1.0), clampf(s.hit_flash, 0.0, 1.0)))
 		else:
-			sprite.modulate = base_mod
+			_set_soldier_sprite_modulate(v, sprite, base_mod)
 
 
 func _sync_squad_banners() -> void:

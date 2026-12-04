@@ -515,18 +515,7 @@ func _add_billboard_prop_multimesh(
 	# Props have 16-18px bottom margin on 512px canvas (~3.3%) -> center_offset 0.468 grounds feet cleanly at y=0
 	quad.center_offset = Vector3(0.0, 0.468, 0.0)
 
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_texture = tex
-	mat.albedo_color = tint
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
-	mat.billboard_keep_scale = true
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	mat.alpha_scissor_threshold = 0.42
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.roughness = 0.92
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	var mat: ShaderMaterial = ViewAssetUtils.make_paper_sprite_material(tex, tint, true, 0.42)
 
 	var mm: MultiMesh = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D

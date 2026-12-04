@@ -35,6 +35,7 @@ var _ring_mesh: TorusMesh
 var _tex_house: Texture2D
 var _tex_tent: Texture2D
 var _tex_palisade: Texture2D
+var _prop_sprite_mats: Dictionary = {} # Texture2D -> ShaderMaterial
 
 var _wall_top_y: float = 10.6
 var _courtyard_y: float = 5.5
@@ -391,7 +392,7 @@ func _create_prop_sprite(
 	var spr: Sprite3D = Sprite3D.new()
 	spr.texture = tex
 	spr.centered = true
-	spr.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	spr.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	spr.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	spr.alpha_scissor_threshold = 0.42
 	spr.shaded = true
@@ -399,6 +400,9 @@ func _create_prop_sprite(
 	spr.flip_h = flip_h
 	spr.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	spr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if not _prop_sprite_mats.has(tex):
+		_prop_sprite_mats[tex] = ViewAssetUtils.make_paper_sprite_material(tex, Color.WHITE, true, 0.42)
+	spr.material_override = _prop_sprite_mats[tex] as ShaderMaterial
 	var tex_h: float = float(tex.get_height()) if tex != null else 512.0
 	var body_px: float = maxf(64.0, tex_h - bottom_margin_px * 2.0)
 	spr.pixel_size = world_h / body_px
