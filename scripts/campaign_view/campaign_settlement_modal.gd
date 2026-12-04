@@ -1056,7 +1056,7 @@ func _build_affairs_section() -> void:
 			_add_affair_button(row, "签订雇佣合同", bool(mchk.get("ok", false)),
 				String(mchk.get("reason", "")) if not bool(mchk.get("ok", false)) else "每周军饷 %d + 每名士兵 %d，另按战功结算赏金；可随时解约" % [int(mc.get("weekly_base_pay", 60)), int(mc.get("weekly_pay_per_soldier", 6))],
 				func() -> void: _after_affair(cw.sign_mercenary_contract(s.faction_id), "已成为%s的雇佣兵！" % fname), true)
-		if dip.player_status != "vassal":
+		if not dip.has_fief_rights():
 			var vchk: Dictionary = cw.get_rank_check("vassal", s.faction_id)
 			_add_affair_button(row, "宣誓效忠（成为封臣）", bool(vchk.get("ok", false)),
 				String(vchk.get("reason", "")) if not bool(vchk.get("ok", false)) else "获得采邑收入与扩编；可主动截击敌国领主/商队并俘虏领主",

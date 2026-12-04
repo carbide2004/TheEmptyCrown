@@ -9,6 +9,7 @@ signal state_changed()
 const TAB_REALM: String = "realm"
 const TAB_JOURNAL: String = "journal"
 const TAB_ARMY: String = "army"
+const TAB_CROWN: String = "crown"
 const EXTINCT_TINT: Color = Color(0.56, 0.56, 0.56)
 
 var _campaign: CampaignWorld = null
@@ -18,6 +19,7 @@ var _modal_panel: PanelContainer
 var _btn_tab_realm: Button
 var _btn_tab_journal: Button
 var _btn_tab_army: Button
+var _btn_tab_crown: Button
 var _lbl_feedback: Label
 var _body: VBoxContainer
 
@@ -33,9 +35,6 @@ func open_modal(campaign: CampaignWorld, tab: String = TAB_REALM) -> void:
 	_campaign = campaign
 	_tab = tab
 	_lbl_feedback.text = ""
-	if _modal_panel != null and is_inside_tree():
-		var vp: Vector2 = get_viewport().get_visible_rect().size
-		_modal_panel.custom_minimum_size = Vector2(minf(1180.0, maxf(860.0, vp.x - 36.0)), minf(700.0, maxf(540.0, vp.y - 36.0)))
 	_refresh()
 	visible = true
 
@@ -90,6 +89,13 @@ func _build_ui() -> void:
 		_refresh()
 	)
 	header.add_child(_btn_tab_journal)
+	_btn_tab_crown = UITheme.make_button("王冠", Vector2(108.0, 34.0), 13)
+	_btn_tab_crown.pressed.connect(func() -> void:
+		_tab = TAB_CROWN
+		_lbl_feedback.text = ""
+		_refresh()
+	)
+	header.add_child(_btn_tab_crown)
 	var btn_close: Button = UITheme.make_button("关闭 (Esc)", Vector2(110.0, 34.0), 13)
 	btn_close.pressed.connect(close_modal)
 	header.add_child(btn_close)
@@ -122,15 +128,22 @@ func _refresh() -> void:
 	_style_tab(_btn_tab_realm, _tab == TAB_REALM)
 	_style_tab(_btn_tab_journal, _tab == TAB_JOURNAL)
 	_style_tab(_btn_tab_army, _tab == TAB_ARMY)
+	_style_tab(_btn_tab_crown, _tab == TAB_CROWN)
+	_btn_tab_crown.visible = not _campaign.is_tutorial_campaign
 	for ch in _body.get_children():
 		_body.remove_child(ch)
 		ch.queue_free()
-	if _tab == TAB_JOURNAL:
-		_build_journal()
-	elif _tab == TAB_ARMY:
-		_build_army()
-	else:
-		_build_realm()
+	match _tab:
+		TAB_JOURNAL: _build_journal()
+		TAB_ARMY: _build_army()
+		TAB_CROWN: CampaignCrownPanel.build(_body, _campaign, _after_crown)
+		_: _build_realm()
+	if is_inside_tree():
+		var vp: Vector2 = get_viewport().get_visible_rect().size
+		var compact: bool = _tab == TAB_CROWN and _campaign.diplomacy.player_status != "king"
+		_modal_panel.custom_minimum_size = Vector2(860.0, 275.0) if compact else Vector2(
+			minf(1180.0, maxf(860.0, vp.x - 36.0)), minf(700.0, maxf(540.0, vp.y - 36.0)))
+		_modal_panel.reset_size()
 
 
 func _card(border: Color = UITheme.BORDER_MUTED) -> VBoxContainer:
@@ -170,9 +183,10 @@ func _build_realm() -> void:
 			int(mc.get("min_renown", 40)), int(vc.get("min_renown", 150)), int(vc.get("min_relation", 20)), cw.player.renown])
 	else:
 		var inc: Dictionary = cw.get_standing_weekly_income()
-		lines.append("效力 %d 天 · 累计战功 %d · 待结算战功 %d（下个发饷日约 +%d 第纳尔）" % [
-			int(dip.served_days.get(dip.player_liege, 0)), dip.total_merit, dip.merit,
-			int(inc["pay"]) + int(inc["fief"]) + int(inc["merit_gold"])])
+		if dip.player_status != "king":
+			lines.append("效力 %d 天 · 累计战功 %d · 待结算战功 %d（下个发饷日约 +%d 第纳尔）" % [
+				int(dip.served_days.get(dip.player_liege, 0)), dip.total_merit, dip.merit,
+				int(inc["pay"]) + int(inc["fief"]) + int(inc["merit_gold"])])
 		if dip.player_status == "mercenary":
 			lines.append("雇佣合同剩余 %d 天（到期自动续约，可在王廷随时解约）。雇佣兵随军助战；成为封臣后才能主动截击敌国领主与商队。" % maxi(0, dip.contract_until_day - day))
 		else:
@@ -233,7 +247,8 @@ func _build_realm() -> void:
 				grid.add_child(UITheme.make_label("—", 13, EXTINCT_TINT))
 			continue
 		var rel: int = int(row_d["relation"])
-		var stance: String = "敌对" if bool(row_d["hostile"]) else ("效忠" if bool(row_d["is_liege"]) else "中立")
+		var ours: String = "你的王国" if dip.player_status == "king" else "效忠"
+		var stance: String = "敌对" if bool(row_d["hostile"]) else (ours if bool(row_d["is_liege"]) else "中立")
 		grid.add_child(UITheme.make_label("%s %+d" % [stance, rel], 13,
 			Color(0.96, 0.50, 0.42) if bool(row_d["hostile"]) else (UITheme.GOLD if bool(row_d["is_liege"]) else UITheme.TEXT_MAIN)))
 		grid.add_child(UITheme.make_label("%.0f（%d/%d）" % [float(row_d["strength"]), int(row_d["lords_active"]), int(row_d["lords_total"])], 13, UITheme.TEXT_MAIN))
@@ -393,7 +408,14 @@ func _build_journal() -> void:
 				break
 
 
+func _after_crown(result: Dictionary) -> void:
+	if bool(result.get("ok", false)):
+		_after(result, String(result.get("message_zh", "")))
+	else:
+		_lbl_feedback.text = String(result.get("reason_zh", ""))
+
+
 func _after(res: Dictionary, ok_text: String) -> void:
-	_lbl_feedback.text = ok_text if bool(res.get("ok", false)) else String(res.get("reason", ""))
+	_lbl_feedback.text = ok_text if bool(res.get("ok", false)) else String(res.get("reason_zh", res.get("reason", "")))
 	state_changed.emit()
 	_refresh()

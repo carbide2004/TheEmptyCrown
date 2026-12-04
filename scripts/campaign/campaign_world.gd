@@ -83,6 +83,7 @@ var village_raids: CampaignVillageRaids = CampaignVillageRaids.new()
 var armies: CampaignArmies = CampaignArmies.new()
 var lord_relations: CampaignLordRelations = CampaignLordRelations.new()
 var fief_economy: CampaignFiefEconomy = CampaignFiefEconomy.new()
+var crown: CampaignCrown = CampaignCrown.new()
 var welcome_shown: bool = false # the one-time map welcome tip has been shown for this campaign
 var intercept_target_id: String = "" # lord / caravan the player ordered to attack (bandits are always attackable)
 var _aggression_applied_for: String = "" # transient: party id whose attack penalty was already applied this encounter
@@ -97,7 +98,7 @@ var last_load_recovered_from_backup: bool = false
 
 func load_static_data(p_registry: DataRegistry = null) -> bool:
 	if p_registry != null and p_registry.is_loaded():
-		registry = p_registry
+		registry = p_registry.static_source()
 	else:
 		registry = DataRegistry.new()
 		if not registry.load_all():
@@ -149,7 +150,7 @@ func load_static_data(p_registry: DataRegistry = null) -> bool:
 		return false
 	if not quests.load_data():
 		return false
-	return lord_relations.load_data(lord_templates) and fief_economy.load_data()
+	return lord_relations.load_data(lord_templates) and fief_economy.load_data() and crown.load_data()
 
 
 func get_settlement_dignitaries(settlement_id: String) -> Array[Dictionary]:
@@ -171,7 +172,7 @@ func get_companion_name_by_id(comp_id: String) -> String:
 
 func get_player_modifiers() -> Dictionary:
 	var mods: Dictionary = SkillSystem.compute_party_modifiers(player, skill_data)
-	if diplomacy.player_status == "vassal":
+	if diplomacy.has_fief_rights():
 		mods["party_limit_bonus"] = int(mods.get("party_limit_bonus", 0)) + int(diplomacy.rank_cfg("vassal").get("party_limit_bonus", 12))
 	return mods
 
@@ -208,6 +209,8 @@ func start_new_campaign(
 	active_bounty.clear()
 	event_log.clear()
 	overworld_battles.clear()
+	crown.reset()
+	diplomacy.kingdoms.erase(CampaignCrown.REALM_ID)
 	diplomacy.reset_for_new_campaign()
 	diplomacy.enabled = true
 	quests.reset()
@@ -599,7 +602,7 @@ func get_intercept_check(party_id: String) -> Dictionary:
 	if is_tutorial_campaign:
 		return {"ok": false, "reason": "演练模式中不能攻击王国部队"}
 	if is_party_hostile_to_player(p):
-		if _is_war_hostility_only(p.faction_id) and diplomacy.player_status != "vassal":
+		if _is_war_hostility_only(p.faction_id) and not diplomacy.has_fief_rights():
 			return {"ok": false, "reason": "雇佣兵只随军助战：宣誓成为封臣后才能主动截击敌国领主与商队"}
 		return {"ok": true, "hostile": true}
 	if not diplomacy.player_liege.is_empty() and p.faction_id == diplomacy.player_liege:
@@ -1897,6 +1900,7 @@ func _finish_npc_battle_victory(party: CampaignParty, bandit_cooldown: float = 5
 	party.active_battle_id = ""
 	match party.kind:
 		"lord":
+			crown.note_lord_victory(party)
 			party.encounter_cooldown = 12.0
 			_set_lord_navigation_intent(party, "patrol")
 			party.ai_rethink_timer = 0.0
@@ -2302,7 +2306,10 @@ func get_settlement(settlement_id: String) -> CampaignSettlement:
 
 
 func transfer_settlement(settlement_id: String, new_faction: String, new_owner_lord_id: String = "", cause: String = "siege") -> Dictionary:
-	return conquest.transfer_settlement(self, settlement_id, new_faction, new_owner_lord_id, cause)
+	var result: Dictionary = conquest.transfer_settlement(self, settlement_id, new_faction, new_owner_lord_id, cause)
+	if bool(result["ok"]):
+		crown.check_ending(self)
+	return result
 
 
 func get_settlement_owner_name(settlement: CampaignSettlement) -> String:
@@ -3363,6 +3370,7 @@ func apply_battle_result(result: BattleResult, player_retreated: bool = false) -
 	stop_player()
 	if result == null:
 		return {}
+	crown.battle_count += 1
 
 	var is_join_battle: bool = (String(ctx.get("mode", "encounter")) == "join_battle")
 	var defending_village: bool = bool(ctx.get("village_defense", false))
@@ -3456,6 +3464,7 @@ func apply_battle_result(result: BattleResult, player_retreated: bool = false) -
 		"kingdom_notes": _battle_notes.duplicate(),
 		"still_engaged": still_engaged,
 	}
+	crown.check_ending(self)
 	return last_debrief
 
 
@@ -4569,6 +4578,7 @@ func _create_lord_from_spec(spec: Dictionary) -> CampaignParty:
 
 	var lh: CampaignHero = CampaignHero.create_lord_hero(spec)
 	l.heroes.append(lh)
+	l.renown = crown.initial_lord_renown(lh)
 
 	l.lord_retinue_pool.clear()
 	for rp_var in (spec.get("retinue_pool", []) as Array):
@@ -4867,7 +4877,7 @@ func _pick_regional_food_id(region_faction: String) -> String:
 			continue
 		all_food.append(fid)
 		var prods: Array = fspec.get("producer_factions", []) as Array
-		if prods.has(region_faction):
+		if prods.has(registry.faction_culture(region_faction)):
 			matches.append(fid)
 	if not matches.is_empty():
 		return matches[rng.randi_range(0, matches.size() - 1)]
@@ -4887,7 +4897,7 @@ func _pick_regional_trade_id(region_faction: String) -> String:
 			continue
 		all_trade.append(tid)
 		var prods: Array = tspec.get("producer_factions", []) as Array
-		if prods.has(region_faction):
+		if prods.has(registry.faction_culture(region_faction)):
 			matches.append(tid)
 	if not matches.is_empty():
 		return matches[rng.randi_range(0, matches.size() - 1)]
@@ -5238,6 +5248,8 @@ func _is_war_hostility_only(fid: String) -> bool:
 
 
 func get_kingdom_capital(fid: String) -> CampaignSettlement:
+	if fid == CampaignCrown.REALM_ID:
+		return crown.capital(self)
 	for spec: Dictionary in (campaign_data.get("settlements", []) as Array):
 		if String(spec["kind"]) == "town" and String(spec["faction_id"]) == fid:
 			var original: CampaignSettlement = get_settlement(String(spec["id"]))
@@ -5252,6 +5264,8 @@ func get_kingdom_capital(fid: String) -> CampaignSettlement:
 
 
 func get_kingdom_ruler(fid: String) -> CampaignParty:
+	if fid == CampaignCrown.REALM_ID:
+		return null
 	for spec: Dictionary in lord_templates:
 		if String(spec["faction_id"]) == fid:
 			var ruler: CampaignParty = get_lord(String(spec["id"]))
@@ -5410,6 +5424,7 @@ func _process_kingdom_daily() -> void:
 			], "info")
 
 	quests.daily_tick(self, day)
+	crown.check_ending(self)
 
 
 func get_standing_weekly_income() -> Dictionary:
@@ -5419,7 +5434,7 @@ func get_standing_weekly_income() -> Dictionary:
 		var mc: Dictionary = diplomacy.rank_cfg("mercenary")
 		out["pay"] = int(mc.get("weekly_base_pay", 60)) + int(mc.get("weekly_pay_per_soldier", 6)) * player.get_total_troops()
 		out["merit_gold"] = diplomacy.merit * int(mc.get("merit_gold_per_point", 4))
-	elif diplomacy.player_status == "vassal":
+	elif diplomacy.has_fief_rights():
 		for sid in diplomacy.fief_ids:
 			out["fief"] = int(out["fief"]) + fief_economy.fief_tax(self, get_settlement(sid))
 		out["merit_gold"] = diplomacy.merit * int(diplomacy.rank_cfg("mercenary").get("merit_gold_per_point", 4))
@@ -5460,8 +5475,8 @@ func get_rank_check(rank: String, fid: String) -> Dictionary:
 	var fname: String = String(registry.get_faction(fid).get("name_zh", fid))
 	var rel: int = get_faction_relation(fid)
 	var rc: Dictionary = diplomacy.rank_cfg(rank)
-	if diplomacy.player_status == "vassal":
-		return {"ok": false, "reason": "你已是%s的封臣" % String(registry.get_faction(diplomacy.player_liege).get("name_zh", ""))}
+	if diplomacy.has_fief_rights():
+		return {"ok": false, "reason": "你已有封地或王国。"}
 	if rank == "mercenary":
 		if diplomacy.player_status == "mercenary":
 			return {"ok": false, "reason": "已与%s签有雇佣合同" % String(registry.get_faction(diplomacy.player_liege).get("name_zh", ""))}
@@ -5619,7 +5634,7 @@ func _defeat_party_after_player_battle(p: CampaignParty) -> void:
 			var at_war: bool = not diplomacy.player_liege.is_empty() and diplomacy.is_at_war(diplomacy.player_liege, fid)
 			var lh: CampaignHero = p.get_primary_lord_hero()
 			var captured: bool = false
-			if diplomacy.player_status == "vassal" and lh != null and diplomacy.is_kingdom(fid):
+			if diplomacy.has_fief_rights() and lh != null and diplomacy.is_kingdom(fid):
 				var cc: Dictionary = diplomacy.cfg("captivity")
 				var chance: float = float(cc.get("base_capture_chance", 0.4)) + float(cc.get("vassal_capture_bonus", 0.15))
 				captured = rng.randf() < chance
@@ -5663,7 +5678,7 @@ func get_captive_ransom(idx: int) -> int:
 	var c: Dictionary = diplomacy.captive_lords[idx]
 	var cc: Dictionary = diplomacy.cfg("captivity")
 	var base: float = float(cc.get("ransom_gold_base", 400)) + float(cc.get("ransom_gold_per_level", 70)) * float(int(c.get("level", 1)))
-	if diplomacy.player_status == "vassal":
+	if diplomacy.has_fief_rights():
 		base *= float(diplomacy.rank_cfg("vassal").get("lord_ransom_mult", 1.5))
 	return int(round(base))
 
@@ -5726,7 +5741,7 @@ func get_raid_check(settlement_id: String) -> Dictionary:
 		return {"ok": false, "reason": "这里刚被洗劫过，已无可抢之物"}
 	if not is_faction_hostile_to_player(s.faction_id):
 		return {"ok": false, "reason": "只能劫掠敌对王国的村庄"}
-	if _is_war_hostility_only(s.faction_id) and diplomacy.player_status != "vassal" and diplomacy.player_status != "mercenary":
+	if _is_war_hostility_only(s.faction_id) and diplomacy.player_status == "free":
 		return {"ok": false, "reason": "需要效忠的王国与之交战"}
 	if player.get_ready_troops() < 4:
 		return {"ok": false, "reason": "至少需要 4 名健康士兵"}

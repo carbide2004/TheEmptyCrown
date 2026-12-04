@@ -301,6 +301,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventKey:
 		var kev: InputEventKey = event as InputEventKey
+		if hud.ending_modal.visible:
+			if kev.pressed and not kev.echo and kev.keycode == KEY_ESCAPE:
+				hud.ending_modal.continue_campaign()
+			return
 		if kev.keycode == KEY_SPACE and not hud.is_any_modal_open():
 			if kev.pressed and not kev.echo:
 				_space_camp_held = true
@@ -559,6 +563,10 @@ func _pick_landmark_near_screen(screen_pos: Vector2, max_px: float) -> Dictionar
 
 func _check_pending_campaign_triggers() -> void:
 	if hud.is_any_modal_open():
+		return
+	if not campaign.crown.ending.is_empty() and not campaign.crown.ending_seen:
+		hud.dismiss_callout()
+		hud.ending_modal.present(campaign)
 		return
 	if not campaign.pending_join_battle_id.is_empty():
 		var ob: OverworldBattle = campaign.get_overworld_battle(campaign.pending_join_battle_id)

@@ -1,0 +1,30 @@
+{
+  "founding": {
+    "default_name_zh": "新冕王国",
+    "default_color": "#3F8587",
+    "name_max_length": 16,
+    "companion_retinue": 28,
+    "companion_ai_tier": 3,
+    "companion_patrol_radius": 32.0
+  },
+  "renown": { "lord_per_level": 20, "lord_battle_victory": 4 },
+  "endings": {
+    "unify": {
+      "title_zh": "统一大陆",
+      "description_zh": "诸城向新冕宣誓。自帝国崩裂以来，第一道号令再度传遍大陆。",
+      "town_share": 0.8
+    },
+    "support": {
+      "title_zh": "拥立共主",
+      "description_zh": "你辅佐的王国结束了六国纷争。诸侯在共同的旗帜下记下你的名字。",
+      "town_share": 1.0
+    },
+    "council": {
+      "title_zh": "加冕护冕公",
+      "description_zh": "塞莱斯会盟已成。诸国接受护冕公的仲裁，你在空置的王座前接过盟誓。",
+      "friendly_realms": 3,
+      "min_relation": 25,
+      "fort_count": 5
+    }
+  }
+}

@@ -79,7 +79,7 @@ func transfer_check(world: CampaignWorld, settlement: CampaignSettlement) -> Dic
 		return _denied("这里没有驻军。")
 	if world.player == null:
 		return _denied("战团尚未成立。")
-	if settlement.owner_lord_id != world.player.id and (world.diplomacy.player_status != "vassal" or world.diplomacy.player_liege != settlement.faction_id):
+	if settlement.owner_lord_id != world.player.id and (not world.diplomacy.has_fief_rights() or world.diplomacy.player_liege != settlement.faction_id):
 		return _denied("只有该据点的领主或所属王国的封臣可以存取驻军。")
 	if not world._is_directly_reachable(world.player.pos, settlement.pos, float(world.rules["settlement_interact_radius"])):
 		return _denied("到达据点后才能存取驻军。")

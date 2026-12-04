@@ -3,6 +3,7 @@ extends Control
 ## Brief audience at the head of a lord's band. Commands still use the map's normal orders.
 
 signal finished()
+signal allegiance_changed()
 
 var _campaign: CampaignWorld
 var _lord: CampaignParty
@@ -10,6 +11,7 @@ var _portrait: TextureRect
 var _name: Label
 var _title: Label
 var _standing: Label
+var _invite_hint: Label
 var _speech: Label
 var _choices: Dictionary[String, Button] = {}
 
@@ -68,13 +70,15 @@ func _ready() -> void:
 	options.add_theme_constant_override("h_separation", 8)
 	options.add_theme_constant_override("v_separation", 8)
 	main.add_child(options)
-	for key: String in ["rumors", "gift", "challenge", "exchange", "follow", "leave"]:
+	for key: String in ["rumors", "gift", "challenge", "exchange", "follow", "invite", "leave"]:
 		var button: Button = UITheme.make_button("", Vector2(0, 40), 15)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.focus_mode = Control.FOCUS_ALL
 		button.pressed.connect(_choose.bind(key))
 		options.add_child(button)
 		_choices[key] = button
+	_invite_hint = UITheme.make_label("", 13, UITheme.TEXT_DIM)
+	main.add_child(_invite_hint)
 	hide()
 
 
@@ -82,9 +86,6 @@ func open_for_lord(campaign: CampaignWorld, lord: CampaignParty, unit_textures: 
 	_campaign = campaign
 	_lord = lord
 	var hero: CampaignHero = lord.get_primary_lord_hero()
-	var faction: Dictionary = campaign.registry.get_faction(lord.faction_id)
-	_name.text = hero.name_zh if hero != null else lord.name_zh
-	_title.text = "%s · %s" % [String(faction.get("name_zh", lord.faction_id)), hero.title_zh] if hero != null else String(faction.get("name_zh", lord.faction_id))
 	_portrait.texture = unit_textures.get(hero.sprite_unit_id, null) as Texture2D if hero != null else null
 	_speech.text = campaign.lord_relations.greeting(campaign, lord)
 	_refresh()
@@ -99,6 +100,10 @@ func close_modal() -> void:
 
 func _refresh() -> void:
 	var relations: CampaignLordRelations = _campaign.lord_relations
+	var hero: CampaignHero = _lord.get_primary_lord_hero()
+	var faction_name: String = String(_campaign.registry.get_faction(_lord.faction_id).get("name_zh", _lord.faction_id))
+	_name.text = hero.name_zh if hero != null else _lord.name_zh
+	_title.text = "%s · %s" % [faction_name, hero.title_zh] if hero != null else faction_name
 	var trust: int = relations.get_relation(_lord.id)
 	_standing.text = "个人关系 %+d    ·    可战部队 %d 人    ·    我方 %d 第纳尔" % [trust, _lord.get_ready_troops(), _campaign.player.gold]
 	_standing.add_theme_color_override("font_color", Color(0.89, 0.64, 0.53) if trust < 0 else Color(0.77, 0.87, 0.69))
@@ -114,6 +119,15 @@ func _refresh() -> void:
 	if not bool(bargain["ok"]):
 		_choices["exchange"].text = relations.option_label("exchange", {"gold": "—"})
 	_choices["follow"].disabled = _campaign.is_party_hostile_to_player(_lord)
+	var invite: Button = _choices["invite"]
+	invite.visible = _campaign.diplomacy.player_status == "king" and _lord.faction_id != _campaign.diplomacy.player_liege
+	invite.text = "邀其归顺"
+	_invite_hint.hide()
+	if invite.visible:
+		var offer: Dictionary = relations.defection_check(_campaign, _lord.id)
+		_set_option("invite", offer)
+		_invite_hint.text = invite.tooltip_text
+		_invite_hint.visible = invite.disabled and not _invite_hint.text.is_empty()
 
 
 func _set_option(key: String, offer: Dictionary) -> void:
@@ -143,8 +157,12 @@ func _choose(key: String) -> void:
 			_campaign.order_follow_party(_lord.id)
 			close_modal()
 			return
+		"invite":
+			result = _campaign.crown.invite_lord(_campaign, _lord.id)
+			if bool(result.get("ok", false)):
+				allegiance_changed.emit()
 		"leave":
 			close_modal()
 			return
-	_speech.text = String(result.get("text_zh", "")) if bool(result.get("ok", false)) else String(result.get("reason_zh", ""))
+	_speech.text = String(result.get("text_zh", result.get("message_zh", ""))) if bool(result.get("ok", false)) else String(result.get("reason_zh", ""))
 	_refresh()

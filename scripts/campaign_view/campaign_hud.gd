@@ -40,6 +40,7 @@ var party_modal: CampaignPartyModal
 var character_modal: CampaignCharacterModal
 var kingdom_modal: CampaignKingdomModal
 var lord_dialogue_modal: CampaignLordDialogueModal
+var ending_modal: CampaignEndingModal
 var _lbl_standing: Label
 var settlement_modal: CampaignSettlementModal
 var battle_group_modal: CampaignBattleGroupModal
@@ -172,6 +173,7 @@ func is_any_modal_open() -> bool:
 		or (character_modal != null and character_modal.visible)
 		or (kingdom_modal != null and kingdom_modal.visible)
 		or (lord_dialogue_modal != null and lord_dialogue_modal.visible)
+		or (ending_modal != null and ending_modal.visible)
 		or (settlement_modal != null and settlement_modal.visible)
 		or (battle_group_modal != null and battle_group_modal.visible)
 		or (_debrief_backdrop != null and _debrief_backdrop.visible)
@@ -564,6 +566,7 @@ func _build_ui() -> void:
 	lord_dialogue_modal = CampaignLordDialogueModal.new()
 	lord_dialogue_modal.name = "CampaignLordDialogueModal"
 	lord_dialogue_modal.finished.connect(func() -> void: modal_state_changed.emit())
+	lord_dialogue_modal.allegiance_changed.connect(func() -> void: modal_state_changed.emit())
 	_root.add_child(lord_dialogue_modal)
 
 	settlement_modal = CampaignSettlementModal.new()
@@ -597,6 +600,10 @@ func _build_ui() -> void:
 	_build_save_confirm_modal()
 	# Keep global callout banner above all modals so save errors and notices are never occluded
 	_build_callout_banner()
+	ending_modal = CampaignEndingModal.new()
+	ending_modal.name = "CampaignEndingModal"
+	ending_modal.finished.connect(func() -> void: modal_state_changed.emit())
+	_root.add_child(ending_modal)
 
 	# Tutorial overlay on a higher CanvasLayer so compact guidance stays visible above modals
 	var tut_layer: CanvasLayer = CanvasLayer.new()
@@ -1355,7 +1362,8 @@ func _refresh_standing_label(campaign: CampaignWorld) -> void:
 		for e in dip.get_enemies(dip.player_liege):
 			enemies.append(String(campaign.registry.get_faction(e).get("name_zh", e)))
 		at_war = not enemies.is_empty()
-		label += " · 战功 %d" % dip.merit
+		if dip.player_status != "king":
+			label += " · 战功 %d" % dip.merit
 		label += " · 影响力 %d" % campaign.armies.influence
 		var army: Dictionary = campaign.armies.get_player_army(campaign)
 		if not army.is_empty():

@@ -58,8 +58,8 @@ func invite_check(world: CampaignWorld, lord: CampaignParty) -> Dictionary:
 	if bool(rank["ok"]):
 		if lord.faction_id != world.diplomacy.player_liege:
 			reason = "只能召集同一王国的领主。"
-		elif is_assigned(lord.id) or world.war_ai.has_mission(lord.id):
-			reason = "该领主已在军团或围城中。"
+		elif is_assigned(lord.id) or world.war_ai.has_mission(lord.id) or world.village_raids.has_mission(lord.id):
+			reason = "该领主正在执行其他军务。"
 		elif not lord.is_active_on_map() or lord.is_in_overworld_battle() or lord.rest_timer_hours > 0.0:
 			reason = "该领主无法响应召集。"
 		elif distance > float(cfg["summon_max_distance"]):

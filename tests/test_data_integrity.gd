@@ -164,6 +164,7 @@ func _init() -> void:
 	for key: String in ["min_war_days", "kingdom_cooldown_days", "search_radius", "max_march_hours", "raid_hours", "defense_radius", "min_raiders"]:
 		if float(raids.get(key, 0.0)) <= 0.0:
 			_add_error("rules.village_raids.%s must be positive." % key)
+	_validate_campaign_endings()
 	_validate_lord_dialogue()
 	_validate_army(_extract_subdict(rules, "army", CAMPAIGN_PATH))
 	_validate_fief_economy(rules, units)
@@ -577,6 +578,38 @@ func _validate_lord_dialogue() -> void:
 			_errors.append("lord_dialogue rules.%s must be positive." % key)
 	for section: String in ["labels", "greetings", "rumors", "orders", "responses", "reasons"]:
 		_extract_subdict(dialogue, section, "lord_dialogue.json")
+
+
+func _validate_campaign_endings() -> void:
+	const PATH: String = "res://data/campaign_endings.json"
+	var data: Dictionary = _load_json_dict(PATH)
+	var founding: Dictionary = _extract_subdict(data, "founding", PATH)
+	var color: String = String(founding.get("default_color", ""))
+	if String(founding.get("default_name_zh", "")).is_empty() or not Color.html_is_valid(color):
+		_add_error("The player kingdom requires a default name and color.")
+	for key: String in ["name_max_length", "companion_retinue", "companion_ai_tier", "companion_patrol_radius"]:
+		var value: Variant = founding.get(key)
+		if not _is_number(value) or float(value) <= 0.0:
+			_add_error("Campaign founding.%s must be positive." % key)
+	var renown: Dictionary = _extract_subdict(data, "renown", PATH)
+	for key: String in ["lord_per_level", "lord_battle_victory"]:
+		var value: Variant = renown.get(key)
+		if not _is_whole_int(value) or int(value) <= 0:
+			_add_error("Campaign renown.%s must be a positive integer." % key)
+	var endings: Dictionary = _extract_subdict(data, "endings", PATH)
+	for eid: String in ["unify", "support", "council"]:
+		var end: Dictionary = _extract_subdict(endings, eid, PATH)
+		if String(end.get("title_zh", "")).is_empty() or String(end.get("description_zh", "")).is_empty():
+			_add_error("Campaign ending %s requires a title and description." % eid)
+		if eid != "council":
+			var share: Variant = end.get("town_share")
+			if not _is_number(share) or float(share) <= 0.0 or float(share) > 1.0:
+				_add_error("Campaign ending %s town_share must be in (0, 1]." % eid)
+		else:
+			for key: String in ["friendly_realms", "min_relation", "fort_count"]:
+				var value: Variant = end.get(key)
+				if not _is_whole_int(value) or int(value) <= 0:
+					_add_error("Council ending %s must be a positive integer." % key)
 
 
 func _validate_factions(factions: Dictionary) -> void:

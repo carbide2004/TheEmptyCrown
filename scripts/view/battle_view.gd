@@ -97,8 +97,9 @@ func _ready() -> void:
 	_setup_shared_resources()
 	_setup_scene_roots()
 
-	registry = DataRegistry.new()
-	if not registry.load_all():
+	var campaign: CampaignWorld = GameSession.active_campaign as CampaignWorld if GameSession.is_campaign_battle() else null
+	registry = campaign.registry if campaign != null else DataRegistry.new()
+	if not registry.is_loaded() and not registry.load_all():
 		push_error("BattleView: Could not load data/*.json!")
 		return
 

@@ -10,6 +10,7 @@ var formations: Dictionary = {}
 var units: Dictionary = {}
 var ai_profiles: Dictionary = {}
 var _loaded: bool = false
+var _static_source: DataRegistry
 
 
 func load_all(base_dir: String = "res://data") -> bool:
@@ -45,6 +46,26 @@ func get_faction(faction_id: String) -> Dictionary:
 	if factions.has(faction_id):
 		return factions[faction_id] as Dictionary
 	return {}
+
+
+func with_runtime_faction(faction: Dictionary) -> DataRegistry:
+	var scoped: DataRegistry = DataRegistry.new()
+	scoped.factions = factions.duplicate()
+	scoped.factions[String(faction["id"])] = faction.duplicate()
+	scoped.formations = formations
+	scoped.units = units
+	scoped.ai_profiles = ai_profiles
+	scoped._loaded = _loaded
+	scoped._static_source = static_source()
+	return scoped
+
+
+func static_source() -> DataRegistry:
+	return _static_source if _static_source != null else self
+
+
+func faction_culture(faction_id: String) -> String:
+	return String(get_faction(faction_id).get("culture_id", faction_id))
 
 
 func get_formation(formation_id: String) -> Dictionary:
@@ -106,9 +127,10 @@ func get_all_faction_ids(include_minor: bool = false) -> Array[String]:
 
 func get_units_by_faction(faction_id: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	var culture: String = faction_culture(faction_id)
 	for key in units.keys():
 		var u: Dictionary = units[key] as Dictionary
-		if String(u.get("faction", "")) == faction_id:
+		if String(u.get("faction", "")) == culture:
 			out.append(u)
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var ta: int = int(a.get("tier", 1))

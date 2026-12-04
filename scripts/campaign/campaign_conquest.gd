@@ -26,7 +26,7 @@ func initialize_owners(world: CampaignWorld) -> void:
 				village.owner_lord_id = fort.owner_lord_id
 	for sid in world.diplomacy.fief_ids:
 		world.get_settlement(sid).owner_lord_id = world.player.id
-	if world.diplomacy.player_status == "vassal":
+	if world.diplomacy.has_fief_rights():
 		for settlement in world.settlements:
 			if settlement.owner_lord_id == world.player.id and settlement.faction_id == world.diplomacy.player_liege:
 				world.diplomacy.add_fief(settlement.id)
@@ -122,7 +122,7 @@ func daily_tick(world: CampaignWorld) -> bool:
 
 
 func _owner_for(world: CampaignWorld, fid: String, preferred_id: String) -> String:
-	if preferred_id == world.player.id and world.diplomacy.player_liege == fid and world.diplomacy.player_status == "vassal":
+	if preferred_id == world.player.id and world.diplomacy.player_liege == fid and world.diplomacy.has_fief_rights():
 		return preferred_id
 	var preferred: CampaignParty = world.get_lord(preferred_id)
 	if preferred != null and preferred.faction_id == fid and preferred.ai_state != "exile":

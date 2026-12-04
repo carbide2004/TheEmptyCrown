@@ -195,7 +195,7 @@ func _available_lords(world: CampaignWorld, faction: String) -> Array[CampaignPa
 	var available: Array[CampaignParty] = []
 	for lord in world.lords:
 		if lord.faction_id == faction and lord.is_active_on_map() and not lord.is_in_overworld_battle() \
-			and not has_mission(lord.id) and not world.armies.is_assigned(lord.id) \
+			and not has_mission(lord.id) and not world.armies.is_assigned(lord.id) and not world.village_raids.has_mission(lord.id) \
 			and lord.rest_timer_hours <= 0.0 and not world._lord_needs_replenish(lord):
 			available.append(lord)
 	return available

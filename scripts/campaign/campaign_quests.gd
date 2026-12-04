@@ -466,7 +466,7 @@ func check_main_progress(world: CampaignWorld, day: int) -> void:
 			if world.player.renown >= int(st.get("renown", 50)):
 				advance_main(world, day)
 		"vassal_renown":
-			if world.diplomacy.player_status == "vassal" and world.player.renown >= int(st.get("renown", 300)):
+			if world.diplomacy.has_fief_rights() and world.player.renown >= int(st.get("renown", 300)):
 				advance_main(world, day)
 		"defeat_courier":
 			world.ensure_story_courier()
@@ -486,6 +486,7 @@ func advance_main(world: CampaignWorld, day: int) -> void:
 				world.change_faction_relation(k, rel_all)
 	world._log_event("【主线·%s】%s" % [String(st.get("title_zh", "")), String(st.get("done_zh", ""))], "gold")
 	main_stage += 1
+	world.crown.check_ending(world)
 	var nxt: Dictionary = current_stage()
 	if not nxt.is_empty():
 		world._log_event("【主线】新目标：%s" % stage_goal_zh(nxt), "gold")

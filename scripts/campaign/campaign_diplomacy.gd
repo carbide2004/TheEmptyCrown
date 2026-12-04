@@ -23,7 +23,7 @@ var opening_war_done: bool = false
 var war_log: Array[Dictionary] = [] # {"day", "text", "tone"}
 
 # Player standing
-var player_status: String = "free" # "free" | "mercenary" | "vassal"
+var player_status: String = "free" # "free" | "mercenary" | "vassal" | "king"
 var player_liege: String = ""
 var contract_until_day: int = 0
 var status_since_day: int = 0
@@ -178,12 +178,19 @@ func declare_war(aggressor: String, defender: String, day: int, why_zh: String =
 
 func make_peace(a: String, b: String, day: int) -> Dictionary:
 	## Ends a war; the side behind on war score pays tribute. Returns {"payer", "receiver", "tribute"}.
-	var k: String = pair_key(a, b)
-	if not wars.has(k):
+	var terms: Dictionary = get_peace_terms(a, b)
+	if terms.is_empty():
 		return {}
-	var w: Dictionary = wars[k] as Dictionary
+	var k: String = pair_key(a, b)
 	wars.erase(k)
 	truces[k] = day + int(cfg("diplomacy").get("truce_days", 24))
+	return terms
+
+
+func get_peace_terms(a: String, b: String) -> Dictionary:
+	var w: Dictionary = get_war(a, b)
+	if w.is_empty():
+		return {}
 	var sa: int = int(w.get("score_a", 0))
 	var sb: int = int(w.get("score_b", 0))
 	var wa: String = String(w.get("a", a))
@@ -236,6 +243,8 @@ func evaluate(rng: RandomNumberGenerator, day: int, strengths: Dictionary) -> Ar
 	# 1. Peace talks for long or lopsided wars
 	for k in wars.keys().duplicate():
 		var w: Dictionary = wars[k] as Dictionary
+		if player_status == "king" and player_liege in [w["a"], w["b"]]:
+			continue
 		var days_at_war: int = day - int(w.get("start_day", day))
 		if days_at_war < int(dc.get("min_war_days", 18)):
 			continue
@@ -270,6 +279,8 @@ func evaluate(rng: RandomNumberGenerator, day: int, strengths: Dictionary) -> Ar
 			var str_b: float = maxf(1.0, float(strengths.get(b, 1.0)))
 			var aggressor: String = a if str_a >= str_b else b
 			var defender: String = b if aggressor == a else a
+			if player_status == "king" and aggressor == player_liege:
+				continue
 			var ratio: float = clampf(maxf(str_a, str_b) / minf(str_a, str_b), 1.0, cap)
 			var g: Dictionary = grudges.get(k2, {}) as Dictionary
 			var grudge_v: float = float(g.get("value", 0.0))
@@ -316,7 +327,13 @@ func get_status_label_zh(registry: DataRegistry) -> String:
 	if player_status == "free" or player_liege.is_empty():
 		return "自由佣兵团"
 	var fname: String = String(registry.get_faction(player_liege).get("name_zh", player_liege))
+	if player_status == "king":
+		return "%s君主" % fname
 	return "%s%s" % [fname, "封臣" if player_status == "vassal" else "雇佣兵"]
+
+
+func has_fief_rights() -> bool:
+	return player_status in ["vassal", "king"]
 
 
 func set_status(status: String, liege: String, day: int) -> void:
@@ -382,7 +399,7 @@ func load_from_dict(d: Dictionary) -> void:
 		if e is Dictionary:
 			war_log.append((e as Dictionary).duplicate(true))
 	player_status = String(d.get("player_status", "free"))
-	if not ["free", "mercenary", "vassal"].has(player_status):
+	if not ["free", "mercenary", "vassal", "king"].has(player_status):
 		player_status = "free"
 	player_liege = String(d.get("player_liege", ""))
 	if player_status == "free" or not is_kingdom(player_liege):
@@ -394,7 +411,7 @@ func load_from_dict(d: Dictionary) -> void:
 		served_days[String(k3)] = int((d["served_days"] as Dictionary)[k3])
 	merit = maxi(0, int(d.get("merit", 0)))
 	total_merit = maxi(0, int(d.get("total_merit", 0)))
-	if player_status == "vassal":
+	if has_fief_rights():
 		for sid: String in (d.get("fief_ids", [String(d.get("fief_settlement_id", ""))]) as Array):
 			add_fief(sid)
 	for c in (d.get("captive_lords", []) as Array):

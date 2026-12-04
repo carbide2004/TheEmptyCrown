@@ -7,7 +7,7 @@ const DEFAULT_SAVE_PATH: String = "user://empty_crown_campaign_save.json"
 const TUTORIAL_SAVE_PATH: String = "user://empty_crown_tutorial_save.json"
 const LEGACY_SAVE_PATH: String = "user://calardia_campaign_save.json"
 const WORLD_EXPANSION_SCHEMA_VERSION: int = 4
-const CURRENT_SAVE_SCHEMA_VERSION: int = 10
+const CURRENT_SAVE_SCHEMA_VERSION: int = 11
 
 
 static func get_backup_path(path: String) -> String:
@@ -67,6 +67,7 @@ static func serialize_world(world: CampaignWorld) -> Dictionary:
 		"lord_relations": world.lord_relations.to_dict(),
 		"village_raids": world.village_raids.to_dict(),
 		"armies": world.armies.to_dict(),
+		"crown": world.crown.to_dict(),
 		"sieges": world.sieges.to_dict(),
 		"intercept_target_id": world.intercept_target_id,
 		"welcome_shown": world.welcome_shown,
@@ -201,6 +202,8 @@ static func deserialize_world(
 ) -> bool:
 	if not world.load_static_data(p_registry):
 		return false
+	world.diplomacy.kingdoms.erase(CampaignCrown.REALM_ID)
+	world.crown.load_from_dict(world, d.get("crown", {}) as Dictionary)
 	world.world_seed = int(d.get("world_seed", 420619))
 	world.rng = RandomNumberGenerator.new()
 	world.rng.seed = world.world_seed + int(d.get("campaign_hours", 8.0) * 10.0)
@@ -304,6 +307,8 @@ static func deserialize_world(
 	if p_dict.is_empty():
 		return false
 	world.player = CampaignParty.from_dict(p_dict)
+	if not d.has("crown") and world.player.get_player_hero() != null:
+		world.crown.battle_count = world.player.get_player_hero().battles_fought
 	world.stop_player()
 
 	# Smooth migration for pre-v0.11.0 135x100 coordinates -> 480x350 passable terrain
@@ -420,6 +425,11 @@ static func deserialize_world(
 	else:
 		world._spawn_kingdom_lords()
 		migrated_living = true
+	if not d.has("crown"):
+		for lord: CampaignParty in world.lords:
+			var hero: CampaignHero = lord.get_primary_lord_hero()
+			if hero != null:
+				lord.renown = maxi(lord.renown, world.crown.initial_lord_renown(hero))
 
 	world.caravans.clear()
 	if d.has("caravans") and d["caravans"] is Array and not (d["caravans"] as Array).is_empty():

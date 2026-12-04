@@ -629,7 +629,7 @@ func _capture_fort(world: CampaignWorld, siege: Dictionary, fort: CampaignSettle
 	var attackers: Array = siege["attacker_party_ids"] as Array
 	var leader: String = String(attackers[0])
 	var player_led: bool = leader == world.player.id
-	var owner: String = "" if player_led and world.diplomacy.player_status != "vassal" else leader
+	var owner: String = "" if player_led and not world.diplomacy.has_fief_rights() else leader
 	siege["state"] = "fallen"
 	siege["ended_hour"] = world.campaign_hours
 	world.war_ai.release_operation(world, siege)

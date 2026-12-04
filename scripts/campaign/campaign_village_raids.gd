@@ -13,6 +13,10 @@ func reset() -> void:
 	offered_lord_id = ""
 
 
+func has_mission(lord_id: String) -> bool:
+	return _active.has(lord_id)
+
+
 func village_for_lord(world: CampaignWorld, lord_id: String) -> CampaignSettlement:
 	var record: Dictionary = _active.get(lord_id, {}) as Dictionary
 	return world.get_settlement(String(record.get("village_id", "")))
@@ -169,6 +173,7 @@ func load_from_dict(world: CampaignWorld, payload: Dictionary) -> void:
 
 func _available(world: CampaignWorld, lord: CampaignParty) -> bool:
 	return lord != null and lord.is_active_on_map() and not lord.is_in_overworld_battle() and not world.war_ai.has_mission(lord.id) \
+		and not world.armies.is_assigned(lord.id) \
 		and lord.rest_timer_hours <= 0.0 and not world._lord_needs_replenish(lord)
 
 
