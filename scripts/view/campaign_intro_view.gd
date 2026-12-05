@@ -908,6 +908,7 @@ func _apply_mood(m: Dictionary, interior: bool) -> void:
 	env.volumetric_fog_albedo = _col(m, "vol_fog_albedo", white)
 	env.volumetric_fog_length = 90.0
 	env.volumetric_fog_anisotropy = 0.55
+	env.volumetric_fog_temporal_reprojection_enabled = false
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = float(m.get("exposure", 1.0))
 	env.glow_enabled = true

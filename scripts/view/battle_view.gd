@@ -388,12 +388,24 @@ func _on_custom_battle_configured(
 ## Installs a director-prepared battlefield, including any simulation pre-roll.
 func start_cinematic_battle(prepared_world: BattleWorld, terrain_bake: TerrainMeshView.TerrainBake) -> void:
 	cinematic_impacts = 0
+	_sim_accumulator = 0.0
 	_start_battle_with_params(prepared_world.scene_params, prepared_world, terrain_bake)
 	paused = false
 
 
 func sync_cinematic_soldiers() -> void:
+	_snapshot_soldier_prev_state()
 	_sync_soldier_visuals(0.0)
+
+
+func _snapshot_soldier_prev_state() -> void:
+	if world == null:
+		return
+	for s in world.all_soldiers:
+		if _soldier_visuals.has(s.id):
+			var v: Dictionary = _soldier_visuals[s.id] as Dictionary
+			v["prev_pos"] = s.pos
+			v["prev_anim_phase"] = s.anim_phase
 
 
 ## Shows/hides the whole battlefield (terrain, armies, sun) and pauses it while hidden.
@@ -740,6 +752,8 @@ func _spawn_soldier_visual(
 		"dead_yaw": 0.0,
 		"dust_timer": 0.0,
 		"streak_timer": 0.0,
+		"prev_pos": s.pos,
+		"prev_anim_phase": s.anim_phase,
 		"base_modulate": base_mod_init,
 		"last_modulate": base_mod_init,
 	}
@@ -885,10 +899,12 @@ func _process(delta: float) -> void:
 		_visual_time += delta * time_scale
 		var steps_done: int = 0
 		while _sim_accumulator >= FIXED_SIM_DT and steps_done < max_steps:
+			_snapshot_soldier_prev_state()
 			world.step(FIXED_SIM_DT)
 			_sim_accumulator -= FIXED_SIM_DT
 			steps_done += 1
 
+	var vfx_dt: float = 0.0 if paused else delta * time_scale
 	_consume_sim_events()
 	_sync_soldier_visuals(delta)
 	if not cinematic_mode:
@@ -897,9 +913,9 @@ func _process(delta: float) -> void:
 	if village_view != null:
 		village_view.sync_objective()
 	if siege_castle_view != null and world.siege_layout != null:
-		siege_castle_view.sync_from_layout(world.siege_layout, delta)
-		siege_castle_view.sync_engines(world.siege_engines, world.terrain, delta)
-	vfx_view.update_vfx(delta)
+		siege_castle_view.sync_from_layout(world.siege_layout, vfx_dt)
+		siege_castle_view.sync_engines(world.siege_engines, world.terrain, vfx_dt)
+	vfx_view.update_vfx(vfx_dt)
 	if audio_view != null:
 		audio_view.update_continuous(world, rts_camera.distance, paused, delta)
 
@@ -1574,6 +1590,8 @@ func _sync_soldier_visuals(delta: float) -> void:
 		if sq.is_ranged() and sq.has_ammo():
 			ranged_squads[sq.id] = true
 	var hidden_shadow_xf: Transform3D = Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -50.0, 0.0))
+	var interp_alpha: float = 1.0 if paused else clampf(_sim_accumulator / FIXED_SIM_DT, 0.0, 1.0)
+	var sim_dt: float = 0.0 if paused else delta * time_scale
 
 	for s in world.all_soldiers:
 		if not _soldier_visuals.has(s.id):
@@ -1594,8 +1612,11 @@ func _sync_soldier_visuals(delta: float) -> void:
 			continue
 		root.visible = true
 
-		var ground_y: float = world.terrain.get_height(s.pos.x, s.pos.y)
-		root.position = Vector3(s.pos.x, ground_y, s.pos.y)
+		var prev_pos: Vector2 = v.get("prev_pos", s.pos) as Vector2
+		var vis_pos: Vector2 = prev_pos.lerp(s.pos, interp_alpha) if s.alive else s.pos
+		var vis_anim: float = lerpf(float(v.get("prev_anim_phase", s.anim_phase)), s.anim_phase, interp_alpha)
+		var ground_y: float = world.terrain.get_height(vis_pos.x, vis_pos.y)
+		root.position = Vector3(vis_pos.x, ground_y, vis_pos.y)
 
 		if not s.alive:
 			# Death flop: switch off billboard, hide commander halo, preserve facing yaw, and flatten onto slope!
@@ -1632,7 +1653,7 @@ func _sync_soldier_visuals(delta: float) -> void:
 		if _shadows_mm != null and sh_idx >= 0:
 			_shadows_mm.set_instance_transform(
 				sh_idx,
-				Transform3D(v["shadow_basis"] as Basis, Vector3(s.pos.x, ground_y + 0.04, s.pos.y))
+				Transform3D(v["shadow_basis"] as Basis, Vector3(vis_pos.x, ground_y + 0.04, vis_pos.y))
 			)
 
 		# Living soldier Layer-1 Paper-Puppet Procedural Animations
@@ -1656,7 +1677,7 @@ func _sync_soldier_visuals(delta: float) -> void:
 		var safe_flip: float = flip_x if absf(flip_x) >= 0.06 else (0.06 if flip_x >= 0.0 else -0.06)
 		sprite.flip_h = (flip_x < 0.0)
 
-		var breath: float = sin(s.anim_phase * 0.9) * 0.024
+		var breath: float = sin(vis_anim * 0.9) * 0.024
 		var bob_y: float = 0.0
 		var tilt_z: float = 0.0
 		var sx_mult: float = 1.0 - breath * 0.5
@@ -1665,7 +1686,7 @@ func _sync_soldier_visuals(delta: float) -> void:
 		if s.mounted:
 			# Cavalry gallop bounce (natural ~2.2 strides/s, subtle saddle rock + steady forward charge lean)
 			if speed > 0.4:
-				var cav_cyc: float = s.anim_phase * 0.62
+				var cav_cyc: float = vis_anim * 0.62
 				bob_y = absf(sin(cav_cyc)) * clampf(speed * 0.040, 0.0, 0.34)
 				tilt_z = sin(cav_cyc) * clampf(speed * 0.0055, 0.0, 0.045)
 			if s.charge_momentum > 0.18:
@@ -1675,29 +1696,30 @@ func _sync_soldier_visuals(delta: float) -> void:
 				sy_mult *= (1.0 - cm * 0.04)
 			# Spawn hoof dust (snow puffs in snow, golden sand in desert) while galloping/charging
 			if not paused:
-				var dtimer: float = float(v["dust_timer"]) - delta
+				var dtimer: float = float(v["dust_timer"]) - sim_dt
 				if (s.charge_momentum > 0.25 or speed > 5.8) and dtimer <= 0.0:
 					dtimer = 0.10 if s.charge_momentum > 0.55 else 0.15
 					var puff_col: Color = Color(0.68, 0.62, 0.50, 0.58)
-					if world.terrain.is_in_snow(s.pos.x, s.pos.y):
+					if world.terrain.is_in_snow(vis_pos.x, vis_pos.y):
 						puff_col = Color(0.86, 0.91, 0.96, 0.64)
-					elif world.terrain.is_in_desert(s.pos.x, s.pos.y):
+					elif world.terrain.is_in_desert(vis_pos.x, vis_pos.y):
 						puff_col = Color(0.88, 0.74, 0.46, 0.60)
-					vfx_view.spawn_dust_puff(Vector3(s.pos.x, ground_y + 0.26, s.pos.y), 0.68 if s.charge_momentum > 0.55 else 0.52, puff_col)
+					vfx_view.spawn_dust_puff(Vector3(vis_pos.x, ground_y + 0.26, vis_pos.y), 0.68 if s.charge_momentum > 0.55 else 0.52, puff_col)
 				v["dust_timer"] = dtimer
-				# Periodic couched-lance charge speed streaks behind fast-charging horsemen
-				var stimer: float = float(v.get("streak_timer", 0.0)) - delta
-				if s.charge_momentum > 0.55 and speed > 6.0 and stimer <= 0.0:
-					stimer = 0.22
-					var vdir: Vector2 = s.vel.normalized()
-					var trail_pos: Vector3 = Vector3(s.pos.x - vdir.x * 0.7, ground_y + 1.25, s.pos.y - vdir.y * 0.7)
-					var streak_col: Color = Color(0.96, 0.90, 0.72, 0.72) if s.team == 0 else Color(0.96, 0.78, 0.62, 0.68)
-					vfx_view.spawn_charge_streak(trail_pos, vdir, streak_col, 0.92)
-				v["streak_timer"] = stimer
+				# Periodic couched-lance charge speed streaks behind fast-charging horsemen (gameplay readability only)
+				if not cinematic_mode:
+					var stimer: float = float(v.get("streak_timer", 0.0)) - sim_dt
+					if s.charge_momentum > 0.55 and speed > 6.0 and stimer <= 0.0:
+						stimer = 0.22
+						var vdir: Vector2 = s.vel.normalized()
+						var trail_pos: Vector3 = Vector3(vis_pos.x - vdir.x * 0.7, ground_y + 1.25, vis_pos.y - vdir.y * 0.7)
+						var streak_col: Color = Color(0.96, 0.90, 0.72, 0.72) if s.team == 0 else Color(0.96, 0.78, 0.62, 0.68)
+						vfx_view.spawn_charge_streak(trail_pos, vdir, streak_col, 0.92)
+					v["streak_timer"] = stimer
 		else:
 			# Infantry grounded marching stride (~1.9 footsteps/s) + subtle weighty shoulder sway
 			if speed > 0.35:
-				var inf_cyc: float = s.anim_phase * 0.62
+				var inf_cyc: float = vis_anim * 0.62
 				bob_y = absf(sin(inf_cyc)) * clampf(speed * 0.036, 0.0, 0.16)
 				tilt_z = sin(inf_cyc) * clampf(speed * 0.015, 0.0, 0.065)
 			elif braced_pike_squads.has(s.squad_id):
