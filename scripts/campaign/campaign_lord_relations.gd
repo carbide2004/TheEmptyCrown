@@ -129,7 +129,8 @@ func rumor(world: CampaignWorld, lord_id: String) -> Dictionary:
 	report.append(_fill(_text("rumors", "current_order"), {"order": order}))
 	var fort: CampaignSettlement = world._find_nearest_faction_settlement(lord.faction_id, lord.pos)
 	if fort != null:
-		world.intel.record_settlement_intel(world, fort)
+		if world.garrison.can_estimate_exact(world, fort):
+			world.intel.record_settlement_intel(world, fort)
 		report.append(_fill(_text("rumors", "fort"), {"settlement": fort.name_zh, "intel": world.garrison.intel_text(world, fort)}))
 	else:
 		report.append(_text("rumors", "no_fort"))

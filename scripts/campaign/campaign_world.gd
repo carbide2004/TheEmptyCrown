@@ -3829,6 +3829,8 @@ func _apply_hero_battle_results(
 				if player.battle_commander_hero_id == h.id:
 					var ph_f: CampaignHero = player.get_player_hero()
 					player.battle_commander_hero_id = ph_f.id if ph_f != null else ""
+				record_chronicle("hero_died", "%s在战场上力竭阵亡。" % h.name_zh,
+					["hero:" + h.id, chronicle_party_ref(player.id)])
 				_log_event("噩耗！同伴 %s 在重伤无韧性状态下强行出战，力竭战死沙场！" % h.name_zh, "danger")
 			else:
 				_log_event("%s 在战场上重伤撤离（需休养约 %d 天恢复韧性）。" % [h.name_zh, maxi(1, int(ceil(w_days)))], "warn")
@@ -5534,7 +5536,7 @@ func _process_kingdom_daily() -> void:
 	for i in range(diplomacy.captive_lords.size() - 1, -1, -1):
 		if rng.randf() < esc_p:
 			var c: Dictionary = diplomacy.captive_lords[i]
-			_free_captive(i, 30.0)
+			_free_captive(i, 30.0, true)
 			_log_event("被俘的 %s 趁夜色逃出了营地！" % String(c.get("name_zh", "领主")), "warn")
 
 	# Standing upkeep: served days, contract renewal
@@ -5841,7 +5843,7 @@ func get_captive_ransom(idx: int) -> int:
 	return int(round(base))
 
 
-func _free_captive(idx: int, respawn_hours: float) -> Dictionary:
+func _free_captive(idx: int, respawn_hours: float, escaped: bool = false) -> Dictionary:
 	if idx < 0 or idx >= diplomacy.captive_lords.size():
 		return {}
 	var c: Dictionary = diplomacy.captive_lords[idx]
@@ -5849,7 +5851,8 @@ func _free_captive(idx: int, respawn_hours: float) -> Dictionary:
 	var lord: CampaignParty = get_lord(String(c.get("party_id", "")))
 	if lord != null:
 		lord.respawn_timer_hours = maxf(1.0, respawn_hours)
-		record_chronicle("hero_released", "%s离开战团的拘押，获准回国。" % String(c.get("name_zh", lord.name_zh)),
+		var note_zh: String = "%s趁夜逃脱了战团的拘押。" if escaped else "%s离开战团的拘押，获准回国。"
+		record_chronicle("hero_released", note_zh % String(c.get("name_zh", lord.name_zh)),
 			[chronicle_party_ref(lord.id), chronicle_party_ref(player.id), "kingdom:" + lord.faction_id])
 	return c
 

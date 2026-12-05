@@ -98,14 +98,21 @@ func can_inspect(world: CampaignWorld, settlement: CampaignSettlement) -> bool:
 	return capacity(world, settlement) > 0 and not world.is_faction_hostile_to_player(settlement.faction_id)
 
 
+func can_estimate_exact(world: CampaignWorld, settlement: CampaignSettlement) -> bool:
+	if capacity(world, settlement) <= 0:
+		return false
+	var scout: CampaignHero = world.player.get_role_holder("scout") if world.player != null else null
+	var cfg: Dictionary = _rules(world)
+	return can_inspect(world, settlement) or (scout != null and scout.get_skill("scouting") >= int(cfg["intel_scouting_min"]))
+
+
 func intel_text(world: CampaignWorld, settlement: CampaignSettlement) -> String:
 	var cap: int = capacity(world, settlement)
 	if cap <= 0:
 		return ""
 	var count: int = settlement.get_garrison_total()
-	var scout: CampaignHero = world.player.get_role_holder("scout") if world.player != null else null
 	var cfg: Dictionary = _rules(world)
-	if can_inspect(world, settlement) or (scout != null and scout.get_skill("scouting") >= int(cfg["intel_scouting_min"])):
+	if can_estimate_exact(world, settlement):
 		return "驻军 约 %d 人" % count
 	var ratio: float = float(count) / float(cap)
 	var bands: Array = cfg["intel_tier_ratios"] as Array

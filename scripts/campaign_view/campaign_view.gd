@@ -284,6 +284,8 @@ func _update_settlement_hover() -> void:
 	if not hud.is_any_modal_open() and vp.gui_get_hovered_control() == null and vp.get_visible_rect().has_point(cursor) \
 		and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
 		hovered = _pick_settlement_near_screen_scored(cursor, 28.0).get("target") as CampaignSettlement
+	if _encyclopedia_pointer_captured and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_encyclopedia_pointer_captured = false
 	hud.update_settlement_hover(campaign, hovered, cursor)
 
 
@@ -310,8 +312,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var kev: InputEventKey = event as InputEventKey
 		if hud.encyclopedia_modal.visible:
-			if kev.pressed and not kev.echo and (kev.keycode == KEY_ESCAPE \
-				or (kev.keycode == KEY_N and not hud.encyclopedia_modal.is_text_input_focused())):
+			var plain_n: bool = kev.keycode == KEY_N and not kev.alt_pressed and not kev.ctrl_pressed and not kev.meta_pressed \
+				and not hud.encyclopedia_modal.is_text_input_focused()
+			if kev.pressed and not kev.echo and (kev.keycode == KEY_ESCAPE or plain_n):
 				hud.encyclopedia_modal.close_modal()
 				get_viewport().set_input_as_handled()
 			return
@@ -393,9 +396,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT and mb.alt_pressed:
+			cam_rig.consume_lmb_map_click()
 			if mb.pressed:
 				_encyclopedia_pointer_captured = true
-				cam_rig.consume_lmb_map_click()
 				_open_map_encyclopedia(mb.position)
 			get_viewport().set_input_as_handled()
 			return

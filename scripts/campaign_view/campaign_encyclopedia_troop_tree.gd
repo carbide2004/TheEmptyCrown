@@ -17,6 +17,12 @@ var _edges: Array[Dictionary] = []
 
 func setup(tree: Dictionary) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_positions.clear()
+	_highlighted.clear()
+	_edges.clear()
+	for child: Node in get_children():
+		remove_child(child)
+		child.queue_free()
 	var tier_rows: Dictionary[int, Array] = {}
 	var rows: Array = tree.get("nodes", []) as Array
 	for row: Dictionary in rows:

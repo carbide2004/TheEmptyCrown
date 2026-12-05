@@ -740,7 +740,6 @@ func _capture_fort(world: CampaignWorld, siege: Dictionary, fort: CampaignSettle
 	world.war_ai.release_operation(world, siege)
 	var capture: Dictionary = world.transfer_settlement(fort.id, String(siege["attacker_faction"]), owner, "player_siege" if player_led else "siege")
 	if bool(capture["ok"]):
-		_record_siege(world, siege, "siege_fallen", String(capture.get("message_zh", "")))
 		if attackers.has(world.player.id):
 			world._battle_notes.append(String(capture["message_zh"]))
 			world._add_merit(int(world.rules["army"]["siege_victory_merit"]), "攻陷%s" % fort.name_zh)
@@ -764,7 +763,8 @@ func _is_active(siege: Dictionary) -> bool:
 
 func _end_siege(world: CampaignWorld, siege: Dictionary, message: String) -> void:
 	var fort: CampaignSettlement = world.get_settlement(String(siege.get("settlement_id", "")))
-	_record_siege(world, siege, "siege_lifted", "%s：%s" % [fort.name_zh, message] if fort != null else message)
+	if String(siege.get("state", "")) != "march":
+		_record_siege(world, siege, "siege_lifted", "%s：%s" % [fort.name_zh, message] if fort != null else message)
 	siege["state"] = "lifted"
 	siege["ended_hour"] = world.campaign_hours
 	var battle: OverworldBattle = world.get_overworld_battle(String(siege.get("relief_battle_id", "")))

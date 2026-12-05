@@ -323,3 +323,39 @@ func _check_filters(model: CampaignEncyclopedia) -> void:
 	var ranked: Array[Dictionary] = model.get_entries("hero", "", world, {"group": "lord"}, "relation")
 	_check(not ranked.is_empty() and String(ranked[0].get("key", "")) == "hero:" + captive.id,
 		"Relation sorting uses the campaign's actual standing")
+	# Regression: hostile lord rumor without scouting does not leak exact garrison headcount
+	world.faction_relations["frostmarch"] = -50
+	var foe_lord: CampaignParty = world.get_lord("lord_frostmarch_1")
+	var foe_fort: CampaignSettlement = world.get_kingdom_capital("frostmarch")
+	_check(foe_lord != null and foe_fort != null, "Frostmarch lord and capital exist for intel regression")
+	if foe_lord != null and foe_fort != null:
+		foe_lord.pos = world.player.pos
+		world.intel.reset({})
+		var foe_rumor: Dictionary = world.lord_relations.rumor(world, foe_lord.id)
+		_check(bool(foe_rumor.get("ok", false)) and world.intel.settlement_report(foe_fort.id).is_empty(),
+			"Hostile lord rumor without high scouting does not record exact garrison headcount")
+	# Regression: notable follows town conquest and fort capture does not flood village settlement_taken records
+	var notable_key: String = "hero:notable_" + foe_fort.id
+	world.chronicle.reset({})
+	world.transfer_settlement(foe_fort.id, "aurelia")
+	var notable_page: Dictionary = model.get_page(notable_key, world)
+	var taken_events: Array[Dictionary] = world.chronicle.get_events("", -1, -1, "", "settlement_taken")
+	_check(String(notable_page.get("faction_id", "")) == "aurelia"
+		and _has_field(notable_page, "所属势力", "kingdom:aurelia") and taken_events.size() == 1,
+		"Town notable updates faction on conquest and fort capture logs one major settlement_taken event")
+	# Regression: dead companion recorded in chronicle shows dead instead of available
+	var comp_id: String = "comp_yusuf"
+	world.record_chronicle("hero_died", "优素福在战场上力竭阵亡。", ["hero:" + comp_id])
+	var dead_entries: Array[Dictionary] = model.get_entries("hero", "", world, {"status": "dead"})
+	var found_dead: bool = false
+	for de: Dictionary in dead_entries:
+		if String(de.get("key", "")) == "hero:" + comp_id:
+			found_dead = true
+			break
+	_check(found_dead, "A companion killed in battle is reported as dead rather than available")
+	# Regression: captive lord page hides stale sighting troop count and last-seen location
+	captive.pos = world.player.pos
+	world.intel.observe_lord(world, captive, world.get_player_vision_radius())
+	var cap_page: Dictionary = model.get_page("hero:" + captive.id, world)
+	_check(not _has_field(cap_page, "最后出现", "") and not _has_field(cap_page, "兵力", ""),
+		"A captured lord hides stale last-seen location and sighting troop estimates")

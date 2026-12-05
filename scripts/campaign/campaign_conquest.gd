@@ -144,7 +144,7 @@ func _take_ownership(world: CampaignWorld, settlement: CampaignSettlement, facti
 		settlement.owner_lord_id = owner
 	var former: String = settlement.faction_id
 	settlement.change_faction(world.registry, faction)
-	if former != faction:
+	if former != faction and settlement.kind != "village":
 		var name: String = String(world.registry.get_faction(faction).get("name_zh", faction))
 		world.record_chronicle("settlement_taken", "%s易主，现归%s管辖。" % [settlement.name_zh, name],
 			["settlement:" + settlement.id, "kingdom:" + former, "kingdom:" + faction, world.chronicle_party_ref(owner)],
@@ -190,7 +190,9 @@ func _eliminate(world: CampaignWorld, fid: String, conqueror: String) -> void:
 		if party.faction_id == fid and not party.is_player_caravan():
 			if party.kind == "lord":
 				world.clear_lord_campaign_operations(party.id)
-				world.record_chronicle("hero_exiled", "%s在王国灭亡后流亡。" % party.name_zh,
+				var lord_hero: CampaignHero = party.get_primary_lord_hero()
+				var lord_label: String = lord_hero.name_zh if lord_hero != null else party.name_zh
+				world.record_chronicle("hero_exiled", "%s在王国灭亡后流亡。" % lord_label,
 					[world.chronicle_party_ref(party.id), "kingdom:" + fid])
 			party.ai_state = "exile"
 			party.home_settlement_id = ""

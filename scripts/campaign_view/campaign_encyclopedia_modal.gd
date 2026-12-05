@@ -239,7 +239,7 @@ func _build_ui() -> void:
 
 	var catalog: VBoxContainer = _panel(columns)
 	var catalog_panel: Control = catalog.get_parent() as Control
-	catalog_panel.custom_minimum_size.x = 146.0
+	catalog_panel.custom_minimum_size.x = 166.0
 	catalog.add_child(UITheme.make_label("目录", 17, UITheme.GOLD))
 	catalog.add_child(HSeparator.new())
 	var catalog_scroll: ScrollContainer = _scroll(catalog)
@@ -339,12 +339,13 @@ func _open_page(key: String, keep_results: bool) -> bool:
 		_query = ""
 		_list_page = 0
 	var category: String = String(page.get("category", key.get_slice(":", 0)))
-	if keep_results and _category == "bookmarks":
+	if keep_results and _category == "bookmarks" and _query.strip_edges().is_empty():
 		category = _category
-	if category != _category:
+	if category != _category or not keep_results:
 		_filters.clear()
-		_sort_by = "title"
-	if not keep_results and category == "hero" and page.get("group") == "notable" and _filters.get("group", "") != "all":
+		if category != _category:
+			_sort_by = "title"
+	if not keep_results and category == "hero" and page.get("group") == "notable":
 		_filters["group"] = "notable"
 	_category = category
 	_entry_key = key
@@ -564,7 +565,7 @@ func _toggle_bookmark() -> void:
 
 
 func _refresh_bookmark() -> void:
-	_bookmark_button.visible = not _entry_key.is_empty() and _model.has_entry(_entry_key, _world)
+	_bookmark_button.visible = not _entry_key.is_empty() and not _entry_key.begins_with("chronicle:") and _model.has_entry(_entry_key, _world)
 	if _bookmark_button.visible:
 		var saved: bool = _world.encyclopedia_bookmarks.has(_entry_key)
 		_bookmark_button.text = "★ 已收藏" if saved else "☆ 收藏"
@@ -582,9 +583,10 @@ func _remember_entry() -> void:
 
 func _entry_subtitle(entry: Dictionary) -> String:
 	var display: String = String(entry.get("subtitle", ""))
+	var title_text: String = String(entry.get("title", ""))
 	for tag: String in ["faction_title", "status_zh"]:
 		var extra: String = String(entry.get(tag, ""))
-		if not extra.is_empty() and not display.contains(extra):
+		if not extra.is_empty() and extra != title_text and not display.contains(extra):
 			display += (" · " if not display.is_empty() else "") + extra
 	return display
 
@@ -674,7 +676,7 @@ func _render_article(page: Dictionary) -> void:
 		else:
 			_render_section(section)
 		if not tree_inserted and not _rows(tree.get("nodes", [])).is_empty():
-			_render_troop_tree(tree, _category == "kingdom")
+			_render_troop_tree(tree, String(page.get("category", _category)) == "kingdom")
 			tree_inserted = true
 	_render_related_events(_rows(page.get("events", [])))
 
@@ -686,11 +688,14 @@ func _render_chronicle(page: Dictionary) -> void:
 	var filter_row: HBoxContainer = HBoxContainer.new()
 	filter_row.add_theme_constant_override("separation", 8)
 	toolbar.add_child(filter_row)
+	var year_list: Array = _rows(filter_data.get("years", []))
+	if _chronicle_year >= 0 and not year_list.has(_chronicle_year):
+		_chronicle_year = -1
 	filter_row.add_child(UITheme.make_label("年份", 14, UITheme.TEXT_DIM))
 	var years: OptionButton = _chronicle_option(
 		filter_row, "EncyclopediaChronicleYear", "全部年份", -1, _chronicle_year, _on_chronicle_year
 	)
-	for year: Variant in _rows(filter_data.get("years", [])):
+	for year: Variant in year_list:
 		var number: int = int(year)
 		_option_add(years, "帝历 %d 年" % number, number, _chronicle_year)
 	filter_row.add_child(UITheme.make_label("王国", 14, UITheme.TEXT_DIM))

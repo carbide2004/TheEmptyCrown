@@ -271,7 +271,7 @@ func get_filters(category: String, world: CampaignWorld = null) -> Dictionary:
 			filters["tier"] = tier_options
 			filters["role"] = _options(ROLE_LABELS, "所有定位")
 	if category == "hero":
-		var groups: Array[Dictionary] = _options(HERO_LABELS, "主要人物（不含城镇名人）")
+		var groups: Array[Dictionary] = _options(HERO_LABELS, "主要人物")
 		groups.insert(1, {"id": "all", "title": "所有人物"})
 		filters["group"] = groups
 		if world != null:
@@ -500,6 +500,10 @@ static func _hero_state(group: String, hero: CampaignHero, party: CampaignParty,
 				return "captured"
 	if hero != null and not hero.alive:
 		return "dead"
+	if group == "companion" and hero == null and party == null and world != null and world.chronicle != null:
+		for ev: Dictionary in world.chronicle.get_events("hero:" + id, -1):
+			if String(ev.get("kind", "")) == "hero_died":
+				return "dead"
 	if party != null and party.ai_state == "exile":
 		return "exiled"
 	if hero != null and hero.wounded_days > 0.0 and exact:
@@ -749,6 +753,13 @@ func _show_live_hero(sections: Array[Dictionary], page: Dictionary, world: Campa
 	var key: String = String(page.get("key", ""))
 	var id: String = key.trim_prefix("hero:")
 	var group: String = String(page.get("group", ""))
+	if group == "notable":
+		_remove_fields(sections, ["所属势力"])
+		var n_fields: Array[Dictionary] = []
+		_add_field(n_fields, key, "所属势力", "", _entity_key("kingdom", String(page.get("faction_id", ""))), world)
+		if not n_fields.is_empty():
+			_prepend_live_section(sections, key, "当前归属", n_fields)
+		return
 	if not group in ["lord", "player", "companion"]:
 		return
 	var hero: CampaignHero = null
@@ -765,6 +776,7 @@ func _show_live_hero(sections: Array[Dictionary], page: Dictionary, world: Campa
 	var party_id: String = party.id if party != null else id
 	var state: String = _hero_state(group, hero, party, world, id)
 	var captive: bool = state == "captured"
+	var off_map_known: bool = captive or state == "exiled" or state == "dead"
 	var sighting: Dictionary = world.intel.lord_sighting(party_id) if group == "lord" else {}
 	var exact: bool = party != null and _party_is_known(world, party)
 	if lord != null and _index.get(key, {}).get("group") != "lord":
@@ -776,17 +788,18 @@ func _show_live_hero(sections: Array[Dictionary], page: Dictionary, world: Campa
 	if group == "lord":
 		var relation: int = world.lord_relations.get_relation(party_id)
 		_add_field(fields, key, "与玩家关系", "%+d · %s" % [relation, _relation_label(relation)])
-		if exact and not captive:
-			_add_field(fields, key, "兵力", "%d 人" % party.get_ready_troops())
-		elif not sighting.is_empty():
-			var estimate: String = _strength_estimate(int(sighting.get("count", -1)))
-			_add_field(fields, key, "兵力", "%s（目击估计）" % estimate if not estimate.is_empty() else UNKNOWN_INTEL)
-		else:
-			_add_field(fields, key, "兵力", UNKNOWN_INTEL)
+		if not off_map_known:
+			if exact:
+				_add_field(fields, key, "兵力", "%d 人" % party.get_ready_troops())
+			elif not sighting.is_empty():
+				var estimate: String = _strength_estimate(int(sighting.get("count", -1)))
+				_add_field(fields, key, "兵力", "%s（目击估计）" % estimate if not estimate.is_empty() else UNKNOWN_INTEL)
+			else:
+				_add_field(fields, key, "兵力", UNKNOWN_INTEL)
 		if world.intel.reveal_traits(party_id, relation):
 			var traits: PackedStringArray = _revealed_traits(world.lord_relations.get_personality(party_id))
 			_add_field(fields, key, "特质", " · ".join(traits))
-		if not sighting.is_empty() and (not exact or party == null or not party.is_active_on_map() or captive):
+		if not off_map_known and not sighting.is_empty() and (not exact or party == null or not party.is_active_on_map()):
 			var last_site: String = String(sighting.get("settlement_near", ""))
 			var last_day: int = int(sighting.get("day", world.get_current_day()))
 			var age: int = maxi(0, world.get_current_day() - last_day)
@@ -797,7 +810,7 @@ func _show_live_hero(sections: Array[Dictionary], page: Dictionary, world: Campa
 			if age >= int(_dictionary(_data.get("rules")).get("last_seen_stale_days", 7)):
 				text += "（旧情报）"
 			_add_field(fields, key, "最后出现", text, _entity_key("settlement", last_site), world)
-	if exact and party.is_active_on_map() and not captive and group in ["lord", "player"]:
+	if exact and party.is_active_on_map() and not off_map_known and group in ["lord", "player"]:
 		var current: CampaignSettlement = world.find_nearest_settlement(party.pos, false)
 		if current != null:
 			_add_field(fields, key, "当前位置", "%s附近" % current.name_zh, "settlement:" + current.id, world)
@@ -809,7 +822,7 @@ func _show_live_hero(sections: Array[Dictionary], page: Dictionary, world: Campa
 		for site: CampaignSettlement in world.settlements:
 			if site.owner_lord_id == party.id:
 				_add_field(fields, key, "封地", site.name_zh, "settlement:" + site.id, world)
-	if hero != null and party == world.player and group == "companion":
+	if hero != null and (group == "companion" or String(_index.get(key, {}).get("group", "")) == "companion"):
 		_remove_sections(sections, ["属性", "技能"])
 		_add_labeled_values(sections, key, "属性", hero.attributes, _attribute_labels)
 		_add_labeled_values(sections, key, "技能", hero.skills, _skill_labels)
@@ -1028,6 +1041,10 @@ func _apply_live_entry(entry: Dictionary, world: CampaignWorld, lord: CampaignPa
 					entry["title"] = hero.name_zh
 					entry["subtitle"] = hero.title_zh
 					entry["portrait_unit_id"] = hero.sprite_unit_id
+			elif entry.get("group") == "notable":
+				var notable_site: CampaignSettlement = world.get_settlement(key.trim_prefix("hero:notable_"))
+				if notable_site != null:
+					faction = notable_site.faction_id
 		"settlement":
 			var site: CampaignSettlement = world.get_settlement(key.trim_prefix("settlement:"))
 			if site != null:
