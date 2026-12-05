@@ -207,7 +207,7 @@ func _build_menu_ui() -> void:
 	_lbl_feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(_lbl_feedback)
 
-	var ver: Label = UITheme.make_label("v0.14.0 版图战争 · 围城、封地与王国", 11, UITheme.TEXT_DIM)
+	var ver: Label = UITheme.make_label("v0.15.0 穹下百科 · 人物、兵种树与编年史", 11, UITheme.TEXT_DIM)
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(ver)
 
