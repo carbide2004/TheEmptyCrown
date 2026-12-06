@@ -163,6 +163,10 @@ class CutPreparation extends RefCounted:
 
 
 func _ready() -> void:
+	var tree: SceneTree = get_tree()
+	var bgm: Node = tree.root.get_node_or_null("BgmManager") if (tree != null and tree.root != null) else null
+	if bgm != null:
+		bgm.call("stop_bgm", 0.6)
 	_is_replay = GameSession.intro_replay or not (GameSession.active_campaign is CampaignWorld)
 	if not _is_replay:
 		campaign = GameSession.active_campaign as CampaignWorld

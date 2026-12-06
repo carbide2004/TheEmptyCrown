@@ -475,6 +475,7 @@ func _on_custom_battle_configured(
 
 ## Installs a director-prepared battlefield, including any simulation pre-roll.
 func start_cinematic_battle(prepared_world: BattleWorld, terrain_bake: TerrainMeshView.TerrainBake) -> void:
+	cinematic_mode = true
 	cinematic_impacts = 0
 	_sim_accumulator = 0.0
 	_start_battle_with_params(prepared_world.scene_params, prepared_world, terrain_bake)
@@ -636,6 +637,12 @@ func _start_battle_with_params(p_params: BattleSceneParams, prepared_world: Batt
 		audio_view.start_battle(current_params.biome, not _suppress_start_horn)
 		if hud != null:
 			hud.set_muted(audio_view.muted)
+	if not cinematic_mode:
+		var bgm_ctx: String = "battle_siege" if world.siege_layout != null else "battle_field"
+		var tree: SceneTree = get_tree()
+		var bgm: Node = tree.root.get_node_or_null("BgmManager") if (tree != null and tree.root != null) else null
+		if bgm != null:
+			bgm.call("play_context", bgm_ctx, 1.2)
 
 	# Select all player squads initially so player can command right away
 	for sq in world.squads:
@@ -1115,6 +1122,11 @@ func _process(delta: float) -> void:
 		var res: BattleResult = world.build_result()
 		_last_battle_result = res
 		_report_tutorial_action("battle_victory" if res.winner_team == 0 else "battle_defeat")
+		if not cinematic_mode:
+			var tree: SceneTree = get_tree()
+			var bgm: Node = tree.root.get_node_or_null("BgmManager") if (tree != null and tree.root != null) else null
+			if bgm != null:
+				bgm.call("stop_bgm", 1.2)
 		if audio_view != null:
 			audio_view.play_battle_end(res.winner_team == 0)
 		hud.show_result_modal(res, registry)

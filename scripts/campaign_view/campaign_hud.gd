@@ -72,6 +72,7 @@ var _btn_party: Button
 var _btn_character: Button
 var _btn_stop_rest: Button
 var _btn_tutorial: Button
+var _btn_bgm_mute: Button
 var _btn_drawer_toggle: Button
 var _party_notif_dot: _NotifDot
 var _char_notif_dot: _NotifDot
@@ -137,6 +138,48 @@ var _btn_save_formal: Button
 func _ready() -> void:
 	layer = 10
 	_build_ui()
+	_connect_bgm_signal()
+	_sync_bgm_mute_button()
+
+
+func _enter_tree() -> void:
+	_connect_bgm_signal()
+	_sync_bgm_mute_button()
+
+
+func _exit_tree() -> void:
+	var bgm: Node = _get_bgm()
+	if bgm != null and bgm.is_connected("bgm_mute_changed", _on_bgm_mute_changed):
+		bgm.disconnect("bgm_mute_changed", _on_bgm_mute_changed)
+
+
+func _get_bgm() -> Node:
+	var tree: SceneTree = get_tree()
+	return tree.root.get_node_or_null("BgmManager") if (tree != null and tree.root != null) else null
+
+
+func _connect_bgm_signal() -> void:
+	var bgm: Node = _get_bgm()
+	if bgm != null and not bgm.is_connected("bgm_mute_changed", _on_bgm_mute_changed):
+		bgm.connect("bgm_mute_changed", _on_bgm_mute_changed)
+
+
+func _on_bgm_mute_pressed() -> void:
+	var bgm: Node = _get_bgm()
+	if bgm != null:
+		bgm.call("toggle_bgm_mute")
+
+
+func _on_bgm_mute_changed(_muted: bool) -> void:
+	_sync_bgm_mute_button()
+
+
+func _sync_bgm_mute_button() -> void:
+	if _btn_bgm_mute == null:
+		return
+	var bgm: Node = _get_bgm()
+	var muted: bool = bool(bgm.call("is_bgm_muted")) if bgm != null else false
+	UITheme.set_icon_button_state(_btn_bgm_mute, "静音" if muted else "音乐", "", UITheme.TEXT_DIM if muted else UITheme.GOLD)
 
 
 func _process(delta: float) -> void:
@@ -1087,6 +1130,12 @@ func _build_top_right_system_and_minimap() -> void:
 	btn_help.tooltip_text = "展开或隐藏操作快捷键速查卡 (H)"
 	btn_help.pressed.connect(toggle_controls_hint)
 	sys_hb.add_child(btn_help)
+
+	_btn_bgm_mute = UITheme.make_icon_button("", "音乐", Vector2(44.0, 26.0), 11, 13.0, UITheme.GOLD)
+	_btn_bgm_mute.name = "BgmMuteButton"
+	_btn_bgm_mute.tooltip_text = "切换背景音乐静音 / 开启"
+	_btn_bgm_mute.pressed.connect(_on_bgm_mute_pressed)
+	sys_hb.add_child(_btn_bgm_mute)
 
 	var btn_menu: Button = UITheme.make_icon_button("menu", "菜单", Vector2(56.0, 26.0), 11, 13.0, UITheme.TEXT_DIM)
 	btn_menu.tooltip_text = "自动存档并返回主菜单"

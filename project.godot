@@ -20,6 +20,7 @@ config/windows_native_icon="res://assets/icon.ico"
 [autoload]
 
 UIAudio="*res://scripts/view/ui_audio.gd"
+BgmManager="*res://scripts/view/bgm_manager.gd"
 CampaignFlow="*res://scripts/campaign_view/campaign_scene_flow.gd"
 
 [display]

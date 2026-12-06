@@ -96,6 +96,9 @@ func _ready() -> void:
 		campaign.welcome_shown = true
 		hud.show_callout("欢迎来到《空冕》六国沙盘！右键行军/访城/追击，左键拖拽或 Q/E 旋转地图。（Esc / 点击关闭）", UITheme.GOLD, 8.0)
 
+	var init_bgm: String = "crown_triumph" if (hud != null and hud.ending_modal != null and hud.ending_modal.visible) else "campaign_field"
+	_play_bgm_context(init_bgm, 1.5)
+
 
 func _notification(what: int) -> void:
 	# Only a reused scene has a campaign before its first _ready() on this tree entry.
@@ -123,6 +126,8 @@ func _apply_battle_return() -> void:
 	if not debrief.is_empty():
 		hud.show_post_battle_debrief(debrief)
 	hud.sync_tutorial_overlay()
+	var ret_bgm: String = "crown_triumph" if (hud != null and hud.ending_modal != null and hud.ending_modal.visible) else "campaign_field"
+	_play_bgm_context(ret_bgm, 1.5)
 
 
 func _setup_environment() -> void:
@@ -241,6 +246,19 @@ func _setup_scene_nodes() -> void:
 	hud.tutorial_helper_requested.connect(_on_tutorial_helper)
 	hud.tutorial_finished.connect(_on_tutorial_finished)
 	hud.bounty_abandon_requested.connect(_on_bounty_abandon_requested)
+	if hud.ending_modal != null:
+		hud.ending_modal.finished.connect(_on_ending_modal_finished)
+
+
+func _on_ending_modal_finished() -> void:
+	_play_bgm_context("campaign_field", 1.8)
+
+
+func _play_bgm_context(context_id: String, fade_sec: float) -> void:
+	var tree: SceneTree = get_tree()
+	var bgm: Node = tree.root.get_node_or_null("BgmManager") if (tree != null and tree.root != null) else null
+	if bgm != null:
+		bgm.call("play_context", context_id, fade_sec)
 
 
 func _preload_unit_textures() -> void:
@@ -603,6 +621,7 @@ func _check_pending_campaign_triggers() -> void:
 	if not campaign.crown.ending.is_empty() and not campaign.crown.ending_seen:
 		hud.dismiss_callout()
 		hud.ending_modal.present(campaign)
+		_play_bgm_context("crown_triumph", 1.4)
 		return
 	if not campaign.pending_join_battle_id.is_empty():
 		var ob: OverworldBattle = campaign.get_overworld_battle(campaign.pending_join_battle_id)

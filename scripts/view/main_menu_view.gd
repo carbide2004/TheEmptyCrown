@@ -33,6 +33,7 @@ var _btn_load_save: Button
 var _btn_continue_tutorial: Button
 var _save_load_modal: CampaignSaveLoadModal
 var _lbl_feedback: Label
+var _btn_bgm_mute: Button
 var _launching: bool = false
 
 
@@ -42,6 +43,46 @@ func _ready() -> void:
 	GameSession.tutorial.ensure_prefs_loaded()
 
 	_build_menu_ui()
+	var bgm: Node = _get_bgm()
+	if bgm != null:
+		if not _launching:
+			bgm.call("play_context", "main_menu", 1.2)
+		if not bgm.is_connected("bgm_mute_changed", _on_bgm_mute_changed):
+			bgm.connect("bgm_mute_changed", _on_bgm_mute_changed)
+	_sync_bgm_mute_button()
+
+
+func _exit_tree() -> void:
+	var bgm: Node = _get_bgm()
+	if bgm != null and bgm.is_connected("bgm_mute_changed", _on_bgm_mute_changed):
+		bgm.disconnect("bgm_mute_changed", _on_bgm_mute_changed)
+
+
+func _get_bgm() -> Node:
+	var tree: SceneTree = get_tree()
+	return tree.root.get_node_or_null("BgmManager") if (tree != null and tree.root != null) else null
+
+
+func _on_bgm_mute_pressed() -> void:
+	var bgm: Node = _get_bgm()
+	if bgm != null:
+		bgm.call("toggle_bgm_mute")
+
+
+func _on_bgm_mute_changed(_muted: bool) -> void:
+	_sync_bgm_mute_button()
+
+
+func _sync_bgm_mute_button() -> void:
+	if _btn_bgm_mute == null:
+		return
+	var bgm: Node = _get_bgm()
+	var muted: bool = bool(bgm.call("is_bgm_muted")) if bgm != null else false
+	_btn_bgm_mute.text = "静音" if muted else "音乐"
+	var col: Color = UITheme.TEXT_DIM if muted else UITheme.GOLD
+	_btn_bgm_mute.add_theme_color_override("font_color", col)
+	_btn_bgm_mute.add_theme_color_override("font_hover_color", UITheme.TEXT_MAIN if muted else Color(1.0, 0.93, 0.78))
+	_btn_bgm_mute.add_theme_color_override("font_pressed_color", UITheme.GOLD)
 
 
 func _sync_modal_dim() -> void:
@@ -298,6 +339,31 @@ func _build_menu_ui() -> void:
 
 	var ver: Label = UITheme.make_label("v0.18.0 千人战场合批提速 · 骑砍级编制、地牢与真实粮仓补给", 11, UITheme.TEXT_DIM)
 	vb.add_child(ver)
+
+	# Sleek understated bottom-right BGM mute pill button
+	_btn_bgm_mute = Button.new()
+	_btn_bgm_mute.name = "BgmMuteButton"
+	_btn_bgm_mute.focus_mode = Control.FOCUS_NONE
+	_btn_bgm_mute.anchor_left = 1.0
+	_btn_bgm_mute.anchor_right = 1.0
+	_btn_bgm_mute.anchor_top = 1.0
+	_btn_bgm_mute.anchor_bottom = 1.0
+	_btn_bgm_mute.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_btn_bgm_mute.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_btn_bgm_mute.offset_left = -82.0
+	_btn_bgm_mute.offset_top = -44.0
+	_btn_bgm_mute.offset_right = -16.0
+	_btn_bgm_mute.offset_bottom = -16.0
+	_btn_bgm_mute.custom_minimum_size = Vector2(66.0, 28.0)
+	_btn_bgm_mute.tooltip_text = "切换背景音乐静音 / 开启"
+	_btn_bgm_mute.add_theme_font_size_override("font_size", 12)
+	_btn_bgm_mute.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.015, 0.85))
+	_btn_bgm_mute.add_theme_constant_override("outline_size", 2)
+	_btn_bgm_mute.add_theme_stylebox_override("normal", UITheme.make_pill_style(Color(0.075, 0.064, 0.052, 0.76), Color(0.55, 0.44, 0.28, 0.45), 10.0, 4.0))
+	_btn_bgm_mute.add_theme_stylebox_override("hover", UITheme.make_pill_style(Color(0.18, 0.145, 0.105, 0.88), UITheme.GOLD, 10.0, 4.0))
+	_btn_bgm_mute.add_theme_stylebox_override("pressed", UITheme.make_pill_style(Color(0.10, 0.08, 0.06, 0.92), UITheme.GOLD.lightened(0.15), 10.0, 4.0))
+	_btn_bgm_mute.pressed.connect(_on_bgm_mute_pressed)
+	root.add_child(_btn_bgm_mute)
 
 	# Soft dimmed backdrop shown ONLY when a setup/tutorial/confirm modal card is open
 	_modal_dim = ColorRect.new()
