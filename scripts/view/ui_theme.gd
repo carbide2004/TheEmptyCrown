@@ -283,3 +283,288 @@ static func make_button(text: String, min_size: Vector2, font_size: int) -> Butt
 	btn.add_theme_stylebox_override("pressed", _btn_style_pressed)
 	btn.add_theme_stylebox_override("disabled", _btn_style_disabled)
 	return btn
+
+
+## Sleek Bannerlord-inspired translucent dark HUD wing with crisp antique-gold top accent line.
+static func make_hud_wing_style(
+	bg: Color = Color(0.085, 0.072, 0.058, 0.88),
+	top_border: Color = GOLD,
+	pad_x: float = 12.0,
+	pad_y: float = 6.0
+) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = top_border
+	sb.border_width_top = 2
+	sb.border_width_left = 0
+	sb.border_width_right = 0
+	sb.border_width_bottom = 0
+	sb.corner_radius_top_left = 3
+	sb.corner_radius_top_right = 3
+	sb.corner_radius_bottom_left = 2
+	sb.corner_radius_bottom_right = 2
+	sb.shadow_color = Color(0.02, 0.015, 0.01, 0.45)
+	sb.shadow_size = 5
+	sb.shadow_offset = Vector2(0.0, 2.0)
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_y
+	sb.content_margin_bottom = pad_y
+	return sb
+
+
+## Compact dark translucent capsule for top-right system bar & lightweight badges.
+static func make_pill_style(
+	bg: Color = Color(0.085, 0.072, 0.058, 0.84),
+	border: Color = BORDER_MUTED,
+	pad_x: float = 8.0,
+	pad_y: float = 4.0
+) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(4)
+	sb.shadow_color = Color(0.02, 0.015, 0.01, 0.36)
+	sb.shadow_size = 4
+	sb.shadow_offset = Vector2(0.0, 1.0)
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_y
+	sb.content_margin_bottom = pad_y
+	return sb
+
+
+## Floating expandable logistics / reference drawer anchored over HUD wings.
+static func make_drawer_style(
+	bg: Color = Color(0.075, 0.064, 0.052, 0.92),
+	border_col: Color = GOLD,
+	pad_x: float = 14.0,
+	pad_y: float = 10.0
+) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border_col
+	sb.border_width_top = 2
+	sb.border_width_left = 1
+	sb.border_width_right = 1
+	sb.border_width_bottom = 1
+	sb.set_corner_radius_all(4)
+	sb.shadow_color = Color(0.015, 0.01, 0.008, 0.55)
+	sb.shadow_size = 8
+	sb.shadow_offset = Vector2(0.0, 3.0)
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_y
+	sb.content_margin_bottom = pad_y
+	return sb
+
+
+## Bannerlord-style wide left-aligned main menu link button:
+## clean translucent resting state with thin bottom hairline, luminous antique-gold hover band + left gold bar.
+static func make_menu_nav_button(
+	label_text: String,
+	subtitle_text: String = "",
+	min_size: Vector2 = Vector2(300.0, 50.0)
+) -> Button:
+	var btn: Button = Button.new()
+	btn.custom_minimum_size = min_size
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+
+	var normal_sb: StyleBoxFlat = StyleBoxFlat.new()
+	normal_sb.bg_color = Color(0.06, 0.05, 0.04, 0.14)
+	normal_sb.border_color = Color(0.60, 0.48, 0.30, 0.26)
+	normal_sb.border_width_bottom = 1
+	normal_sb.border_width_left = 2
+	normal_sb.content_margin_left = 18.0
+	normal_sb.content_margin_right = 14.0
+	normal_sb.content_margin_top = 6.0
+	normal_sb.content_margin_bottom = 6.0
+
+	var hover_sb: StyleBoxFlat = StyleBoxFlat.new()
+	hover_sb.bg_color = Color(0.32, 0.24, 0.12, 0.54)
+	hover_sb.border_color = GOLD
+	hover_sb.border_width_left = 4
+	hover_sb.border_width_bottom = 1
+	hover_sb.corner_radius_top_right = 3
+	hover_sb.corner_radius_bottom_right = 3
+	hover_sb.content_margin_left = 20.0
+	hover_sb.content_margin_right = 14.0
+	hover_sb.content_margin_top = 6.0
+	hover_sb.content_margin_bottom = 6.0
+
+	var pressed_sb: StyleBoxFlat = StyleBoxFlat.new()
+	pressed_sb.bg_color = Color(0.24, 0.17, 0.08, 0.72)
+	pressed_sb.border_color = GOLD.lightened(0.20)
+	pressed_sb.border_width_left = 4
+	pressed_sb.border_width_bottom = 1
+	pressed_sb.corner_radius_top_right = 3
+	pressed_sb.corner_radius_bottom_right = 3
+	pressed_sb.content_margin_left = 20.0
+	pressed_sb.content_margin_right = 14.0
+	pressed_sb.content_margin_top = 6.0
+	pressed_sb.content_margin_bottom = 6.0
+
+	var disabled_sb: StyleBoxFlat = StyleBoxFlat.new()
+	disabled_sb.bg_color = Color(0.05, 0.045, 0.04, 0.08)
+	disabled_sb.border_color = Color(0.34, 0.29, 0.22, 0.18)
+	disabled_sb.border_width_bottom = 1
+	disabled_sb.border_width_left = 2
+	disabled_sb.content_margin_left = 18.0
+	disabled_sb.content_margin_right = 14.0
+	disabled_sb.content_margin_top = 6.0
+	disabled_sb.content_margin_bottom = 6.0
+
+	btn.add_theme_stylebox_override("normal", normal_sb)
+	btn.add_theme_stylebox_override("hover", hover_sb)
+	btn.add_theme_stylebox_override("pressed", pressed_sb)
+	btn.add_theme_stylebox_override("disabled", disabled_sb)
+
+	btn.add_theme_font_override("font", font_bold())
+	btn.add_theme_font_size_override("font_size", 17)
+	btn.add_theme_color_override("font_color", TEXT_MAIN)
+	btn.add_theme_color_override("font_hover_color", Color(1.0, 0.94, 0.76))
+	btn.add_theme_color_override("font_pressed_color", GOLD)
+	btn.add_theme_color_override("font_disabled_color", Color(0.46, 0.42, 0.36, 0.75))
+	btn.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.015, 0.92))
+	btn.add_theme_constant_override("outline_size", 3)
+
+	if subtitle_text.is_empty():
+		btn.text = label_text
+	else:
+		btn.text = ""
+		var mc: MarginContainer = MarginContainer.new()
+		mc.set_anchors_preset(Control.PRESET_FULL_RECT)
+		mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mc.add_theme_constant_override("margin_left", 20)
+		mc.add_theme_constant_override("margin_right", 12)
+		mc.add_theme_constant_override("margin_top", 5)
+		mc.add_theme_constant_override("margin_bottom", 5)
+		btn.add_child(mc)
+
+		var vb: VBoxContainer = VBoxContainer.new()
+		vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		vb.add_theme_constant_override("separation", 1)
+		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mc.add_child(vb)
+
+		var title_lbl: Label = make_label(label_text, 17, TEXT_MAIN)
+		title_lbl.name = "NavTitle"
+		title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(title_lbl)
+
+		var sub_lbl: Label = make_label(subtitle_text, 11, TEXT_DIM)
+		sub_lbl.name = "NavSubtitle"
+		sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(sub_lbl)
+		btn.set_meta("nav_title", title_lbl)
+		btn.set_meta("nav_subtitle", sub_lbl)
+
+	return btn
+
+
+## Compact lightweight Bannerlord-style HUD button with embedded crisp UIIcon + optional text label.
+static func make_icon_button(
+	icon_id: String,
+	text: String,
+	min_size: Vector2,
+	font_size: int = 12,
+	icon_size: float = 15.0,
+	icon_tint: Color = GOLD
+) -> Button:
+	var btn: Button = Button.new()
+	btn.text = ""
+	btn.custom_minimum_size = min_size
+	btn.focus_mode = Control.FOCUS_NONE
+
+	var n_sb: StyleBoxFlat = StyleBoxFlat.new()
+	n_sb.bg_color = Color(0.14, 0.118, 0.094, 0.72)
+	n_sb.border_color = Color(0.46, 0.38, 0.27, 0.65)
+	n_sb.set_border_width_all(1)
+	n_sb.set_corner_radius_all(3)
+	n_sb.content_margin_left = 6.0
+	n_sb.content_margin_right = 6.0
+	n_sb.content_margin_top = 2.0
+	n_sb.content_margin_bottom = 2.0
+
+	var h_sb: StyleBoxFlat = StyleBoxFlat.new()
+	h_sb.bg_color = Color(0.26, 0.20, 0.13, 0.90)
+	h_sb.border_color = GOLD
+	h_sb.set_border_width_all(1)
+	h_sb.set_corner_radius_all(3)
+	h_sb.content_margin_left = 6.0
+	h_sb.content_margin_right = 6.0
+	h_sb.content_margin_top = 2.0
+	h_sb.content_margin_bottom = 2.0
+
+	var p_sb: StyleBoxFlat = StyleBoxFlat.new()
+	p_sb.bg_color = Color(0.11, 0.09, 0.07, 0.95)
+	p_sb.border_color = GOLD.lightened(0.15)
+	p_sb.set_border_width_all(1)
+	p_sb.set_corner_radius_all(3)
+	p_sb.content_margin_left = 6.0
+	p_sb.content_margin_right = 6.0
+	p_sb.content_margin_top = 2.0
+	p_sb.content_margin_bottom = 2.0
+
+	var d_sb: StyleBoxFlat = StyleBoxFlat.new()
+	d_sb.bg_color = Color(0.09, 0.08, 0.07, 0.45)
+	d_sb.border_color = Color(0.28, 0.24, 0.19, 0.40)
+	d_sb.set_border_width_all(1)
+	d_sb.set_corner_radius_all(3)
+	d_sb.content_margin_left = 6.0
+	d_sb.content_margin_right = 6.0
+	d_sb.content_margin_top = 2.0
+	d_sb.content_margin_bottom = 2.0
+
+	btn.add_theme_stylebox_override("normal", n_sb)
+	btn.add_theme_stylebox_override("hover", h_sb)
+	btn.add_theme_stylebox_override("pressed", p_sb)
+	btn.add_theme_stylebox_override("disabled", d_sb)
+
+	var hb: HBoxContainer = HBoxContainer.new()
+	hb.name = "IconButtonContent"
+	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation", 5 if not text.is_empty() else 0)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(hb)
+
+	if not icon_id.is_empty():
+		var ic: UIIcon = UIIcon.create(icon_id, icon_size, icon_tint)
+		ic.name = "Icon"
+		hb.add_child(ic)
+		btn.set_meta("ui_icon", ic)
+
+	var lbl: Label = make_label(text, font_size, TEXT_MAIN)
+	lbl.name = "TextLabel"
+	lbl.visible = not text.is_empty()
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(lbl)
+	btn.set_meta("ui_label", lbl)
+
+	return btn
+
+
+static func set_icon_button_state(btn: Button, text: String, icon_id: String = "", text_color: Color = Color(-1.0, 0.0, 0.0, 0.0), icon_tint: Color = Color(-1.0, 0.0, 0.0, 0.0)) -> void:
+	if btn == null:
+		return
+	if btn.has_meta("ui_label"):
+		var lbl: Label = btn.get_meta("ui_label") as Label
+		if lbl != null:
+			lbl.text = text
+			lbl.visible = not text.is_empty()
+			if text_color.r >= 0.0:
+				lbl.add_theme_color_override("font_color", text_color)
+	else:
+		btn.text = text
+		if text_color.r >= 0.0:
+			btn.add_theme_color_override("font_color", text_color)
+	if btn.has_meta("ui_icon"):
+		var ic: UIIcon = btn.get_meta("ui_icon") as UIIcon
+		if ic != null:
+			if not icon_id.is_empty():
+				ic.icon_id = icon_id
+			if icon_tint.r >= 0.0:
+				ic.tint = icon_tint

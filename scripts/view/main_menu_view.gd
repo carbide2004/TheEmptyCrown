@@ -26,7 +26,8 @@ var _lbl_color_name: Label
 var _input_company_name: LineEdit
 var _lbl_faction_desc: Label
 var _lbl_new_campaign_feedback: Label
-var _menu_card: PanelContainer
+var _menu_card: Control
+var _modal_dim: ColorRect
 var _new_campaign_card: PanelContainer
 var _overwrite_confirm_card: PanelContainer
 var _tutorial_card: PanelContainer
@@ -50,6 +51,17 @@ func _ready() -> void:
 	_backdrop_wait_frames = 1
 
 
+func _sync_modal_dim() -> void:
+	if _modal_dim == null:
+		return
+	var any_sub: bool = (
+		(_new_campaign_card != null and _new_campaign_card.visible)
+		or (_tutorial_card != null and _tutorial_card.visible)
+		or (_overwrite_confirm_card != null and _overwrite_confirm_card.visible)
+	)
+	_modal_dim.visible = any_sub
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var kev: InputEventKey = event as InputEventKey
@@ -57,12 +69,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _overwrite_confirm_card != null and _overwrite_confirm_card.visible:
 				_overwrite_confirm_card.visible = false
 				_new_campaign_card.visible = true
+				_sync_modal_dim()
 			elif _tutorial_card != null and _tutorial_card.visible:
 				_tutorial_card.visible = false
 				_menu_card.visible = true
+				_sync_modal_dim()
 			elif _new_campaign_card != null and _new_campaign_card.visible:
 				_new_campaign_card.visible = false
 				_menu_card.visible = true
+				_sync_modal_dim()
 
 
 func _process(delta: float) -> void:
@@ -124,6 +139,31 @@ func _build_deferred_diorama_backdrop() -> void:
 	_map_mesh.build_menu_diorama(_registry)
 
 
+func _peek_continue_summary(mem_formal: bool, can_cont: bool) -> String:
+	if not can_cont:
+		return "暂无正式战役存档"
+	if mem_formal:
+		var cw: CampaignWorld = GameSession.active_campaign as CampaignWorld
+		if cw != null and cw.player != null:
+			return "%s · 第 %d 天 · %d 金" % [cw.player.name_zh, cw.get_current_day(), cw.player.gold]
+	var save_path: String = CampaignWorld.DEFAULT_SAVE_PATH
+	if not FileAccess.file_exists(save_path):
+		save_path = CampaignSaveStore.get_backup_path(save_path)
+	if FileAccess.file_exists(save_path):
+		var rf: FileAccess = FileAccess.open(save_path, FileAccess.READ)
+		if rf != null:
+			var parsed: Variant = JSON.parse_string(rf.get_as_text())
+			if parsed is Dictionary:
+				var d: Dictionary = parsed as Dictionary
+				var pd: Dictionary = d.get("player", {}) as Dictionary
+				var cname: String = String(pd.get("name_zh", "自由佣兵团"))
+				var hours: float = float(d.get("campaign_hours", 8.0))
+				var day: int = maxi(1, int(floor(hours / 24.0)) + 1)
+				var gold: int = int(pd.get("gold", 0))
+				return "%s · 第 %d 天 · %d 金" % [cname, day, gold]
+	return "继续上次保存的六国佣兵征程"
+
+
 func _build_menu_ui() -> void:
 	var canvas: CanvasLayer = CanvasLayer.new()
 	canvas.layer = 10
@@ -133,87 +173,170 @@ func _build_menu_ui() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	canvas.add_child(root)
 
-	# Subtle dark vignette left strip for contrast over the live 3D map
-	var dim: ColorRect = ColorRect.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.05, 0.04, 0.03, 0.36)
-	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(dim)
+	# 1. Bannerlord-style Left Vertical Translucent Gradient Curtain (leaves 65%+ right diorama open)
+	_menu_card = Control.new()
+	_menu_card.name = "MainMenuCurtain"
+	_menu_card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_menu_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_menu_card)
 
-	var center: CenterContainer = CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.add_child(center)
+	var grad: Gradient = Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.42, 0.72, 1.0])
+	grad.colors = PackedColorArray([
+		Color(0.052, 0.044, 0.036, 0.92),
+		Color(0.052, 0.044, 0.036, 0.80),
+		Color(0.052, 0.044, 0.036, 0.36),
+		Color(0.052, 0.044, 0.036, 0.0),
+	])
+	var grad_tex: GradientTexture2D = GradientTexture2D.new()
+	grad_tex.gradient = grad
+	grad_tex.width = 256
+	grad_tex.height = 4
+	grad_tex.fill_from = Vector2(0.0, 0.5)
+	grad_tex.fill_to = Vector2(1.0, 0.5)
 
-	# 1. Main Title Card
-	_menu_card = PanelContainer.new()
-	_menu_card.custom_minimum_size = Vector2(540.0, 540.0)
-	_menu_card.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.10, 0.09, 0.08, 0.90), UITheme.GOLD, 3, 8, 28.0, 24.0))
-	center.add_child(_menu_card)
+	var curtain_bg: TextureRect = TextureRect.new()
+	curtain_bg.name = "LeftGradientCurtain"
+	curtain_bg.texture = grad_tex
+	curtain_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	curtain_bg.stretch_mode = TextureRect.STRETCH_SCALE
+	curtain_bg.anchor_left = 0.0
+	curtain_bg.anchor_top = 0.0
+	curtain_bg.anchor_right = 0.46
+	curtain_bg.anchor_bottom = 1.0
+	curtain_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_menu_card.add_child(curtain_bg)
+
+	# Subtle antique-gold left-edge vertical filigree line
+	var edge_line: ColorRect = ColorRect.new()
+	edge_line.anchor_left = 0.0
+	edge_line.anchor_top = 0.0
+	edge_line.anchor_right = 0.0
+	edge_line.anchor_bottom = 1.0
+	edge_line.offset_left = 18.0
+	edge_line.offset_right = 20.0
+	edge_line.offset_top = 26.0
+	edge_line.offset_bottom = -26.0
+	edge_line.color = Color(0.80, 0.64, 0.36, 0.30)
+	edge_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_menu_card.add_child(edge_line)
+
+	var nav_margin: MarginContainer = MarginContainer.new()
+	nav_margin.anchor_left = 0.0
+	nav_margin.anchor_top = 0.0
+	nav_margin.anchor_right = 0.0
+	nav_margin.anchor_bottom = 1.0
+	nav_margin.offset_left = 36.0
+	nav_margin.offset_right = 408.0
+	nav_margin.offset_top = 0.0
+	nav_margin.offset_bottom = 0.0
+	nav_margin.add_theme_constant_override("margin_left", 8)
+	nav_margin.add_theme_constant_override("margin_right", 8)
+	nav_margin.add_theme_constant_override("margin_top", 28)
+	nav_margin.add_theme_constant_override("margin_bottom", 22)
+	nav_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_menu_card.add_child(nav_margin)
 
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override("separation", 10)
-	_menu_card.add_child(vb)
+	vb.add_theme_constant_override("separation", 6)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	nav_margin.add_child(vb)
 
-	vb.add_child(UITheme.make_crown_emblem(Vector2(104.0, 96.0)))
+	# Title Crest Block
+	var header_vb: VBoxContainer = VBoxContainer.new()
+	header_vb.add_theme_constant_override("separation", 3)
+	header_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(header_vb)
 
-	var title: Label = UITheme.make_label("空  冕", 38, UITheme.GOLD)
+	var crown_wrap: HBoxContainer = HBoxContainer.new()
+	crown_wrap.alignment = BoxContainer.ALIGNMENT_CENTER
+	crown_wrap.custom_minimum_size = Vector2(320.0, 0.0)
+	crown_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header_vb.add_child(crown_wrap)
+	crown_wrap.add_child(UITheme.make_crown_emblem(Vector2(88.0, 82.0)))
+
+	var title: Label = UITheme.make_label("空  冕", 40, UITheme.GOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vb.add_child(title)
+	header_vb.add_child(title)
 
-	var en_title: Label = UITheme.make_label("T H E   E M P T Y   C R O W N", 15, Color(0.86, 0.75, 0.48))
+	var en_title: Label = UITheme.make_label("T H E   E M P T Y   C R O W N", 12, Color(0.84, 0.72, 0.46, 0.88))
 	en_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vb.add_child(en_title)
+	header_vb.add_child(en_title)
 
-	var sub: Label = UITheme.make_label("2.5D 中世纪大世界佣兵战役与即时军团会战", 13, UITheme.TEXT_MAIN)
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vb.add_child(sub)
+	header_vb.add_child(UITheme.make_divider(300.0, 18.0))
 
-	vb.add_child(UITheme.make_divider(400.0, 36.0))
+	var top_gap: Control = Control.new()
+	top_gap.custom_minimum_size = Vector2(0.0, 10.0)
+	top_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(top_gap)
 
-	var btn_tutorial: Button = UITheme.make_button("新手教程（战役沙盘 + 3D 战场实操引导）", Vector2(420.0, 48.0), 16)
-	btn_tutorial.add_theme_color_override("font_color", Color(0.86, 0.90, 0.74))
-	UITheme.apply_button_plaque(btn_tutorial, Color(0.84, 1.05, 0.78, 0.98), Color(0.48, 0.56, 0.36, 0.95), 14.0, 6.0)
-	btn_tutorial.pressed.connect(_open_tutorial_panel)
-	vb.add_child(btn_tutorial)
-
-	var btn_new: Button = UITheme.make_button("开始新大世界战役（六国佣兵模式）", Vector2(420.0, 52.0), 17)
-	btn_new.add_theme_color_override("font_color", UITheme.GOLD)
-	UITheme.apply_button_plaque(btn_new, Color(1.22, 1.02, 0.74, 1.0), UITheme.GOLD, 14.0, 6.0)
-	btn_new.pressed.connect(_open_new_campaign_panel)
-	vb.add_child(btn_new)
-
-	_btn_continue = UITheme.make_button("继续上次战役", Vector2(420.0, 46.0), 16)
-	UITheme.apply_button_plaque(_btn_continue, Color(1.0, 0.96, 0.90, 0.98), UITheme.BORDER_MUTED, 14.0, 5.0)
+	# Bannerlord Vertical Navigation Stack
 	var mem_formal: bool = (GameSession.active_campaign is CampaignWorld) and not (GameSession.active_campaign as CampaignWorld).is_tutorial_campaign
 	var can_cont: bool = CampaignWorld.has_save_file(CampaignWorld.DEFAULT_SAVE_PATH) or mem_formal
+	var save_sub: String = _peek_continue_summary(mem_formal, can_cont)
+
+	_btn_continue = UITheme.make_menu_nav_button("继续征程", save_sub, Vector2(320.0, 54.0))
 	_btn_continue.disabled = not can_cont
+	if not can_cont and _btn_continue.has_meta("nav_title"):
+		(_btn_continue.get_meta("nav_title") as Label).add_theme_color_override("font_color", Color(0.50, 0.45, 0.38, 0.75))
+		(_btn_continue.get_meta("nav_subtitle") as Label).add_theme_color_override("font_color", Color(0.44, 0.40, 0.34, 0.65))
+	elif _btn_continue.has_meta("nav_title"):
+		(_btn_continue.get_meta("nav_title") as Label).add_theme_color_override("font_color", UITheme.GOLD.lightened(0.10))
 	_btn_continue.pressed.connect(_on_continue_campaign)
 	vb.add_child(_btn_continue)
 
-	var btn_intro: Button = UITheme.make_button("观看序章 · 空冕", Vector2(420.0, 40.0), 15)
-	btn_intro.add_theme_color_override("font_color", Color(0.90, 0.80, 0.58))
-	UITheme.apply_button_plaque(btn_intro, Color(1.0, 0.96, 0.90, 0.98), UITheme.BORDER_MUTED, 14.0, 4.0)
-	btn_intro.pressed.connect(_on_watch_intro)
-	vb.add_child(btn_intro)
+	var btn_new: Button = UITheme.make_menu_nav_button("开始新战役", "六国佣兵沙盘 · 自由建团", Vector2(320.0, 52.0))
+	if btn_new.has_meta("nav_title"):
+		(btn_new.get_meta("nav_title") as Label).add_theme_color_override("font_color", UITheme.GOLD)
+	btn_new.pressed.connect(_open_new_campaign_panel)
+	vb.add_child(btn_new)
 
-	var btn_skirmish: Button = UITheme.make_button("自定义会战 / 云梯攻城战", Vector2(420.0, 46.0), 16)
-	UITheme.apply_button_plaque(btn_skirmish, Color(1.0, 0.96, 0.90, 0.98), UITheme.BORDER_MUTED, 14.0, 5.0)
+	var btn_skirmish: Button = UITheme.make_menu_nav_button("自定义会战", "野战对决与云梯攻城演练", Vector2(320.0, 50.0))
 	btn_skirmish.pressed.connect(_on_custom_skirmish)
 	vb.add_child(btn_skirmish)
 
-	var btn_quit: Button = UITheme.make_button("退出游戏", Vector2(420.0, 40.0), 14)
-	UITheme.apply_button_plaque(btn_quit, Color(0.94, 0.90, 0.86, 0.96), UITheme.BORDER_MUTED, 14.0, 4.0)
+	var btn_tutorial: Button = UITheme.make_menu_nav_button("新手教程", "沙盘经营与 3D 战场指挥实操", Vector2(320.0, 50.0))
+	if btn_tutorial.has_meta("nav_title"):
+		(btn_tutorial.get_meta("nav_title") as Label).add_theme_color_override("font_color", Color(0.84, 0.90, 0.72))
+	btn_tutorial.pressed.connect(_open_tutorial_panel)
+	vb.add_child(btn_tutorial)
+
+	var btn_intro: Button = UITheme.make_menu_nav_button("观看序章 · 空冕", "", Vector2(320.0, 42.0))
+	btn_intro.add_theme_font_size_override("font_size", 15)
+	btn_intro.add_theme_color_override("font_color", Color(0.86, 0.78, 0.58))
+	btn_intro.pressed.connect(_on_watch_intro)
+	vb.add_child(btn_intro)
+
+	var btn_quit: Button = UITheme.make_menu_nav_button("退出游戏", "", Vector2(320.0, 42.0))
+	btn_quit.add_theme_font_size_override("font_size", 15)
+	btn_quit.add_theme_color_override("font_color", UITheme.TEXT_DIM)
 	btn_quit.pressed.connect(func() -> void: get_tree().quit())
 	vb.add_child(btn_quit)
 
+	var bottom_spacer: Control = Control.new()
+	bottom_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	bottom_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(bottom_spacer)
+
 	_lbl_feedback = UITheme.make_label("", 12, Color(0.96, 0.74, 0.36))
-	_lbl_feedback.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_lbl_feedback)
 
 	var ver: Label = UITheme.make_label("v0.16.0 旗色自选 · 战场防撞色与全兵种独立立绘", 11, UITheme.TEXT_DIM)
-	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(ver)
+
+	# Soft dimmed backdrop shown ONLY when a setup/tutorial/confirm modal card is open
+	_modal_dim = ColorRect.new()
+	_modal_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_modal_dim.color = Color(0.04, 0.035, 0.03, 0.56)
+	_modal_dim.visible = false
+	_modal_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(_modal_dim)
+
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(center)
 
 	# 2. New Campaign Setup Card (hidden initially)
 	_build_new_campaign_card(center)
@@ -227,9 +350,9 @@ func _build_menu_ui() -> void:
 
 func _build_new_campaign_card(parent: Control) -> void:
 	_new_campaign_card = PanelContainer.new()
-	_new_campaign_card.custom_minimum_size = Vector2(780.0, 560.0)
+	_new_campaign_card.custom_minimum_size = Vector2(760.0, 520.0)
 	_new_campaign_card.visible = false
-	_new_campaign_card.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.10, 0.09, 0.08, 0.94), UITheme.GOLD, 3, 8, 24.0, 18.0))
+	_new_campaign_card.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.10, 0.09, 0.08, 0.94), UITheme.GOLD, 3, 8, 22.0, 16.0))
 	parent.add_child(_new_campaign_card)
 
 	var vb: VBoxContainer = VBoxContainer.new()
@@ -327,6 +450,7 @@ func _build_new_campaign_card(parent: Control) -> void:
 	btn_back.pressed.connect(func() -> void:
 		_new_campaign_card.visible = false
 		_menu_card.visible = true
+		_sync_modal_dim()
 	)
 	footer.add_child(btn_back)
 
@@ -377,6 +501,7 @@ func _build_overwrite_confirm_card(parent: Control) -> void:
 	btn_cancel.pressed.connect(func() -> void:
 		_overwrite_confirm_card.visible = false
 		_new_campaign_card.visible = true
+		_sync_modal_dim()
 	)
 	row.add_child(btn_cancel)
 
@@ -472,6 +597,7 @@ func _build_tutorial_card(parent: Control) -> void:
 	btn_back_tut.pressed.connect(func() -> void:
 		_tutorial_card.visible = false
 		_menu_card.visible = true
+		_sync_modal_dim()
 	)
 	foot.add_child(btn_back_tut)
 
@@ -484,6 +610,7 @@ func _open_new_campaign_panel() -> void:
 	if _lbl_new_campaign_feedback != null:
 		_lbl_new_campaign_feedback.text = ""
 	_new_campaign_card.visible = true
+	_sync_modal_dim()
 
 
 func _open_tutorial_panel() -> void:
@@ -494,6 +621,7 @@ func _open_tutorial_panel() -> void:
 	if _btn_continue_tutorial != null:
 		_btn_continue_tutorial.visible = CampaignWorld.has_save_file(CampaignWorld.TUTORIAL_SAVE_PATH)
 	_tutorial_card.visible = true
+	_sync_modal_dim()
 
 
 func _on_launch_full_tutorial() -> void:
@@ -504,6 +632,7 @@ func _on_launch_full_tutorial() -> void:
 		_lbl_feedback.text = "新手战役初始化失败！"
 		_tutorial_card.visible = false
 		_menu_card.visible = true
+		_sync_modal_dim()
 		return
 	_launching = true
 	GameSession.tutorial.start_full_tutorial()
@@ -524,6 +653,7 @@ func _on_continue_tutorial_campaign() -> void:
 	_lbl_feedback.text = "未找到可用的教程存档或存档已损坏。"
 	_tutorial_card.visible = false
 	_menu_card.visible = true
+	_sync_modal_dim()
 
 
 func _on_launch_battle_tutorial() -> void:
@@ -578,6 +708,7 @@ func _on_launch_new_campaign() -> void:
 	if CampaignWorld.has_save_file(CampaignWorld.DEFAULT_SAVE_PATH):
 		_new_campaign_card.visible = false
 		_overwrite_confirm_card.visible = true
+		_sync_modal_dim()
 		return
 	_commit_launch_new_campaign()
 
@@ -622,6 +753,7 @@ func _show_new_campaign_error(msg: String) -> void:
 		_lbl_feedback.text = msg
 	if _new_campaign_card != null:
 		_new_campaign_card.visible = true
+	_sync_modal_dim()
 
 
 func _on_watch_intro() -> void:

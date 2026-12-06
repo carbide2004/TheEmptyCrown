@@ -48,6 +48,7 @@ var battle_group_modal: CampaignBattleGroupModal
 var tutorial_panel: TutorialGuidePanel
 
 var _root: Control
+var _time_dial: _TimeDialWidget
 var _lbl_time: Label
 var _lbl_status: Label
 var _lbl_gold: Label
@@ -56,6 +57,9 @@ var _lbl_weight: Label
 var _lbl_morale: Label
 var _lbl_party: Label
 var _lbl_payroll: Label
+var _lbl_drawer_troops: Label
+var _lbl_drawer_speed: Label
+var _lbl_drawer_realm: Label
 var _btn_pause: Button
 var _btn_speed: Button
 var _btn_camp: Button
@@ -63,12 +67,24 @@ var _btn_party: Button
 var _btn_character: Button
 var _btn_stop_rest: Button
 var _btn_tutorial: Button
+var _btn_drawer_toggle: Button
+var _party_notif_dot: _NotifDot
+var _char_notif_dot: _NotifDot
+var _drawer_alert_dot: _NotifDot
+var _logistics_drawer: PanelContainer
+var _drawer_open: bool = false
+var _top_left_stack: VBoxContainer
+var _minimap_panel: PanelContainer
+var _btn_minimap_toggle: Button
+var _minimap_collapsed: bool = false
 var _bounty_panel: PanelContainer
 var _lbl_bounty: Label
 var _btn_bounty_abandon: Button
 var _bounty_abandon_armed: bool = false
 var _event_vbox: VBoxContainer
 var _log_scroll: ScrollContainer
+var _log_style_collapsed: StyleBoxFlat
+var _log_style_expanded: StyleBoxFlat
 var encyclopedia_modal: CampaignEncyclopediaModal
 var _minimap: CampaignMinimapWidget
 var _settlement_hover: PanelContainer
@@ -89,8 +105,9 @@ var _callout_wrap: CenterContainer
 var _callout_panel: PanelContainer
 var _lbl_callout: Label
 var _callout_timer: float = 0.0
+var _hint_wrap: CenterContainer
 var _hint_panel: PanelContainer
-var _hint_timer: float = 45.0 # controls cheat-sheet fades out after the first minute; H brings it back
+var _hint_timer: float = 0.0 # Hidden by default; H or Help button toggles
 var _log_panel: PanelContainer
 var _log_expanded: bool = false
 var _last_log_sig: String = ""
@@ -125,7 +142,9 @@ func _process(delta: float) -> void:
 		if _callout_timer <= 0.0 and _callout_panel != null:
 			_callout_panel.visible = false
 	if _callout_wrap != null and _callout_panel != null and _callout_panel.visible:
-		_callout_wrap.offset_top = 12.0 if is_any_modal_open() else 74.0
+		_callout_wrap.offset_top = 14.0
+	if _hint_wrap != null and _hint_panel != null and _hint_panel.visible:
+		_hint_wrap.offset_top = 62.0 if (_callout_panel != null and _callout_panel.visible) else 14.0
 
 
 func is_debrief_open() -> bool:
@@ -268,15 +287,30 @@ func show_callout(text: String, color: Color = UITheme.GOLD, duration: float = 3
 	_callout_timer = duration
 
 
+static func _time_period_zh(hour_f: float) -> String:
+	if hour_f >= 5.0 and hour_f < 9.0:
+		return "清晨"
+	if hour_f >= 9.0 and hour_f < 12.0:
+		return "上午"
+	if hour_f >= 12.0 and hour_f < 16.0:
+		return "正午"
+	if hour_f >= 16.0 and hour_f < 20.0:
+		return "黄昏"
+	return "深夜"
+
+
 func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 	if campaign == null or campaign.player == null:
 		return
 	var p: CampaignParty = campaign.player
 	var day: int = campaign.get_current_day()
-	var hour: int = int(floor(campaign.get_current_hour_of_day()))
-	var minute: int = int(floor((campaign.get_current_hour_of_day() - float(hour)) * 60.0))
+	var hour_f: float = campaign.get_current_hour_of_day()
+	var hour: int = int(floor(hour_f))
+	var minute: int = int(floor((hour_f - float(hour)) * 60.0))
 
-	_lbl_time.text = "第 %d 天  %02d:%02d" % [day, hour, minute]
+	if _time_dial != null:
+		_time_dial.set_time_of_day(hour_f)
+	_lbl_time.text = "第 %d 天 · %s %02d:%02d" % [day, _time_period_zh(hour_f), hour, minute]
 	_lbl_status.text = campaign.get_time_status_zh()
 	_lbl_status.add_theme_color_override("font_color", Color(0.62, 0.94, 0.62) if campaign.is_time_flowing() else UITheme.TEXT_DIM)
 
@@ -284,30 +318,42 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 	var vision: float = campaign.get_player_vision_radius(mods)
 	var cat: ItemCatalog = campaign.item_catalog
 	_last_campaign = campaign
-	_set_stat(_lbl_gold, "金 %d" % p.gold, "第纳尔（金币）：招募、购买军粮与发饷")
+
+	_set_stat(_lbl_gold, "%d" % p.gold, "第纳尔（金币）：%d\n用于招募兵员、购买军粮与支付周薪" % p.gold)
+
 	var siege: Dictionary = campaign.sieges.get_player_siege(campaign)
 	var food_days: float = p.get_food_days_remaining(campaign.rules, cat, mods, campaign.waiting_in_camp or not siege.is_empty())
-	_set_stat(_lbl_food, "军粮 %.0f 天" % floor(food_days), "按当前人数还能吃 %.1f 天；断粮会每天大幅降低士气并导致逃兵" % food_days)
+	_set_stat(_lbl_food, "%.0f天" % floor(food_days), "军粮余量：按当前人数还能吃 %.1f 天\n断粮会每天大幅降低士气并导致逃兵" % food_days)
 	_lbl_food.add_theme_color_override("font_color", Color(0.98, 0.45, 0.35) if food_days < 2.5 else UITheme.TEXT_MAIN)
 
 	var used_w: float = p.get_inventory_weight(cat)
 	var max_w: float = p.get_carry_capacity(cat, mods)
 	var over_w: bool = used_w > max_w + 0.01
-	# Load only matters when it is getting close to the limit
-	_lbl_weight.visible = used_w > max_w * 0.8
-	_set_stat(_lbl_weight, ("超重 %.0f/%.0f" if over_w else "负重 %.0f/%.0f") % [used_w, max_w], "行囊负重 / 承载上限；超重会拖慢行军（多买骡马可提高上限）")
-	_lbl_weight.add_theme_color_override("font_color", Color(0.98, 0.45, 0.35) if over_w else Color(0.98, 0.74, 0.36))
+	var near_w: bool = used_w > max_w * 0.80
+	_set_stat(
+		_lbl_weight,
+		("超重 %.0f / %.0f" if over_w else "负重 %.0f / %.0f") % [used_w, max_w],
+		"行囊负重 / 承载上限；超重会拖慢行军（多买骡马可提高上限）"
+	)
+	_lbl_weight.add_theme_color_override("font_color", Color(0.98, 0.45, 0.35) if over_w else (Color(0.98, 0.74, 0.36) if near_w else UITheme.TEXT_MAIN))
 
-	_set_stat(_lbl_morale, "士气 %.0f" % p.morale, "士气：影响战斗中的坚守与溃逃；低于 30 会出现逃兵。吃得好、按时发饷、打胜仗都会提升")
+	_set_stat(_lbl_morale, "%.0f" % p.morale, "战团士气：%.0f\n影响战斗中的坚守与溃逃；低于 30 会出现逃兵。吃得好、按时发饷、打胜仗都会提升" % p.morale)
 	_lbl_morale.add_theme_color_override("font_color", Color(0.98, 0.45, 0.35) if p.morale < 30.0 else (Color(0.98, 0.74, 0.36) if p.morale < 50.0 else UITheme.TEXT_MAIN))
+
+	var total_t: int = p.get_total_troops()
+	var party_lim: int = p.get_party_limit(campaign.rules, mods)
 	var wounded_n: int = p.get_wounded_troops()
 	var pris_n: int = p.get_total_prisoners()
-	var party_txt: String = "兵力 %d/%d" % [p.get_total_troops(), p.get_party_limit(campaign.rules, mods)]
+	var pris_lim: int = p.get_prisoner_limit(campaign.rules, mods)
+	var hero_n: int = p.get_living_heroes().size()
+	var party_tip: String = "战团兵力：%d / %d（英雄 %d 名不占名额）" % [total_t, party_lim, hero_n]
 	if wounded_n > 0:
-		party_txt += "（伤 %d）" % wounded_n
+		party_tip += "\n伤兵：%d 人（不可出战，城镇休养或随时间恢复）" % wounded_n
 	if pris_n > 0:
-		party_txt += " · 俘虏 %d" % pris_n
-	_set_stat(_lbl_party, party_txt, "士兵人数 / 带兵上限（声望越高上限越大）；伤兵不能出战，在城镇休养或随时间恢复。英雄 %d 名不占名额" % p.get_living_heroes().size())
+		party_tip += "\n俘虏：%d / %d 人" % [pris_n, pris_lim]
+	_set_stat(_lbl_party, "%d/%d" % [total_t, party_lim], party_tip)
+	_lbl_party.add_theme_color_override("font_color", Color(0.98, 0.78, 0.42) if wounded_n > 0 else UITheme.TEXT_MAIN)
+
 	var garrison_wage: int = campaign.garrison.player_weekly_wage(campaign)
 	var wage: int = p.get_weekly_wage(campaign.registry, campaign.rules, mods) + garrison_wage
 	var pay_days: int = campaign.get_days_until_payroll()
@@ -315,22 +361,69 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 	if garrison_wage > 0:
 		payroll_tip += "\n其中驻军周薪 %d 第纳尔" % garrison_wage
 	_set_stat(_lbl_payroll, "发饷 %d 天后 · %d 金" % [pay_days, wage], payroll_tip)
-	_lbl_payroll.add_theme_color_override("font_color", Color(0.98, 0.45, 0.35) if wage > p.gold else UITheme.TEXT_DIM)
+	_lbl_payroll.add_theme_color_override("font_color", Color(0.98, 0.45, 0.35) if wage > p.gold else UITheme.TEXT_MAIN)
+
+	if _lbl_drawer_troops != null:
+		_set_stat(
+			_lbl_drawer_troops,
+			"伤兵 %d · 俘虏 %d/%d · 英雄 %d" % [wounded_n, pris_n, pris_lim, hero_n],
+			"战团伤员、押解俘虏上限与随行英雄数量"
+		)
+		_lbl_drawer_troops.add_theme_color_override("font_color", Color(0.98, 0.78, 0.42) if wounded_n > 0 else UITheme.TEXT_DIM)
+
+	if _lbl_drawer_speed != null:
+		var terrain_mult: float = campaign.terrain.get_move_speed_mult(p.pos.x, p.pos.y)
+		var map_spd: float = p.get_map_speed(campaign.registry, terrain_mult, cat, mods)
+		_set_stat(
+			_lbl_drawer_speed,
+			"行军速度 %.1f · 声望 %d" % [map_spd, p.renown],
+			"当前大地图行军速度（受骑兵比例、地形、负重与向导技能影响）及战团声望"
+		)
+
+	if _drawer_alert_dot != null:
+		var has_danger: bool = over_w or (wage > p.gold) or (food_days < 2.5)
+		var has_warn: bool = near_w or (p.morale < 35.0)
+		_drawer_alert_dot.visible = has_danger or has_warn
+		_drawer_alert_dot.dot_color = Color(0.96, 0.34, 0.28, 1.0) if has_danger else Color(0.96, 0.76, 0.30, 1.0)
+
 	_refresh_standing_label(campaign)
 
-	_btn_pause.text = "▶ 继续" if campaign.time_paused else "暂停"
-	_btn_speed.text = "2.5x" if campaign.time_speed > 1.5 else "1.0x"
-	_btn_camp.text = "停止扎营" if campaign.waiting_in_camp else "扎营休整"
+	UITheme.set_icon_button_state(
+		_btn_pause,
+		"",
+		"play" if campaign.time_paused else "pause",
+		UITheme.GOLD if campaign.time_paused else UITheme.TEXT_MAIN,
+		Color(0.62, 0.94, 0.62) if campaign.time_paused else UITheme.GOLD
+	)
+	_btn_pause.tooltip_text = "继续时间流动 (Esc)" if campaign.time_paused else "暂停时间 (Esc)"
+
+	var fast_on: bool = campaign.time_speed > 1.5
+	UITheme.set_icon_button_state(
+		_btn_speed,
+		"2.5x" if fast_on else "1x",
+		"fast",
+		UITheme.GOLD.lightened(0.15) if fast_on else UITheme.TEXT_MAIN,
+		UITheme.GOLD.lightened(0.18) if fast_on else UITheme.TEXT_DIM
+	)
+	UITheme.set_icon_button_state(
+		_btn_camp,
+		"停营" if campaign.waiting_in_camp else "扎营",
+		"camp",
+		Color(0.62, 0.94, 0.62) if campaign.waiting_in_camp else UITheme.TEXT_MAIN,
+		Color(0.62, 0.94, 0.62) if campaign.waiting_in_camp else UITheme.GOLD
+	)
 	_btn_stop_rest.visible = not campaign.resting_settlement_id.is_empty()
 	_refresh_siege_panel(campaign, siege)
 	_refresh_siege_markers(campaign, vision)
 
 	var can_up: bool = p.has_any_upgradable_troops(campaign.registry, campaign.rules, mods)
 	var has_h_pts: bool = p.has_any_hero_progression_pending(campaign.skill_data)
-	_btn_party.text = "↑ 部队 (P)" if can_up else "部队 (P)"
-	_btn_party.add_theme_color_override("font_color", Color(0.58, 0.96, 0.56) if can_up else UITheme.TEXT_MAIN)
-	_btn_character.text = "★ 角色 (C)" if has_h_pts else "角色 (C)"
-	_btn_character.add_theme_color_override("font_color", Color(0.58, 0.96, 0.56) if has_h_pts else UITheme.TEXT_MAIN)
+	if _party_notif_dot != null:
+		_party_notif_dot.visible = can_up
+	if _char_notif_dot != null:
+		_char_notif_dot.visible = has_h_pts
+	UITheme.set_icon_button_state(_btn_party, "部队 P", "party", Color(0.76, 0.96, 0.72) if can_up else UITheme.TEXT_MAIN, Color(0.56, 0.92, 0.56) if can_up else UITheme.GOLD)
+	UITheme.set_icon_button_state(_btn_character, "角色 C", "character", UITheme.GOLD.lightened(0.16) if has_h_pts else UITheme.TEXT_MAIN, UITheme.GOLD.lightened(0.18) if has_h_pts else UITheme.GOLD)
 
 	# Bounty tracker badge
 	if campaign.active_bounty.is_empty():
@@ -364,7 +457,7 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 
 
 func _refresh_event_log(campaign: CampaignWorld) -> void:
-	## Compact ticker: latest 2 events; click the panel to see the last 8. Dirty-checked so idle ticks don't rebuild UI.
+	## Sleek borderless ticker: latest 3 events; click to expand into a scrollable 10-event log drawer.
 	var n_ev: int = campaign.event_log.size()
 	var last_txt: String = String(campaign.event_log[n_ev - 1].get("text", "")) if n_ev > 0 else ""
 	var sig: String = "%d|%s|%s" % [n_ev, last_txt, "1" if _log_expanded else "0"]
@@ -374,7 +467,7 @@ func _refresh_event_log(campaign: CampaignWorld) -> void:
 	for ch in _event_vbox.get_children():
 		_event_vbox.remove_child(ch)
 		ch.queue_free()
-	var start_i: int = maxi(0, n_ev - (8 if _log_expanded else 2))
+	var start_i: int = maxi(0, n_ev - (10 if _log_expanded else 3))
 	for i in range(start_i, n_ev):
 		var ev: Dictionary = campaign.event_log[i]
 		var tone: String = String(ev.get("tone", "info"))
@@ -388,23 +481,37 @@ func _refresh_event_log(campaign: CampaignWorld) -> void:
 		elif tone == "danger":
 			col = Color(0.98, 0.46, 0.40)
 		var lbl: Label = UITheme.make_label("[第%d天] %s" % [int(ev.get("day", 1)), String(ev.get("text", ""))], 11, col)
-
+		lbl.add_theme_constant_override("outline_size", 3)
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_event_vbox.add_child(lbl)
-	var more: Label = UITheme.make_label("收起日志" if _log_expanded else "点击查看更多战报…", 10, UITheme.TEXT_DIM)
-	more.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_event_vbox.add_child(more)
+	if _log_expanded:
+		var collapse_hint: Label = UITheme.make_label("▲ 点击收起战报日志", 10, UITheme.TEXT_DIM)
+		collapse_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_event_vbox.add_child(collapse_hint)
+	elif n_ev > 3:
+		var more_hint: Label = UITheme.make_label("点击展开最近战报 (%d 条)…" % mini(10, n_ev), 10, Color(0.82, 0.76, 0.64, 0.94))
+		more_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_event_vbox.add_child(more_hint)
 
 
 func sync_tutorial_overlay() -> void:
 	if tutorial_panel != null:
-		tutorial_panel.set_top_offset(148.0 if (_bounty_panel != null and _bounty_panel.visible) else 76.0)
+		var tut_top: float = 90.0 if _minimap_collapsed else 254.0
+		if _minimap_panel != null and _minimap_panel.size.y > 10.0:
+			tut_top = clampf(_minimap_panel.position.y + _minimap_panel.size.y + 8.0, 86.0, 264.0)
+		tutorial_panel.set_top_offset(tut_top)
 		tutorial_panel.set_compact_mode(is_any_modal_open())
 		tutorial_panel.refresh()
 	if _btn_tutorial != null:
 		var tut_on: bool = GameSession.tutorial.active and GameSession.tutorial.track == "campaign"
-		_btn_tutorial.add_theme_color_override("font_color", Color(0.62, 0.96, 0.64) if tut_on else UITheme.TEXT_MAIN)
+		UITheme.set_icon_button_state(
+			_btn_tutorial,
+			"教程",
+			"tutorial",
+			Color(0.62, 0.96, 0.64) if tut_on else UITheme.TEXT_MAIN,
+			Color(0.62, 0.96, 0.64) if tut_on else UITheme.GOLD
+		)
 
 
 func show_post_battle_debrief(debrief: Dictionary) -> void:
@@ -543,12 +650,13 @@ func _build_ui() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
 
-	_build_top_bar()
-	_build_controls_hint_and_bounty()
-	_build_bottom_dock()
-	_build_minimap_panel()
+	_build_top_left_stack()
+	_build_top_right_system_and_minimap()
+	_build_controls_hint_card()
+	_build_bottom_left_wing_and_log()
+	_build_bottom_center_time_dial()
+	_build_bottom_right_wing_and_drawer()
 	_build_settlement_hover()
-	_build_siege_panel()
 	_build_debrief_modal()
 
 	# Embedded campaign modals
@@ -625,7 +733,7 @@ func _build_ui() -> void:
 
 	tutorial_panel = TutorialGuidePanel.new()
 	tutorial_panel.name = "TutorialGuidePanel"
-	tutorial_panel.set_top_offset(76.0)
+	tutorial_panel.set_top_offset(254.0)
 	tutorial_panel.helper_action_requested.connect(func(aid: String) -> void: tutorial_helper_requested.emit(aid))
 	tutorial_panel.tutorial_closed.connect(func() -> void: sync_tutorial_overlay())
 	tutorial_panel.tutorial_finished.connect(func(tr: String) -> void:
@@ -726,38 +834,37 @@ static func _make_siege_progress(height: float) -> ProgressBar:
 	return progress
 
 
-func _build_siege_panel() -> void:
+func _build_siege_panel(parent: Control) -> void:
 	_siege_panel = PanelContainer.new()
 	_siege_panel.name = "SiegeCampPanel"
-	_siege_panel.position = Vector2(14.0, 111.0)
-	_siege_panel.custom_minimum_size.x = 352.0
-	_siege_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_PANEL, UITheme.GOLD, 2, 5, 12.0, 9.0))
+	_siege_panel.custom_minimum_size.x = 342.0
+	_siege_panel.add_theme_stylebox_override("panel", UITheme.make_drawer_style(Color(0.085, 0.072, 0.058, 0.92), UITheme.GOLD, 12.0, 9.0))
 	_siege_panel.hide()
-	_root.add_child(_siege_panel)
+	parent.add_child(_siege_panel)
 	var content: VBoxContainer = VBoxContainer.new()
 	content.add_theme_constant_override("separation", 6)
 	_siege_panel.add_child(content)
-	_siege_title = UITheme.make_label("", 18, UITheme.GOLD)
+	_siege_title = UITheme.make_label("", 17, UITheme.GOLD)
 	content.add_child(_siege_title)
-	_siege_status = UITheme.make_label("", 14)
+	_siege_status = UITheme.make_label("", 13)
 	content.add_child(_siege_status)
-	_siege_progress = _make_siege_progress(9.0)
+	_siege_progress = _make_siege_progress(8.0)
 	content.add_child(_siege_progress)
-	_siege_hint = UITheme.make_label("", 12, UITheme.TEXT_DIM)
+	_siege_hint = UITheme.make_label("", 11, UITheme.TEXT_DIM)
 	content.add_child(_siege_hint)
 	var actions: HBoxContainer = HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 6)
 	content.add_child(actions)
-	_siege_attack = UITheme.make_button("发起总攻", Vector2(112.0, 35.0), 15)
+	_siege_attack = UITheme.make_button("发起总攻", Vector2(108.0, 34.0), 14)
 	UITheme.apply_button_plaque(_siege_attack, Color(0.56, 0.36, 0.14))
 	_siege_attack.add_theme_color_override("font_color", UITheme.GOLD)
 	_siege_attack.pressed.connect(func() -> void: siege_attack_requested.emit(_siege_id))
 	actions.add_child(_siege_attack)
-	_siege_auto = UITheme.make_button("自动结算", Vector2(108.0, 35.0), 14)
+	_siege_auto = UITheme.make_button("自动结算", Vector2(102.0, 34.0), 13)
 	_siege_auto.tooltip_text = "使用默认出战编组；自动结算时，守军占据城墙优势。"
 	_siege_auto.pressed.connect(func() -> void: siege_quick_resolve_requested.emit(_siege_id))
 	actions.add_child(_siege_auto)
-	_siege_lift = UITheme.make_button("撤围", Vector2(82.0, 35.0), 14)
+	_siege_lift = UITheme.make_button("撤围", Vector2(78.0, 34.0), 13)
 	_siege_lift.pressed.connect(func() -> void: siege_lift_requested.emit(_siege_id))
 	actions.add_child(_siege_lift)
 
@@ -801,109 +908,33 @@ class SiegeMapMarker extends PanelContainer:
 			_progress.add_theme_stylebox_override("fill", UITheme.make_bar_fill(tint))
 
 
-func _build_top_bar() -> void:
-	var top_center: CenterContainer = CenterContainer.new()
-	top_center.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_center.offset_top = 8.0
-	top_center.offset_bottom = 66.0
-	top_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(top_center)
+func _build_top_left_stack() -> void:
+	_top_left_stack = VBoxContainer.new()
+	_top_left_stack.name = "TopLeftContextStack"
+	_top_left_stack.anchor_left = 0.0
+	_top_left_stack.anchor_top = 0.0
+	_top_left_stack.offset_left = 14.0
+	_top_left_stack.offset_top = 14.0
+	_top_left_stack.add_theme_constant_override("separation", 8)
+	_top_left_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_top_left_stack)
 
-	var bar: PanelContainer = PanelContainer.new()
-	bar.custom_minimum_size = Vector2(1280.0, 52.0)
-	bar.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 2, 5, 12.0, 6.0))
-	top_center.add_child(bar)
-
-	var hb: HBoxContainer = HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 10)
-	hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	bar.add_child(hb)
-
-	_lbl_time = UITheme.make_label("第 1 天 08:00", 15, UITheme.GOLD)
-	hb.add_child(_lbl_time)
-
-	_lbl_status = UITheme.make_label("原地静止", 12, UITheme.TEXT_DIM)
-	_lbl_status.custom_minimum_size = Vector2(118.0, 0.0)
-	hb.add_child(_lbl_status)
-
-	_btn_pause = UITheme.make_button("暂停", Vector2(68.0, 30.0), 12)
-	_btn_pause.pressed.connect(func() -> void: pause_toggled.emit())
-	hb.add_child(_btn_pause)
-
-	_btn_speed = UITheme.make_button("1.0x", Vector2(60.0, 30.0), 12)
-	_btn_speed.pressed.connect(func() -> void: speed_toggled.emit())
-	hb.add_child(_btn_speed)
-
-	_btn_camp = UITheme.make_button("扎营休整", Vector2(92.0, 30.0), 12)
-	_btn_camp.pressed.connect(func() -> void: camp_toggled.emit())
-	hb.add_child(_btn_camp)
-
-	_btn_stop_rest = UITheme.make_button("结束休养", Vector2(78.0, 30.0), 12)
-	_btn_stop_rest.visible = false
-	_btn_stop_rest.add_theme_color_override("font_color", UITheme.GOLD)
-	_btn_stop_rest.pressed.connect(func() -> void: stop_rest_requested.emit())
-	hb.add_child(_btn_stop_rest)
-
-	hb.add_child(VSeparator.new())
-
-	_lbl_gold = UITheme.make_label("金", 15, UITheme.GOLD)
-	hb.add_child(_lbl_gold)
-
-	_lbl_food = UITheme.make_label("军粮", 14, UITheme.TEXT_MAIN)
-	hb.add_child(_lbl_food)
-
-	_lbl_weight = UITheme.make_label("重35/340", 12, UITheme.TEXT_DIM)
-	hb.add_child(_lbl_weight)
-
-	_lbl_morale = UITheme.make_label("士气", 14, UITheme.TEXT_MAIN)
-	hb.add_child(_lbl_morale)
-
-	_lbl_party = UITheme.make_label("兵力", 14, UITheme.TEXT_MAIN)
-	hb.add_child(_lbl_party)
-
-	_lbl_payroll = UITheme.make_label("发饷", 12, UITheme.TEXT_DIM)
-	hb.add_child(_lbl_payroll)
-
-	_lbl_standing = UITheme.make_label("自由佣兵团", 13, UITheme.GOLD)
-	hb.add_child(_lbl_standing)
-	for stat_lbl in [_lbl_gold, _lbl_food, _lbl_weight, _lbl_morale, _lbl_party, _lbl_payroll, _lbl_standing]:
-		(stat_lbl as Label).mouse_filter = Control.MOUSE_FILTER_PASS
-
-
-func _build_controls_hint_and_bounty() -> void:
-	var hint_panel: PanelContainer = PanelContainer.new()
-	_hint_panel = hint_panel
-	hint_panel.anchor_left = 0.0
-	hint_panel.anchor_top = 0.0
-	hint_panel.offset_left = 14.0
-	hint_panel.offset_top = 74.0
-	hint_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.11, 0.10, 0.09, 0.80), UITheme.BORDER_MUTED, 1, 4, 8.0, 5.0))
-	hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(hint_panel)
-
-	var hlbl: Label = UITheme.make_label(
-		"右键：行军 / 进城 / 交谈 / 追击 / 助战  |  Alt+左键：百科  |  Alt+右键：交涉  |  Ctrl+右键：强攻  |  滚轮：缩放  |  WASD：平移  |  Space：扎营  |  F：回中  |  N：百科  |  H：提示",
-		11, UITheme.TEXT_DIM
-	)
-	hlbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hint_panel.add_child(hlbl)
+	_build_siege_panel(_top_left_stack)
 
 	_bounty_panel = PanelContainer.new()
-	_bounty_panel.anchor_left = 1.0
-	_bounty_panel.anchor_right = 1.0
-	_bounty_panel.anchor_top = 0.0
-	_bounty_panel.offset_left = -360.0
-	_bounty_panel.offset_right = -14.0
-	_bounty_panel.offset_top = 74.0
+	_bounty_panel.name = "BountyBadgePanel"
+	_bounty_panel.custom_minimum_size = Vector2(364.0, 0.0)
 	_bounty_panel.visible = false
-	_bounty_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_PANEL, UITheme.GOLD, 1, 5, 10.0, 6.0))
+	_bounty_panel.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.085, 0.072, 0.058, 0.90), UITheme.GOLD, 10.0, 6.0))
 	_bounty_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_root.add_child(_bounty_panel)
+	_top_left_stack.add_child(_bounty_panel)
 
 	var bounty_hb: HBoxContainer = HBoxContainer.new()
 	bounty_hb.add_theme_constant_override("separation", 8)
 	bounty_hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	_bounty_panel.add_child(bounty_hb)
+
+	bounty_hb.add_child(UIIcon.create("journal", 14.0, UITheme.GOLD))
 
 	_lbl_bounty = UITheme.make_label("", 12, UITheme.TEXT_MAIN)
 	_lbl_bounty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -911,7 +942,7 @@ func _build_controls_hint_and_bounty() -> void:
 	_lbl_bounty.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bounty_hb.add_child(_lbl_bounty)
 
-	_btn_bounty_abandon = UITheme.make_button("放弃", Vector2(46.0, 26.0), 11)
+	_btn_bounty_abandon = UITheme.make_button("放弃", Vector2(46.0, 24.0), 11)
 	_btn_bounty_abandon.tooltip_text = "双击放弃当前城镇悬赏（可重新接取其他城镇任务）"
 	_btn_bounty_abandon.add_theme_color_override("font_color", Color(0.94, 0.64, 0.56))
 	_btn_bounty_abandon.pressed.connect(func() -> void:
@@ -925,6 +956,141 @@ func _build_controls_hint_and_bounty() -> void:
 	bounty_hb.add_child(_btn_bounty_abandon)
 
 
+func _build_top_right_system_and_minimap() -> void:
+	# 1. Slim Top-Right System Capsule
+	var sys_capsule: PanelContainer = PanelContainer.new()
+	sys_capsule.name = "TopRightSystemBar"
+	sys_capsule.anchor_left = 1.0
+	sys_capsule.anchor_right = 1.0
+	sys_capsule.anchor_top = 0.0
+	sys_capsule.anchor_bottom = 0.0
+	sys_capsule.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	sys_capsule.offset_top = 10.0
+	sys_capsule.offset_right = -14.0
+	sys_capsule.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.08, 0.068, 0.055, 0.86), UITheme.BORDER_MUTED, 6.0, 3.0))
+	_root.add_child(sys_capsule)
+
+	var sys_hb: HBoxContainer = HBoxContainer.new()
+	sys_hb.add_theme_constant_override("separation", 4)
+	sys_capsule.add_child(sys_hb)
+
+	var btn_focus: Button = UITheme.make_icon_button("focus", "回中 F", Vector2(68.0, 26.0), 11, 13.0, UITheme.GOLD)
+	btn_focus.tooltip_text = "视角回到战团所在位置 (F)"
+	btn_focus.pressed.connect(func() -> void: focus_player_requested.emit())
+	sys_hb.add_child(btn_focus)
+
+	var btn_save: Button = UITheme.make_icon_button("save", "保存 F5", Vector2(72.0, 26.0), 11, 13.0, UITheme.GOLD)
+	btn_save.tooltip_text = "手动保存当前战役进度 (F5)"
+	btn_save.pressed.connect(func() -> void: save_requested.emit())
+	sys_hb.add_child(btn_save)
+
+	_btn_tutorial = UITheme.make_icon_button("tutorial", "教程", Vector2(56.0, 26.0), 11, 13.0, UITheme.GOLD)
+	_btn_tutorial.tooltip_text = "开启或关闭大世界战役新手实操指引"
+	_btn_tutorial.pressed.connect(func() -> void: tutorial_toggle_requested.emit())
+	sys_hb.add_child(_btn_tutorial)
+
+	var btn_help: Button = UITheme.make_icon_button("help", "帮助 H", Vector2(68.0, 26.0), 11, 13.0, UITheme.GOLD)
+	btn_help.tooltip_text = "展开或隐藏操作快捷键速查卡 (H)"
+	btn_help.pressed.connect(toggle_controls_hint)
+	sys_hb.add_child(btn_help)
+
+	var btn_menu: Button = UITheme.make_icon_button("menu", "菜单", Vector2(56.0, 26.0), 11, 13.0, UITheme.TEXT_DIM)
+	btn_menu.tooltip_text = "自动存档并返回主菜单"
+	btn_menu.pressed.connect(func() -> void: main_menu_requested.emit())
+	sys_hb.add_child(btn_menu)
+
+	# 2. Collapsible Strategic Minimap directly below System Capsule
+	_minimap_panel = PanelContainer.new()
+	_minimap_panel.name = "CampaignMinimapPanel"
+	_minimap_panel.anchor_left = 1.0
+	_minimap_panel.anchor_right = 1.0
+	_minimap_panel.anchor_top = 0.0
+	_minimap_panel.anchor_bottom = 0.0
+	_minimap_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_minimap_panel.offset_top = 48.0
+	_minimap_panel.offset_right = -14.0
+	_minimap_panel.add_theme_stylebox_override("panel", UITheme.make_drawer_style(Color(0.08, 0.068, 0.055, 0.88), UITheme.GOLD, 6.0, 5.0))
+	_root.add_child(_minimap_panel)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
+	_minimap_panel.add_child(vb)
+
+	var head: HBoxContainer = HBoxContainer.new()
+	head.add_theme_constant_override("separation", 5)
+	head.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(head)
+
+	head.add_child(UIIcon.create("map", 13.0, UITheme.GOLD))
+
+	var mlbl: Label = UITheme.make_label("六国战略沙盘", 11, UITheme.GOLD)
+	mlbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mlbl.tooltip_text = "点击沙盘快速跳转视角"
+	head.add_child(mlbl)
+
+	_btn_minimap_toggle = UITheme.make_button("−", Vector2(22.0, 20.0), 12)
+	_btn_minimap_toggle.tooltip_text = "折叠 / 展开战略沙盘小地图"
+	_btn_minimap_toggle.pressed.connect(_toggle_minimap_collapse)
+	head.add_child(_btn_minimap_toggle)
+
+	_minimap = CampaignMinimapWidget.new()
+	_minimap.custom_minimum_size = Vector2(236.0, 162.0)
+	_minimap.clicked_world.connect(func(xz: Vector2) -> void: minimap_clicked.emit(xz))
+	vb.add_child(_minimap)
+
+
+func _toggle_minimap_collapse() -> void:
+	_minimap_collapsed = not _minimap_collapsed
+	if _minimap != null:
+		_minimap.visible = not _minimap_collapsed
+	if _btn_minimap_toggle != null:
+		_btn_minimap_toggle.text = "+" if _minimap_collapsed else "−"
+	if _minimap_panel != null:
+		_minimap_panel.reset_size()
+		_minimap_panel.call_deferred("reset_size")
+	call_deferred("sync_tutorial_overlay")
+
+
+func _build_controls_hint_card() -> void:
+	_hint_wrap = CenterContainer.new()
+	_hint_wrap.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_hint_wrap.offset_top = 62.0
+	_hint_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_hint_wrap)
+
+	_hint_panel = PanelContainer.new()
+	_hint_panel.name = "ControlsHintPanel"
+	_hint_panel.visible = false # Hidden by default; H or Help button toggles
+	_hint_panel.custom_minimum_size = Vector2(460.0, 0.0)
+	_hint_panel.add_theme_stylebox_override("panel", UITheme.make_drawer_style(Color(0.075, 0.064, 0.052, 0.94), UITheme.GOLD, 14.0, 10.0))
+	_hint_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_hint_wrap.add_child(_hint_panel)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 5)
+	_hint_panel.add_child(vb)
+
+	var head: HBoxContainer = HBoxContainer.new()
+	vb.add_child(head)
+	var title: Label = UITheme.make_label("大世界沙盘操作速查", 13, UITheme.GOLD)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	var btn_x: Button = UITheme.make_button("×", Vector2(22.0, 22.0), 12)
+	btn_x.pressed.connect(toggle_controls_hint)
+	head.add_child(btn_x)
+
+	var body: Label = UITheme.make_label(
+		"· 右键：行军 / 进城 / 领主交谈 / 追击敌军 / 驰援助战\n"
+		+ "· 左键短按：停止行军   · 左键拖拽或 Q/E：360°旋转   · WASD / 滚轮：平移缩放\n"
+		+ "· Alt+左键：查阅百科   · Alt+右键：与领主交涉   · Ctrl+右键：强攻中立方\n"
+		+ "· Space（长按）：扎营休整   · C / P / K / J / N：角色 / 部队 / 王国 / 任务 / 百科\n"
+		+ "· F：视角回中   · F5：快速存档   · Esc：暂停或关闭界面   · H：收起本速查卡",
+		11, UITheme.TEXT_MAIN
+	)
+	body.add_theme_constant_override("line_spacing", 3)
+	vb.add_child(body)
+
+
 func _build_callout_banner() -> void:
 	var callout_layer: CanvasLayer = CanvasLayer.new()
 	callout_layer.name = "CampaignCalloutLayer"
@@ -933,13 +1099,13 @@ func _build_callout_banner() -> void:
 
 	_callout_wrap = CenterContainer.new()
 	_callout_wrap.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_callout_wrap.offset_top = 74.0
+	_callout_wrap.offset_top = 14.0
 	_callout_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	callout_layer.add_child(_callout_wrap)
 
 	_callout_panel = PanelContainer.new()
 	_callout_panel.visible = false
-	_callout_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 2, 5, 16.0, 7.0))
+	_callout_panel.add_theme_stylebox_override("panel", UITheme.make_drawer_style(Color(0.08, 0.068, 0.055, 0.94), UITheme.GOLD, 16.0, 7.0))
 	_callout_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_callout_panel.tooltip_text = "点击或按 Esc 关闭"
 	_callout_panel.gui_input.connect(func(ev: InputEvent) -> void:
@@ -949,51 +1115,58 @@ func _build_callout_banner() -> void:
 	)
 	_callout_wrap.add_child(_callout_panel)
 
-	_lbl_callout = UITheme.make_label("", 15, UITheme.GOLD)
+	_lbl_callout = UITheme.make_label("", 14, UITheme.GOLD)
 	_lbl_callout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_callout_panel.add_child(_lbl_callout)
 
 
-func _build_bottom_dock() -> void:
-	var dock_vb: VBoxContainer = VBoxContainer.new()
-	dock_vb.anchor_left = 0.0
-	dock_vb.anchor_top = 1.0
-	dock_vb.anchor_bottom = 1.0
-	dock_vb.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	dock_vb.offset_left = 14.0
-	dock_vb.offset_right = 784.0
-	dock_vb.offset_top = -174.0
-	dock_vb.offset_bottom = -14.0
-	dock_vb.alignment = BoxContainer.ALIGNMENT_END
-	dock_vb.add_theme_constant_override("separation", 6)
-	dock_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(dock_vb)
+func _build_bottom_left_wing_and_log() -> void:
+	# 1. Sleek Borderless Event Feed sitting cleanly above the Bottom-Left Wing
+	_log_style_collapsed = StyleBoxFlat.new()
+	_log_style_collapsed.bg_color = Color(0.05, 0.042, 0.034, 0.44)
+	_log_style_collapsed.set_border_width_all(0)
+	_log_style_collapsed.border_width_left = 2
+	_log_style_collapsed.border_color = Color(0.80, 0.64, 0.36, 0.48)
+	_log_style_collapsed.set_corner_radius_all(3)
+	_log_style_collapsed.content_margin_left = 10.0
+	_log_style_collapsed.content_margin_right = 8.0
+	_log_style_collapsed.content_margin_top = 5.0
+	_log_style_collapsed.content_margin_bottom = 5.0
 
-	# Event log panel (grows upward with bounded scroll when expanded so action buttons stay anchored)
-	var log_panel: PanelContainer = PanelContainer.new()
-	_log_panel = log_panel
-	log_panel.custom_minimum_size = Vector2(540.0, 0.0)
-	log_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	log_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.10, 0.09, 0.08, 0.84), UITheme.BORDER_MUTED, 1, 4, 8.0, 6.0))
-	log_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	log_panel.tooltip_text = "点击展开 / 收起战报日志"
-	log_panel.gui_input.connect(func(ev: InputEvent) -> void:
+	_log_style_expanded = UITheme.make_drawer_style(Color(0.075, 0.064, 0.052, 0.92), UITheme.GOLD, 10.0, 8.0)
+
+	_log_panel = PanelContainer.new()
+	_log_panel.name = "EventLogPanel"
+	_log_panel.anchor_left = 0.0
+	_log_panel.anchor_top = 1.0
+	_log_panel.anchor_bottom = 1.0
+	_log_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_log_panel.offset_left = 14.0
+	_log_panel.offset_bottom = -60.0
+	_log_panel.custom_minimum_size = Vector2(432.0, 0.0)
+	_log_panel.add_theme_stylebox_override("panel", _log_style_collapsed)
+	_log_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_log_panel.tooltip_text = "点击展开 / 收起战报日志"
+	_log_panel.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 			_log_expanded = not _log_expanded
+			_log_panel.add_theme_stylebox_override("panel", _log_style_expanded if _log_expanded else _log_style_collapsed)
 			if _log_scroll != null:
-				_log_scroll.custom_minimum_size = Vector2(524.0, 176.0 if _log_expanded else 0.0)
+				_log_scroll.custom_minimum_size = Vector2(412.0, 184.0 if _log_expanded else 0.0)
 				_log_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if _log_expanded else ScrollContainer.SCROLL_MODE_DISABLED
 			if _last_campaign != null:
 				_refresh_event_log(_last_campaign)
+			_log_panel.reset_size()
+			_log_panel.call_deferred("reset_size")
 	)
-	dock_vb.add_child(log_panel)
+	_root.add_child(_log_panel)
 
 	_log_scroll = ScrollContainer.new()
 	_log_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_log_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_log_scroll.custom_minimum_size = Vector2(524.0, 0.0)
+	_log_scroll.custom_minimum_size = Vector2(412.0, 0.0)
 	_log_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
-	log_panel.add_child(_log_scroll)
+	_log_panel.add_child(_log_scroll)
 
 	_event_vbox = VBoxContainer.new()
 	_event_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1001,81 +1174,278 @@ func _build_bottom_dock() -> void:
 	_event_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_log_scroll.add_child(_event_vbox)
 
-	# Action buttons row
+	# 2. Bottom-Left Wing: 5 Core Gameplay Buttons (Character, Party, Kingdom, Journal, Encyclopedia)
+	var left_wing: PanelContainer = PanelContainer.new()
+	left_wing.name = "BottomLeftWing"
+	left_wing.anchor_left = 0.0
+	left_wing.anchor_top = 1.0
+	left_wing.anchor_bottom = 1.0
+	left_wing.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	left_wing.offset_left = 14.0
+	left_wing.offset_bottom = -6.0
+	left_wing.add_theme_stylebox_override("panel", UITheme.make_hud_wing_style(Color(0.085, 0.072, 0.058, 0.88), UITheme.GOLD, 10.0, 6.0))
+	_root.add_child(left_wing)
+
 	var btn_hb: HBoxContainer = HBoxContainer.new()
 	btn_hb.name = "CampaignActions"
-	btn_hb.add_theme_constant_override("separation", 6)
-	dock_vb.add_child(btn_hb)
+	btn_hb.add_theme_constant_override("separation", 5)
+	left_wing.add_child(btn_hb)
 
-	_btn_party = UITheme.make_button("部队 (P)", Vector2(102.0, 38.0), 13)
-	_btn_party.pressed.connect(func() -> void: party_modal_requested.emit())
-	btn_hb.add_child(_btn_party)
-
-	_btn_character = UITheme.make_button("角色 (C)", Vector2(90.0, 38.0), 13)
+	_btn_character = UITheme.make_icon_button("character", "角色 C", Vector2(82.0, 34.0), 12, 14.0, UITheme.GOLD)
+	_btn_character.tooltip_text = "查看主帅与随行英雄的属性、技能加点与装备 (C)"
 	_btn_character.pressed.connect(func() -> void: character_modal_requested.emit(""))
 	btn_hb.add_child(_btn_character)
+	_char_notif_dot = _attach_notif_dot(_btn_character, Color(0.96, 0.79, 0.30, 1.0))
 
-	var btn_kingdom: Button = UITheme.make_button("王国 (K)", Vector2(76.0, 38.0), 13)
-	btn_kingdom.tooltip_text = "六国战局、你的身份（雇佣兵/封臣）、俘虏的领主"
+	_btn_party = UITheme.make_icon_button("party", "部队 P", Vector2(82.0, 34.0), 12, 14.0, UITheme.GOLD)
+	_btn_party.tooltip_text = "管理战团兵种进阶、伤兵、俘虏、行囊与旗帜色 (P)"
+	_btn_party.pressed.connect(func() -> void: party_modal_requested.emit())
+	btn_hb.add_child(_btn_party)
+	_party_notif_dot = _attach_notif_dot(_btn_party, Color(0.32, 0.90, 0.48, 1.0))
+
+	var btn_kingdom: Button = UITheme.make_icon_button("kingdom", "王国 K", Vector2(82.0, 34.0), 12, 14.0, UITheme.GOLD)
+	btn_kingdom.tooltip_text = "六国战局、你的身份（雇佣兵/封臣）、军团与俘虏领主 (K)"
 	btn_kingdom.pressed.connect(func() -> void: kingdom_modal_requested.emit(CampaignKingdomModal.TAB_REALM))
 	btn_hb.add_child(btn_kingdom)
 
-	var btn_journal: Button = UITheme.make_button("任务 (J)", Vector2(76.0, 38.0), 13)
-	btn_journal.tooltip_text = "主线「空冕：护冕之路」与进行中的委托"
+	var btn_journal: Button = UITheme.make_icon_button("journal", "任务 J", Vector2(82.0, 34.0), 12, 14.0, UITheme.GOLD)
+	btn_journal.tooltip_text = "主线「空冕：护冕之路」与进行中的委托 (J)"
 	btn_journal.pressed.connect(func() -> void: kingdom_modal_requested.emit(CampaignKingdomModal.TAB_JOURNAL))
 	btn_hb.add_child(btn_journal)
 
-	var btn_encyclopedia: Button = UITheme.make_button("百科 (N)", Vector2(86.0, 38.0), 13)
+	var btn_encyclopedia: Button = UITheme.make_icon_button("encyclopedia", "百科 N", Vector2(82.0, 34.0), 12, 14.0, UITheme.GOLD)
 	btn_encyclopedia.name = "EncyclopediaButton"
-	btn_encyclopedia.tooltip_text = "查阅人物、王国、兵种与战役史料"
+	btn_encyclopedia.tooltip_text = "查阅人物、王国、兵种树与战役史料 (N)"
 	btn_encyclopedia.pressed.connect(func() -> void: encyclopedia_requested.emit(""))
 	btn_hb.add_child(btn_encyclopedia)
 
-	var btn_focus: Button = UITheme.make_button("回中 (F)", Vector2(78.0, 38.0), 12)
-	btn_focus.pressed.connect(func() -> void: focus_player_requested.emit())
-	btn_hb.add_child(btn_focus)
 
-	var btn_save: Button = UITheme.make_button("保存 (F5)", Vector2(88.0, 38.0), 12)
-	btn_save.pressed.connect(func() -> void: save_requested.emit())
-	btn_hb.add_child(btn_save)
-
-	_btn_tutorial = UITheme.make_button("教程", Vector2(62.0, 38.0), 12)
-	_btn_tutorial.tooltip_text = "开启或关闭大世界战役新手实操指引"
-	_btn_tutorial.pressed.connect(func() -> void: tutorial_toggle_requested.emit())
-	btn_hb.add_child(_btn_tutorial)
-
-	var btn_menu: Button = UITheme.make_button("菜单", Vector2(58.0, 38.0), 12)
-	btn_menu.tooltip_text = "返回主菜单"
-	btn_menu.pressed.connect(func() -> void: main_menu_requested.emit())
-	btn_hb.add_child(btn_menu)
+func _attach_notif_dot(parent_btn: Control, col: Color) -> _NotifDot:
+	var dot: _NotifDot = _NotifDot.new()
+	dot.dot_color = col
+	dot.anchor_left = 1.0
+	dot.anchor_right = 1.0
+	dot.anchor_top = 0.0
+	dot.anchor_bottom = 0.0
+	dot.offset_left = -10.0
+	dot.offset_right = 0.0
+	dot.offset_top = 0.0
+	dot.offset_bottom = 10.0
+	dot.visible = false
+	parent_btn.add_child(dot)
+	return dot
 
 
-func _build_minimap_panel() -> void:
-	var panel: PanelContainer = PanelContainer.new()
-	panel.name = "CampaignMinimapPanel"
-	panel.anchor_left = 1.0
-	panel.anchor_right = 1.0
-	panel.anchor_top = 1.0
-	panel.anchor_bottom = 1.0
-	panel.offset_left = -268.0
-	panel.offset_right = -14.0
-	panel.offset_top = -208.0
-	panel.offset_bottom = -14.0
-	panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 2, 5, 6.0, 6.0))
-	_root.add_child(panel)
+func _build_bottom_center_time_dial() -> void:
+	# Floating "Stop Resting" pill directly above the time dial (only visible while resting in town)
+	var rest_wrap: CenterContainer = CenterContainer.new()
+	rest_wrap.anchor_left = 0.5
+	rest_wrap.anchor_right = 0.5
+	rest_wrap.anchor_top = 1.0
+	rest_wrap.anchor_bottom = 1.0
+	rest_wrap.offset_left = -110.0
+	rest_wrap.offset_right = 110.0
+	rest_wrap.offset_top = -126.0
+	rest_wrap.offset_bottom = -94.0
+	rest_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(rest_wrap)
 
-	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 4)
-	panel.add_child(vb)
+	_btn_stop_rest = UITheme.make_button("结束城中休养 · 立即启程", Vector2(180.0, 28.0), 12)
+	_btn_stop_rest.visible = false
+	_btn_stop_rest.add_theme_color_override("font_color", UITheme.GOLD)
+	UITheme.apply_button_plaque(_btn_stop_rest, Color(1.16, 0.98, 0.72, 0.98), UITheme.GOLD, 10.0, 4.0)
+	_btn_stop_rest.pressed.connect(func() -> void: stop_rest_requested.emit())
+	rest_wrap.add_child(_btn_stop_rest)
 
-	var mlbl: Label = UITheme.make_label("六国战略沙盘（点击跳转视角）", 11, UITheme.GOLD)
-	mlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vb.add_child(mlbl)
+	# Bannerlord-style Arched Bottom-Center Day/Night Time Dial
+	_time_dial = _TimeDialWidget.new()
+	_time_dial.name = "CampaignTimeDial"
+	_time_dial.anchor_left = 0.5
+	_time_dial.anchor_right = 0.5
+	_time_dial.anchor_top = 1.0
+	_time_dial.anchor_bottom = 1.0
+	_time_dial.offset_left = -132.0
+	_time_dial.offset_right = 132.0
+	_time_dial.offset_top = -90.0
+	_time_dial.offset_bottom = -4.0
+	_time_dial.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(_time_dial)
 
-	_minimap = CampaignMinimapWidget.new()
-	_minimap.custom_minimum_size = Vector2(236.0, 162.0)
-	_minimap.clicked_world.connect(func(xz: Vector2) -> void: minimap_clicked.emit(xz))
-	vb.add_child(_minimap)
+	var dial_vb: VBoxContainer = VBoxContainer.new()
+	dial_vb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dial_vb.offset_left = 10.0
+	dial_vb.offset_right = -10.0
+	dial_vb.offset_top = 34.0
+	dial_vb.offset_bottom = -5.0
+	dial_vb.alignment = BoxContainer.ALIGNMENT_END
+	dial_vb.add_theme_constant_override("separation", 3)
+	dial_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_time_dial.add_child(dial_vb)
+
+	var info_hb: HBoxContainer = HBoxContainer.new()
+	info_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	info_hb.add_theme_constant_override("separation", 6)
+	info_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dial_vb.add_child(info_hb)
+
+	_lbl_time = UITheme.make_label("第 1 天 · 清晨 08:00", 12, UITheme.GOLD)
+	_lbl_time.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_hb.add_child(_lbl_time)
+
+	_lbl_status = UITheme.make_label("原地静止", 11, UITheme.TEXT_DIM)
+	_lbl_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_hb.add_child(_lbl_status)
+
+	var ctrl_hb: HBoxContainer = HBoxContainer.new()
+	ctrl_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	ctrl_hb.add_theme_constant_override("separation", 6)
+	dial_vb.add_child(ctrl_hb)
+
+	_btn_pause = UITheme.make_icon_button("pause", "", Vector2(38.0, 24.0), 11, 12.0, UITheme.GOLD)
+	_btn_pause.tooltip_text = "暂停 / 继续时间 (Esc)"
+	_btn_pause.pressed.connect(func() -> void: pause_toggled.emit())
+	ctrl_hb.add_child(_btn_pause)
+
+	_btn_speed = UITheme.make_icon_button("fast", "1x", Vector2(54.0, 24.0), 11, 12.0, UITheme.TEXT_DIM)
+	_btn_speed.tooltip_text = "切换大地图时间流速 (1x / 2.5x)"
+	_btn_speed.pressed.connect(func() -> void: speed_toggled.emit())
+	ctrl_hb.add_child(_btn_speed)
+
+	_btn_camp = UITheme.make_icon_button("camp", "扎营", Vector2(70.0, 24.0), 11, 13.0, UITheme.GOLD)
+	_btn_camp.tooltip_text = "原地扎营休整并恢复伤兵（也可长按 Space）"
+	_btn_camp.pressed.connect(func() -> void: camp_toggled.emit())
+	ctrl_hb.add_child(_btn_camp)
+
+
+func _make_stat_chip(icon_id: String, init_text: String, font_size: int, color: Color, icon_tint: Color) -> Array:
+	var hb: HBoxContainer = HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 4)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.mouse_filter = Control.MOUSE_FILTER_PASS
+	var ic: UIIcon = UIIcon.create(icon_id, 14.0, icon_tint)
+	hb.add_child(ic)
+	var lbl: Label = UITheme.make_label(init_text, font_size, color)
+	lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+	hb.add_child(lbl)
+	return [hb, lbl]
+
+
+func _build_bottom_right_wing_and_drawer() -> void:
+	# 1. Expandable Logistics Drawer floating directly above Bottom-Right Wing
+	_logistics_drawer = PanelContainer.new()
+	_logistics_drawer.name = "LogisticsDrawer"
+	_logistics_drawer.anchor_left = 1.0
+	_logistics_drawer.anchor_right = 1.0
+	_logistics_drawer.anchor_top = 1.0
+	_logistics_drawer.anchor_bottom = 1.0
+	_logistics_drawer.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_logistics_drawer.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_logistics_drawer.offset_right = -14.0
+	_logistics_drawer.offset_bottom = -60.0
+	_logistics_drawer.custom_minimum_size = Vector2(310.0, 0.0)
+	_logistics_drawer.visible = false
+	_logistics_drawer.add_theme_stylebox_override("panel", UITheme.make_drawer_style(Color(0.075, 0.064, 0.052, 0.94), UITheme.GOLD, 12.0, 9.0))
+	_root.add_child(_logistics_drawer)
+
+	var d_vb: VBoxContainer = VBoxContainer.new()
+	d_vb.add_theme_constant_override("separation", 6)
+	_logistics_drawer.add_child(d_vb)
+
+	var d_head: Label = UITheme.make_label("后勤与战团明细", 12, UITheme.GOLD)
+	d_vb.add_child(d_head)
+
+	var pay_row: HBoxContainer = HBoxContainer.new()
+	pay_row.add_theme_constant_override("separation", 6)
+	pay_row.add_child(UIIcon.create("gold", 13.0, UITheme.GOLD))
+	_lbl_payroll = UITheme.make_label("发饷 7 天后 · 0 金", 12, UITheme.TEXT_MAIN)
+	_lbl_payroll.mouse_filter = Control.MOUSE_FILTER_PASS
+	pay_row.add_child(_lbl_payroll)
+	d_vb.add_child(pay_row)
+
+	var weight_row: HBoxContainer = HBoxContainer.new()
+	weight_row.add_theme_constant_override("separation", 6)
+	weight_row.add_child(UIIcon.create("weight", 13.0, UITheme.GOLD))
+	_lbl_weight = UITheme.make_label("负重 0 / 340", 12, UITheme.TEXT_MAIN)
+	_lbl_weight.mouse_filter = Control.MOUSE_FILTER_PASS
+	weight_row.add_child(_lbl_weight)
+	d_vb.add_child(weight_row)
+
+	var troop_row: HBoxContainer = HBoxContainer.new()
+	troop_row.add_theme_constant_override("separation", 6)
+	troop_row.add_child(UIIcon.create("troops", 13.0, UITheme.TEXT_DIM))
+	_lbl_drawer_troops = UITheme.make_label("伤兵 0 · 俘虏 0/10 · 英雄 1", 11, UITheme.TEXT_DIM)
+	_lbl_drawer_troops.mouse_filter = Control.MOUSE_FILTER_PASS
+	troop_row.add_child(_lbl_drawer_troops)
+	d_vb.add_child(troop_row)
+
+	var spd_row: HBoxContainer = HBoxContainer.new()
+	spd_row.add_theme_constant_override("separation", 6)
+	spd_row.add_child(UIIcon.create("morale", 13.0, UITheme.TEXT_DIM))
+	_lbl_drawer_speed = UITheme.make_label("行军速度 5.0 · 声望 0", 11, UITheme.TEXT_DIM)
+	_lbl_drawer_speed.mouse_filter = Control.MOUSE_FILTER_PASS
+	spd_row.add_child(_lbl_drawer_speed)
+	d_vb.add_child(spd_row)
+
+	var realm_row: HBoxContainer = HBoxContainer.new()
+	realm_row.add_theme_constant_override("separation", 6)
+	realm_row.add_child(UIIcon.create("crown", 13.0, UITheme.GOLD))
+	_lbl_drawer_realm = UITheme.make_label("自由佣兵 · 声望达标可受雇各国", 11, UITheme.GOLD)
+	_lbl_drawer_realm.mouse_filter = Control.MOUSE_FILTER_PASS
+	realm_row.add_child(_lbl_drawer_realm)
+	d_vb.add_child(realm_row)
+
+	# 2. Bottom-Right Wing: Compact Primary Resource Bar + Drawer Toggle
+	var right_wing: PanelContainer = PanelContainer.new()
+	right_wing.name = "BottomRightWing"
+	right_wing.anchor_left = 1.0
+	right_wing.anchor_right = 1.0
+	right_wing.anchor_top = 1.0
+	right_wing.anchor_bottom = 1.0
+	right_wing.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	right_wing.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	right_wing.offset_right = -14.0
+	right_wing.offset_bottom = -6.0
+	right_wing.add_theme_stylebox_override("panel", UITheme.make_hud_wing_style(Color(0.085, 0.072, 0.058, 0.88), UITheme.GOLD, 12.0, 6.0))
+	_root.add_child(right_wing)
+
+	var r_hb: HBoxContainer = HBoxContainer.new()
+	r_hb.add_theme_constant_override("separation", 10)
+	r_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	right_wing.add_child(r_hb)
+
+	var gold_chip: Array = _make_stat_chip("gold", "650", 13, UITheme.GOLD, UITheme.GOLD)
+	_lbl_gold = gold_chip[1] as Label
+	r_hb.add_child(gold_chip[0] as Control)
+
+	var food_chip: Array = _make_stat_chip("food", "14天", 13, UITheme.TEXT_MAIN, Color(0.84, 0.72, 0.42))
+	_lbl_food = food_chip[1] as Label
+	r_hb.add_child(food_chip[0] as Control)
+
+	var party_chip: Array = _make_stat_chip("troops", "20/40", 13, UITheme.TEXT_MAIN, Color(0.80, 0.78, 0.72))
+	_lbl_party = party_chip[1] as Label
+	r_hb.add_child(party_chip[0] as Control)
+
+	var morale_chip: Array = _make_stat_chip("morale", "75", 13, UITheme.TEXT_MAIN, Color(0.86, 0.66, 0.36))
+	_lbl_morale = morale_chip[1] as Label
+	r_hb.add_child(morale_chip[0] as Control)
+
+	var standing_chip: Array = _make_stat_chip("crown", "自由佣兵", 12, UITheme.GOLD, UITheme.GOLD)
+	_lbl_standing = standing_chip[1] as Label
+	r_hb.add_child(standing_chip[0] as Control)
+
+	_btn_drawer_toggle = UITheme.make_icon_button("chevron_up", "", Vector2(28.0, 32.0), 11, 13.0, UITheme.GOLD)
+	_btn_drawer_toggle.tooltip_text = "展开 / 收起后勤抽屉（发饷、负重、伤兵、俘虏、行军速度）"
+	_btn_drawer_toggle.pressed.connect(_toggle_logistics_drawer)
+	r_hb.add_child(_btn_drawer_toggle)
+	_drawer_alert_dot = _attach_notif_dot(_btn_drawer_toggle, Color(0.96, 0.34, 0.28, 1.0))
+
+
+func _toggle_logistics_drawer() -> void:
+	_drawer_open = not _drawer_open
+	if _logistics_drawer != null:
+		_logistics_drawer.visible = _drawer_open
+		_logistics_drawer.reset_size()
+	UITheme.set_icon_button_state(_btn_drawer_toggle, "", "chevron_down" if _drawer_open else "chevron_up")
 
 
 func _build_debrief_modal() -> void:
@@ -1381,27 +1751,190 @@ func _refresh_standing_label(campaign: CampaignWorld) -> void:
 	if _lbl_standing == null:
 		return
 	var dip: CampaignDiplomacy = campaign.diplomacy
-	var label: String = dip.get_status_label_zh(campaign.registry)
+	var short_label: String = dip.get_status_label_zh(campaign.registry)
+	if dip.player_status == "free":
+		short_label = "自由佣兵"
+	var detail_parts: PackedStringArray = PackedStringArray()
 	var tip: PackedStringArray = PackedStringArray()
 	var at_war: bool = false
 	if dip.player_status == "free":
+		var merc_ren: int = int(dip.rank_cfg("mercenary").get("min_renown", 40))
+		var vas_ren: int = int(dip.rank_cfg("vassal").get("min_renown", 150))
+		var vas_rel: int = int(dip.rank_cfg("vassal").get("min_relation", 20))
+		detail_parts.append("自由佣兵 · 声望 %d（%d 可受雇）" % [campaign.player.renown, merc_ren])
 		tip.append("声望 %d：声望 %d 可受雇于交战王国，%d 且关系 %d 可宣誓成为封臣" % [
-			campaign.player.renown, int(dip.rank_cfg("mercenary").get("min_renown", 40)),
-			int(dip.rank_cfg("vassal").get("min_renown", 150)), int(dip.rank_cfg("vassal").get("min_relation", 20))])
+			campaign.player.renown, merc_ren, vas_ren, vas_rel])
 	else:
 		var enemies: PackedStringArray = PackedStringArray()
 		for e in dip.get_enemies(dip.player_liege):
 			enemies.append(String(campaign.registry.get_faction(e).get("name_zh", e)))
 		at_war = not enemies.is_empty()
 		if dip.player_status != "king":
-			label += " · 战功 %d" % dip.merit
-		label += " · 影响力 %d" % campaign.armies.influence
+			detail_parts.append("战功 %d" % dip.merit)
+		detail_parts.append("影响力 %d" % campaign.armies.influence)
 		var army: Dictionary = campaign.armies.get_player_army(campaign)
 		if not army.is_empty():
 			tip.append("军团：%d 支领主部队同行 · 每日消耗 %d 影响力" % [(army["member_party_ids"] as Array).size(), campaign.armies.daily_cost(campaign)])
 		tip.append("敌国：%s" % ("、".join(enemies) if at_war else "无（和平）"))
 	if not dip.captive_lords.is_empty():
-		label += " · 俘领主 %d" % dip.captive_lords.size()
+		detail_parts.append("俘领主 %d" % dip.captive_lords.size())
 	tip.append("按 K 查看王国局势与军团、J 查看任务日志")
-	_set_stat(_lbl_standing, label, "\n".join(tip))
+	_set_stat(_lbl_standing, short_label, "%s\n%s" % [" · ".join(detail_parts), "\n".join(tip)])
 	_lbl_standing.add_theme_color_override("font_color", Color(0.98, 0.62, 0.48) if at_war else UITheme.GOLD)
+	if _lbl_drawer_realm != null:
+		_set_stat(_lbl_drawer_realm, " · ".join(detail_parts), "\n".join(tip))
+		_lbl_drawer_realm.add_theme_color_override("font_color", Color(0.98, 0.62, 0.48) if at_war else UITheme.GOLD)
+
+
+class _NotifDot extends Control:
+	var dot_color: Color = Color(0.32, 0.90, 0.48, 1.0):
+		set(v):
+			if dot_color != v:
+				dot_color = v
+				queue_redraw()
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var c: Vector2 = size * 0.5
+		var r: float = minf(size.x, size.y) * 0.42
+		draw_circle(c, r + 1.3, Color(0.05, 0.04, 0.03, 0.95))
+		draw_circle(c, r, dot_color)
+
+
+class _TimeDialWidget extends Control:
+	## Bannerlord-inspired bottom-center forged-iron medallion with live day/night sky arc,
+	## glowing sun / silver crescent moon, and antique-gold double rim.
+	var hour_of_day: float = 8.0
+
+	func set_time_of_day(h: float) -> void:
+		var wrapped: float = fposmod(h, 24.0)
+		if absf(wrapped - hour_of_day) > 0.03:
+			hour_of_day = wrapped
+			queue_redraw()
+
+	func _sky_color_for_hour(h: float) -> Color:
+		var c_night: Color = Color(0.08, 0.11, 0.22, 0.96)
+		var c_dawn: Color = Color(0.58, 0.34, 0.24, 0.96)
+		var c_day: Color = Color(0.24, 0.44, 0.64, 0.96)
+		var c_dusk: Color = Color(0.54, 0.27, 0.22, 0.96)
+		if h < 4.5:
+			return c_night
+		if h < 7.0:
+			return c_night.lerp(c_dawn, (h - 4.5) / 2.5)
+		if h < 10.0:
+			return c_dawn.lerp(c_day, (h - 7.0) / 3.0)
+		if h < 16.0:
+			return c_day
+		if h < 18.5:
+			return c_day.lerp(c_dusk, (h - 16.0) / 2.5)
+		if h < 21.0:
+			return c_dusk.lerp(c_night, (h - 18.5) / 2.5)
+		return c_night
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 20.0 or h < 20.0:
+			return
+
+		var cx: float = w * 0.5
+		var arch_top: float = 4.0
+		var wing_y: float = 28.0
+		var chamfer_x: float = 18.0
+		var base_y: float = h - 1.0
+
+		# 1. Drop shadow behind medallion
+		var body_pts: PackedVector2Array = PackedVector2Array([
+			Vector2(0.0, base_y),
+			Vector2(0.0, wing_y + 6.0),
+			Vector2(chamfer_x, wing_y),
+			Vector2(cx - 64.0, wing_y),
+			Vector2(cx - 46.0, 12.0),
+			Vector2(cx - 22.0, arch_top),
+			Vector2(cx + 22.0, arch_top),
+			Vector2(cx + 46.0, 12.0),
+			Vector2(cx + 64.0, wing_y),
+			Vector2(w - chamfer_x, wing_y),
+			Vector2(w, wing_y + 6.0),
+			Vector2(w, base_y),
+		])
+		var shadow_pts: PackedVector2Array = PackedVector2Array()
+		for pt: Vector2 in body_pts:
+			shadow_pts.append(pt + Vector2(0.0, 3.0))
+		draw_colored_polygon(shadow_pts, Color(0.015, 0.01, 0.008, 0.55))
+
+		# 2. Dark forged-iron / oak medallion body
+		draw_colored_polygon(body_pts, Color(0.075, 0.064, 0.052, 0.94))
+
+		# 3. Live Day/Night Sky Window inside the upper arch
+		var sky_pts: PackedVector2Array = PackedVector2Array()
+		var arc_cx: float = cx
+		var arc_cy: float = 34.0
+		var rx: float = 52.0
+		var ry: float = 25.0
+		for i: int in range(19):
+			var t: float = float(i) / 18.0
+			var ang: float = lerpf(PI, 0.0, t)
+			sky_pts.append(Vector2(arc_cx + cos(ang) * rx, arc_cy - sin(ang) * ry))
+		var sky_col: Color = _sky_color_for_hour(hour_of_day)
+		draw_colored_polygon(sky_pts, sky_col)
+
+		# Subtle horizon glow strip along the bottom of the sky dome
+		var horizon_col: Color = sky_col.lightened(0.22)
+		horizon_col.a = 0.45
+		draw_line(Vector2(arc_cx - rx + 2.0, arc_cy - 1.0), Vector2(arc_cx + rx - 2.0, arc_cy - 1.0), horizon_col, 3.0, true)
+
+		# Night stars when dark
+		var is_day: bool = hour_of_day >= 6.0 and hour_of_day < 18.0
+		if not is_day or hour_of_day < 7.0 or hour_of_day > 17.5:
+			var star_alpha: float = 0.78 if not is_day else 0.30
+			var star_col: Color = Color(0.95, 0.94, 0.84, star_alpha)
+			var stars: Array[Vector2] = [
+				Vector2(-28.0, -11.0), Vector2(-12.0, -18.0), Vector2(6.0, -20.0),
+				Vector2(24.0, -13.0), Vector2(-36.0, -5.0), Vector2(34.0, -6.0),
+			]
+			for st: Vector2 in stars:
+				draw_circle(Vector2(arc_cx + st.x, arc_cy + st.y), 1.1, star_col)
+
+		# Moving glowing Sun (6h..18h) or silver Crescent Moon (18h..6h)
+		var orb_t: float = 0.0
+		if is_day:
+			orb_t = clampf((hour_of_day - 6.0) / 12.0, 0.0, 1.0)
+		else:
+			var night_h: float = (hour_of_day - 18.0) if hour_of_day >= 18.0 else (hour_of_day + 6.0)
+			orb_t = clampf(night_h / 12.0, 0.0, 1.0)
+		var orb_ang: float = lerpf(PI * 0.90, PI * 0.10, orb_t)
+		var orb_pos: Vector2 = Vector2(arc_cx + cos(orb_ang) * (rx * 0.76), arc_cy - sin(orb_ang) * (ry * 0.76))
+
+		if is_day:
+			draw_circle(orb_pos, 8.5, Color(1.0, 0.84, 0.42, 0.24))
+			draw_circle(orb_pos, 5.2, Color(1.0, 0.88, 0.46, 0.98))
+			draw_circle(orb_pos, 3.4, Color(1.0, 0.96, 0.76, 1.0))
+		else:
+			draw_circle(orb_pos, 7.5, Color(0.76, 0.84, 0.98, 0.20))
+			draw_circle(orb_pos, 4.6, Color(0.88, 0.92, 0.98, 0.96))
+			draw_circle(orb_pos + Vector2(2.2, -1.0), 3.7, sky_col)
+
+		# Sky dome gold arch rim
+		var arc_rim: PackedVector2Array = sky_pts.duplicate()
+		arc_rim.append(sky_pts[0])
+		draw_polyline(arc_rim, Color(0.05, 0.04, 0.03, 0.95), 3.0, true)
+		draw_polyline(arc_rim, UITheme.GOLD.darkened(0.08), 1.4, true)
+
+		# 4. Outer antique-gold double rim along top contour of medallion
+		var top_contour: PackedVector2Array = PackedVector2Array([
+			Vector2(0.0, wing_y + 6.0),
+			Vector2(chamfer_x, wing_y),
+			Vector2(cx - 64.0, wing_y),
+			Vector2(cx - 46.0, 12.0),
+			Vector2(cx - 22.0, arch_top),
+			Vector2(cx + 22.0, arch_top),
+			Vector2(cx + 46.0, 12.0),
+			Vector2(cx + 64.0, wing_y),
+			Vector2(w - chamfer_x, wing_y),
+			Vector2(w, wing_y + 6.0),
+		])
+		draw_polyline(top_contour, UITheme.GOLD, 2.2, true)
+		draw_line(Vector2(10.0, base_y), Vector2(w - 10.0, base_y), Color(0.42, 0.34, 0.22, 0.65), 1.2, true)
