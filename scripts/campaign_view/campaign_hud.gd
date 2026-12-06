@@ -74,9 +74,9 @@ var _btn_stop_rest: Button
 var _btn_tutorial: Button
 var _btn_bgm_mute: Button
 var _btn_drawer_toggle: Button
-var _party_notif_dot: _NotifDot
-var _char_notif_dot: _NotifDot
-var _drawer_alert_dot: _NotifDot
+var _party_notif_dot: UITheme.NotifDot
+var _char_notif_dot: UITheme.NotifDot
+var _drawer_alert_dot: UITheme.NotifDot
 var _logistics_drawer: PanelContainer
 var _drawer_open: bool = false
 var _top_left_stack: VBoxContainer
@@ -89,8 +89,8 @@ var _btn_bounty_abandon: Button
 var _bounty_abandon_armed: bool = false
 var _event_vbox: VBoxContainer
 var _log_scroll: ScrollContainer
-var _log_style_collapsed: StyleBoxFlat
-var _log_style_expanded: StyleBoxFlat
+var _log_style_collapsed: StyleBox
+var _log_style_expanded: StyleBox
 var encyclopedia_modal: CampaignEncyclopediaModal
 var _minimap: CampaignMinimapWidget
 var _settlement_hover: PanelContainer
@@ -118,6 +118,8 @@ var _log_panel: PanelContainer
 var _log_expanded: bool = false
 var _last_log_sig: String = ""
 var _last_campaign: CampaignWorld = null
+var _last_cam_focus: Vector2 = Vector2.ZERO
+var _last_vision: float = 46.0
 var _last_can_up: bool = false
 var _last_has_h_pts: bool = false
 
@@ -191,8 +193,10 @@ func _process(delta: float) -> void:
 		_callout_timer -= delta
 		if _callout_timer <= 0.0 and _callout_panel != null:
 			_callout_panel.visible = false
-	if _callout_wrap != null and _callout_panel != null and _callout_panel.visible:
-		_callout_wrap.offset_top = 14.0
+	if _callout_wrap != null:
+		_callout_wrap.visible = not is_any_modal_open()
+		if _callout_panel != null and _callout_panel.visible:
+			_callout_wrap.offset_top = 14.0
 	if _hint_wrap != null and _hint_panel != null and _hint_panel.visible:
 		_hint_wrap.offset_top = 62.0 if (_callout_panel != null and _callout_panel.visible) else 14.0
 
@@ -257,7 +261,11 @@ func _close_other_management_screens(keep: String) -> void:
 	if lord_dialogue_modal != null and lord_dialogue_modal.visible:
 		lord_dialogue_modal.visible = false
 	if save_load_modal != null and save_load_modal.visible:
-		save_load_modal.visible = false
+		save_load_modal.close_modal()
+
+
+func switch_management_screen(target_tab: String) -> void:
+	_switch_management_screen(target_tab)
 
 
 func _switch_management_screen(target_tab: String) -> void:
@@ -291,6 +299,16 @@ func _switch_management_screen(target_tab: String) -> void:
 	modal_state_changed.emit()
 
 
+func refresh_nav_badges_only(campaign: CampaignWorld) -> void:
+	if campaign == null or campaign.player == null:
+		return
+	var p: CampaignParty = campaign.player
+	var mods: Dictionary = campaign.get_player_modifiers()
+	_last_can_up = p.has_any_upgradable_troops(campaign.registry, campaign.rules, mods)
+	_last_has_h_pts = p.has_any_hero_progression_pending(campaign.skill_data)
+	_sync_top_nav_badges()
+
+
 func _sync_top_nav_badges() -> void:
 	if party_modal != null:
 		party_modal.set_nav_badges(_last_can_up, _last_has_h_pts)
@@ -316,6 +334,34 @@ func is_any_modal_open() -> bool:
 		or (_debrief_backdrop != null and _debrief_backdrop.visible)
 		or (_save_confirm_backdrop != null and _save_confirm_backdrop.visible)
 	)
+
+
+func is_full_screen_modal_open() -> bool:
+	var settle_layer2: bool = (
+		settlement_modal != null
+		and settlement_modal.visible
+		and settlement_modal._layer2_center != null
+		and settlement_modal._layer2_center.visible
+	)
+	return (
+		(encyclopedia_modal != null and encyclopedia_modal.visible)
+		or (party_modal != null and party_modal.visible)
+		or (character_modal != null and character_modal.visible)
+		or (kingdom_modal != null and kingdom_modal.visible)
+		or (save_load_modal != null and save_load_modal.visible)
+		or (ending_modal != null and ending_modal.visible)
+		or settle_layer2
+	)
+
+
+func is_controls_hint_open() -> bool:
+	return _hint_panel != null and _hint_panel.visible
+
+
+func close_controls_hint() -> void:
+	if _hint_panel != null and _hint_panel.visible:
+		_hint_panel.visible = false
+		_hint_timer = 0.0
 
 
 func toggle_controls_hint() -> void:
@@ -435,6 +481,8 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 	var vision: float = campaign.get_player_vision_radius(mods)
 	var cat: ItemCatalog = campaign.item_catalog
 	_last_campaign = campaign
+	_last_cam_focus = cam_focus
+	_last_vision = vision
 
 	_set_stat(_lbl_gold, "%d" % p.gold, "第纳尔（金币）：%d\n用于招募兵员、购买军粮与支付周薪" % p.gold)
 
@@ -569,8 +617,8 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 
 	_refresh_event_log(campaign)
 
-	# Minimap refresh
-	if _minimap != null:
+	# Minimap refresh (skipped while collapsed or covered by a full-screen modal)
+	if _minimap != null and not _minimap_collapsed and not is_full_screen_modal_open():
 		_minimap.update_snapshot(campaign, cam_focus, vision)
 
 	sync_tutorial_overlay()
@@ -620,8 +668,10 @@ func sync_tutorial_overlay() -> void:
 		var tut_top: float = 90.0 if _minimap_collapsed else 254.0
 		if _minimap_panel != null and _minimap_panel.size.y > 10.0:
 			tut_top = clampf(_minimap_panel.position.y + _minimap_panel.size.y + 8.0, 86.0, 264.0)
+		var modal_open: bool = is_any_modal_open()
 		tutorial_panel.set_top_offset(tut_top)
-		tutorial_panel.set_compact_mode(is_any_modal_open())
+		tutorial_panel.set_modal_overlay_active(modal_open)
+		tutorial_panel.set_compact_mode(modal_open)
 		tutorial_panel.refresh()
 	if _btn_tutorial != null:
 		var tut_on: bool = GameSession.tutorial.active and GameSession.tutorial.track == "campaign"
@@ -711,7 +761,8 @@ func show_post_battle_debrief(debrief: Dictionary) -> void:
 			summary_lines += "\n战团溃败：主帅率英雄突围脱险，已在附近城镇收拢 4 名残部重整旗鼓。"
 	_debrief_summary.text = summary_lines
 
-	for ch in _debrief_rows.get_children():
+	for ch: Node in _debrief_rows.get_children():
+		_debrief_rows.remove_child(ch)
 		ch.queue_free()
 
 	# Hero outcome lines first
@@ -793,7 +844,6 @@ func _build_ui() -> void:
 	character_modal.name = "CampaignCharacterModal"
 	character_modal.character_changed.connect(func() -> void: modal_state_changed.emit())
 	character_modal.closed.connect(func() -> void: modal_state_changed.emit())
-	character_modal.open_party_requested.connect(func() -> void: party_modal_requested.emit())
 	character_modal.screen_switch_requested.connect(_switch_management_screen)
 	_root.add_child(character_modal)
 
@@ -954,8 +1004,11 @@ func _refresh_siege_markers(campaign: CampaignWorld, vision: float) -> void:
 		marker.set_stage(_siege_stage_zh(siege, progress), progress, tint)
 	for sid in _siege_markers.keys():
 		if not alive.has(sid):
-			_siege_markers[sid].hide()
-			_siege_markers[sid].queue_free()
+			var old_marker: SiegeMapMarker = _siege_markers[sid]
+			old_marker.hide()
+			if old_marker.get_parent() != null:
+				old_marker.get_parent().remove_child(old_marker)
+			old_marker.queue_free()
 			_siege_markers.erase(sid)
 
 
@@ -1062,7 +1115,7 @@ func _build_top_left_stack() -> void:
 	_bounty_panel.name = "BountyBadgePanel"
 	_bounty_panel.custom_minimum_size = Vector2(364.0, 0.0)
 	_bounty_panel.visible = false
-	_bounty_panel.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.085, 0.072, 0.058, 0.90), UITheme.GOLD, 10.0, 6.0))
+	_bounty_panel.add_theme_stylebox_override("panel", UITheme.make_card_style(Color(0.115, 0.095, 0.075, 0.94), UITheme.GOLD, 1, 10.0, 6.0, UITheme.GOLD, 3.5))
 	_bounty_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_top_left_stack.add_child(_bounty_panel)
 
@@ -1094,7 +1147,7 @@ func _build_top_left_stack() -> void:
 
 
 func _build_top_right_system_and_minimap() -> void:
-	# 1. Slim Top-Right System Capsule
+	# 1. Slim Top-Right System Plaque
 	var sys_capsule: PanelContainer = PanelContainer.new()
 	sys_capsule.name = "TopRightSystemBar"
 	sys_capsule.anchor_left = 1.0
@@ -1104,7 +1157,7 @@ func _build_top_right_system_and_minimap() -> void:
 	sys_capsule.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	sys_capsule.offset_top = 10.0
 	sys_capsule.offset_right = -14.0
-	sys_capsule.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.08, 0.068, 0.055, 0.86), UITheme.BORDER_MUTED, 6.0, 3.0))
+	sys_capsule.add_theme_stylebox_override("panel", UITheme.make_hud_wing_style(Color(0.105, 0.088, 0.070, 0.92), UITheme.BORDER_MUTED, 7.0, 4.0))
 	_root.add_child(sys_capsule)
 
 	var sys_hb: HBoxContainer = HBoxContainer.new()
@@ -1186,6 +1239,8 @@ func _toggle_minimap_collapse() -> void:
 	_minimap_collapsed = not _minimap_collapsed
 	if _minimap != null:
 		_minimap.visible = not _minimap_collapsed
+		if not _minimap_collapsed and _last_campaign != null:
+			_minimap.update_snapshot(_last_campaign, _last_cam_focus, _last_vision)
 	if _btn_minimap_toggle != null:
 		_btn_minimap_toggle.text = "+" if _minimap_collapsed else "−"
 	if _minimap_panel != null:
@@ -1205,7 +1260,7 @@ func _build_controls_hint_card() -> void:
 	_hint_panel.name = "ControlsHintPanel"
 	_hint_panel.visible = false # Hidden by default; H or Help button toggles
 	_hint_panel.custom_minimum_size = Vector2(460.0, 0.0)
-	_hint_panel.add_theme_stylebox_override("panel", UITheme.make_drawer_style(Color(0.075, 0.064, 0.052, 0.94), UITheme.GOLD, 14.0, 10.0))
+	_hint_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 3, 4, 16.0, 12.0))
 	_hint_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_hint_wrap.add_child(_hint_panel)
 
@@ -1221,6 +1276,8 @@ func _build_controls_hint_card() -> void:
 	var btn_x: Button = UITheme.make_button("×", Vector2(22.0, 22.0), 12)
 	btn_x.pressed.connect(toggle_controls_hint)
 	head.add_child(btn_x)
+
+	vb.add_child(UITheme.make_divider(400.0, 10.0))
 
 	var body: Label = UITheme.make_label(
 		"· 右键：行军 / 进城 / 领主交谈 / 追击敌军 / 驰援助战\n"
@@ -1248,7 +1305,7 @@ func _build_callout_banner() -> void:
 
 	_callout_panel = PanelContainer.new()
 	_callout_panel.visible = false
-	_callout_panel.add_theme_stylebox_override("panel", UITheme.make_drawer_style(Color(0.08, 0.068, 0.055, 0.94), UITheme.GOLD, 16.0, 7.0))
+	_callout_panel.add_theme_stylebox_override("panel", UITheme.make_hud_wing_style(Color(0.105, 0.088, 0.070, 0.96), UITheme.GOLD, 16.0, 7.0))
 	_callout_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_callout_panel.tooltip_text = "点击或按 Esc 关闭"
 	_callout_panel.gui_input.connect(func(ev: InputEvent) -> void:
@@ -1264,19 +1321,17 @@ func _build_callout_banner() -> void:
 
 
 func _build_bottom_left_wing_and_log() -> void:
-	# 1. Sleek Borderless Event Feed sitting cleanly above the Bottom-Left Wing
-	_log_style_collapsed = StyleBoxFlat.new()
-	_log_style_collapsed.bg_color = Color(0.05, 0.042, 0.034, 0.44)
-	_log_style_collapsed.set_border_width_all(0)
-	_log_style_collapsed.border_width_left = 2
-	_log_style_collapsed.border_color = Color(0.80, 0.64, 0.36, 0.48)
-	_log_style_collapsed.set_corner_radius_all(3)
-	_log_style_collapsed.content_margin_left = 10.0
-	_log_style_collapsed.content_margin_right = 8.0
-	_log_style_collapsed.content_margin_top = 5.0
-	_log_style_collapsed.content_margin_bottom = 5.0
-
-	_log_style_expanded = UITheme.make_drawer_style(Color(0.075, 0.064, 0.052, 0.92), UITheme.GOLD, 10.0, 8.0)
+	# 1. Hand-painted Event Feed sitting cleanly above the Bottom-Left Wing (zero StyleBoxFlat rounded boxes)
+	_log_style_collapsed = UITheme.make_card_style(
+		Color(0.085, 0.072, 0.058, 0.72),
+		Color(0.40, 0.33, 0.24, 0.65),
+		1,
+		10.0,
+		5.0,
+		Color(0.80, 0.64, 0.36, 0.72),
+		3.0
+	)
+	_log_style_expanded = UITheme.make_drawer_style(Color(0.095, 0.080, 0.064, 0.94), UITheme.GOLD, 10.0, 8.0)
 
 	_log_panel = PanelContainer.new()
 	_log_panel.name = "EventLogPanel"
@@ -1363,9 +1418,8 @@ func _build_bottom_left_wing_and_log() -> void:
 	btn_hb.add_child(btn_encyclopedia)
 
 
-func _attach_notif_dot(parent_btn: Control, col: Color) -> _NotifDot:
-	var dot: _NotifDot = _NotifDot.new()
-	dot.dot_color = col
+func _attach_notif_dot(parent_btn: Control, col: Color) -> UITheme.NotifDot:
+	var dot: UITheme.NotifDot = UITheme.make_notif_dot(col)
 	dot.anchor_left = 1.0
 	dot.anchor_right = 1.0
 	dot.anchor_top = 0.0
@@ -1460,17 +1514,13 @@ func _build_bottom_center_time_dial() -> void:
 	ctrl_hb.add_child(_btn_camp)
 
 
-func _make_stat_chip(icon_id: String, init_text: String, font_size: int, color: Color, icon_tint: Color) -> Array:
-	var hb: HBoxContainer = HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 4)
-	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+func _add_hud_stat_chip(parent: HBoxContainer, icon_id: String, init_text: String, font_size: int, color: Color, icon_tint: Color) -> Label:
+	var hb: HBoxContainer = UITheme.make_stat_chip(icon_id, init_text, icon_tint, color, font_size, 14.0)
 	hb.mouse_filter = Control.MOUSE_FILTER_PASS
-	var ic: UIIcon = UIIcon.create(icon_id, 14.0, icon_tint)
-	hb.add_child(ic)
-	var lbl: Label = UITheme.make_label(init_text, font_size, color)
+	var lbl: Label = hb.get_meta("chip_label") as Label
 	lbl.mouse_filter = Control.MOUSE_FILTER_PASS
-	hb.add_child(lbl)
-	return [hb, lbl]
+	parent.add_child(hb)
+	return lbl
 
 
 func _build_bottom_right_wing_and_drawer() -> void:
@@ -1487,7 +1537,7 @@ func _build_bottom_right_wing_and_drawer() -> void:
 	_logistics_drawer.offset_bottom = -60.0
 	_logistics_drawer.custom_minimum_size = Vector2(310.0, 0.0)
 	_logistics_drawer.visible = false
-	_logistics_drawer.add_theme_stylebox_override("panel", UITheme.make_drawer_style(Color(0.075, 0.064, 0.052, 0.94), UITheme.GOLD, 12.0, 9.0))
+	_logistics_drawer.add_theme_stylebox_override("panel", UITheme.make_drawer_style(Color(0.105, 0.088, 0.070, 0.96), UITheme.GOLD, 12.0, 9.0))
 	_root.add_child(_logistics_drawer)
 
 	var d_vb: VBoxContainer = VBoxContainer.new()
@@ -1496,6 +1546,7 @@ func _build_bottom_right_wing_and_drawer() -> void:
 
 	var d_head: Label = UITheme.make_label("后勤与战团明细", 12, UITheme.GOLD)
 	d_vb.add_child(d_head)
+	d_vb.add_child(UITheme.make_divider(260.0, 10.0))
 
 	var pay_row: HBoxContainer = HBoxContainer.new()
 	pay_row.add_theme_constant_override("separation", 6)
@@ -1556,25 +1607,11 @@ func _build_bottom_right_wing_and_drawer() -> void:
 	r_hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	right_wing.add_child(r_hb)
 
-	var gold_chip: Array = _make_stat_chip("gold", "650", 13, UITheme.GOLD, UITheme.GOLD)
-	_lbl_gold = gold_chip[1] as Label
-	r_hb.add_child(gold_chip[0] as Control)
-
-	var food_chip: Array = _make_stat_chip("food", "14天", 13, UITheme.TEXT_MAIN, Color(0.84, 0.72, 0.42))
-	_lbl_food = food_chip[1] as Label
-	r_hb.add_child(food_chip[0] as Control)
-
-	var party_chip: Array = _make_stat_chip("troops", "20/40", 13, UITheme.TEXT_MAIN, Color(0.80, 0.78, 0.72))
-	_lbl_party = party_chip[1] as Label
-	r_hb.add_child(party_chip[0] as Control)
-
-	var morale_chip: Array = _make_stat_chip("morale", "75", 13, UITheme.TEXT_MAIN, Color(0.86, 0.66, 0.36))
-	_lbl_morale = morale_chip[1] as Label
-	r_hb.add_child(morale_chip[0] as Control)
-
-	var standing_chip: Array = _make_stat_chip("crown", "自由佣兵", 12, UITheme.GOLD, UITheme.GOLD)
-	_lbl_standing = standing_chip[1] as Label
-	r_hb.add_child(standing_chip[0] as Control)
+	_lbl_gold = _add_hud_stat_chip(r_hb, "gold", "650", 13, UITheme.GOLD, UITheme.GOLD)
+	_lbl_food = _add_hud_stat_chip(r_hb, "food", "14天", 13, UITheme.TEXT_MAIN, Color(0.84, 0.72, 0.42))
+	_lbl_party = _add_hud_stat_chip(r_hb, "troops", "20/40", 13, UITheme.TEXT_MAIN, Color(0.80, 0.78, 0.72))
+	_lbl_morale = _add_hud_stat_chip(r_hb, "morale", "75", 13, UITheme.TEXT_MAIN, Color(0.86, 0.66, 0.36))
+	_lbl_standing = _add_hud_stat_chip(r_hb, "crown", "自由佣兵", 12, UITheme.GOLD, UITheme.GOLD)
 
 	_btn_drawer_toggle = UITheme.make_icon_button("chevron_up", "", Vector2(28.0, 32.0), 11, 13.0, UITheme.GOLD)
 	_btn_drawer_toggle.tooltip_text = "展开 / 收起后勤抽屉（发饷、负重、伤兵、俘虏、行军速度）"
@@ -1621,7 +1658,7 @@ func _build_debrief_modal() -> void:
 	_debrief_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_debrief_summary)
 
-	vb.add_child(HSeparator.new())
+	vb.add_child(UITheme.make_divider(660.0, 14.0))
 
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1654,6 +1691,7 @@ func _build_debrief_modal() -> void:
 
 	var btn_ok: Button = UITheme.make_button("继续征程", Vector2(160.0, 40.0), 14)
 	btn_ok.add_theme_color_override("font_color", UITheme.GOLD)
+	UITheme.apply_button_plaque(btn_ok, Color(1.18, 0.98, 0.72, 1.0), UITheme.GOLD, 14.0, 5.0)
 	btn_ok.pressed.connect(func() -> void:
 		_debrief_backdrop.visible = false
 		modal_state_changed.emit()
@@ -1675,16 +1713,18 @@ func _build_save_confirm_modal() -> void:
 
 	var modal: PanelContainer = PanelContainer.new()
 	modal.custom_minimum_size = Vector2(560.0, 260.0)
-	modal.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 2, 7, 22.0, 18.0))
+	modal.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 3, 4, 22.0, 18.0))
 	center.add_child(modal)
 
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 14)
+	vb.add_theme_constant_override("separation", 12)
 	modal.add_child(vb)
 
 	var title: Label = UITheme.make_label("保存新手教程进度", 20, UITheme.GOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(title)
+
+	vb.add_child(UITheme.make_divider(460.0, 12.0))
 
 	_save_confirm_body = UITheme.make_label("", 13, UITheme.TEXT_MAIN)
 	_save_confirm_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1692,7 +1732,7 @@ func _build_save_confirm_modal() -> void:
 
 	var btn_tut: Button = UITheme.make_button("保存到独立教程存档槽（推荐，不覆盖正式档）", Vector2(460.0, 42.0), 14)
 	btn_tut.add_theme_color_override("font_color", Color(0.76, 0.96, 0.72))
-	btn_tut.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color(0.15, 0.22, 0.14, 0.96), Color(0.52, 0.74, 0.44, 0.95), 2, 5, 12.0, 8.0))
+	UITheme.apply_button_tint(btn_tut, Color(0.15, 0.22, 0.14, 0.96), Color(0.52, 0.74, 0.44, 0.95), 2, 12.0, 8.0)
 	btn_tut.pressed.connect(func() -> void:
 		_save_confirm_backdrop.visible = false
 		modal_state_changed.emit()
@@ -1734,6 +1774,15 @@ class CampaignMinimapWidget extends Control:
 	var _vision_radius: float = 46.0
 	var _terrain_tex: ImageTexture = null
 	var _terrain_tex_key: String = ""
+	var _faction_color_cache: Dictionary[String, Color] = {}
+
+	func _get_faction_color(registry: DataRegistry, faction_id: String) -> Color:
+		if _faction_color_cache.has(faction_id):
+			return _faction_color_cache[faction_id]
+		var fdef: Dictionary = registry.get_faction(faction_id)
+		var col: Color = Color.from_string(String(fdef.get("primary_color", "#D4A338")), UITheme.GOLD)
+		_faction_color_cache[faction_id] = col
+		return col
 
 	func _ensure_terrain_texture(terrain: CampaignTerrain) -> void:
 		var key: String = "%.1f_%.1f_%d" % [terrain.half_x, terrain.half_z, terrain.bridges.size()]
@@ -1782,6 +1831,8 @@ class CampaignMinimapWidget extends Control:
 		_terrain_tex_key = key
 
 	func update_snapshot(campaign: CampaignWorld, cam_focus: Vector2, vision_radius_override: float = -1.0) -> void:
+		if not visible or not is_visible_in_tree():
+			return
 		_half_x = campaign.terrain.half_x
 		_half_z = campaign.terrain.half_z
 		_ensure_terrain_texture(campaign.terrain)
@@ -1790,8 +1841,7 @@ class CampaignMinimapWidget extends Control:
 		_vision_radius = vision_radius_override if vision_radius_override >= 0.0 else campaign.get_player_vision_radius()
 		_settlements.clear()
 		for s in campaign.settlements:
-			var fdef: Dictionary = campaign.registry.get_faction(s.faction_id)
-			var col: Color = Color.from_string(String(fdef.get("primary_color", "#D4A338")), UITheme.GOLD)
+			var col: Color = _get_faction_color(campaign.registry, s.faction_id)
 			_settlements.append({"pos": s.pos, "kind": s.kind, "col": col})
 		_bandits.clear()
 		for b in campaign.bandits:
@@ -1800,8 +1850,7 @@ class CampaignMinimapWidget extends Control:
 		_lords.clear()
 		for l in campaign.lords:
 			if l.is_active_on_map() and campaign.is_party_spotted(l, _vision_radius):
-				var lfdef: Dictionary = campaign.registry.get_faction(l.faction_id)
-				var lcol: Color = Color.from_string(String(lfdef.get("primary_color", "#D4A338")), UITheme.GOLD)
+				var lcol: Color = _get_faction_color(campaign.registry, l.faction_id)
 				_lords.append({"pos": l.pos, "col": lcol})
 		_caravans.clear()
 		for c in campaign.caravans:
@@ -1929,26 +1978,9 @@ func _refresh_standing_label(campaign: CampaignWorld) -> void:
 		_lbl_drawer_realm.add_theme_color_override("font_color", Color(0.98, 0.62, 0.48) if at_war else UITheme.GOLD)
 
 
-class _NotifDot extends Control:
-	var dot_color: Color = Color(0.32, 0.90, 0.48, 1.0):
-		set(v):
-			if dot_color != v:
-				dot_color = v
-				queue_redraw()
-
-	func _init() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func _draw() -> void:
-		var c: Vector2 = size * 0.5
-		var r: float = minf(size.x, size.y) * 0.42
-		draw_circle(c, r + 1.3, Color(0.05, 0.04, 0.03, 0.95))
-		draw_circle(c, r, dot_color)
-
-
 class _TimeDialWidget extends Control:
-	## Bannerlord-inspired bottom-center forged-iron medallion with live day/night sky arc,
-	## glowing sun / silver crescent moon, and antique-gold double rim.
+	## Medieval forged-iron & antique-brass astrolabe medallion with hand-painted dark oak body,
+	## live day/night sky arch, sun / crescent moon, etched bezel ticks, and brass rivets.
 	var hour_of_day: float = 8.0
 
 	func set_time_of_day(h: float) -> void:
@@ -1976,11 +2008,17 @@ class _TimeDialWidget extends Control:
 			return c_dusk.lerp(c_night, (h - 18.5) / 2.5)
 		return c_night
 
+	func _draw_rivet(pt: Vector2) -> void:
+		draw_circle(pt, 3.0, PaintedPanelStyle.INK)
+		draw_circle(pt, 1.9, UITheme.GOLD.darkened(0.08))
+		draw_circle(pt + Vector2(-0.5, -0.5), 0.7, UITheme.GOLD.lightened(0.26))
+
 	func _draw() -> void:
 		var w: float = size.x
 		var h: float = size.y
 		if w < 20.0 or h < 20.0:
 			return
+		PaintedPanelStyle._ensure_textures()
 
 		var cx: float = w * 0.5
 		var arch_top: float = 4.0
@@ -2006,12 +2044,22 @@ class _TimeDialWidget extends Control:
 		var shadow_pts: PackedVector2Array = PackedVector2Array()
 		for pt: Vector2 in body_pts:
 			shadow_pts.append(pt + Vector2(0.0, 3.0))
-		draw_colored_polygon(shadow_pts, Color(0.015, 0.01, 0.008, 0.55))
+		draw_colored_polygon(shadow_pts, Color(0.015, 0.01, 0.008, 0.60))
 
-		# 2. Dark forged-iron / oak medallion body
-		draw_colored_polygon(body_pts, Color(0.075, 0.064, 0.052, 0.94))
+		# 2. Hand-painted smoked oak / hammered iron medallion body
+		var body_col: Color = Color(0.145, 0.120, 0.095, 0.97)
+		var wood_tex: Texture2D = PaintedPanelStyle._wood_surface_tex
+		if wood_tex != null:
+			var uvs: PackedVector2Array = PackedVector2Array()
+			var cols: PackedColorArray = PackedColorArray()
+			for pt: Vector2 in body_pts:
+				uvs.append(Vector2(pt.x / 512.0, pt.y / 512.0))
+				cols.append(body_col)
+			draw_polygon(body_pts, cols, uvs, wood_tex)
+		else:
+			draw_colored_polygon(body_pts, Color(0.095, 0.080, 0.064, 0.96))
 
-		# 3. Live Day/Night Sky Window inside the upper arch
+		# 3. Live Day/Night Sky Window inside the upper astrolabe arch
 		var sky_pts: PackedVector2Array = PackedVector2Array()
 		var arc_cx: float = cx
 		var arc_cy: float = 34.0
@@ -2060,24 +2108,45 @@ class _TimeDialWidget extends Control:
 			draw_circle(orb_pos, 4.6, Color(0.88, 0.92, 0.98, 0.96))
 			draw_circle(orb_pos + Vector2(2.2, -1.0), 3.7, sky_col)
 
-		# Sky dome gold arch rim
+		# Forged dark-iron & antique-brass astrolabe bezel rim around sky arch + sun-hour ticks
 		var arc_rim: PackedVector2Array = sky_pts.duplicate()
 		arc_rim.append(sky_pts[0])
-		draw_polyline(arc_rim, Color(0.05, 0.04, 0.03, 0.95), 3.0, true)
-		draw_polyline(arc_rim, UITheme.GOLD.darkened(0.08), 1.4, true)
+		draw_polyline(arc_rim, PaintedPanelStyle.INK, 4.4, true)
+		draw_polyline(arc_rim, Color(0.30, 0.24, 0.17, 0.98), 2.8, true)
+		draw_polyline(arc_rim, UITheme.GOLD.darkened(0.05), 1.4, true)
 
-		# 4. Outer antique-gold double rim along top contour of medallion
+		# Etched astrolabe hour tick marks along the arch bezel
+		for k: int in range(1, 6):
+			var tick_ang: float = lerpf(PI * 0.88, PI * 0.12, float(k) / 6.0)
+			var p_in: Vector2 = Vector2(arc_cx + cos(tick_ang) * (rx - 1.5), arc_cy - sin(tick_ang) * (ry - 1.0))
+			var p_out: Vector2 = Vector2(arc_cx + cos(tick_ang) * (rx + 4.0), arc_cy - sin(tick_ang) * (ry + 3.0))
+			draw_line(p_in, p_out, PaintedPanelStyle.INK, 2.4, true)
+			draw_line(p_in, p_out, UITheme.GOLD, 1.1, true)
+
+		# 4. Thick hand-inked wrought-iron & tarnished-brass outer contour
+		var full_rim: PackedVector2Array = body_pts.duplicate()
+		full_rim.append(body_pts[0])
+		draw_polyline(full_rim, PaintedPanelStyle.INK, 4.0, true)
+
 		var top_contour: PackedVector2Array = PackedVector2Array([
-			Vector2(0.0, wing_y + 6.0),
-			Vector2(chamfer_x, wing_y),
-			Vector2(cx - 64.0, wing_y),
-			Vector2(cx - 46.0, 12.0),
-			Vector2(cx - 22.0, arch_top),
-			Vector2(cx + 22.0, arch_top),
-			Vector2(cx + 46.0, 12.0),
-			Vector2(cx + 64.0, wing_y),
-			Vector2(w - chamfer_x, wing_y),
-			Vector2(w, wing_y + 6.0),
+			Vector2(1.5, wing_y + 6.0),
+			Vector2(chamfer_x, wing_y + 1.0),
+			Vector2(cx - 64.0, wing_y + 1.0),
+			Vector2(cx - 46.0, 13.0),
+			Vector2(cx - 22.0, arch_top + 1.0),
+			Vector2(cx + 22.0, arch_top + 1.0),
+			Vector2(cx + 46.0, 13.0),
+			Vector2(cx + 64.0, wing_y + 1.0),
+			Vector2(w - chamfer_x, wing_y + 1.0),
+			Vector2(w - 1.5, wing_y + 6.0),
 		])
-		draw_polyline(top_contour, UITheme.GOLD, 2.2, true)
-		draw_line(Vector2(10.0, base_y), Vector2(w - 10.0, base_y), Color(0.42, 0.34, 0.22, 0.65), 1.2, true)
+		draw_polyline(top_contour, Color(0.28, 0.23, 0.17, 0.96), 2.8, true)
+		draw_polyline(top_contour, UITheme.GOLD, 1.6, true)
+		draw_line(Vector2(10.0, base_y - 1.0), Vector2(w - 10.0, base_y - 1.0), Color(0.46, 0.36, 0.22, 0.78), 1.4, true)
+
+		# 5. Forged antique-brass rivets anchoring the iron shoulders & arch flanks
+		_draw_rivet(Vector2(chamfer_x + 4.0, wing_y + 8.0))
+		_draw_rivet(Vector2(w - chamfer_x - 4.0, wing_y + 8.0))
+		_draw_rivet(Vector2(cx - 60.0, wing_y + 5.0))
+		_draw_rivet(Vector2(cx + 60.0, wing_y + 5.0))
+		_draw_rivet(Vector2(cx, arch_top + 3.0))

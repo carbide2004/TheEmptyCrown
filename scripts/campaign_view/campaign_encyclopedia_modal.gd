@@ -213,7 +213,7 @@ func _build_ui() -> void:
 
 	_modal_panel = PanelContainer.new()
 	_modal_panel.custom_minimum_size = Vector2(1380.0, 800.0)
-	_modal_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 2, 6, 0.0, 0.0))
+	_modal_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 3, 4, 0.0, 0.0))
 	center.add_child(_modal_panel)
 
 	var shell_vb: VBoxContainer = VBoxContainer.new()
@@ -265,6 +265,10 @@ func _build_ui() -> void:
 	_search.clear_button_enabled = true
 	_search.custom_minimum_size = Vector2(248, 32)
 	_search.add_theme_font_size_override("font_size", 14)
+	_search.add_theme_color_override("font_color", UITheme.TEXT_MAIN)
+	_search.add_theme_color_override("font_placeholder_color", UITheme.TEXT_DIM)
+	_search.add_theme_stylebox_override("normal", UITheme.make_pill_style(Color(0.095, 0.080, 0.066, 0.95), UITheme.BORDER_MUTED, 10.0, 4.0))
+	_search.add_theme_stylebox_override("focus", UITheme.make_pill_style(Color(0.115, 0.095, 0.076, 0.98), UITheme.GOLD, 10.0, 4.0))
 	_search.text_changed.connect(_search_changed)
 	_search.text_submitted.connect(_search_submit)
 	header.add_child(_search)
@@ -477,8 +481,7 @@ func _render_categories() -> void:
 	var home: Button = _action(_category_list, "百科首页", Vector2(0, 34), _open_category.bind(""))
 	home.name = "EncyclopediaHomeCategory"
 	home.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	if _category.is_empty():
-		_select_button(home)
+	UITheme.apply_tab_style(home, _category.is_empty(), UITheme.GOLD, 10.0, 5.0)
 	for row in _categories:
 		var id: String = String(row.get("id", ""))
 		var caption: String = "%s  %s" % [String(CATEGORY_MARKS.get(id, "·")), String(row.get("name_zh", id))]
@@ -489,8 +492,7 @@ func _render_categories() -> void:
 			button.name = "EncyclopediaBookmarksCategory"
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.clip_text = true
-		if id == _category:
-			_select_button(button)
+		UITheme.apply_tab_style(button, id == _category, UITheme.GOLD, 10.0, 5.0)
 
 
 func _refresh_results() -> void:
@@ -533,8 +535,7 @@ func _render_rows() -> void:
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.clip_text = true
 		button.tooltip_text = title if subtitle.is_empty() else "%s · %s" % [title, subtitle]
-		if key == _entry_key:
-			_select_button(button)
+		UITheme.apply_tab_style(button, key == _entry_key, UITheme.GOLD, 10.0, 5.0)
 
 
 func _turn_list_page(step: int) -> void:
@@ -649,7 +650,7 @@ func _render_home() -> void:
 		_render_section(section)
 	var current_events: Array = _rows(page.get("events", []))
 	if not current_events.is_empty():
-		var highlights: VBoxContainer = _panel(_detail)
+		var highlights: VBoxContainer = _card(_detail, UITheme.GOLD)
 		highlights.name = "EncyclopediaHomeEvents"
 		var row: HBoxContainer = HBoxContainer.new()
 		highlights.add_child(row)
@@ -723,7 +724,7 @@ func _render_article(page: Dictionary) -> void:
 
 
 func _render_chronicle(page: Dictionary) -> void:
-	var toolbar: VBoxContainer = _panel(_detail)
+	var toolbar: VBoxContainer = _card(_detail, UITheme.GOLD)
 	toolbar.name = "EncyclopediaChronicleFilters"
 	var filter_data: Dictionary = page.get("filters", {}) as Dictionary
 	var filter_row: HBoxContainer = HBoxContainer.new()
@@ -777,7 +778,7 @@ func _render_chronicle(page: Dictionary) -> void:
 func _render_related_events(events: Array) -> void:
 	if events.is_empty():
 		return
-	var card: VBoxContainer = _panel(_detail)
+	var card: VBoxContainer = _card(_detail, UITheme.GOLD)
 	card.name = "EncyclopediaRelatedEvents"
 	var row: HBoxContainer = HBoxContainer.new()
 	card.add_child(row)
@@ -788,7 +789,7 @@ func _render_related_events(events: Array) -> void:
 
 
 func _render_event(parent: VBoxContainer, event: Dictionary) -> void:
-	var card: VBoxContainer = _panel(parent, UITheme.BORDER_MUTED, 10, 6)
+	var card: VBoxContainer = _card(parent, UITheme.BORDER_MUTED, 10, 6, UITheme.GOLD.darkened(0.18))
 	card.name = "EncyclopediaChronicleEvent"
 	card.add_theme_constant_override("separation", 4)
 	card.add_child(_wrap(String(event.get("date", "")), 13, UITheme.GOLD))
@@ -852,7 +853,7 @@ static func _option_add(option: OptionButton, label: String, value: Variant, sel
 
 
 func _render_troop_tree(tree: Dictionary, full_kingdom: bool) -> void:
-	var card: VBoxContainer = _panel(_detail)
+	var card: VBoxContainer = _card(_detail, UITheme.GOLD)
 	var row: HBoxContainer = HBoxContainer.new()
 	card.add_child(row)
 	row.add_child(_wrap("完整兵种树" if full_kingdom else "兵种谱系", 17, UITheme.GOLD))
@@ -881,7 +882,7 @@ func _render_troop_tree(tree: Dictionary, full_kingdom: bool) -> void:
 
 
 func _render_stat_comparison(stats: Array) -> void:
-	var card: VBoxContainer = _panel(_detail)
+	var card: VBoxContainer = _card(_detail, UITheme.GOLD)
 	card.name = "EncyclopediaStatComparison"
 	card.add_child(_wrap("战斗属性", 17, UITheme.GOLD))
 	card.add_child(_wrap("金色高于同阶均值，灰色低于均值，短线标记均值。", 13, UITheme.TEXT_DIM))
@@ -932,7 +933,7 @@ static func _stat_number(value: float) -> String:
 
 
 func _render_section(section: Dictionary) -> void:
-	var card: VBoxContainer = _panel(_detail)
+	var card: VBoxContainer = _card(_detail)
 	card.add_theme_constant_override("separation", 8)
 	var title: String = String(section.get("title", ""))
 	if not title.is_empty():
@@ -1003,7 +1004,23 @@ static func _rows(payload: Variant) -> Array:
 
 static func _panel(parent: Container, border: Color = UITheme.BORDER_MUTED, pad_x: float = 10, pad_y: float = 8) -> VBoxContainer:
 	var style: PanelContainer = PanelContainer.new()
-	style.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, border, 2, 6, pad_x, pad_y))
+	style.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, border, 2, 4, pad_x, pad_y))
+	parent.add_child(style)
+	var box: VBoxContainer = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 7)
+	style.add_child(box)
+	return box
+
+
+static func _card(
+	parent: Container,
+	border: Color = UITheme.BORDER_MUTED,
+	pad_x: float = 12.0,
+	pad_y: float = 9.0,
+	accent_bar: Color = Color(0.0, 0.0, 0.0, 0.0)
+) -> VBoxContainer:
+	var style: PanelContainer = PanelContainer.new()
+	style.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_PANEL, border, 1, pad_x, pad_y, accent_bar, 3.5))
 	parent.add_child(style)
 	var box: VBoxContainer = VBoxContainer.new()
 	box.add_theme_constant_override("separation", 7)
@@ -1016,11 +1033,6 @@ static func _action(parent: Container, caption: String, extent: Vector2, action:
 	button.pressed.connect(action)
 	parent.add_child(button)
 	return button
-
-
-static func _select_button(button: Button) -> void:
-	UITheme.apply_button_tint(button, Color(0.30, 0.23, 0.14, 0.98), UITheme.GOLD, 1, 8.0, 4.0)
-	button.add_theme_color_override("font_color", UITheme.GOLD)
 
 
 static func _scroll(parent: VBoxContainer) -> ScrollContainer:

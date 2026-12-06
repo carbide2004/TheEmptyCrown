@@ -81,7 +81,7 @@ func _build_ui() -> void:
 
 	_modal_panel = PanelContainer.new()
 	_modal_panel.custom_minimum_size = Vector2(1380.0, 800.0)
-	_modal_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 2, 6, 0.0, 0.0))
+	_modal_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 3, 4, 0.0, 0.0))
 	center.add_child(_modal_panel)
 
 	var shell_vb: VBoxContainer = VBoxContainer.new()
@@ -154,12 +154,7 @@ func _build_ui() -> void:
 
 
 func _style_subtab(btn: Button, active: bool) -> void:
-	if active:
-		btn.add_theme_color_override("font_color", Color(1.0, 0.94, 0.76))
-		btn.add_theme_stylebox_override("normal", UITheme.make_pill_style(Color(0.28, 0.21, 0.12, 0.94), UITheme.GOLD, 12.0, 4.0))
-	else:
-		btn.add_theme_color_override("font_color", UITheme.TEXT_MAIN)
-		btn.add_theme_stylebox_override("normal", UITheme.make_pill_style(Color(0.115, 0.098, 0.080, 0.78), Color(0.36, 0.30, 0.22, 0.60), 12.0, 4.0))
+	UITheme.apply_tab_style(btn, active, UITheme.GOLD, 14.0, 5.0)
 
 
 func _refresh() -> void:
@@ -196,10 +191,14 @@ func _refresh() -> void:
 		set_nav_badges(can_up, has_h_pts)
 
 
-func _card(border: Color = Color(0.36, 0.30, 0.22, 0.68), parent: Container = null) -> VBoxContainer:
+func _card(border: Color = UITheme.BORDER_MUTED, parent: Container = null, accent_bar: Color = Color(0.0, 0.0, 0.0, 0.0)) -> VBoxContainer:
 	var target: Container = parent if parent != null else _body
 	var card: PanelContainer = PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.122, 0.102, 0.082, 0.92), border, 14.0, 10.0))
+	var is_gold: bool = border.is_equal_approx(UITheme.GOLD)
+	var sb: PaintedPanelStyle = UITheme.make_card_style(UITheme.BG_PANEL, border, 2 if is_gold else 1, 14.0, 10.0, accent_bar, 4.0)
+	if is_gold:
+		sb.top_trim_color = UITheme.GOLD
+	card.add_theme_stylebox_override("panel", sb)
 	target.add_child(card)
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
@@ -271,7 +270,8 @@ func _build_realm() -> void:
 			var fz: String = String(cw.registry.get_faction(String(c.get("faction_id", ""))).get("name_zh", ""))
 			row.add_child(_wrap_label("%s（%s · Lv.%d）— 第 %d 天被俘" % [String(c.get("name_zh", "")), fz, int(c.get("level", 1)), int(c.get("day", 0))], 13, UITheme.TEXT_MAIN))
 			var idx: int = i
-			var b_r: Button = UITheme.make_button("索取赎金 +%d" % cw.get_captive_ransom(i), Vector2(148.0, 29.0), 12)
+			var b_r: Button = UITheme.make_button("索取赎金 +%d" % cw.get_captive_ransom(i), Vector2(148.0, 30.0), 12)
+			UITheme.apply_button_plaque(b_r, Color(1.06, 0.96, 0.78, 0.98), UITheme.GOLD, 10.0, 4.0)
 			b_r.add_theme_color_override("font_color", UITheme.GOLD)
 			b_r.tooltip_text = "家族付钱赎人；关系 -%d" % int(dip.cfg("player_hostility").get("ransom_lord_relation_penalty", 4))
 			b_r.pressed.connect(func() -> void: _after(cw.ransom_captive_lord(idx), "赎金已入账。"))
@@ -405,6 +405,9 @@ func _build_army_row(cw: CampaignWorld, lord: CampaignParty, member: bool) -> vo
 	detail.add_child(UITheme.make_label("可战 %d  ·  关系 %+d  ·  距离 %.0f  ·  %s" % [lord.get_ready_troops(), int(check["relation"]), float(check["distance"]), status], 12, UITheme.TEXT_DIM))
 	var action: Button = UITheme.make_button("解召" if member else "召集 · %d 影响力" % int(check["cost"]), Vector2(134.0, 32.0), 12)
 	action.disabled = not member and not bool(check["ok"])
+	if not member and not action.disabled:
+		UITheme.apply_button_plaque(action, Color(1.06, 0.96, 0.78, 0.98), UITheme.GOLD, 10.0, 4.0)
+		action.add_theme_color_override("font_color", UITheme.GOLD)
 	action.pressed.connect(func() -> void:
 		_army_result(cw.armies.dismiss_member(cw, lord.id) if member else cw.armies.invite(cw, lord.id))
 	)
@@ -501,17 +504,18 @@ func _build_journal() -> void:
 	if qs.active.is_empty():
 		av.add_child(_wrap_label("暂无委托。城镇名士、村长与王国领主会在「王廷 · 委托」中发布委托（约每 %d 天刷新）。" % int(qs.rules().get("offer_refresh_days", 5)), 12, UITheme.TEXT_DIM))
 	for q in qs.active:
+		var left: int = int(q.get("deadline_day", day)) - day
 		var q_panel: PanelContainer = PanelContainer.new()
-		q_panel.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.145, 0.122, 0.098, 0.90), Color(0.36, 0.30, 0.22, 0.62), 10.0, 7.0))
+		var q_acc: Color = UITheme.ACCENT_BAD if left <= 2 else UITheme.GOLD.darkened(0.15)
+		q_panel.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_ROW, UITheme.BORDER_MUTED, 1, 10.0, 7.0, q_acc, 3.5))
 		av.add_child(q_panel)
 		var row: HBoxContainer = HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		q_panel.add_child(row)
-		var where: String = CampaignQuests._settlement_name(cw, String(q.get("target_settlement_id", "")))
+		var where: String = cw.get_settlement_display_name(String(q.get("target_settlement_id", "")))
 		var prog: String = ""
 		if String(q.get("type", "")).begins_with("war_"):
 			prog = "  进度 %d/%d" % [int(q.get("progress", 0)), int(q.get("qty", 1))]
-		var left: int = int(q.get("deadline_day", day)) - day
 		row.add_child(_wrap_label("「%s」%s\n委托人：%s（%s）· 剩余 %d 天 · 报酬 %d 金%s" % [
 			String(q.get("title_zh", "")), String(q.get("desc_zh", "")), String(q.get("giver_name_zh", "")), where,
 			left, int(q.get("reward_gold", 0)), prog,

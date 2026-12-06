@@ -88,7 +88,7 @@ func _build_ui() -> void:
 	var modal: PanelContainer = PanelContainer.new()
 	_modal_panel = modal
 	modal.custom_minimum_size = Vector2(1380.0, 800.0)
-	modal.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 2, 6, 0.0, 0.0))
+	modal.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 3, 4, 0.0, 0.0))
 	center.add_child(modal)
 
 	var shell_vb: VBoxContainer = VBoxContainer.new()
@@ -238,7 +238,7 @@ func _build_ui() -> void:
 
 func _build_identity_bar(parent: VBoxContainer) -> void:
 	var bar: PanelContainer = PanelContainer.new()
-	bar.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.115, 0.096, 0.078, 0.92), Color(0.38, 0.31, 0.22, 0.70), 12.0, 7.0))
+	bar.add_theme_stylebox_override("panel", UITheme.make_card_style(Color(0.130, 0.108, 0.086, 0.94), UITheme.BORDER_MUTED, 2, 12.0, 7.0, UITheme.GOLD, 4.0))
 	parent.add_child(bar)
 
 	var hb: HBoxContainer = HBoxContainer.new()
@@ -247,7 +247,7 @@ func _build_identity_bar(parent: VBoxContainer) -> void:
 
 	# Left: Heraldic Banner Crest + Warband Name
 	var crest_frame: PanelContainer = PanelContainer.new()
-	crest_frame.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.06, 0.05, 0.04, 0.95), UITheme.GOLD, 2.0, 2.0))
+	crest_frame.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.08, 0.068, 0.056, 0.96), UITheme.GOLD, 2, 2, 2.0, 2.0))
 	hb.add_child(crest_frame)
 	_banner_crest = ColorRect.new()
 	_banner_crest.custom_minimum_size = Vector2(20.0, 24.0)
@@ -285,15 +285,11 @@ func _build_identity_bar(parent: VBoxContainer) -> void:
 		var icon_id: String = String(spec[1])
 		var tint: Color = spec[2] as Color
 		var cap: PanelContainer = PanelContainer.new()
-		cap.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.08, 0.068, 0.055, 0.88), Color(0.32, 0.27, 0.20, 0.65), 7.0, 3.0))
+		cap.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.095, 0.080, 0.065, 0.92), UITheme.BORDER_MUTED, 7.0, 3.0))
 		stats_hb.add_child(cap)
-		var chb: HBoxContainer = HBoxContainer.new()
-		chb.add_theme_constant_override("separation", 4)
+		var chb: HBoxContainer = UITheme.make_stat_chip(icon_id, "—", tint, UITheme.TEXT_MAIN, 12, 13.0)
 		cap.add_child(chb)
-		chb.add_child(UIIcon.create(icon_id, 13.0, tint))
-		var lbl: Label = UITheme.make_label("—", 12, UITheme.TEXT_MAIN)
-		chb.add_child(lbl)
-		_stat_labels[sid] = lbl
+		_stat_labels[sid] = chb.get_meta("chip_label") as Label
 
 	# Right: Sleek 10-Swatch Heraldry Gem Pill (always visible & 1-click accessible for test_player_colors)
 	var swatch_pill: PanelContainer = PanelContainer.new()
@@ -320,30 +316,7 @@ func _build_identity_bar(parent: VBoxContainer) -> void:
 
 
 func _style_right_tab(btn: Button, active: bool) -> void:
-	if btn == null:
-		return
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	if active:
-		sb.bg_color = Color(0.27, 0.21, 0.12, 0.92)
-		sb.border_color = UITheme.GOLD
-		sb.border_width_bottom = 2
-		sb.border_width_top = 1
-		sb.border_width_left = 1
-		sb.border_width_right = 1
-	else:
-		sb.bg_color = Color(0.115, 0.098, 0.080, 0.72)
-		sb.border_color = Color(0.36, 0.30, 0.22, 0.60)
-		sb.set_border_width_all(1)
-	sb.set_corner_radius_all(4)
-	sb.content_margin_left = 8.0
-	sb.content_margin_right = 8.0
-	sb.content_margin_top = 4.0
-	sb.content_margin_bottom = 4.0
-	btn.add_theme_stylebox_override("normal", sb)
-	if btn.has_meta("ui_label"):
-		var lbl: Label = btn.get_meta("ui_label") as Label
-		if lbl != null:
-			lbl.add_theme_color_override("font_color", Color(1.0, 0.94, 0.76) if active else UITheme.TEXT_MAIN)
+	UITheme.apply_tab_style(btn, active, UITheme.GOLD, 10.0, 5.0)
 
 
 func _refresh_right_tab_state() -> void:
@@ -465,11 +438,7 @@ func _refresh() -> void:
 		var tid: String = String(ts[0])
 		var active: bool = (_inv_filter_cat == tid)
 		var btn_t: Button = UITheme.make_button(String(ts[1]), Vector2(68.0, 26.0), 12)
-		if active:
-			btn_t.add_theme_color_override("font_color", UITheme.GOLD)
-			btn_t.add_theme_stylebox_override("normal", UITheme.make_pill_style(Color(0.28, 0.22, 0.13, 0.96), UITheme.GOLD, 8.0, 3.0))
-		else:
-			btn_t.add_theme_stylebox_override("normal", UITheme.make_pill_style(Color(0.12, 0.10, 0.08, 0.80), Color(0.34, 0.28, 0.21, 0.65), 8.0, 3.0))
+		UITheme.apply_tab_style(btn_t, active, UITheme.GOLD, 10.0, 3.0)
 		btn_t.pressed.connect(func() -> void:
 			_inv_filter_cat = tid
 			_refresh()
@@ -501,7 +470,7 @@ func _populate_inventory_panel(
 	var mnt: Dictionary = p.get_mount_summary(reg, cat)
 
 	var info_card: PanelContainer = PanelContainer.new()
-	info_card.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.12, 0.10, 0.082, 0.92), Color(0.95, 0.44, 0.36) if over_w else Color(0.38, 0.32, 0.23, 0.72), 10.0, 7.0))
+	info_card.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_PANEL, Color(0.95, 0.44, 0.36) if over_w else UITheme.BORDER_MUTED, 2 if over_w else 1, 10.0, 7.0, UITheme.ACCENT_BAD if over_w else UITheme.GOLD.darkened(0.20), 3.5))
 	_supplies_vbox.add_child(info_card)
 	var ivb: VBoxContainer = VBoxContainer.new()
 	ivb.add_theme_constant_override("separation", 3)
@@ -537,7 +506,7 @@ func _populate_inventory_panel(
 		shown += 1
 
 		var row: PanelContainer = PanelContainer.new()
-		row.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.145, 0.122, 0.098, 0.88), Color(0.32, 0.27, 0.20, 0.55), 9.0, 5.0))
+		row.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_ROW, UITheme.BORDER_MUTED, 1, 9.0, 5.0))
 		_supplies_vbox.add_child(row)
 
 		var hb: HBoxContainer = HBoxContainer.new()
@@ -578,7 +547,7 @@ func _populate_inventory_panel(
 
 func _populate_prisoners_and_bounty(p: CampaignParty, reg: DataRegistry, rules: Dictionary, mods: Dictionary) -> void:
 	var pris_card: PanelContainer = PanelContainer.new()
-	pris_card.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.12, 0.10, 0.082, 0.90), Color(0.38, 0.31, 0.22, 0.68), 10.0, 8.0))
+	pris_card.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 2, 10.0, 8.0))
 	_prisoners_vbox.add_child(pris_card)
 	var pvb: VBoxContainer = VBoxContainer.new()
 	pvb.add_theme_constant_override("separation", 5)
@@ -597,7 +566,7 @@ func _populate_prisoners_and_bounty(p: CampaignParty, reg: DataRegistry, rules: 
 			var cnt: int = int(pr.get("count", 0))
 			var udef: Dictionary = reg.get_unit(uid)
 			var pr_row: PanelContainer = PanelContainer.new()
-			pr_row.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.15, 0.125, 0.10, 0.88), Color(0.32, 0.27, 0.20, 0.55), 8.0, 4.0))
+			pr_row.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_ROW, UITheme.BORDER_MUTED, 1, 8.0, 4.0))
 			pvb.add_child(pr_row)
 			var phb: HBoxContainer = HBoxContainer.new()
 			phb.add_theme_constant_override("separation", 6)
@@ -630,7 +599,7 @@ func _populate_prisoners_and_bounty(p: CampaignParty, reg: DataRegistry, rules: 
 
 	var bounty_card: PanelContainer = PanelContainer.new()
 	var b_done: bool = (not _campaign.active_bounty.is_empty()) and int(_campaign.active_bounty.get("progress", 0)) >= int(_campaign.active_bounty.get("required", 1))
-	bounty_card.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.12, 0.10, 0.082, 0.90), UITheme.GOLD if b_done else Color(0.38, 0.31, 0.22, 0.68), 10.0, 8.0))
+	bounty_card.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_PANEL, UITheme.GOLD if b_done else UITheme.BORDER_MUTED, 2 if b_done else 1, 10.0, 8.0, UITheme.GOLD if b_done else Color(0.0, 0.0, 0.0, 0.0), 4.0))
 	_prisoners_vbox.add_child(bounty_card)
 	var bvb: VBoxContainer = VBoxContainer.new()
 	bvb.add_theme_constant_override("separation", 4)
@@ -659,9 +628,10 @@ func _add_hero_row(h: CampaignHero) -> void:
 	var hr: Dictionary = _campaign.hero_rules
 	var pending: bool = h.has_unspent_points(_campaign.skill_data)
 	var row: PanelContainer = PanelContainer.new()
-	var border_c: Color = UITheme.GOLD if h.is_player else (Color(0.50, 0.90, 0.54) if pending else Color(0.34, 0.28, 0.21, 0.60))
-	var bg_c: Color = Color(0.155, 0.130, 0.098, 0.94) if h.is_player else Color(0.135, 0.115, 0.092, 0.90)
-	row.add_theme_stylebox_override("panel", UITheme.make_pill_style(bg_c, border_c, 9.0, 5.0))
+	var border_c: Color = UITheme.GOLD if h.is_player else (Color(0.50, 0.90, 0.54) if pending else UITheme.BORDER_MUTED)
+	var bg_c: Color = Color(0.185, 0.152, 0.112, 0.96) if h.is_player else UITheme.BG_ROW
+	var acc_c: Color = UITheme.GOLD if h.is_player else (Color(0.50, 0.90, 0.54) if pending else UITheme.BORDER_MUTED)
+	row.add_theme_stylebox_override("panel", UITheme.make_card_style(bg_c, border_c, 1, 9.0, 5.0, acc_c, 4.0))
 	_heroes_vbox.add_child(row)
 
 	var top_hb: HBoxContainer = HBoxContainer.new()
@@ -761,9 +731,9 @@ func _add_troop_row(st: Dictionary, mods: Dictionary) -> void:
 	var can_up: int = p.get_upgradable_count(uid, reg, rules) if not upgrades.is_empty() else 0
 
 	var row: PanelContainer = PanelContainer.new()
-	var row_bg: Color = Color(0.155, 0.132, 0.100, 0.94) if can_up > 0 else Color(0.132, 0.112, 0.090, 0.88)
-	var row_border: Color = UITheme.GOLD if can_up > 0 else Color(0.32, 0.27, 0.20, 0.52)
-	row.add_theme_stylebox_override("panel", UITheme.make_pill_style(row_bg, row_border, 9.0, 6.0))
+	var row_bg: Color = Color(0.195, 0.162, 0.118, 0.96) if can_up > 0 else UITheme.BG_ROW
+	var row_border: Color = UITheme.GOLD if can_up > 0 else UITheme.BORDER_MUTED
+	row.add_theme_stylebox_override("panel", UITheme.make_card_style(row_bg, row_border, 1, 9.0, 6.0, fcol, 4.5))
 	_troops_vbox.add_child(row)
 
 	var outer_vb: VBoxContainer = VBoxContainer.new()
@@ -773,11 +743,6 @@ func _add_troop_row(st: Dictionary, mods: Dictionary) -> void:
 	var top_hb: HBoxContainer = HBoxContainer.new()
 	top_hb.add_theme_constant_override("separation", 9)
 	outer_vb.add_child(top_hb)
-
-	var strip: ColorRect = ColorRect.new()
-	strip.custom_minimum_size = Vector2(5.0, 40.0)
-	strip.color = fcol
-	top_hb.add_child(strip)
 
 	var thumb: TextureRect = TextureRect.new()
 	thumb.custom_minimum_size = Vector2(40.0, 40.0)
@@ -830,8 +795,11 @@ func _add_troop_row(st: Dictionary, mods: Dictionary) -> void:
 			btn_dismiss.text = "确认？"
 			btn_dismiss.add_theme_color_override("font_color", UITheme.ACCENT_BAD)
 			return
-		p.remove_troops(uid, 1, false)
-		_set_feedback("已遣散 1 名 %s。" % String(udef.get("name_zh", uid)))
+		var removed: int = _campaign.dismiss_player_troops(uid, 1)
+		if removed > 0:
+			_set_feedback("已遣散 %d 名 %s。" % [removed, String(udef.get("name_zh", uid))])
+		else:
+			_set_feedback("无法遣散最后一名士兵。")
 		party_changed.emit()
 		_refresh()
 	)
@@ -854,11 +822,12 @@ func _add_troop_row(st: Dictionary, mods: Dictionary) -> void:
 			var trole: String = String(UITheme.ROLE_LABELS_ZH.get(String(tdef.get("role", "")), ""))
 			var gold_cost: int = p.get_upgrade_gold_cost(uid, reg, rules, target_id, mods)
 			var tlabel: String = "→ %s [%s] (%d金)" % [String(tdef.get("name_zh", target_id)), trole, gold_cost]
-			var btn_up: Button = UITheme.make_button(tlabel, Vector2(196.0, 26.0), 12)
+			var btn_up: Button = UITheme.make_button(tlabel, Vector2(196.0, 28.0), 12)
 			btn_up.tooltip_text = "左键点击：晋升 1 人（%d 第纳尔）\nShift + 点击：晋升 5 人\nCtrl + 点击：全部晋升" % gold_cost
 			btn_up.disabled = (can_up <= 0 or p.gold < gold_cost)
 			if not btn_up.disabled:
-				btn_up.add_theme_color_override("font_color", Color(0.62, 0.96, 0.62))
+				UITheme.apply_button_plaque(btn_up, Color(0.86, 1.06, 0.82, 0.98), Color(0.54, 0.88, 0.52), 10.0, 3.0)
+				btn_up.add_theme_color_override("font_color", Color(0.84, 1.0, 0.80))
 			btn_up.pressed.connect(func() -> void:
 				var req_count: int = resolve_upgrade_batch_count(
 					can_up,

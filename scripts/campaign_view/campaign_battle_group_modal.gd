@@ -38,10 +38,12 @@ var _backdrop: ColorRect
 var _modal_panel: PanelContainer
 var _lbl_title: Label
 var _lbl_terrain_intel: Label
+var _our_card_style: PaintedPanelStyle
 var _our_accent_bar: ColorRect
 var _our_icon: UIIcon
 var _lbl_our_name: Label
 var _lbl_ally_intel: Label
+var _enemy_card_style: PaintedPanelStyle
 var _enemy_accent_bar: ColorRect
 var _enemy_icon: UIIcon
 var _lbl_enemy_name: Label
@@ -152,35 +154,6 @@ func refresh_retreat_state() -> void:
 		_refresh_retreat_state()
 
 
-func _make_flat_card_style(bg: Color = Color(0.115, 0.098, 0.080, 0.86), border: Color = Color(0.45, 0.37, 0.27, 0.42), pad_x: float = 12.0, pad_y: float = 9.0) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(4)
-	sb.content_margin_left = pad_x
-	sb.content_margin_right = pad_x
-	sb.content_margin_top = pad_y
-	sb.content_margin_bottom = pad_y
-	return sb
-
-
-func _make_flat_row_style(bg: Color = Color(0.155, 0.132, 0.106, 0.76), selected: bool = false, pad_x: float = 9.0, pad_y: float = 5.0) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = UITheme.GOLD if selected else Color(0.46, 0.38, 0.27, 0.28)
-	sb.border_width_left = 3 if selected else 0
-	sb.border_width_bottom = 1
-	sb.border_width_top = 1 if selected else 0
-	sb.border_width_right = 1 if selected else 0
-	sb.set_corner_radius_all(3)
-	sb.content_margin_left = pad_x
-	sb.content_margin_right = pad_x
-	sb.content_margin_top = pad_y
-	sb.content_margin_bottom = pad_y
-	return sb
-
-
 func _build_ui() -> void:
 	_backdrop = ColorRect.new()
 	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -194,7 +167,7 @@ func _build_ui() -> void:
 	var modal: PanelContainer = PanelContainer.new()
 	_modal_panel = modal
 	modal.custom_minimum_size = Vector2(980.0, 0.0)
-	modal.add_theme_stylebox_override("panel", UITheme.make_drawer_style(Color(0.075, 0.064, 0.052, 0.96), UITheme.GOLD, 18.0, 14.0))
+	modal.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 3, 4, 18.0, 14.0))
 	center.add_child(modal)
 
 	var main_vb: VBoxContainer = VBoxContainer.new()
@@ -233,7 +206,9 @@ func _build_ui() -> void:
 	var our_card: PanelContainer = PanelContainer.new()
 	our_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	our_card.size_flags_stretch_ratio = 1.15
-	our_card.add_theme_stylebox_override("panel", _make_flat_card_style(Color(0.108, 0.095, 0.078, 0.90), Color(0.42, 0.50, 0.36, 0.50), 12.0, 9.0))
+	_our_card_style = UITheme.make_card_style(Color(0.130, 0.112, 0.090, 0.95), Color(0.46, 0.56, 0.38, 0.78), 2, 12.0, 9.0)
+	_our_card_style.top_trim_color = UITheme.ACCENT_GOOD
+	our_card.add_theme_stylebox_override("panel", _our_card_style)
 	versus_hb.add_child(our_card)
 
 	var our_vb: VBoxContainer = VBoxContainer.new()
@@ -315,7 +290,9 @@ func _build_ui() -> void:
 	var enemy_card: PanelContainer = PanelContainer.new()
 	enemy_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	enemy_card.size_flags_stretch_ratio = 1.15
-	enemy_card.add_theme_stylebox_override("panel", _make_flat_card_style(Color(0.118, 0.092, 0.080, 0.90), Color(0.58, 0.30, 0.26, 0.50), 12.0, 9.0))
+	_enemy_card_style = UITheme.make_card_style(Color(0.138, 0.106, 0.092, 0.95), Color(0.62, 0.32, 0.28, 0.78), 2, 12.0, 9.0)
+	_enemy_card_style.top_trim_color = UITheme.ACCENT_BAD
+	enemy_card.add_theme_stylebox_override("panel", _enemy_card_style)
 	versus_hb.add_child(enemy_card)
 
 	var enemy_vb: VBoxContainer = VBoxContainer.new()
@@ -349,7 +326,7 @@ func _build_ui() -> void:
 	# --- Join-Battle Side Choice Strip (centered cleanly when neutral realm battle) ---
 	_side_choice_panel = PanelContainer.new()
 	_side_choice_panel.visible = false
-	_side_choice_panel.add_theme_stylebox_override("panel", _make_flat_card_style(Color(0.13, 0.105, 0.075, 0.90), UITheme.GOLD.darkened(0.20), 12.0, 7.0))
+	_side_choice_panel.add_theme_stylebox_override("panel", UITheme.make_card_style(Color(0.145, 0.118, 0.088, 0.95), UITheme.GOLD.darkened(0.18), 2, 12.0, 7.0, UITheme.GOLD, 4.0))
 	main_vb.add_child(_side_choice_panel)
 
 	_side_choice_box = HBoxContainer.new()
@@ -379,7 +356,7 @@ func _build_ui() -> void:
 
 	# --- Hero Commander Roster Strip (visible in both compact & expanded modes) ---
 	var hero_panel: PanelContainer = PanelContainer.new()
-	hero_panel.add_theme_stylebox_override("panel", _make_flat_card_style(Color(0.105, 0.090, 0.074, 0.86), UITheme.GOLD.darkened(0.32), 10.0, 7.0))
+	hero_panel.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_PANEL, UITheme.GOLD.darkened(0.25), 2, 10.0, 7.0))
 	main_vb.add_child(hero_panel)
 
 	var hero_vb: VBoxContainer = VBoxContainer.new()
@@ -450,7 +427,7 @@ func _build_ui() -> void:
 	var left_panel: PanelContainer = PanelContainer.new()
 	left_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_panel.size_flags_stretch_ratio = 1.0
-	left_panel.add_theme_stylebox_override("panel", _make_flat_card_style(Color(0.098, 0.084, 0.070, 0.86), Color(0.42, 0.35, 0.25, 0.36), 10.0, 8.0))
+	left_panel.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 2, 10.0, 8.0))
 	cols.add_child(left_panel)
 
 	var left_vb: VBoxContainer = VBoxContainer.new()
@@ -471,7 +448,7 @@ func _build_ui() -> void:
 	var right_panel: PanelContainer = PanelContainer.new()
 	right_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_panel.size_flags_stretch_ratio = 1.45
-	right_panel.add_theme_stylebox_override("panel", _make_flat_card_style(Color(0.098, 0.084, 0.070, 0.86), Color(0.48, 0.39, 0.27, 0.42), 10.0, 8.0))
+	right_panel.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_PANEL, UITheme.GOLD.darkened(0.22), 2, 10.0, 8.0))
 	cols.add_child(right_panel)
 
 	var right_vb: VBoxContainer = VBoxContainer.new()
@@ -619,6 +596,8 @@ func _refresh() -> void:
 	if BattleSetup.color_perceptual_distance(our_col, enemy_col) < BattleSetup.COLOR_CONTRAST_THRESHOLD:
 		enemy_col = Color(0.82, 0.56, 0.20) if our_col.r > our_col.b else Color(0.78, 0.28, 0.24)
 	_our_accent_bar.color = our_col
+	if _our_card_style != null:
+		_our_card_style.top_trim_color = our_col
 	_our_icon.tint = our_col.lightened(0.25)
 	_lbl_our_name.text = p.name_zh
 
@@ -648,6 +627,8 @@ func _refresh() -> void:
 			_btn_side_b.text = "助 %s" % String(j_info.get("label_b", "B 方")).left(16)
 			_btn_side_a.button_pressed = my_side == "a"
 			_btn_side_b.button_pressed = my_side == "b"
+			UITheme.apply_tab_style(_btn_side_a, my_side == "a", UITheme.GOLD, 12.0, 4.0)
+			UITheme.apply_tab_style(_btn_side_b, my_side == "b", UITheme.GOLD, 12.0, 4.0)
 			_lbl_side_note.text = "两国交战，选择助战一方（攻击另一方将损害关系）：" if my_side.is_empty() else "已选择助战阵营："
 			if my_side.is_empty():
 				_join_blocked_reason = "请先选择助战一方"
@@ -798,6 +779,8 @@ func _refresh() -> void:
 			_btn_rearguard.visible = false
 
 	_enemy_accent_bar.color = enemy_col
+	if _enemy_card_style != null:
+		_enemy_card_style.top_trim_color = enemy_col
 	_enemy_icon.tint = enemy_col.lightened(0.25)
 
 	if _lbl_groups_header != null:
@@ -813,6 +796,7 @@ func _refresh() -> void:
 		]
 	if _heroes_hbox != null:
 		for ch: Node in _heroes_hbox.get_children():
+			_heroes_hbox.remove_child(ch)
 			ch.queue_free()
 		var living_h: Array[CampaignHero] = p.get_living_heroes()
 		if living_h.is_empty():
@@ -856,12 +840,7 @@ func _refresh() -> void:
 	for preset_k: Variant in _battle_size_buttons:
 		var preset_v: int = int(preset_k)
 		var btn_p: Button = _battle_size_buttons[preset_k] as Button
-		if preset_v == cur_bsize:
-			btn_p.add_theme_color_override("font_color", UITheme.GOLD)
-			UITheme.apply_button_tint(btn_p, Color(0.28, 0.21, 0.12, 0.96), UITheme.GOLD, 2, 6.0, 2.0)
-		else:
-			btn_p.add_theme_color_override("font_color", UITheme.TEXT_DIM)
-			UITheme.apply_button_tint(btn_p, Color(0.13, 0.11, 0.09, 0.85), Color(0.38, 0.32, 0.24, 0.55), 1, 6.0, 2.0)
+		UITheme.apply_tab_style(btn_p, preset_v == cur_bsize, UITheme.GOLD, 6.0, 2.0)
 	if _lbl_reinforcement_tag != null:
 		var total_participating: int = deployed_total + _deployed_hero_ids.size() + ally_total_count + enemy_total_count
 		var over_cap: bool = total_participating > cur_bsize
@@ -874,8 +853,10 @@ func _refresh() -> void:
 	_btn_auto.disabled = not can_start
 
 	for ch: Node in _pool_vbox.get_children():
+		_pool_vbox.remove_child(ch)
 		ch.queue_free()
 	for ch: Node in _groups_vbox.get_children():
+		_groups_vbox.remove_child(ch)
 		ch.queue_free()
 
 	# Populate Left Pool
@@ -956,7 +937,7 @@ func _add_pool_row(uid: String, ready: int, free_n: int, wounded: int) -> void:
 	var udef: Dictionary = _campaign.registry.get_unit(uid)
 	var role_zh: String = String(UITheme.ROLE_LABELS_ZH.get(String(udef.get("role", "")), "步兵"))
 	var row: PanelContainer = PanelContainer.new()
-	row.add_theme_stylebox_override("panel", _make_flat_row_style())
+	row.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_ROW, UITheme.BORDER_MUTED, 1, 9.0, 5.0))
 	_pool_vbox.add_child(row)
 
 	var hb: HBoxContainer = HBoxContainer.new()
@@ -1022,8 +1003,9 @@ func _add_group_row(idx: int, g: Dictionary, assigned: Dictionary) -> void:
 	var is_sel: bool = (idx == _selected_group_idx)
 
 	var row: PanelContainer = PanelContainer.new()
-	var bg_col: Color = Color(0.21, 0.175, 0.125, 0.90) if is_sel else Color(0.15, 0.128, 0.104, 0.78)
-	row.add_theme_stylebox_override("panel", _make_flat_row_style(bg_col, is_sel, 9.0, 5.0))
+	var bg_col: Color = Color(0.22, 0.180, 0.125, 0.96) if is_sel else UITheme.BG_ROW
+	var acc_col: Color = UITheme.GOLD if is_sel else Color(0.0, 0.0, 0.0, 0.0)
+	row.add_theme_stylebox_override("panel", UITheme.make_card_style(bg_col, UITheme.GOLD if is_sel else UITheme.BORDER_MUTED, 1, 9.0, 5.0, acc_col, 4.0))
 	row.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton:
 			var mb: InputEventMouseButton = ev as InputEventMouseButton
@@ -1391,9 +1373,10 @@ func _add_hero_deploy_card(h: CampaignHero) -> void:
 	var is_cmd: bool = (is_dep and h.id == _commander_hero_id)
 	var card: PanelContainer = PanelContainer.new()
 	card.custom_minimum_size = Vector2(276.0, 56.0)
-	var border_c: Color = UITheme.GOLD if is_cmd else (Color(0.50, 0.78, 0.52, 0.75) if is_dep else Color(0.42, 0.35, 0.26, 0.45))
-	var bg_c: Color = Color(0.19, 0.16, 0.115, 0.90) if is_cmd else Color(0.145, 0.125, 0.100, 0.84)
-	card.add_theme_stylebox_override("panel", _make_flat_card_style(bg_c, border_c, 8.0, 4.0))
+	var border_c: Color = UITheme.GOLD if is_cmd else (Color(0.50, 0.78, 0.52, 0.85) if is_dep else UITheme.BORDER_MUTED)
+	var bg_c: Color = Color(0.21, 0.17, 0.12, 0.95) if is_cmd else UITheme.BG_ROW
+	var acc_c: Color = UITheme.GOLD if is_cmd else (Color(0.50, 0.78, 0.52, 0.90) if is_dep else Color(0.0, 0.0, 0.0, 0.0))
+	card.add_theme_stylebox_override("panel", UITheme.make_card_style(bg_c, border_c, 1, 8.0, 4.0, acc_c, 3.5))
 	_heroes_hbox.add_child(card)
 
 	var hb: HBoxContainer = HBoxContainer.new()

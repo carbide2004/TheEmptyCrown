@@ -49,6 +49,11 @@ var button_tint: Color = Color(1.0, 0.97, 0.92, 0.98)
 var vignette: float = 1.0
 ## Pressed / inset look: shadow at the top instead of a highlight.
 var inset: bool = false
+## Optional wrought-gold / faction top inlay strip drawn inside the ink border (for HUD wings & headers).
+var top_trim_color: Color = Color(0.0, 0.0, 0.0, 0.0)
+## Optional left heraldic stripe drawn inside the wood surface (for faction/save/troop cards & active nav).
+var accent_bar_color: Color = Color(0.0, 0.0, 0.0, 0.0)
+var accent_bar_width: float = 0.0
 
 
 static func _ensure_textures() -> void:
@@ -202,6 +207,10 @@ func _draw(to_canvas_item: RID, rect: Rect2) -> void:
 
 	# Mode 3A: Ornate wrought-iron & antique-gold 9-slice modal frame
 	if use_ornate:
+		if accent_bar_color.a > 0.01 and accent_bar_width > 0.5 and fill_rect.size.y > 10.0:
+			_draw_accent_bar(rs, to_canvas_item, fill_rect, a)
+		if top_trim_color.a > 0.01 and fill_rect.size.x > 16.0:
+			_draw_top_trim(rs, to_canvas_item, fill_rect, a)
 		var fsize: Vector2 = _frame_ornate_tex.get_size()
 		var frame_tint: Color = Color(1.06, 1.02, 0.96, minf(1.0, a * 1.06)).lerp(
 			Color(border_color.r + 0.22, border_color.g + 0.20, border_color.b + 0.18, minf(1.0, a * 1.06)),
@@ -223,6 +232,10 @@ func _draw(to_canvas_item: RID, rect: Rect2) -> void:
 
 	# Mode 3B: Standard weathered oak & forged-iron 9-slice HUD panel frame
 	if use_wood_frame:
+		if accent_bar_color.a > 0.01 and accent_bar_width > 0.5 and fill_rect.size.y > 10.0:
+			_draw_accent_bar(rs, to_canvas_item, fill_rect, a)
+		if top_trim_color.a > 0.01 and fill_rect.size.x > 16.0:
+			_draw_top_trim(rs, to_canvas_item, fill_rect, a)
 		var wsize: Vector2 = _frame_wood_tex.get_size()
 		var w_tint: Color = Color(1.04, 1.00, 0.95, minf(1.0, a * 1.05))
 		if border_width >= 2:
@@ -261,6 +274,10 @@ func _draw(to_canvas_item: RID, rect: Rect2) -> void:
 		return
 
 	# L3 Pure Wood / Compact Parchment Sub-Card: hand-painted wood surface + warm carved rim + crisp ink outline
+	if accent_bar_color.a > 0.01 and accent_bar_width > 0.5 and fill_rect.size.y > 8.0:
+		_draw_accent_bar(rs, to_canvas_item, fill_rect, a)
+	if top_trim_color.a > 0.01 and fill_rect.size.x > 14.0:
+		_draw_top_trim(rs, to_canvas_item, fill_rect, a)
 	if not parchment and rect.size.y > 10.0:
 		var bevel_y: float = rect.position.y + 2.5
 		var bevel_col: Color = Color(0.0, 0.0, 0.0, 0.36 * a) if inset else Color(1.0, 0.90, 0.72, 0.14 * a)
@@ -279,3 +296,55 @@ func _draw(to_canvas_item: RID, rect: Rect2) -> void:
 		var tr: Rect2 = rect.grow(-(1.8 + bw * 0.5))
 		var trim: Color = border_color.lerp(Color(0.46, 0.35, 0.22, border_color.a), 0.32).darkened(0.06)
 		rs.canvas_item_add_polyline(to_canvas_item, _closed(_chamfer_points(tr, maxf(0.0, chamfer - 0.8))), PackedColorArray([trim]), bw, true)
+
+
+func _draw_accent_bar(rs: Object, to_canvas_item: RID, r: Rect2, alpha_scale: float) -> void:
+	var bw: float = clampf(accent_bar_width, 2.0, minf(8.0, r.size.x * 0.25))
+	var pad_y: float = maxf(2.0, chamfer + 1.0)
+	if r.size.y <= pad_y * 2.0 + 2.0:
+		pad_y = 1.5
+	var bx: float = r.position.x + 2.0
+	var bar_rect: Rect2 = Rect2(bx, r.position.y + pad_y, bw, r.size.y - pad_y * 2.0)
+	var col: Color = Color(accent_bar_color.r, accent_bar_color.g, accent_bar_color.b, accent_bar_color.a * minf(1.0, alpha_scale + 0.08))
+	rs.canvas_item_add_rect(to_canvas_item, bar_rect, col)
+	rs.canvas_item_add_line(
+		to_canvas_item,
+		Vector2(bar_rect.end.x + 0.5, bar_rect.position.y),
+		Vector2(bar_rect.end.x + 0.5, bar_rect.end.y),
+		Color(INK, 0.85 * col.a),
+		1.2,
+		true
+	)
+
+
+func _draw_top_trim(rs: Object, to_canvas_item: RID, r: Rect2, alpha_scale: float) -> void:
+	var pad_x: float = maxf(3.0, chamfer + 2.0)
+	if r.size.x <= pad_x * 2.0 + 4.0:
+		return
+	var ty: float = r.position.y + 2.0
+	var col: Color = Color(top_trim_color.r, top_trim_color.g, top_trim_color.b, top_trim_color.a * minf(1.0, alpha_scale + 0.08))
+	rs.canvas_item_add_line(
+		to_canvas_item,
+		Vector2(r.position.x + pad_x, ty),
+		Vector2(r.end.x - pad_x, ty),
+		col,
+		2.2,
+		true
+	)
+	rs.canvas_item_add_line(
+		to_canvas_item,
+		Vector2(r.position.x + pad_x, ty + 1.8),
+		Vector2(r.end.x - pad_x, ty + 1.8),
+		Color(INK, 0.78 * col.a),
+		1.1,
+		true
+	)
+	# Subtle forged brass corner rivets flanking the inlaid top strip.
+	if r.size.x >= 72.0:
+		var rivet_col: Color = col.lightened(0.18)
+		var l_pt: Vector2 = Vector2(r.position.x + pad_x + 2.0, ty + 1.0)
+		var r_pt: Vector2 = Vector2(r.end.x - pad_x - 2.0, ty + 1.0)
+		rs.canvas_item_add_circle(to_canvas_item, l_pt, 2.2, Color(INK, 0.9 * col.a))
+		rs.canvas_item_add_circle(to_canvas_item, l_pt, 1.4, rivet_col)
+		rs.canvas_item_add_circle(to_canvas_item, r_pt, 2.2, Color(INK, 0.9 * col.a))
+		rs.canvas_item_add_circle(to_canvas_item, r_pt, 1.4, rivet_col)

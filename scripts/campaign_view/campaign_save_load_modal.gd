@@ -145,7 +145,7 @@ func _build_ui() -> void:
 	_modal_panel = PanelContainer.new()
 	_modal_panel.name = "SaveLoadPanel"
 	_modal_panel.custom_minimum_size = Vector2(920.0, 680.0)
-	_modal_panel.add_theme_stylebox_override("panel", UITheme.make_drawer_style(UITheme.BG_DARK, UITheme.GOLD, 20.0, 16.0))
+	_modal_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 3, 4, 18.0, 14.0))
 	center.add_child(_modal_panel)
 
 	var vb: VBoxContainer = VBoxContainer.new()
@@ -176,7 +176,7 @@ func _build_ui() -> void:
 	# Optional Save Note Bar (shown in MODE_SAVE_LOAD)
 	_note_bar = PanelContainer.new()
 	_note_bar.name = "SaveNoteBar"
-	_note_bar.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.11, 0.095, 0.078, 0.90), UITheme.BORDER_MUTED, 12.0, 7.0))
+	_note_bar.add_theme_stylebox_override("panel", UITheme.make_card_style(Color(0.115, 0.096, 0.078, 0.94), UITheme.BORDER_MUTED, 1, 12.0, 7.0))
 	vb.add_child(_note_bar)
 
 	var note_hb: HBoxContainer = HBoxContainer.new()
@@ -193,6 +193,10 @@ func _build_ui() -> void:
 	_input_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_input_note.custom_minimum_size = Vector2(260.0, 30.0)
 	_input_note.add_theme_font_size_override("font_size", 13)
+	_input_note.add_theme_color_override("font_color", UITheme.TEXT_MAIN)
+	_input_note.add_theme_color_override("font_placeholder_color", UITheme.TEXT_DIM)
+	_input_note.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color(0.09, 0.075, 0.06, 0.96), UITheme.BORDER_MUTED, 1, 2, 10.0, 5.0))
+	_input_note.add_theme_stylebox_override("focus", UITheme.make_panel_style(Color(0.115, 0.094, 0.072, 0.98), UITheme.GOLD, 1, 2, 10.0, 5.0))
 	note_hb.add_child(_input_note)
 
 	var hint_lbl: Label = UITheme.make_label("F5 随时快速存入「自动/快速存档」", 11, UITheme.TEXT_DIM)
@@ -241,18 +245,6 @@ func _rebuild_slot_cards() -> void:
 		_scroll.scroll_vertical = prev_scroll
 
 
-func _make_meta_chip(icon_id: String, text: String, icon_tint: Color, text_color: Color) -> HBoxContainer:
-	var hb: HBoxContainer = HBoxContainer.new()
-	hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	hb.add_theme_constant_override("separation", 4)
-	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(UIIcon.create(icon_id, 13.0, icon_tint))
-	var lbl: Label = UITheme.make_label(text, 12, text_color)
-	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(lbl)
-	return hb
-
-
 func _build_occupied_card(slot: Dictionary) -> PanelContainer:
 	var sid: String = String(slot.get("slot_id", ""))
 	var is_auto: bool = (sid == CampaignSaveStore.AUTO_SLOT_ID)
@@ -271,20 +263,13 @@ func _build_occupied_card(slot: Dictionary) -> PanelContainer:
 	var card: PanelContainer = PanelContainer.new()
 	card.name = "SlotCard_" + sid
 	var border_col: Color = UITheme.GOLD if is_auto else UITheme.BORDER_MUTED
-	card.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.135, 0.114, 0.090, 0.94), border_col, 12.0, 9.0))
+	var accent_bar_col: Color = Color.from_string(color_hex, UITheme.GOLD)
+	card.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_ROW, border_col, 1, 12.0, 8.0, accent_bar_col, 4.0))
 
 	var row: HBoxContainer = HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 12)
 	card.add_child(row)
-
-	# Left vertical banner color crest bar (6px)
-	var crest_bar: ColorRect = ColorRect.new()
-	crest_bar.custom_minimum_size = Vector2(6.0, 56.0)
-	crest_bar.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	crest_bar.color = Color.from_string(color_hex, UITheme.GOLD)
-	crest_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(crest_bar)
 
 	# Middle info column
 	var info_vb: VBoxContainer = VBoxContainer.new()
@@ -314,22 +299,22 @@ func _build_occupied_card(slot: Dictionary) -> PanelContainer:
 	line2.add_theme_constant_override("separation", 12)
 	info_vb.add_child(line2)
 
-	line2.add_child(_make_meta_chip("sun", "第 %d 天" % day_num, UITheme.GOLD, UITheme.TEXT_MAIN))
+	line2.add_child(UITheme.make_stat_chip("sun", "第 %d 天" % day_num, UITheme.GOLD, UITheme.TEXT_MAIN, 12, 13.0))
 
 	var realm_label: String = standing_zh
 	if realm_label.is_empty():
 		realm_label = fac_name if not fac_name.is_empty() else "自由佣兵团"
 	elif realm_label == "自由佣兵团" and not fac_name.is_empty():
 		realm_label = "%s · 自由佣兵" % fac_name
-	line2.add_child(_make_meta_chip("crown", realm_label, UITheme.GOLD, UITheme.TEXT_MAIN))
+	line2.add_child(UITheme.make_stat_chip("crown", realm_label, UITheme.GOLD, UITheme.TEXT_MAIN, 12, 13.0))
 
-	line2.add_child(_make_meta_chip("gold", "%d 金" % gold_num, UITheme.GOLD, UITheme.GOLD))
+	line2.add_child(UITheme.make_stat_chip("gold", "%d 金" % gold_num, UITheme.GOLD, UITheme.GOLD, 12, 13.0))
 
 	var troop_str: String = ("%d/%d 人" % [troops_num, party_lim]) if party_lim > 0 else ("%d 人" % troops_num)
-	line2.add_child(_make_meta_chip("troops", troop_str, Color(0.80, 0.78, 0.72), UITheme.TEXT_MAIN))
+	line2.add_child(UITheme.make_stat_chip("troops", troop_str, Color(0.80, 0.78, 0.72), UITheme.TEXT_MAIN, 12, 13.0))
 
 	var time_str: String = saved_text if not saved_text.is_empty() else "旧版存档"
-	line2.add_child(_make_meta_chip("journal", time_str, UITheme.TEXT_DIM, UITheme.TEXT_DIM))
+	line2.add_child(UITheme.make_stat_chip("journal", time_str, UITheme.TEXT_DIM, UITheme.TEXT_DIM, 12, 13.0))
 
 	# Right-side action buttons
 	var actions: HBoxContainer = HBoxContainer.new()
@@ -385,18 +370,15 @@ func _build_empty_card(slot: Dictionary) -> PanelContainer:
 
 	var card: PanelContainer = PanelContainer.new()
 	card.name = "SlotCard_" + sid
-	card.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.095, 0.082, 0.068, 0.76), Color(0.32, 0.27, 0.20, 0.65), 12.0, 8.0))
+	card.add_theme_stylebox_override(
+		"panel",
+		UITheme.make_card_style(Color(0.105, 0.090, 0.074, 0.82), Color(0.32, 0.27, 0.20, 0.72), 1, 12.0, 8.0, Color(0.34, 0.29, 0.22, 0.52), 4.0)
+	)
 
 	var row: HBoxContainer = HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 12)
 	card.add_child(row)
-
-	var muted_bar: ColorRect = ColorRect.new()
-	muted_bar.custom_minimum_size = Vector2(6.0, 36.0)
-	muted_bar.color = Color(0.34, 0.29, 0.22, 0.48)
-	muted_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(muted_bar)
 
 	var lbl_empty: Label = UITheme.make_label("%s · 空闲" % title_zh, 14, UITheme.TEXT_DIM)
 	lbl_empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL

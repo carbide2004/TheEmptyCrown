@@ -21,14 +21,16 @@ var _market_cat: String = "all"  # "all" | "food" | "trade" | "mount"
 
 var _backdrop: ColorRect
 var _layer1_root: Control
-var _header_plaque_wrap: Control
+var _header_plaque_wrap: MarginContainer
 var _header_plaque: PanelContainer
+var _header_plaque_style: PaintedPanelStyle
 var _header_faction_bar: ColorRect
 var _plaque_title: Label
 var _plaque_sub: Label
-var _plaque_stats_hb: HBoxContainer
+var _plaque_stats_hb: HFlowContainer
 
 var _drawer_panel: PanelContainer
+var _drawer_panel_style: PaintedPanelStyle
 var _drawer_faction_bar: ColorRect
 var _drawer_kind_lbl: Label
 var _drawer_title_lbl: Label
@@ -104,17 +106,14 @@ func _reparent_control(ctrl: Control, target: Control) -> void:
 	target.add_child(ctrl)
 
 
-func _make_drawer_panel_style() -> StyleBoxFlat:
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = Color(0.068, 0.058, 0.048, 0.93)
+func _make_drawer_panel_style() -> PaintedPanelStyle:
+	var sb: PaintedPanelStyle = PaintedPanelStyle.new()
+	sb.bg_color = UITheme.BG_DARK
 	sb.border_color = UITheme.GOLD
-	sb.border_width_right = 2
-	sb.border_width_left = 0
-	sb.border_width_top = 0
-	sb.border_width_bottom = 0
-	sb.shadow_color = Color(0.01, 0.008, 0.006, 0.60)
-	sb.shadow_size = 14
-	sb.shadow_offset = Vector2(4.0, 0.0)
+	sb.border_width = 2
+	sb.chamfer = 3.0
+	sb.framed = true
+	sb.top_trim_color = UITheme.GOLD
 	sb.content_margin_left = 18.0
 	sb.content_margin_right = 18.0
 	sb.content_margin_top = 16.0
@@ -122,33 +121,23 @@ func _make_drawer_panel_style() -> StyleBoxFlat:
 	return sb
 
 
-func _make_flat_section_style(bg: Color = Color(0.115, 0.098, 0.080, 0.84), border: Color = Color(0.42, 0.35, 0.25, 0.45), pad_x: float = 12.0, pad_y: float = 10.0) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = border
-	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(4)
-	sb.content_margin_left = pad_x
-	sb.content_margin_right = pad_x
-	sb.content_margin_top = pad_y
-	sb.content_margin_bottom = pad_y
-	return sb
+func _make_section_card_style(
+	bg: Color = UITheme.BG_PANEL,
+	border: Color = UITheme.BORDER_MUTED,
+	pad_x: float = 12.0,
+	pad_y: float = 10.0,
+	accent_bar: Color = Color(0.0, 0.0, 0.0, 0.0)
+) -> PaintedPanelStyle:
+	return UITheme.make_card_style(bg, border, 2, pad_x, pad_y, accent_bar, 4.0)
 
 
-func _make_flat_row_style(bg: Color = Color(0.155, 0.132, 0.106, 0.72), pad_x: float = 9.0, pad_y: float = 5.0) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.border_color = Color(0.46, 0.38, 0.27, 0.28)
-	sb.border_width_bottom = 1
-	sb.border_width_left = 0
-	sb.border_width_right = 0
-	sb.border_width_top = 0
-	sb.set_corner_radius_all(2)
-	sb.content_margin_left = pad_x
-	sb.content_margin_right = pad_x
-	sb.content_margin_top = pad_y
-	sb.content_margin_bottom = pad_y
-	return sb
+func _make_row_card_style(
+	bg: Color = UITheme.BG_ROW,
+	pad_x: float = 9.0,
+	pad_y: float = 5.0,
+	accent_bar: Color = Color(0.0, 0.0, 0.0, 0.0)
+) -> PaintedPanelStyle:
+	return UITheme.make_card_style(bg, UITheme.BORDER_MUTED, 1, pad_x, pad_y, accent_bar, 3.5)
 
 
 func _make_nav_button(icon_id: String, title_text: String, subtitle_text: String, badge_text: String, badge_color: Color, on_press: Callable, icon_tint: Color = UITheme.GOLD) -> Button:
@@ -201,15 +190,6 @@ func _make_nav_button(icon_id: String, title_text: String, subtitle_text: String
 	return btn
 
 
-func _make_stat_chip(icon_id: String, text: String, icon_color: Color, text_color: Color = UITheme.TEXT_MAIN, font_size: int = 12) -> HBoxContainer:
-	var hb: HBoxContainer = HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 5)
-	hb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	hb.add_child(UIIcon.create(icon_id, 14.0, icon_color))
-	hb.add_child(UITheme.make_label(text, font_size, text_color))
-	return hb
-
-
 func _build_ui() -> void:
 	_backdrop = ColorRect.new()
 	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -243,21 +223,24 @@ func _build_ui() -> void:
 	_layer1_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_layer1_root)
 
-	# Top-Center Settlement Header Plaque (centered over the open 3D map area to the right of drawer)
-	_header_plaque_wrap = CenterContainer.new()
+	# Top-Center Settlement Header Plaque (bounded over the open 3D map area to the right of drawer)
+	_header_plaque_wrap = MarginContainer.new()
 	_header_plaque_wrap.anchor_left = 0.0
 	_header_plaque_wrap.anchor_right = 1.0
 	_header_plaque_wrap.anchor_top = 0.0
 	_header_plaque_wrap.anchor_bottom = 0.0
-	_header_plaque_wrap.offset_left = 436.0
+	_header_plaque_wrap.offset_left = 456.0
 	_header_plaque_wrap.offset_right = -352.0
-	_header_plaque_wrap.offset_top = 14.0
-	_header_plaque_wrap.offset_bottom = 112.0
+	_header_plaque_wrap.offset_top = 12.0
+	_header_plaque_wrap.offset_bottom = 152.0
 	_header_plaque_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_layer1_root.add_child(_header_plaque_wrap)
 
 	_header_plaque = PanelContainer.new()
-	_header_plaque.add_theme_stylebox_override("panel", UITheme.make_drawer_style(Color(0.072, 0.060, 0.048, 0.90), UITheme.GOLD, 18.0, 10.0))
+	_header_plaque.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_header_plaque.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_header_plaque_style = UITheme.make_drawer_style(UITheme.BG_DARK, UITheme.GOLD, 14.0, 9.0)
+	_header_plaque.add_theme_stylebox_override("panel", _header_plaque_style)
 	_header_plaque_wrap.add_child(_header_plaque)
 
 	var plaque_vb: VBoxContainer = VBoxContainer.new()
@@ -266,7 +249,7 @@ func _build_ui() -> void:
 	_header_plaque.add_child(plaque_vb)
 
 	_header_faction_bar = ColorRect.new()
-	_header_faction_bar.custom_minimum_size = Vector2(220.0, 3.0)
+	_header_faction_bar.custom_minimum_size = Vector2(180.0, 3.0)
 	_header_faction_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_header_faction_bar.color = UITheme.GOLD
 	plaque_vb.add_child(_header_faction_bar)
@@ -276,15 +259,18 @@ func _build_ui() -> void:
 	plaque_head_hb.add_theme_constant_override("separation", 10)
 	plaque_vb.add_child(plaque_head_hb)
 
-	_plaque_title = UITheme.make_label("定居点", 21, UITheme.GOLD)
+	_plaque_title = UITheme.make_label("定居点", 20, UITheme.GOLD)
 	plaque_head_hb.add_child(_plaque_title)
-	_plaque_sub = UITheme.make_label("", 13, UITheme.TEXT_DIM)
+	_plaque_sub = UITheme.make_label("", 12, UITheme.TEXT_DIM)
 	_plaque_sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_plaque_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	plaque_head_hb.add_child(_plaque_sub)
 
-	_plaque_stats_hb = HBoxContainer.new()
-	_plaque_stats_hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	_plaque_stats_hb.add_theme_constant_override("separation", 11)
+	_plaque_stats_hb = HFlowContainer.new()
+	_plaque_stats_hb.alignment = FlowContainer.ALIGNMENT_CENTER
+	_plaque_stats_hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_plaque_stats_hb.add_theme_constant_override("h_separation", 10)
+	_plaque_stats_hb.add_theme_constant_override("v_separation", 4)
 	plaque_vb.add_child(_plaque_stats_hb)
 
 	# Left Vertical Bannerlord Menu Drawer
@@ -297,7 +283,8 @@ func _build_ui() -> void:
 	_drawer_panel.offset_top = 0.0
 	_drawer_panel.offset_right = 420.0
 	_drawer_panel.offset_bottom = 0.0
-	_drawer_panel.add_theme_stylebox_override("panel", _make_drawer_panel_style())
+	_drawer_panel_style = _make_drawer_panel_style()
+	_drawer_panel.add_theme_stylebox_override("panel", _drawer_panel_style)
 	_layer1_root.add_child(_drawer_panel)
 
 	var drawer_vb: VBoxContainer = VBoxContainer.new()
@@ -358,7 +345,7 @@ func _build_ui() -> void:
 
 	_modal_panel = PanelContainer.new()
 	_modal_panel.custom_minimum_size = Vector2(1240.0, 720.0)
-	_modal_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 2, 6, 16.0, 12.0))
+	_modal_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 3, 4, 16.0, 12.0))
 	_layer2_center.add_child(_modal_panel)
 
 	var wb_vb: VBoxContainer = VBoxContainer.new()
@@ -482,39 +469,58 @@ func _refresh() -> void:
 	_backdrop.color = Color(0.03, 0.025, 0.02, 0.18) if is_l1 else Color(0.03, 0.025, 0.02, 0.72)
 
 	if is_l1:
-		var drawer_w: float = minf(488.0 if s.kind == "village" else 468.0, vp.x * 0.44)
+		var drawer_w: float = minf(468.0 if s.kind == "village" else 440.0, vp.x * 0.36)
 		_drawer_panel.offset_right = drawer_w
-		_header_plaque_wrap.offset_left = drawer_w + 16.0
+		var right_margin: float = 352.0
+		var avail_w: float = maxf(300.0, vp.x - drawer_w - 16.0 - right_margin)
+		var plaque_w: float = minf(avail_w, 680.0)
+		var extra_pad: float = maxf(0.0, (avail_w - plaque_w) * 0.5)
+		_header_plaque_wrap.offset_left = drawer_w + 16.0 + extra_pad
+		_header_plaque_wrap.offset_right = -(right_margin + extra_pad)
 
 		_header_faction_bar.color = fcol
 		_drawer_faction_bar.color = fcol
+		if _header_plaque_style != null:
+			_header_plaque_style.top_trim_color = fcol
+			_header_plaque.queue_redraw()
+		if _drawer_panel_style != null:
+			_drawer_panel_style.top_trim_color = fcol
+			_drawer_panel.queue_redraw()
 		_plaque_title.text = s.name_zh
 		_plaque_sub.text = "%s · %s%s" % [kind_zh, fname, region_tag]
 		_drawer_kind_lbl.text = "%s · %s%s" % [kind_zh, fname, region_tag]
 		_drawer_title_lbl.text = s.name_zh
 		_drawer_desc_lbl.text = s.description_zh
 
-		# Top-center stat icon strip
+		# Top-center stat icon strip (intel-gated for hostile settlements to prevent scouting leaks)
+		var can_insp: bool = _campaign.garrison.can_inspect(_campaign, s)
+		var can_est: bool = _campaign.garrison.can_estimate_exact(_campaign, s)
 		var def_text: String = ("志愿兵 %d/%d" % [s.recruits_available, s.recruits_max]) if s.kind == "village" else _garrison_compact_label(s)
-		_plaque_stats_hb.add_child(_make_stat_chip("troops", def_text, fcol.lightened(0.25), UITheme.TEXT_MAIN, 12))
+		_plaque_stats_hb.add_child(UITheme.make_stat_chip("troops", def_text, fcol.lightened(0.25), UITheme.TEXT_MAIN, 12, 13.0))
 		if s.kind != "village":
-			var granary_days: float = _campaign.garrison.get_granary_days(_campaign, s)
-			var g_txt: String = "粮仓告罄!" if granary_days <= 0.1 else ("粮仓 %.0f天" % granary_days)
-			var g_col: Color = UITheme.ACCENT_BAD if granary_days <= 0.1 else (UITheme.GOLD if granary_days < 4.0 else UITheme.ACCENT_GOOD)
-			_plaque_stats_hb.add_child(_make_stat_chip("food", g_txt, g_col, g_col, 12))
-			var dung_total: int = s.get_prisoner_total() + s.dungeon_lords.size()
-			if dung_total > 0:
-				_plaque_stats_hb.add_child(_make_stat_chip("crown" if not s.dungeon_lords.is_empty() else "troops", "地牢 %d俘" % dung_total, Color(0.88, 0.68, 0.42), UITheme.TEXT_MAIN, 12))
+			if can_est:
+				var granary_days: float = _campaign.garrison.get_granary_days(_campaign, s)
+				var g_txt: String = "粮仓告罄!" if granary_days <= 0.1 else ("粮仓 %.0f天" % granary_days)
+				var g_col: Color = UITheme.ACCENT_BAD if granary_days <= 0.1 else (UITheme.GOLD if granary_days < 4.0 else UITheme.ACCENT_GOOD)
+				_plaque_stats_hb.add_child(UITheme.make_stat_chip("food", g_txt, g_col, g_col, 12, 13.0))
+			else:
+				_plaque_stats_hb.add_child(UITheme.make_stat_chip("food", "粮仓：未知", UITheme.TEXT_DIM, UITheme.TEXT_DIM, 12, 13.0))
+			if can_insp:
+				var dung_total: int = s.get_prisoner_total() + s.dungeon_lords.size()
+				if dung_total > 0:
+					_plaque_stats_hb.add_child(UITheme.make_stat_chip("crown" if not s.dungeon_lords.is_empty() else "troops", "地牢 %d俘" % dung_total, Color(0.88, 0.68, 0.42), UITheme.TEXT_MAIN, 12, 13.0))
+			else:
+				_plaque_stats_hb.add_child(UITheme.make_stat_chip("troops", "地牢：未知", UITheme.TEXT_DIM, UITheme.TEXT_DIM, 12, 13.0))
 		var owner_name: String = _campaign.get_settlement_owner_name(s)
 		if owner_name.is_empty():
 			owner_name = fname
 		elif s.owner_lord_id == p.id:
 			owner_name += "（你）"
-		_plaque_stats_hb.add_child(_make_stat_chip("crown", owner_name, UITheme.GOLD, UITheme.TEXT_MAIN, 12))
-		_plaque_stats_hb.add_child(_make_stat_chip("gold", "%d" % p.gold, UITheme.GOLD, UITheme.GOLD, 12))
-		_plaque_stats_hb.add_child(_make_stat_chip("party", "%d/%d" % [p.get_total_troops(), cap], UITheme.TEXT_MAIN, UITheme.TEXT_MAIN, 12))
+		_plaque_stats_hb.add_child(UITheme.make_stat_chip("crown", owner_name, UITheme.GOLD, UITheme.TEXT_MAIN, 12, 13.0))
+		_plaque_stats_hb.add_child(UITheme.make_stat_chip("gold", "%d" % p.gold, UITheme.GOLD, UITheme.GOLD, 12, 13.0))
+		_plaque_stats_hb.add_child(UITheme.make_stat_chip("party", "%d/%d" % [p.get_total_troops(), cap], UITheme.TEXT_MAIN, UITheme.TEXT_MAIN, 12, 13.0))
 		var food_col: Color = UITheme.ACCENT_BAD if food_days < 3.0 else UITheme.ACCENT_GOOD
-		_plaque_stats_hb.add_child(_make_stat_chip("food", "%.1f天" % food_days, food_col, food_col, 12))
+		_plaque_stats_hb.add_child(UITheme.make_stat_chip("food", "%.1f天" % food_days, food_col, food_col, 12, 13.0))
 
 		# Footer buttons in Layer 1
 		_btn_encyclopedia.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -534,12 +540,12 @@ func _refresh() -> void:
 		_btn_back_overview.text = "← 返回村庄" if s.kind == "village" else "← 返回城池菜单"
 		_lbl_title.text = "%s · %s" % [s.name_zh, _workspace_title_zh(_town_tab)]
 
-		_workbench_res_hb.add_child(_make_stat_chip("gold", "%d" % p.gold, UITheme.GOLD, UITheme.GOLD, 12))
-		_workbench_res_hb.add_child(_make_stat_chip("party", "%d/%d" % [p.get_total_troops(), cap], UITheme.TEXT_MAIN, UITheme.TEXT_MAIN, 12))
+		_workbench_res_hb.add_child(UITheme.make_stat_chip("gold", "%d" % p.gold, UITheme.GOLD, UITheme.GOLD, 12, 13.0))
+		_workbench_res_hb.add_child(UITheme.make_stat_chip("party", "%d/%d" % [p.get_total_troops(), cap], UITheme.TEXT_MAIN, UITheme.TEXT_MAIN, 12, 13.0))
 		var w_col: Color = UITheme.ACCENT_BAD if used_w > max_w + 0.01 else UITheme.TEXT_DIM
-		_workbench_res_hb.add_child(_make_stat_chip("weight", "%.0f/%.0f" % [used_w, max_w], w_col, w_col, 12))
+		_workbench_res_hb.add_child(UITheme.make_stat_chip("weight", "%.0f/%.0f" % [used_w, max_w], w_col, w_col, 12, 13.0))
 		var f_col: Color = UITheme.ACCENT_BAD if food_days < 3.0 else UITheme.ACCENT_GOOD
-		_workbench_res_hb.add_child(_make_stat_chip("food", "%.1f天" % food_days, f_col, f_col, 12))
+		_workbench_res_hb.add_child(UITheme.make_stat_chip("food", "%.1f天" % food_days, f_col, f_col, 12, 13.0))
 
 		_btn_encyclopedia.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		_btn_leave.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -619,9 +625,7 @@ func _populate_workbench_tabs() -> void:
 		var tid: String = String(tspec[0])
 		var tlabel: String = String(tspec[1])
 		var btn: Button = UITheme.make_button(tlabel, Vector2(62.0, 30.0), 12)
-		if _town_tab == tid:
-			btn.add_theme_color_override("font_color", UITheme.GOLD)
-			UITheme.apply_button_tint(btn, Color(0.28, 0.21, 0.12, 0.96), UITheme.GOLD, 2, 10.0, 3.0)
+		UITheme.apply_tab_style(btn, _town_tab == tid, UITheme.GOLD, 10.0, 4.0)
 		btn.pressed.connect(_open_settlement_tab.bind(tid))
 		_workbench_tabs_hb.add_child(btn)
 
@@ -705,7 +709,7 @@ func _build_fortified_drawer_body() -> void:
 		var gov_c: String = String(fdef.get("government_zh", ""))
 		var rul_c: String = String(fdef.get("ruler_zh", ""))
 		var info_card: PanelContainer = PanelContainer.new()
-		info_card.add_theme_stylebox_override("panel", _make_flat_section_style(Color(0.105, 0.090, 0.074, 0.76), Color(0.46, 0.38, 0.27, 0.36), 12.0, 9.0))
+		info_card.add_theme_stylebox_override("panel", _make_section_card_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 12.0, 9.0))
 		_drawer_body.add_child(info_card)
 		var ivb: VBoxContainer = VBoxContainer.new()
 		ivb.add_theme_constant_override("separation", 4)
@@ -744,7 +748,7 @@ func _build_village_drawer_body(mods: Dictionary) -> void:
 	var cap: int = p.get_party_limit(_campaign.rules, mods)
 
 	var card: PanelContainer = PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _make_flat_section_style(Color(0.125, 0.105, 0.085, 0.90), UITheme.GOLD.darkened(0.20), 12.0, 12.0))
+	card.add_theme_stylebox_override("panel", _make_section_card_style(UITheme.BG_PANEL, UITheme.GOLD.darkened(0.18), 12.0, 12.0, UITheme.GOLD))
 	_drawer_body.add_child(card)
 
 	var card_vb: VBoxContainer = VBoxContainer.new()
@@ -756,7 +760,7 @@ func _build_village_drawer_body(mods: Dictionary) -> void:
 	card_vb.add_child(top_hb)
 
 	var portrait_box: PanelContainer = PanelContainer.new()
-	portrait_box.add_theme_stylebox_override("panel", _make_flat_section_style(Color(0.08, 0.068, 0.056, 0.90), UITheme.BORDER_MUTED, 4.0, 4.0))
+	portrait_box.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.08, 0.068, 0.056, 0.95), UITheme.BORDER_MUTED, 2, 2, 4.0, 4.0))
 	top_hb.add_child(portrait_box)
 	var thumb: TextureRect = TextureRect.new()
 	thumb.custom_minimum_size = Vector2(72.0, 78.0)
@@ -874,7 +878,7 @@ func _build_siege_action(parent: VBoxContainer) -> void:
 	var enabled: bool = viewing_defense or is_here or bool(check.get("ok", false))
 
 	var card: PanelContainer = PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _make_flat_section_style(Color(0.20, 0.11, 0.08, 0.90), UITheme.ACCENT_BAD.lerp(UITheme.GOLD, 0.45), 12.0, 10.0))
+	card.add_theme_stylebox_override("panel", _make_section_card_style(Color(0.21, 0.12, 0.085, 0.94), UITheme.ACCENT_BAD.lerp(UITheme.GOLD, 0.45), 12.0, 10.0, UITheme.ACCENT_BAD))
 	parent.add_child(card)
 
 	var vb: VBoxContainer = VBoxContainer.new()
@@ -941,23 +945,24 @@ func _build_garrison_tab(mods: Dictionary) -> void:
 	var dungeon_cap: int = _campaign.garrison.prisoner_capacity(_campaign, s)
 	var dung_lords_n: int = s.dungeon_lords.size()
 
-	# Sub-tab switcher: Garrison Troops | Settlement Dungeon + Granary badge
+	var can_insp: bool = _campaign.garrison.can_inspect(_campaign, s)
+	var can_est: bool = _campaign.garrison.can_estimate_exact(_campaign, s)
+
+	# Sub-tab switcher: Garrison Troops | Settlement Dungeon + Granary badge (strictly intel-gated)
 	var sub_hb: HBoxContainer = HBoxContainer.new()
 	sub_hb.add_theme_constant_override("separation", 8)
 	_body_container.add_child(sub_hb)
 
-	var troops_lbl: String = "驻军编队 (%d/%d)" % [s.get_garrison_total(), garrison_limit]
-	var dung_lbl: String = "地牢俘虏 (%d/%d%s)" % [
+	var troops_lbl: String = ("驻军编队 (%d/%d)" % [s.get_garrison_total(), garrison_limit]) if can_insp else "驻军编队"
+	var dung_lbl: String = ("地牢俘虏 (%d/%d%s)" % [
 		s.get_prisoner_total(),
 		dungeon_cap,
 		(" · %d领主" % dung_lords_n) if dung_lords_n > 0 else "",
-	]
+	]) if can_insp else "地牢俘虏"
 	for tab_spec: Array in [["troops", troops_lbl], ["dungeon", dung_lbl]]:
 		var tid: String = String(tab_spec[0])
 		var btn_sub: Button = UITheme.make_button(String(tab_spec[1]), Vector2(180.0, 30.0), 12)
-		if _garrison_subtab == tid:
-			btn_sub.add_theme_color_override("font_color", UITheme.GOLD)
-			UITheme.apply_button_tint(btn_sub, Color(0.28, 0.21, 0.12, 0.96), UITheme.GOLD, 2, 10.0, 3.0)
+		UITheme.apply_tab_style(btn_sub, _garrison_subtab == tid, UITheme.GOLD, 12.0, 4.0)
 		btn_sub.pressed.connect(func() -> void:
 			if _garrison_subtab != tid:
 				_garrison_subtab = tid
@@ -966,9 +971,12 @@ func _build_garrison_tab(mods: Dictionary) -> void:
 		)
 		sub_hb.add_child(btn_sub)
 
-	var granary_days: float = _campaign.garrison.get_granary_days(_campaign, s)
-	var g_txt: String = "⚠ 粮仓告罄！（围城将陷入饥荒）" if granary_days <= 0.1 else ("据点粮仓：约 %.0f 天存粮" % granary_days)
-	var g_col: Color = UITheme.ACCENT_BAD if granary_days <= 0.1 else (UITheme.GOLD if granary_days < 4.0 else UITheme.TEXT_DIM)
+	var g_txt: String = "据点粮仓：未知（需更高斥候等级侦察）"
+	var g_col: Color = UITheme.TEXT_DIM
+	if can_est:
+		var granary_days: float = _campaign.garrison.get_granary_days(_campaign, s)
+		g_txt = "⚠ 粮仓告罄！（围城将陷入饥荒）" if granary_days <= 0.1 else ("据点粮仓：约 %.0f 天存粮" % granary_days)
+		g_col = UITheme.ACCENT_BAD if granary_days <= 0.1 else (UITheme.GOLD if granary_days < 4.0 else UITheme.TEXT_DIM)
 	var lbl_granary: Label = UITheme.make_label(g_txt, 12, g_col)
 	lbl_granary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl_granary.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -1008,7 +1016,7 @@ func _build_dungeon_subtab(mods: Dictionary, blocked: String, dungeon_cap: int) 
 	# Left Column: Player Escorted Prisoners + Captive Lords
 	var left_card: PanelContainer = PanelContainer.new()
 	left_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_card.add_theme_stylebox_override("panel", _make_flat_section_style(Color(0.11, 0.095, 0.078, 0.88), Color(0.45, 0.37, 0.27, 0.45), 12.0, 10.0))
+	left_card.add_theme_stylebox_override("panel", _make_section_card_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 12.0, 10.0))
 	cols.add_child(left_card)
 	var left_vb: VBoxContainer = VBoxContainer.new()
 	left_vb.add_theme_constant_override("separation", 7)
@@ -1056,7 +1064,7 @@ func _build_dungeon_subtab(mods: Dictionary, blocked: String, dungeon_cap: int) 
 	var inspected: bool = _campaign.garrison.can_inspect(_campaign, s)
 	var right_card: PanelContainer = PanelContainer.new()
 	right_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_card.add_theme_stylebox_override("panel", _make_flat_section_style(Color(0.11, 0.095, 0.078, 0.88), Color(0.45, 0.37, 0.27, 0.45), 12.0, 10.0))
+	right_card.add_theme_stylebox_override("panel", _make_section_card_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 12.0, 10.0))
 	cols.add_child(right_card)
 	var right_vb: VBoxContainer = VBoxContainer.new()
 	right_vb.add_theme_constant_override("separation", 7)
@@ -1114,7 +1122,7 @@ func _add_dungeon_lord_row(rows: VBoxContainer, entry: Dictionary, deposit: bool
 	var day: int = int(entry.get("day", 1))
 
 	var card: PanelContainer = PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _make_flat_row_style(Color(0.175, 0.138, 0.095, 0.85)))
+	card.add_theme_stylebox_override("panel", _make_row_card_style(Color(0.20, 0.16, 0.11, 0.94), 9.0, 5.0, UITheme.GOLD))
 	rows.add_child(card)
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -1147,7 +1155,7 @@ func _add_dungeon_prisoner_row(rows: VBoxContainer, stack: Dictionary, deposit: 
 	var unit_name: String = String(unit.get("name_zh", unit_id))
 
 	var card: PanelContainer = PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _make_flat_row_style())
+	card.add_theme_stylebox_override("panel", _make_row_card_style())
 	rows.add_child(card)
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -1231,7 +1239,7 @@ func _build_garrison_column(cols: HBoxContainer, deposit: bool, blocked: String,
 
 	var card: PanelContainer = PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.add_theme_stylebox_override("panel", _make_flat_section_style(Color(0.11, 0.095, 0.078, 0.88), Color(0.45, 0.37, 0.27, 0.45), 12.0, 10.0))
+	card.add_theme_stylebox_override("panel", _make_section_card_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 12.0, 10.0))
 	cols.add_child(card)
 	var body: VBoxContainer = VBoxContainer.new()
 	body.add_theme_constant_override("separation", 7)
@@ -1272,7 +1280,7 @@ func _add_garrison_row(rows: VBoxContainer, stack: Dictionary, deposit: bool, ro
 	var wounded: int = int(stack["wounded"])
 	var unit_name: String = String(unit.get("name_zh", unit_id))
 	var card: PanelContainer = PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _make_flat_row_style())
+	card.add_theme_stylebox_override("panel", _make_row_card_style())
 	rows.add_child(card)
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -1338,9 +1346,7 @@ func _build_town_market_tab(mods: Dictionary) -> void:
 		var cid: String = String(cspec[0])
 		var active: bool = (_market_cat == cid)
 		var btn_c: Button = UITheme.make_button(String(cspec[1]), Vector2(96.0, 28.0), 12)
-		if active:
-			btn_c.add_theme_color_override("font_color", UITheme.GOLD)
-			UITheme.apply_button_tint(btn_c, Color(0.26, 0.20, 0.13, 0.96), UITheme.GOLD, 2, 8.0, 3.0)
+		UITheme.apply_tab_style(btn_c, active, UITheme.GOLD, 10.0, 3.0)
 		btn_c.pressed.connect(func() -> void:
 			_market_cat = cid
 			_saved_buy_scroll_v = 0
@@ -1369,7 +1375,7 @@ func _build_town_market_tab(mods: Dictionary) -> void:
 	# Left Pane: Buy from Town
 	var buy_panel: PanelContainer = PanelContainer.new()
 	buy_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	buy_panel.add_theme_stylebox_override("panel", _make_flat_section_style(Color(0.11, 0.095, 0.078, 0.88), Color(0.45, 0.37, 0.27, 0.45), 10.0, 8.0))
+	buy_panel.add_theme_stylebox_override("panel", _make_section_card_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 10.0, 8.0))
 	cols.add_child(buy_panel)
 
 	var buy_vb: VBoxContainer = VBoxContainer.new()
@@ -1397,7 +1403,7 @@ func _build_town_market_tab(mods: Dictionary) -> void:
 	# Right Pane: Sell from Player Inventory
 	var sell_panel: PanelContainer = PanelContainer.new()
 	sell_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sell_panel.add_theme_stylebox_override("panel", _make_flat_section_style(Color(0.11, 0.095, 0.078, 0.88), Color(0.45, 0.37, 0.27, 0.45), 10.0, 8.0))
+	sell_panel.add_theme_stylebox_override("panel", _make_section_card_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 10.0, 8.0))
 	cols.add_child(sell_panel)
 
 	var sell_vb: VBoxContainer = VBoxContainer.new()
@@ -1442,7 +1448,7 @@ func _add_market_buy_row(
 	var icat: String = String(spec.get("category", "food"))
 	var sub_zh: String = ItemCatalog.get_subkind_label_zh(String(spec.get("subkind", "")))
 	var row: PanelContainer = PanelContainer.new()
-	row.add_theme_stylebox_override("panel", _make_flat_row_style())
+	row.add_theme_stylebox_override("panel", _make_row_card_style())
 	parent.add_child(row)
 
 	var hb: HBoxContainer = HBoxContainer.new()
@@ -1504,7 +1510,7 @@ func _add_market_sell_row(
 	var iid: String = String(spec.get("id", ""))
 	var sub_zh: String = ItemCatalog.get_subkind_label_zh(String(spec.get("subkind", "")))
 	var row: PanelContainer = PanelContainer.new()
-	row.add_theme_stylebox_override("panel", _make_flat_row_style())
+	row.add_theme_stylebox_override("panel", _make_row_card_style())
 	parent.add_child(row)
 
 	var hb: HBoxContainer = HBoxContainer.new()
@@ -1563,7 +1569,7 @@ func _build_town_tavern_tab(mods: Dictionary) -> void:
 	# Left: Ransom, Rest & Tavern Mercenaries
 	var c1: PanelContainer = PanelContainer.new()
 	c1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	c1.add_theme_stylebox_override("panel", _make_flat_section_style(Color(0.11, 0.095, 0.078, 0.88), Color(0.45, 0.37, 0.27, 0.45), 12.0, 10.0))
+	c1.add_theme_stylebox_override("panel", _make_section_card_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 12.0, 10.0))
 	cols.add_child(c1)
 
 	var c1_vb: VBoxContainer = VBoxContainer.new()
@@ -1622,7 +1628,7 @@ func _build_town_tavern_tab(mods: Dictionary) -> void:
 			var udef: Dictionary = _campaign.registry.get_unit(uid)
 			var mnt_tag: String = " [骑兵]" if bool(udef.get("mounted", false)) else ""
 			var m_card: PanelContainer = PanelContainer.new()
-			m_card.add_theme_stylebox_override("panel", _make_flat_row_style())
+			m_card.add_theme_stylebox_override("panel", _make_row_card_style())
 			c1_vb.add_child(m_card)
 			var mrow: HBoxContainer = HBoxContainer.new()
 			mrow.add_theme_constant_override("separation", 6)
@@ -1652,7 +1658,7 @@ func _build_town_tavern_tab(mods: Dictionary) -> void:
 	# Right: Tavern Companions (Heroes & Party Role Specialists)
 	var c2: PanelContainer = PanelContainer.new()
 	c2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	c2.add_theme_stylebox_override("panel", _make_flat_section_style(Color(0.11, 0.095, 0.078, 0.88), UITheme.GOLD.darkened(0.25), 12.0, 10.0))
+	c2.add_theme_stylebox_override("panel", _make_section_card_style(UITheme.BG_PANEL, UITheme.GOLD.darkened(0.22), 12.0, 10.0))
 	cols.add_child(c2)
 
 	var c2_vb: VBoxContainer = VBoxContainer.new()
@@ -1673,7 +1679,7 @@ func _build_town_tavern_tab(mods: Dictionary) -> void:
 
 		for ch_hero: CampaignHero in s.tavern_companions:
 			var h_box: PanelContainer = PanelContainer.new()
-			h_box.add_theme_stylebox_override("panel", _make_flat_row_style(Color(0.15, 0.128, 0.102, 0.82), 10.0, 7.0))
+			h_box.add_theme_stylebox_override("panel", _make_row_card_style(UITheme.BG_ROW, 10.0, 7.0, UITheme.GOLD.darkened(0.15)))
 			comp_list.add_child(h_box)
 			var h_hb: HBoxContainer = HBoxContainer.new()
 			h_hb.add_theme_constant_override("separation", 8)
@@ -1716,7 +1722,7 @@ func _build_town_tavern_tab(mods: Dictionary) -> void:
 func _build_town_bounty_tab(_mods: Dictionary) -> void:
 	var s: CampaignSettlement = _settlement
 	var card: PanelContainer = PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _make_flat_section_style(Color(0.115, 0.098, 0.080, 0.88), UITheme.GOLD.darkened(0.22), 16.0, 14.0))
+	card.add_theme_stylebox_override("panel", _make_section_card_style(UITheme.BG_PANEL, UITheme.GOLD.darkened(0.18), 16.0, 14.0, UITheme.GOLD))
 	_body_container.add_child(card)
 
 	var c3_vb: VBoxContainer = VBoxContainer.new()
@@ -1784,7 +1790,7 @@ func _build_town_bounty_tab(_mods: Dictionary) -> void:
 	if not s.notable.is_empty() or not dignitaries.is_empty():
 		var lore_card: PanelContainer = PanelContainer.new()
 		lore_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		lore_card.add_theme_stylebox_override("panel", _make_flat_section_style(Color(0.11, 0.095, 0.078, 0.84), Color(0.45, 0.37, 0.27, 0.40), 16.0, 12.0))
+		lore_card.add_theme_stylebox_override("panel", _make_section_card_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 16.0, 12.0))
 		_body_container.add_child(lore_card)
 
 		var l_scroll: ScrollContainer = ScrollContainer.new()
@@ -1834,7 +1840,7 @@ func _build_castle_body() -> void:
 	var s: CampaignSettlement = _settlement
 	var fdef: Dictionary = _campaign.registry.get_faction(s.faction_id)
 	var card: PanelContainer = PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _make_flat_section_style(Color(0.115, 0.098, 0.080, 0.88), Color(0.45, 0.37, 0.27, 0.45), 16.0, 12.0))
+	card.add_theme_stylebox_override("panel", _make_section_card_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 16.0, 12.0))
 	_body_container.add_child(card)
 
 	var vb: VBoxContainer = VBoxContainer.new()
@@ -1885,7 +1891,7 @@ func _build_affairs_section(parent: VBoxContainer = null) -> void:
 	var day: int = cw.get_current_day()
 
 	var card: PanelContainer = PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _make_flat_section_style(Color(0.115, 0.098, 0.080, 0.86), Color(0.45, 0.37, 0.27, 0.42), 14.0, 10.0))
+	card.add_theme_stylebox_override("panel", _make_section_card_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 14.0, 10.0))
 	target.add_child(card)
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 8)
@@ -2008,12 +2014,15 @@ func _build_affairs_section(parent: VBoxContainer = null) -> void:
 	elif due_here == 0 and vb.get_child_count() == 0:
 		vb.add_child(UITheme.make_label("此地暂无委托（每 %d 天刷新）。" % int(cw.quests.rules().get("offer_refresh_days", 5)), 12, UITheme.TEXT_DIM))
 	if vb.get_child_count() == 0:
+		target.remove_child(card)
 		card.queue_free()
 
 
 func _has_court_highlight() -> bool:
 	## Something actionable at the court: a quest due here, an offer, or the main-story letter.
 	if _campaign == null or _settlement == null:
+		return false
+	if _campaign.is_faction_hostile_to_player(_settlement.faction_id):
 		return false
 	if _campaign.quests.can_present_letter_at(_campaign, _settlement) or not _campaign.quests.get_offer(_settlement.id).is_empty():
 		return true

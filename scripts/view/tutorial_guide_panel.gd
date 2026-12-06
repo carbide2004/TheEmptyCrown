@@ -18,6 +18,7 @@ const OBJ_DONE_INK: Color = Color(0.22, 0.36, 0.14, 1.0)
 var _state: TutorialState = null
 var _top_offset: float = 92.0
 var _compact_mode: bool = false
+var _modal_overlay_active: bool = false
 var _auto_advance_timer: float = -1.0
 var _last_card_layout_key: String = ""
 
@@ -60,13 +61,18 @@ func _ready() -> void:
 	(_style_obj_pending as PaintedPanelStyle).bg_color = Color(0.86, 0.78, 0.64, 1.0)
 	_style_obj_done = UITheme.make_parchment_style(12.0, 8.0, OBJ_DONE_INK, 2)
 	(_style_obj_done as PaintedPanelStyle).bg_color = Color(0.94, 1.0, 0.82, 1.0)
-	_style_next_ready = UITheme.make_panel_style(Color(0.32, 0.24, 0.10, 0.98), UITheme.GOLD, 2, 4, 10.0, 4.0)
+	_style_next_ready = UITheme.make_panel_style(Color(0.32, 0.24, 0.10, 0.98), UITheme.GOLD, 2, 3, 10.0, 4.0)
 
 	_build_ui()
 	_style_next_default = _btn_next.get_theme_stylebox("normal")
 	_apply_layout_positions()
 	if _state != null:
 		refresh()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED:
+		_apply_layout_positions()
 
 
 func _process(delta: float) -> void:
@@ -95,6 +101,15 @@ func set_compact_mode(compact: bool) -> void:
 	if _compact_mode == compact:
 		return
 	_compact_mode = compact
+	_apply_layout_positions()
+	refresh()
+
+
+func set_modal_overlay_active(active: bool) -> void:
+	if _modal_overlay_active == active:
+		return
+	_modal_overlay_active = active
+	_apply_layout_positions()
 	refresh()
 
 
@@ -232,6 +247,34 @@ func _apply_layout_positions() -> void:
 		_collapsed_btn.offset_right = -14.0
 		_collapsed_btn.offset_top = _top_offset
 		_collapsed_btn.offset_bottom = _top_offset + 34.0
+	if _compact_anchor != null and _compact_panel != null:
+		var vp_w: float = 1280.0
+		if is_inside_tree():
+			var vp_sz: Vector2 = get_viewport().get_visible_rect().size
+			if vp_sz.x > 120.0:
+				vp_w = vp_sz.x
+		if _modal_overlay_active:
+			# Dock compactly above the bottom HUD bar so CampaignTopNav & Settlement headers are NEVER occluded.
+			_compact_anchor.anchor_left = 0.0
+			_compact_anchor.anchor_right = 1.0
+			_compact_anchor.anchor_top = 1.0
+			_compact_anchor.anchor_bottom = 1.0
+			_compact_anchor.offset_left = 0.0
+			_compact_anchor.offset_right = 0.0
+			_compact_anchor.offset_top = -134.0
+			_compact_anchor.offset_bottom = -86.0
+			_compact_panel.custom_minimum_size = Vector2(minf(760.0, maxf(460.0, vp_w - 48.0)), 42.0)
+		else:
+			# Dock at top-center with generous right-side clearance for top-right system bar even at 1280x720.
+			_compact_anchor.anchor_left = 0.0
+			_compact_anchor.anchor_right = 1.0
+			_compact_anchor.anchor_top = 0.0
+			_compact_anchor.anchor_bottom = 0.0
+			_compact_anchor.offset_left = 0.0
+			_compact_anchor.offset_right = 0.0
+			_compact_anchor.offset_top = 8.0
+			_compact_anchor.offset_bottom = 56.0
+			_compact_panel.custom_minimum_size = Vector2(minf(620.0, maxf(420.0, vp_w - 460.0)), 42.0)
 
 
 func _advance_now() -> void:
@@ -333,7 +376,7 @@ func _build_ui() -> void:
 	# Optional Contextual Helper Button
 	_btn_helper = UITheme.make_button("", Vector2(0.0, 32.0), 13)
 	_btn_helper.add_theme_color_override("font_color", UITheme.GOLD)
-	_btn_helper.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color(0.26, 0.20, 0.11, 0.96), UITheme.GOLD, 1, 4, 8.0, 4.0))
+	UITheme.apply_button_tint(_btn_helper, Color(0.24, 0.185, 0.105, 0.96), UITheme.GOLD, 1, 8.0, 4.0)
 	_btn_helper.visible = false
 	_btn_helper.pressed.connect(func() -> void:
 		if _state != null:
@@ -368,14 +411,14 @@ func _build_ui() -> void:
 	)
 	foot.add_child(_btn_next)
 
-	# 2. Collapsed Pill Button
+	# 2. Collapsed Plaque Button
 	_collapsed_btn = UITheme.make_button("新手引导 展开", Vector2(200.0, 34.0), 13)
 	_collapsed_btn.anchor_left = 1.0
 	_collapsed_btn.anchor_right = 1.0
 	_collapsed_btn.anchor_top = 0.0
 	_collapsed_btn.anchor_bottom = 0.0
 	_collapsed_btn.add_theme_color_override("font_color", UITheme.GOLD)
-	_collapsed_btn.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color(0.18, 0.14, 0.09, 0.95), UITheme.GOLD, 2, 5, 10.0, 6.0))
+	UITheme.apply_button_plaque(_collapsed_btn, Color(1.10, 0.96, 0.74, 0.98), UITheme.GOLD, 12.0, 5.0)
 	_collapsed_btn.visible = false
 	_collapsed_btn.pressed.connect(func() -> void:
 		if _state != null:
@@ -385,19 +428,19 @@ func _build_ui() -> void:
 	)
 	add_child(_collapsed_btn)
 
-	# 3. Compact Top-Center Modal-Safe Strip
+	# 3. Compact Modal-Safe Strip (bottom-center above HUD when modal is open; top-center otherwise)
 	_compact_anchor = CenterContainer.new()
 	_compact_anchor.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	_compact_anchor.offset_top = 8.0
-	_compact_anchor.offset_bottom = 66.0
+	_compact_anchor.offset_bottom = 56.0
 	_compact_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_compact_anchor.visible = false
 	add_child(_compact_anchor)
 
 	_compact_panel = PanelContainer.new()
-	_compact_panel.custom_minimum_size = Vector2(960.0, 46.0)
+	_compact_panel.custom_minimum_size = Vector2(620.0, 42.0)
 	_compact_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_compact_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.12, 0.10, 0.08, 0.96), UITheme.GOLD, 2, 5, 14.0, 6.0))
+	_compact_panel.add_theme_stylebox_override("panel", UITheme.make_hud_wing_style(Color(0.115, 0.095, 0.075, 0.96), UITheme.GOLD, 14.0, 6.0))
 	_compact_anchor.add_child(_compact_panel)
 
 	var chb: HBoxContainer = HBoxContainer.new()

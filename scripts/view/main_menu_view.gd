@@ -19,6 +19,7 @@ var _faction_buttons: Dictionary = {}
 var _color_buttons: Dictionary = {}
 var _lbl_color_name: Label
 var _input_company_name: LineEdit
+var _faction_desc_panel: PanelContainer
 var _lbl_faction_desc: Label
 var _lbl_new_campaign_feedback: Label
 var _menu_card: Control
@@ -226,7 +227,20 @@ func _build_menu_ui() -> void:
 	curtain_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_menu_card.add_child(curtain_bg)
 
-	# Subtle antique-gold left-edge vertical filigree line
+	# Forged wrought-iron & antique-gold double filigree vertical border along the left curtain
+	var edge_ink: ColorRect = ColorRect.new()
+	edge_ink.anchor_left = 0.0
+	edge_ink.anchor_top = 0.0
+	edge_ink.anchor_right = 0.0
+	edge_ink.anchor_bottom = 1.0
+	edge_ink.offset_left = 17.0
+	edge_ink.offset_right = 21.0
+	edge_ink.offset_top = 24.0
+	edge_ink.offset_bottom = -24.0
+	edge_ink.color = Color(0.045, 0.035, 0.025, 0.72)
+	edge_ink.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_menu_card.add_child(edge_ink)
+
 	var edge_line: ColorRect = ColorRect.new()
 	edge_line.anchor_left = 0.0
 	edge_line.anchor_top = 0.0
@@ -236,7 +250,7 @@ func _build_menu_ui() -> void:
 	edge_line.offset_right = 20.0
 	edge_line.offset_top = 26.0
 	edge_line.offset_bottom = -26.0
-	edge_line.color = Color(0.80, 0.64, 0.36, 0.30)
+	edge_line.color = Color(0.80, 0.64, 0.36, 0.50)
 	edge_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_menu_card.add_child(edge_line)
 
@@ -337,7 +351,7 @@ func _build_menu_ui() -> void:
 	_lbl_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_lbl_feedback)
 
-	var ver: Label = UITheme.make_label("v0.18.1 千人战场 · 6槽多存档与全场景动态BGM", 11, UITheme.TEXT_DIM)
+	var ver: Label = UITheme.make_label("v0.18.2 中世纪手绘UI回归 · 全量代码审计修复", 11, UITheme.TEXT_DIM)
 	vb.add_child(ver)
 
 	# Sleek understated bottom-right BGM mute pill button
@@ -400,7 +414,7 @@ func _build_new_campaign_card(parent: Control) -> void:
 	_new_campaign_card = PanelContainer.new()
 	_new_campaign_card.custom_minimum_size = Vector2(760.0, 520.0)
 	_new_campaign_card.visible = false
-	_new_campaign_card.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.10, 0.09, 0.08, 0.94), UITheme.GOLD, 3, 8, 22.0, 16.0))
+	_new_campaign_card.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.105, 0.088, 0.072, 0.96), UITheme.GOLD, 3, 4, 22.0, 16.0))
 	parent.add_child(_new_campaign_card)
 
 	var vb: VBoxContainer = VBoxContainer.new()
@@ -411,6 +425,8 @@ func _build_new_campaign_card(parent: Control) -> void:
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(t)
 
+	vb.add_child(UITheme.make_divider(640.0, 12.0))
+
 	var name_row: HBoxContainer = HBoxContainer.new()
 	name_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	name_row.add_theme_constant_override("separation", 10)
@@ -420,6 +436,9 @@ func _build_new_campaign_card(parent: Control) -> void:
 	_input_company_name.text = "穹下自由佣兵团"
 	_input_company_name.custom_minimum_size = Vector2(280.0, 34.0)
 	_input_company_name.add_theme_font_size_override("font_size", 14)
+	_input_company_name.add_theme_color_override("font_color", UITheme.TEXT_MAIN)
+	_input_company_name.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color(0.09, 0.075, 0.06, 0.96), UITheme.BORDER_MUTED, 1, 2, 10.0, 5.0))
+	_input_company_name.add_theme_stylebox_override("focus", UITheme.make_panel_style(Color(0.115, 0.094, 0.072, 0.98), UITheme.GOLD, 1, 2, 10.0, 5.0))
 	name_row.add_child(_input_company_name)
 
 	vb.add_child(UITheme.make_label("选择启程王国（将携该国 20 名初始部曲与 650 第纳尔在王都外启程）：", 13, UITheme.TEXT_DIM))
@@ -439,14 +458,14 @@ func _build_new_campaign_card(parent: Control) -> void:
 		grid.add_child(btn)
 		_faction_buttons[fid] = btn
 
-	var desc_panel: PanelContainer = PanelContainer.new()
-	desc_panel.custom_minimum_size = Vector2(0.0, 108.0)
-	desc_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 1, 5, 14.0, 10.0))
-	vb.add_child(desc_panel)
+	_faction_desc_panel = PanelContainer.new()
+	_faction_desc_panel.custom_minimum_size = Vector2(0.0, 108.0)
+	_faction_desc_panel.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 1, 14.0, 10.0, UITheme.GOLD, 4.0))
+	vb.add_child(_faction_desc_panel)
 
 	_lbl_faction_desc = UITheme.make_label("", 13, UITheme.TEXT_MAIN)
 	_lbl_faction_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc_panel.add_child(_lbl_faction_desc)
+	_faction_desc_panel.add_child(_lbl_faction_desc)
 
 	var color_row: HBoxContainer = HBoxContainer.new()
 	color_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -520,17 +539,19 @@ func _build_overwrite_confirm_card(parent: Control) -> void:
 	_overwrite_confirm_card = PanelContainer.new()
 	_overwrite_confirm_card.custom_minimum_size = Vector2(540.0, 240.0)
 	_overwrite_confirm_card.visible = false
-	_overwrite_confirm_card.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.11, 0.09, 0.08, 0.96), UITheme.GOLD, 3, 8, 26.0, 22.0))
+	_overwrite_confirm_card.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.105, 0.088, 0.072, 0.96), UITheme.GOLD, 3, 4, 26.0, 22.0))
 	parent.add_child(_overwrite_confirm_card)
 
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override("separation", 16)
+	vb.add_theme_constant_override("separation", 14)
 	_overwrite_confirm_card.add_child(vb)
 
 	var title: Label = UITheme.make_label("覆盖已有正式存档？", 22, UITheme.GOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(title)
+
+	vb.add_child(UITheme.make_divider(420.0, 12.0))
 
 	var desc: Label = UITheme.make_label(
 		"检测到已有正式战役存档。开启新战役将覆盖当前正式档（上一版会自动留存为 .bak 备份）。\n确定要覆盖并开启新战役吗？",
@@ -564,7 +585,7 @@ func _build_tutorial_card(parent: Control) -> void:
 	_tutorial_card = PanelContainer.new()
 	_tutorial_card.custom_minimum_size = Vector2(720.0, 490.0)
 	_tutorial_card.visible = false
-	_tutorial_card.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.10, 0.09, 0.08, 0.95), UITheme.GOLD, 3, 8, 26.0, 22.0))
+	_tutorial_card.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.105, 0.088, 0.072, 0.96), UITheme.GOLD, 3, 4, 26.0, 22.0))
 	parent.add_child(_tutorial_card)
 
 	var vb: VBoxContainer = VBoxContainer.new()
@@ -583,11 +604,11 @@ func _build_tutorial_card(parent: Control) -> void:
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(intro)
 
-	vb.add_child(HSeparator.new())
+	vb.add_child(UITheme.make_divider(620.0, 14.0))
 
 	# Option 1: Full Campaign -> Battle Guided Tutorial
 	var full_panel: PanelContainer = PanelContainer.new()
-	full_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.15, 0.19, 0.14, 0.94), UITheme.GOLD, 2, 6, 16.0, 12.0))
+	full_panel.add_theme_stylebox_override("panel", UITheme.make_card_style(Color(0.15, 0.18, 0.13, 0.94), UITheme.GOLD, 2, 16.0, 12.0, UITheme.GOLD, 4.0))
 	vb.add_child(full_panel)
 
 	var f_vb: VBoxContainer = VBoxContainer.new()
@@ -617,7 +638,7 @@ func _build_tutorial_card(parent: Control) -> void:
 
 	# Option 2: Direct Battle Practice Tutorial
 	var bat_panel: PanelContainer = PanelContainer.new()
-	bat_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 1, 6, 16.0, 12.0))
+	bat_panel.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 1, 16.0, 12.0, UITheme.BORDER_MUTED, 4.0))
 	vb.add_child(bat_panel)
 
 	var b_vb: VBoxContainer = VBoxContainer.new()
@@ -651,10 +672,10 @@ func _build_tutorial_card(parent: Control) -> void:
 
 
 func _open_new_campaign_panel() -> void:
+	if _save_load_modal != null and _save_load_modal.visible:
+		_save_load_modal.close_modal()
 	_menu_card.visible = false
 	_tutorial_card.visible = false
-	if _save_load_modal != null and _save_load_modal.visible:
-		_save_load_modal.visible = false
 	if _overwrite_confirm_card != null:
 		_overwrite_confirm_card.visible = false
 	if _lbl_new_campaign_feedback != null:
@@ -664,10 +685,10 @@ func _open_new_campaign_panel() -> void:
 
 
 func _open_tutorial_panel() -> void:
+	if _save_load_modal != null and _save_load_modal.visible:
+		_save_load_modal.close_modal()
 	_menu_card.visible = false
 	_new_campaign_card.visible = false
-	if _save_load_modal != null and _save_load_modal.visible:
-		_save_load_modal.visible = false
 	if _overwrite_confirm_card != null:
 		_overwrite_confirm_card.visible = false
 	if _btn_continue_tutorial != null:
@@ -712,6 +733,8 @@ func _on_load_slot_from_menu(slot_id: String) -> void:
 func _on_delete_slot_from_menu(slot_id: String) -> void:
 	var title_zh: String = CampaignSaveStore.get_slot_title_zh(slot_id)
 	if CampaignSaveStore.delete_slot(slot_id):
+		if CampaignSaveStore.find_most_recent_slot(_registry).is_empty():
+			GameSession.clear_active_campaign()
 		if _save_load_modal != null:
 			_save_load_modal.refresh_slots("已删除 %s。" % title_zh)
 	else:
@@ -766,14 +789,23 @@ func _select_faction(fid: String) -> void:
 		var btn: Button = _faction_buttons[k] as Button
 		var fdef: Dictionary = _registry.get_faction(String(k))
 		var pri: Color = Color.from_string(String(fdef.get("primary_color", "#9E2A2B")), UITheme.GOLD)
-		if String(k) == fid:
-			UITheme.apply_button_tint(btn, pri.darkened(0.35), UITheme.GOLD, 2, 8.0, 6.0)
-			btn.add_theme_color_override("font_color", UITheme.GOLD)
-		else:
-			UITheme.apply_button_tint(btn, UITheme.BG_ROW, UITheme.BORDER_MUTED, 1, 8.0, 6.0)
-			btn.add_theme_color_override("font_color", UITheme.TEXT_MAIN)
+		var is_sel: bool = (String(k) == fid)
+		var bg_col: Color = pri.darkened(0.38) if is_sel else UITheme.BG_ROW
+		var brd_col: Color = UITheme.GOLD if is_sel else UITheme.BORDER_MUTED
+		var bw: int = 2 if is_sel else 1
+		var n_sb: PaintedPanelStyle = UITheme.make_card_style(bg_col, brd_col, bw, 8.0, 6.0, pri, 4.0 if is_sel else 3.0)
+		var h_sb: PaintedPanelStyle = UITheme.make_card_style(bg_col.lightened(0.09), UITheme.GOLD if is_sel else UITheme.GOLD.darkened(0.20), bw, 8.0, 6.0, pri.lightened(0.10), 4.0 if is_sel else 3.5)
+		var p_sb: PaintedPanelStyle = UITheme.make_card_style(bg_col.darkened(0.15), brd_col, bw, 8.0, 6.0, pri, 4.0 if is_sel else 3.0)
+		p_sb.inset = true
+		btn.add_theme_stylebox_override("normal", n_sb)
+		btn.add_theme_stylebox_override("hover", h_sb)
+		btn.add_theme_stylebox_override("pressed", p_sb)
+		btn.add_theme_color_override("font_color", UITheme.GOLD if is_sel else UITheme.TEXT_MAIN)
 
 	var sel_def: Dictionary = _registry.get_faction(fid)
+	if _faction_desc_panel != null:
+		var sel_pri: Color = Color.from_string(String(sel_def.get("primary_color", "#D4A338")), UITheme.GOLD)
+		_faction_desc_panel.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 1, 14.0, 10.0, sel_pri, 4.5))
 	_lbl_faction_desc.text = "【%s · %s】\n\n%s" % [
 		String(sel_def.get("name_zh", fid)),
 		String(sel_def.get("name_en", "")),
@@ -881,7 +913,7 @@ func _on_continue_campaign() -> void:
 			GameSession.start_campaign_mode(cw_def)
 			get_tree().change_scene_to_file(CAMPAIGN_SCENE_PATH)
 			return
-	if GameSession.active_campaign is CampaignWorld and not (GameSession.active_campaign as CampaignWorld).is_tutorial_campaign:
+	if not has_disk_save and GameSession.active_campaign is CampaignWorld and not (GameSession.active_campaign as CampaignWorld).is_tutorial_campaign:
 		var mem_cw: CampaignWorld = GameSession.active_campaign as CampaignWorld
 		# Sanitize any interrupted battle context left behind by an abrupt exit to Main Menu
 		mem_cw.active_battle_context.clear()
@@ -893,6 +925,9 @@ func _on_continue_campaign() -> void:
 		GameSession.start_campaign_mode(mem_cw)
 		get_tree().change_scene_to_file(CAMPAIGN_SCENE_PATH)
 		return
+	if has_disk_save:
+		GameSession.clear_active_campaign()
+		_refresh_save_nav_buttons()
 	_lbl_feedback.text = "正式战役存档及备份均已损坏，无法读取。" if has_disk_save else "未找到可用战役存档。"
 
 

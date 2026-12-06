@@ -11,8 +11,10 @@ signal encyclopedia_requested(entry_key: String)
 var _campaign: CampaignWorld = null
 var _lord: CampaignParty = null
 var _stage_panel: PanelContainer
+var _stage_style: PaintedPanelStyle
 var _faction_bar: ColorRect
 var _portrait_frame: PanelContainer
+var _portrait_frame_style: PaintedPanelStyle
 var _portrait: TextureRect
 var _name: Label
 var _title: Label
@@ -32,53 +34,60 @@ func _ready() -> void:
 
 func _make_dialogue_choice_button() -> Button:
 	var btn: Button = Button.new()
-	btn.custom_minimum_size = Vector2(296.0, 34.0)
+	btn.custom_minimum_size = Vector2(296.0, 36.0)
 	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	btn.focus_mode = Control.FOCUS_ALL
 
-	var normal_sb: StyleBoxFlat = StyleBoxFlat.new()
-	normal_sb.bg_color = Color(0.11, 0.092, 0.074, 0.56)
-	normal_sb.border_color = Color(0.62, 0.49, 0.30, 0.42)
-	normal_sb.border_width_left = 2
-	normal_sb.border_width_bottom = 1
-	normal_sb.corner_radius_top_right = 3
-	normal_sb.corner_radius_bottom_right = 3
-	normal_sb.content_margin_left = 14.0
+	var normal_sb: PaintedPanelStyle = PaintedPanelStyle.new()
+	normal_sb.bg_color = Color(0.145, 0.120, 0.095, 0.94)
+	normal_sb.border_color = Color(0.46, 0.37, 0.25, 0.85)
+	normal_sb.border_width = 1
+	normal_sb.chamfer = 2.5
+	normal_sb.framed = false
+	normal_sb.accent_bar_color = Color(0.62, 0.49, 0.30, 0.72)
+	normal_sb.accent_bar_width = 3.0
+	normal_sb.content_margin_left = 15.0
 	normal_sb.content_margin_right = 12.0
 	normal_sb.content_margin_top = 5.0
 	normal_sb.content_margin_bottom = 5.0
 
-	var hover_sb: StyleBoxFlat = StyleBoxFlat.new()
-	hover_sb.bg_color = Color(0.32, 0.24, 0.12, 0.68)
+	var hover_sb: PaintedPanelStyle = PaintedPanelStyle.new()
+	hover_sb.bg_color = Color(0.255, 0.200, 0.130, 0.98)
 	hover_sb.border_color = UITheme.GOLD
-	hover_sb.border_width_left = 4
-	hover_sb.border_width_bottom = 1
-	hover_sb.corner_radius_top_right = 3
-	hover_sb.corner_radius_bottom_right = 3
-	hover_sb.content_margin_left = 16.0
+	hover_sb.border_width = 2
+	hover_sb.chamfer = 2.5
+	hover_sb.framed = false
+	hover_sb.accent_bar_color = UITheme.GOLD.lightened(0.14)
+	hover_sb.accent_bar_width = 4.5
+	hover_sb.content_margin_left = 17.0
 	hover_sb.content_margin_right = 12.0
 	hover_sb.content_margin_top = 5.0
 	hover_sb.content_margin_bottom = 5.0
 
-	var pressed_sb: StyleBoxFlat = StyleBoxFlat.new()
-	pressed_sb.bg_color = Color(0.22, 0.16, 0.08, 0.84)
+	var pressed_sb: PaintedPanelStyle = PaintedPanelStyle.new()
+	pressed_sb.bg_color = Color(0.175, 0.135, 0.088, 0.98)
 	pressed_sb.border_color = UITheme.GOLD.lightened(0.20)
-	pressed_sb.border_width_left = 4
-	pressed_sb.border_width_bottom = 1
-	pressed_sb.corner_radius_top_right = 3
-	pressed_sb.corner_radius_bottom_right = 3
-	pressed_sb.content_margin_left = 16.0
+	pressed_sb.border_width = 2
+	pressed_sb.chamfer = 2.5
+	pressed_sb.framed = false
+	pressed_sb.inset = true
+	pressed_sb.accent_bar_color = UITheme.GOLD.lightened(0.22)
+	pressed_sb.accent_bar_width = 4.5
+	pressed_sb.content_margin_left = 17.0
 	pressed_sb.content_margin_right = 12.0
 	pressed_sb.content_margin_top = 5.0
 	pressed_sb.content_margin_bottom = 5.0
 
-	var disabled_sb: StyleBoxFlat = StyleBoxFlat.new()
-	disabled_sb.bg_color = Color(0.07, 0.06, 0.05, 0.30)
-	disabled_sb.border_color = Color(0.32, 0.27, 0.21, 0.24)
-	disabled_sb.border_width_left = 2
-	disabled_sb.border_width_bottom = 1
-	disabled_sb.content_margin_left = 14.0
+	var disabled_sb: PaintedPanelStyle = PaintedPanelStyle.new()
+	disabled_sb.bg_color = Color(0.095, 0.082, 0.068, 0.62)
+	disabled_sb.border_color = Color(0.28, 0.24, 0.19, 0.50)
+	disabled_sb.border_width = 1
+	disabled_sb.chamfer = 2.5
+	disabled_sb.framed = false
+	disabled_sb.accent_bar_color = Color(0.32, 0.27, 0.21, 0.36)
+	disabled_sb.accent_bar_width = 2.5
+	disabled_sb.content_margin_left = 15.0
 	disabled_sb.content_margin_right = 12.0
 	disabled_sb.content_margin_top = 5.0
 	disabled_sb.content_margin_bottom = 5.0
@@ -129,7 +138,9 @@ func _build_ui() -> void:
 
 	_stage_panel = PanelContainer.new()
 	_stage_panel.custom_minimum_size = Vector2(1140.0, 0.0)
-	_stage_panel.add_theme_stylebox_override("panel", UITheme.make_drawer_style(Color(0.072, 0.060, 0.048, 0.94), UITheme.GOLD, 18.0, 14.0))
+	_stage_style = UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 3, 4, 18.0, 14.0) as PaintedPanelStyle
+	_stage_style.top_trim_color = UITheme.GOLD
+	_stage_panel.add_theme_stylebox_override("panel", _stage_style)
 	center_row.add_child(_stage_panel)
 
 	var stage_hb: HBoxContainer = HBoxContainer.new()
@@ -144,16 +155,9 @@ func _build_ui() -> void:
 	stage_hb.add_child(left_col)
 
 	_portrait_frame = PanelContainer.new()
-	var pf_sb: StyleBoxFlat = StyleBoxFlat.new()
-	pf_sb.bg_color = Color(0.11, 0.092, 0.074, 0.92)
-	pf_sb.border_color = UITheme.BORDER_MUTED
-	pf_sb.set_border_width_all(1)
-	pf_sb.set_corner_radius_all(4)
-	pf_sb.content_margin_left = 8.0
-	pf_sb.content_margin_right = 8.0
-	pf_sb.content_margin_top = 8.0
-	pf_sb.content_margin_bottom = 6.0
-	_portrait_frame.add_theme_stylebox_override("panel", pf_sb)
+	_portrait_frame_style = UITheme.make_panel_style(Color(0.12, 0.098, 0.078, 0.95), UITheme.BORDER_MUTED, 2, 3, 8.0, 8.0) as PaintedPanelStyle
+	_portrait_frame_style.top_trim_color = UITheme.GOLD
+	_portrait_frame.add_theme_stylebox_override("panel", _portrait_frame_style)
 	left_col.add_child(_portrait_frame)
 
 	_portrait = TextureRect.new()
@@ -214,23 +218,11 @@ func _build_ui() -> void:
 
 	var report: PanelContainer = PanelContainer.new()
 	report.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var quote_sb: StyleBoxFlat = StyleBoxFlat.new()
-	quote_sb.bg_color = Color(0.118, 0.098, 0.078, 0.88)
-	quote_sb.border_color = UITheme.GOLD.darkened(0.22)
-	quote_sb.border_width_left = 3
-	quote_sb.border_width_top = 1
-	quote_sb.border_width_right = 1
-	quote_sb.border_width_bottom = 1
-	quote_sb.set_corner_radius_all(4)
-	quote_sb.content_margin_left = 16.0
-	quote_sb.content_margin_right = 14.0
-	quote_sb.content_margin_top = 12.0
-	quote_sb.content_margin_bottom = 12.0
-	report.add_theme_stylebox_override("panel", quote_sb)
+	report.add_theme_stylebox_override("panel", UITheme.make_parchment_style(18.0, 14.0, Color(0.46, 0.32, 0.16, 1.0), 2))
 	report.custom_minimum_size = Vector2(360.0, 118.0)
 	center_col.add_child(report)
 
-	_speech = UITheme.make_label("", 16, UITheme.TEXT_MAIN)
+	_speech = UITheme.make_ink_label("", 16, UITheme.TEXT_INK)
 	_speech.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_speech.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_speech.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -290,6 +282,13 @@ func _refresh() -> void:
 	var faction_name: String = String(fdef.get("name_zh", _lord.faction_id))
 	var fcol: Color = Color.from_string(String(fdef.get("primary_color", "#D4A338")), UITheme.GOLD)
 	_faction_bar.color = fcol
+	if _stage_style != null:
+		_stage_style.top_trim_color = fcol
+		_stage_panel.queue_redraw()
+	if _portrait_frame_style != null:
+		_portrait_frame_style.top_trim_color = fcol
+		_portrait_frame_style.border_color = fcol.lerp(UITheme.GOLD, 0.40)
+		_portrait_frame.queue_redraw()
 
 	var vp: Vector2 = get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280.0, 720.0)
 	_stage_panel.custom_minimum_size = Vector2(minf(1160.0, maxf(760.0, vp.x - 48.0)), 0.0)
@@ -307,7 +306,7 @@ func _refresh() -> void:
 		_choices[key].text = relations.option_label(key)
 		_choices[key].disabled = false
 		_choices[key].tooltip_text = ""
-	var contact: Dictionary = relations._nearby_check(_campaign, _lord.id)
+	var contact: Dictionary = _campaign.get_nearby_battle_participants(_lord)
 	_set_option("rumors", contact)
 	var hearing: Dictionary = relations.gift_check(_campaign, _lord.id)
 	_set_option("gift", hearing)

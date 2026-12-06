@@ -39,6 +39,7 @@ var _hud_timer: float = 0.0
 var _token_meta_timer: float = 0.0
 var _anim_clock: float = 0.0
 var _last_lighting_hour: float = -1.0
+var _was_full_screen_modal_open: bool = false
 var _space_camp_held: bool = false
 var _encyclopedia_pointer_captured: bool = false
 var _token_mesh_player: CylinderMesh = null
@@ -62,6 +63,7 @@ func _ready() -> void:
 			push_error("CampaignView: Failed to start default campaign.")
 			return
 		GameSession.start_campaign_mode(campaign)
+	campaign.set_battle_size_limit(GameSession.get_battle_size_limit())
 
 	_preload_unit_textures()
 	map_mesh.build_world_map(campaign)
@@ -107,6 +109,7 @@ func _notification(what: int) -> void:
 
 
 func _apply_battle_return() -> void:
+	campaign.set_battle_size_limit(GameSession.get_battle_size_limit())
 	var battle_return: Dictionary = GameSession.consume_battle_return()
 	var battle_result: BattleResult = battle_return.get("result") as BattleResult
 	var battle_retreated: bool = bool(battle_return.get("retreated", false))
@@ -275,6 +278,7 @@ func _process(delta: float) -> void:
 	if campaign == null or campaign.player == null:
 		return
 	var modal_open: bool = hud.is_any_modal_open()
+	var full_modal_open: bool = hud.is_full_screen_modal_open()
 	cam_rig.input_enabled = not modal_open
 	if _space_camp_held and not Input.is_physical_key_pressed(KEY_SPACE):
 		_space_camp_held = false
@@ -286,16 +290,24 @@ func _process(delta: float) -> void:
 		_poll_tutorial_camera_action()
 
 	_anim_clock += delta * (campaign.time_speed if campaign.is_time_flowing() else 0.35)
-	_update_day_night_lighting()
-	_sync_all_overworld_tokens(delta)
-	_sync_path_visuals(delta)
+	if not full_modal_open:
+		_update_day_night_lighting()
+		_sync_all_overworld_tokens(delta)
+		_sync_path_visuals(delta)
 
-	_hud_timer += delta
-	if _hud_timer >= HUD_REFRESH_INTERVAL:
+	if _was_full_screen_modal_open and not full_modal_open:
 		_hud_timer = 0.0
 		hud.refresh_hud(campaign, cam_rig.focus_xz)
 		map_mesh.refresh_settlement_badges(campaign)
 		_update_settlement_hover()
+	elif not full_modal_open:
+		_hud_timer += delta
+		if _hud_timer >= HUD_REFRESH_INTERVAL:
+			_hud_timer = 0.0
+			hud.refresh_hud(campaign, cam_rig.focus_xz)
+			map_mesh.refresh_settlement_badges(campaign)
+			_update_settlement_hover()
+	_was_full_screen_modal_open = full_modal_open
 	hud.update_siege_markers(cam_rig.camera, campaign.terrain)
 
 
@@ -327,29 +339,39 @@ func _input(event: InputEvent) -> void:
 				campaign.set_waiting_in_camp(false)
 
 
+func _is_text_input_focused() -> bool:
+	var vp: Viewport = get_viewport()
+	if vp == null:
+		return false
+	var focus_owner: Control = vp.gui_get_focus_owner()
+	if focus_owner is LineEdit or focus_owner is TextEdit:
+		return true
+	if hud.encyclopedia_modal != null and hud.encyclopedia_modal.visible and hud.encyclopedia_modal.is_text_input_focused():
+		return true
+	if hud.save_load_modal != null and hud.save_load_modal.visible and hud.save_load_modal.is_text_input_focused():
+		return true
+	return false
+
+
+func _can_use_management_hotkeys() -> bool:
+	return not (
+		(hud.settlement_modal != null and hud.settlement_modal.visible)
+		or (hud.lord_dialogue_modal != null and hud.lord_dialogue_modal.visible)
+		or (hud.battle_group_modal != null and hud.battle_group_modal.visible)
+		or (hud.ending_modal != null and hud.ending_modal.visible)
+		or (hud.save_load_modal != null and hud.save_load_modal.visible)
+		or hud.is_debrief_open()
+		or hud.is_save_confirm_open()
+	)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if campaign == null or campaign.player == null:
 		return
 
 	if event is InputEventKey:
 		var kev: InputEventKey = event as InputEventKey
-		if hud.encyclopedia_modal.visible:
-			var plain_n: bool = kev.keycode == KEY_N and not kev.alt_pressed and not kev.ctrl_pressed and not kev.meta_pressed \
-				and not hud.encyclopedia_modal.is_text_input_focused()
-			if kev.pressed and not kev.echo and (kev.keycode == KEY_ESCAPE or plain_n):
-				hud.encyclopedia_modal.close_modal()
-				get_viewport().set_input_as_handled()
-			return
-		if hud.ending_modal.visible:
-			if kev.pressed and not kev.echo and kev.keycode == KEY_ESCAPE:
-				hud.ending_modal.continue_campaign()
-			return
-		if hud.save_load_modal != null and hud.save_load_modal.visible:
-			if kev.pressed and not kev.echo and kev.keycode == KEY_ESCAPE:
-				hud.save_load_modal.close_modal()
-				get_viewport().set_input_as_handled()
-			return
-		if kev.keycode == KEY_SPACE and not hud.is_any_modal_open():
+		if kev.keycode == KEY_SPACE and not hud.is_any_modal_open() and not _is_text_input_focused():
 			if kev.pressed and not kev.echo:
 				_space_camp_held = true
 				campaign.set_waiting_in_camp(true)
@@ -359,63 +381,90 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if not kev.pressed or kev.echo:
 			return
+		# Esc always follows visual Z-order: confirm/save -> top overlay (encyclopedia/ending) -> active modals -> HUD callouts/hints -> pause.
+		if kev.keycode == KEY_ESCAPE:
+			if hud.is_save_confirm_open():
+				hud.close_tutorial_save_confirm()
+			elif hud.save_load_modal != null and hud.save_load_modal.visible:
+				hud.save_load_modal.close_modal()
+			elif hud.encyclopedia_modal.visible:
+				hud.encyclopedia_modal.close_modal()
+			elif hud.ending_modal.visible:
+				hud.ending_modal.continue_campaign()
+			elif hud.is_callout_visible():
+				hud.dismiss_callout()
+			elif hud.is_controls_hint_open():
+				hud.close_controls_hint()
+			elif hud.lord_dialogue_modal.visible:
+				hud.lord_dialogue_modal.close_modal()
+			elif hud.party_modal.visible:
+				hud.party_modal.close_modal()
+			elif hud.character_modal.visible:
+				hud.character_modal.close_modal()
+			elif hud.kingdom_modal.visible:
+				hud.kingdom_modal.close_modal()
+			elif hud.settlement_modal.visible:
+				hud.settlement_modal.close_modal()
+			elif hud.battle_group_modal.is_siege_assault_open():
+				hud.battle_group_modal.close_modal()
+			elif hud.is_debrief_open():
+				hud.close_debrief()
+			elif not hud.is_any_modal_open():
+				_on_pause_toggled()
+			get_viewport().set_input_as_handled()
+			return
+
+		if _is_text_input_focused():
+			return
+		if hud.ending_modal.visible or (hud.save_load_modal != null and hud.save_load_modal.visible) or hud.is_save_confirm_open():
+			return
+
+		var plain_key: bool = not kev.alt_pressed and not kev.ctrl_pressed and not kev.meta_pressed
 		match kev.keycode:
 			KEY_P:
-				if hud.party_modal.visible:
-					hud.party_modal.close_modal()
-				elif hud.character_modal.visible:
-					hud.character_modal.visible = false
-					_open_party_modal()
-				elif not hud.is_any_modal_open():
-					_open_party_modal()
+				if plain_key:
+					if hud.party_modal.visible and not hud.encyclopedia_modal.visible:
+						hud.party_modal.close_modal()
+					elif _can_use_management_hotkeys():
+						hud.switch_management_screen(CampaignTopNav.TAB_PARTY)
+					get_viewport().set_input_as_handled()
 			KEY_C:
-				if hud.character_modal.visible:
-					hud.character_modal.close_modal()
-				elif hud.party_modal.visible:
-					hud.party_modal.visible = false
-					_open_character_modal("")
-				elif not hud.is_any_modal_open():
-					_open_character_modal("")
-			KEY_K, KEY_J:
-				var want_tab: String = CampaignKingdomModal.TAB_REALM if kev.keycode == KEY_K else CampaignKingdomModal.TAB_JOURNAL
-				if hud.kingdom_modal.visible and hud.kingdom_modal.current_tab() == want_tab:
-					hud.kingdom_modal.close_modal()
-				elif hud.kingdom_modal.visible:
-					hud.kingdom_modal.open_modal(campaign, want_tab)
-				elif not hud.is_any_modal_open():
-					_open_kingdom_modal(want_tab)
+				if plain_key:
+					if hud.character_modal.visible and not hud.encyclopedia_modal.visible:
+						hud.character_modal.close_modal()
+					elif _can_use_management_hotkeys():
+						hud.switch_management_screen(CampaignTopNav.TAB_CHARACTER)
+					get_viewport().set_input_as_handled()
+			KEY_K:
+				if plain_key:
+					if hud.kingdom_modal.visible and not hud.encyclopedia_modal.visible and hud.kingdom_modal.current_tab() != CampaignKingdomModal.TAB_JOURNAL:
+						hud.kingdom_modal.close_modal()
+					elif _can_use_management_hotkeys():
+						hud.switch_management_screen(CampaignTopNav.TAB_KINGDOM)
+					get_viewport().set_input_as_handled()
+			KEY_J:
+				if plain_key:
+					if hud.kingdom_modal.visible and not hud.encyclopedia_modal.visible and hud.kingdom_modal.current_tab() == CampaignKingdomModal.TAB_JOURNAL:
+						hud.kingdom_modal.close_modal()
+					elif _can_use_management_hotkeys():
+						hud.switch_management_screen(CampaignTopNav.TAB_JOURNAL)
+					get_viewport().set_input_as_handled()
 			KEY_N:
-				_on_encyclopedia_requested("")
-				get_viewport().set_input_as_handled()
+				if plain_key:
+					if hud.encyclopedia_modal.visible:
+						hud.encyclopedia_modal.close_modal()
+					elif not hud.is_any_modal_open():
+						hud.switch_management_screen(CampaignTopNav.TAB_ENCYCLOPEDIA)
+					get_viewport().set_input_as_handled()
 			KEY_F:
-				if not hud.is_any_modal_open():
+				if plain_key and not hud.is_any_modal_open():
 					_focus_on_player()
 			KEY_F5:
-				if not hud.battle_group_modal.visible:
+				if not hud.is_any_modal_open():
 					_on_save_requested()
 			KEY_H:
-				hud.toggle_controls_hint()
-			KEY_ESCAPE:
-				if hud.lord_dialogue_modal.visible:
-					hud.lord_dialogue_modal.close_modal()
-				elif hud.is_callout_visible():
-					hud.dismiss_callout()
-				elif hud.is_save_confirm_open():
-					hud.close_tutorial_save_confirm()
-				elif hud.party_modal.visible:
-					hud.party_modal.close_modal()
-				elif hud.character_modal.visible:
-					hud.character_modal.close_modal()
-				elif hud.kingdom_modal.visible:
-					hud.kingdom_modal.close_modal()
-				elif hud.settlement_modal.visible:
-					hud.settlement_modal.close_modal()
-				elif hud.battle_group_modal.is_siege_assault_open():
-					hud.battle_group_modal.close_modal()
-				elif hud.is_debrief_open():
-					hud.close_debrief()
-				elif not hud.is_any_modal_open():
-					_on_pause_toggled()
+				if plain_key and not hud.is_any_modal_open():
+					hud.toggle_controls_hint()
 
 	if hud.is_any_modal_open():
 		return
@@ -994,7 +1043,7 @@ func _sync_all_overworld_tokens(delta: float) -> void:
 	_sync_bandit_tokens(delta, vision_r, refresh_meta)
 	_sync_lord_tokens(delta, vision_r, refresh_meta)
 	_sync_caravan_tokens(delta, vision_r, refresh_meta)
-	_sync_overworld_battle_markers(delta, vision_r)
+	_sync_overworld_battle_markers(delta, vision_r, refresh_meta)
 
 
 func _sync_lord_tokens(_delta: float, vision_radius_override: float = -1.0, refresh_meta: bool = true) -> void:
@@ -1103,18 +1152,23 @@ func _sync_caravan_tokens(_delta: float, vision_radius_override: float = -1.0, r
 	_remove_stale_party_tokens(_caravan_tokens, alive_ids)
 
 
-func _sync_overworld_battle_markers(_delta: float, vision_radius_override: float = -1.0) -> void:
+func _sync_overworld_battle_markers(_delta: float, vision_radius_override: float = -1.0, refresh_meta: bool = true) -> void:
+	if campaign.overworld_battles.is_empty() and _battle_markers.is_empty():
+		return
 	var alive_ids: Dictionary = {}
 	for ob in campaign.overworld_battles:
 		alive_ids[ob.id] = true
+		var newly_created: bool = false
 		if not _battle_markers.has(ob.id):
 			_battle_markers[ob.id] = _create_overworld_battle_marker(ob)
+			newly_created = true
 		var rec: Dictionary = _battle_markers[ob.id] as Dictionary
 		var root: Node3D = rec["root"] as Node3D
 		var ring: MeshInstance3D = rec["ring"] as MeshInstance3D
 		var lbl: Label3D = rec["label"] as Label3D
 
 		var spotted: bool = campaign.is_battle_spotted(ob, vision_radius_override)
+		var became_visible: bool = spotted and not root.visible
 		root.visible = spotted
 		if not spotted:
 			continue
@@ -1125,17 +1179,20 @@ func _sync_overworld_battle_markers(_delta: float, vision_radius_override: float
 		ring.scale = Vector3(2.8 * pulse, 1.0, 2.8 * pulse)
 		ring.rotation.y = _anim_clock * 1.4
 
-		var a_n: int = 0
-		for aid in ob.side_a_ids:
-			var pa: CampaignParty = campaign.get_ai_party(aid)
-			if pa != null:
-				a_n += pa.get_ready_troops() + pa.get_living_heroes().size()
-		var b_n: int = 0
-		for bid in ob.side_b_ids:
-			var pb: CampaignParty = campaign.get_ai_party(bid)
-			if pb != null:
-				b_n += pb.get_ready_troops() + pb.get_living_heroes().size()
-		lbl.text = "⚠ 激战中！%s (%d vs %d)\n[右键驰援助战]" % [ob.label_zh, a_n, b_n]
+		if refresh_meta or newly_created or became_visible:
+			var a_n: int = 0
+			for aid in ob.side_a_ids:
+				var pa: CampaignParty = campaign.get_ai_party(aid)
+				if pa != null:
+					a_n += pa.get_ready_troops() + pa.get_living_heroes().size()
+			var b_n: int = 0
+			for bid in ob.side_b_ids:
+				var pb: CampaignParty = campaign.get_ai_party(bid)
+				if pb != null:
+					b_n += pb.get_ready_troops() + pb.get_living_heroes().size()
+			var next_txt: String = "⚠ 激战中！%s (%d vs %d)\n[右键驰援助战]" % [ob.label_zh, a_n, b_n]
+			if lbl.text != next_txt:
+				lbl.text = next_txt
 
 	var to_remove: Array[String] = []
 	for oid_var in _battle_markers.keys():
@@ -1275,11 +1332,13 @@ func _open_party_modal() -> void:
 func _open_kingdom_modal(tab: String = CampaignKingdomModal.TAB_REALM) -> void:
 	campaign.stop_player()
 	hud.kingdom_modal.open_modal(campaign, tab)
+	hud.sync_tutorial_overlay()
 
 
 func _on_encyclopedia_requested(entry_key: String) -> void:
 	if not hud.is_any_modal_open():
 		hud.open_encyclopedia(entry_key)
+		hud.sync_tutorial_overlay()
 
 
 func _open_map_encyclopedia(pos: Vector2) -> void:
@@ -1347,13 +1406,15 @@ func _save_tutorial_slot(save_path: String = CampaignWorld.TUTORIAL_SAVE_PATH) -
 
 
 func _save_campaign_manual(save_path: String = CampaignWorld.DEFAULT_SAVE_PATH) -> bool:
-	var was_tutorial: bool = campaign.is_tutorial_campaign
-	campaign.is_tutorial_campaign = false
+	var prev_tut: Dictionary = {}
+	if campaign.is_tutorial_campaign:
+		prev_tut = campaign.promote_tutorial_to_formal()
 	if campaign.save_to_file(save_path):
 		hud.show_callout("战役进度已保存！", Color(0.60, 0.95, 0.62), 2.2)
 		hud.refresh_hud(campaign, cam_rig.focus_xz)
 		return true
-	campaign.is_tutorial_campaign = was_tutorial
+	if not prev_tut.is_empty():
+		campaign.rollback_tutorial_promotion(prev_tut)
 	var detail: String = ("（%s）" % campaign.last_save_error) if not campaign.last_save_error.is_empty() else "（请检查目录写入权限）"
 	hud.show_callout("⚠ 存档写入失败%s" % detail, Color(0.98, 0.50, 0.40), 3.0)
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
@@ -1372,7 +1433,7 @@ func _on_save_requested() -> void:
 func _on_save_load_modal_requested() -> void:
 	if campaign == null:
 		return
-	if hud.battle_group_modal != null and hud.battle_group_modal.visible:
+	if hud.is_any_modal_open():
 		return
 	if campaign.is_tutorial_campaign:
 		_on_save_requested()
@@ -1385,8 +1446,9 @@ func _on_save_load_modal_requested() -> void:
 func _on_save_to_slot_requested(slot_id: String, note_zh: String) -> void:
 	if campaign == null:
 		return
-	var was_tutorial: bool = campaign.is_tutorial_campaign
-	campaign.is_tutorial_campaign = false
+	var prev_tut: Dictionary = {}
+	if campaign.is_tutorial_campaign:
+		prev_tut = campaign.promote_tutorial_to_formal()
 	var res: Dictionary = CampaignSaveStore.save_world_to_slot(campaign, slot_id, note_zh)
 	var title_zh: String = CampaignSaveStore.get_slot_title_zh(slot_id)
 	if bool(res.get("ok", false)):
@@ -1394,7 +1456,8 @@ func _on_save_to_slot_requested(slot_id: String, note_zh: String) -> void:
 		hud.save_load_modal.refresh_slots("已保存至 %s！" % title_zh)
 		hud.show_callout("已保存至 %s！" % title_zh, Color(0.60, 0.95, 0.62), 2.4)
 	else:
-		campaign.is_tutorial_campaign = was_tutorial
+		if not prev_tut.is_empty():
+			campaign.rollback_tutorial_promotion(prev_tut)
 		var err_s: String = String(res.get("error", campaign.last_save_error))
 		if err_s.is_empty():
 			err_s = "请检查目录写入权限"
@@ -1413,6 +1476,7 @@ func _on_load_from_slot_requested(slot_id: String) -> void:
 			true
 		)
 		return
+	loaded_cw.set_battle_size_limit(GameSession.get_battle_size_limit())
 	hud.save_load_modal.close_modal()
 	GameSession.tutorial.stop_tutorial(false)
 	GameSession.start_campaign_mode(loaded_cw)
@@ -1442,6 +1506,10 @@ func _on_main_menu_requested() -> void:
 
 
 func _on_modal_state_changed() -> void:
+	if hud.is_full_screen_modal_open():
+		hud.refresh_nav_badges_only(campaign)
+		hud.sync_tutorial_overlay()
+		return
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
 	map_mesh.refresh_settlement_badges(campaign)
 
@@ -1473,6 +1541,7 @@ func _on_siege_attack_requested(siege_id: String) -> void:
 
 
 func _on_siege_fight(siege_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String) -> void:
+	campaign.set_battle_size_limit(GameSession.get_battle_size_limit())
 	var setup: BattleSetup = campaign.prepare_siege_assault(siege_id, groups, hero_ids, commander_hero_id, true)
 	if setup == null:
 		hud.show_callout("无法总攻。至少需要一支可战部队或一名英雄。", UITheme.ACCENT_BAD)
@@ -1513,6 +1582,7 @@ func _on_encounter_fight(
 	hero_ids: Array[String] = [],
 	commander_hero_id: String = ""
 ) -> void:
+	campaign.set_battle_size_limit(GameSession.get_battle_size_limit())
 	var b: CampaignParty = campaign.get_ai_party(bandit_id)
 	var enemy_name: String = b.name_zh if b != null else "盗匪"
 	var use_explicit: bool = (not hero_ids.is_empty() or not commander_hero_id.is_empty() or not groups.is_empty())
@@ -1592,6 +1662,7 @@ func _on_join_battle_fight(
 	hero_ids: Array[String] = [],
 	commander_hero_id: String = ""
 ) -> void:
+	campaign.set_battle_size_limit(GameSession.get_battle_size_limit())
 	var ob: OverworldBattle = campaign.get_overworld_battle(battle_id)
 	var battle_label: String = ob.label_zh if ob != null else "联军助战"
 	var use_explicit: bool = (not hero_ids.is_empty() or not commander_hero_id.is_empty() or not groups.is_empty())

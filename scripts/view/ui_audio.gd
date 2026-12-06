@@ -26,6 +26,7 @@ func _ready() -> void:
 	if tree != null:
 		tree.node_added.connect(_on_node_added)
 		if tree.root != null:
+			tree.root.theme = UITheme.get_global_theme()
 			_hook_subtree(tree.root)
 
 
@@ -57,13 +58,23 @@ func play_click() -> void:
 
 
 func _on_node_added(node: Node) -> void:
+	_apply_medieval_theme(node)
 	_hook_button(node)
 
 
 func _hook_subtree(root: Node) -> void:
+	_apply_medieval_theme(root)
 	_hook_button(root)
 	for child in root.get_children():
 		_hook_subtree(child)
+
+
+func _apply_medieval_theme(node: Node) -> void:
+	if node is Control:
+		var ctrl: Control = node as Control
+		var parent: Node = ctrl.get_parent()
+		if ctrl.theme == null and (parent == null or not (parent is Control)):
+			ctrl.theme = UITheme.get_global_theme()
 
 
 func _hook_button(node: Node) -> void:

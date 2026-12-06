@@ -5,7 +5,6 @@ extends Control
 
 signal closed()
 signal character_changed()
-signal open_party_requested()
 signal screen_switch_requested(tab_id: String)
 
 var _campaign: CampaignWorld = null
@@ -88,7 +87,7 @@ func _build_ui() -> void:
 	var modal: PanelContainer = PanelContainer.new()
 	_modal_panel = modal
 	modal.custom_minimum_size = Vector2(1380.0, 800.0)
-	modal.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 2, 6, 0.0, 0.0))
+	modal.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 3, 4, 0.0, 0.0))
 	center.add_child(modal)
 
 	var shell_vb: VBoxContainer = VBoxContainer.new()
@@ -214,7 +213,7 @@ func _build_ui() -> void:
 
 func _build_hero_focus_bar(parent: VBoxContainer) -> void:
 	var bar: PanelContainer = PanelContainer.new()
-	bar.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.115, 0.096, 0.078, 0.92), Color(0.38, 0.31, 0.22, 0.70), 12.0, 7.0))
+	bar.add_theme_stylebox_override("panel", UITheme.make_card_style(Color(0.130, 0.108, 0.086, 0.94), UITheme.BORDER_MUTED, 2, 12.0, 7.0, UITheme.GOLD, 4.0))
 	parent.add_child(bar)
 
 	var hb: HBoxContainer = HBoxContainer.new()
@@ -222,7 +221,7 @@ func _build_hero_focus_bar(parent: VBoxContainer) -> void:
 	bar.add_child(hb)
 
 	var port_frame: PanelContainer = PanelContainer.new()
-	port_frame.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.07, 0.06, 0.05, 0.95), UITheme.GOLD, 3.0, 3.0))
+	port_frame.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.08, 0.068, 0.056, 0.96), UITheme.GOLD, 2, 2, 3.0, 3.0))
 	hb.add_child(port_frame)
 	_focus_portrait = TextureRect.new()
 	_focus_portrait.custom_minimum_size = Vector2(36.0, 36.0)
@@ -349,10 +348,11 @@ func _build_hero_selector(living: Array[CampaignHero], sel_hero: CampaignHero) -
 	for h in living:
 		var is_sel: bool = (h.id == sel_hero.id)
 		var pending: bool = h.has_unspent_points(_campaign.skill_data)
-		var border_c: Color = UITheme.GOLD if is_sel else (Color(0.52, 0.92, 0.54) if pending else Color(0.32, 0.27, 0.20, 0.55))
-		var bg_c: Color = Color(0.22, 0.175, 0.12, 0.95) if is_sel else Color(0.13, 0.11, 0.09, 0.88)
+		var border_c: Color = UITheme.GOLD if is_sel else (Color(0.52, 0.92, 0.54) if pending else UITheme.BORDER_MUTED)
+		var bg_c: Color = Color(0.22, 0.175, 0.12, 0.96) if is_sel else UITheme.BG_ROW
+		var acc_c: Color = UITheme.GOLD if is_sel else (Color(0.52, 0.92, 0.54) if pending else (UITheme.GOLD.darkened(0.30) if h.is_player else Color(0.0, 0.0, 0.0, 0.0)))
 		var card: PanelContainer = PanelContainer.new()
-		card.add_theme_stylebox_override("panel", UITheme.make_pill_style(bg_c, border_c, 8.0, 5.0))
+		card.add_theme_stylebox_override("panel", UITheme.make_card_style(bg_c, border_c, 2 if is_sel else 1, 8.0, 5.0, acc_c, 4.0))
 		_hero_list_vbox.add_child(card)
 
 		var hb: HBoxContainer = HBoxContainer.new()
@@ -411,7 +411,7 @@ func _build_party_roles(p: CampaignParty, living: Array[CampaignHero]) -> void:
 		var holder_lv: int = holder.get_skill(sk_id) if holder != null else 0
 
 		var row: PanelContainer = PanelContainer.new()
-		row.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.13, 0.11, 0.09, 0.88), Color(0.32, 0.27, 0.20, 0.52), 8.0, 5.0))
+		row.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_ROW, UITheme.BORDER_MUTED, 1, 8.0, 5.0))
 		_roles_vbox.add_child(row)
 
 		var vb: VBoxContainer = VBoxContainer.new()
@@ -462,7 +462,7 @@ func _build_attribute_skill_matrix(h: CampaignHero) -> void:
 		var aval: int = h.get_attribute(aid)
 
 		var card: PanelContainer = PanelContainer.new()
-		card.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.118, 0.098, 0.080, 0.90), Color(0.36, 0.30, 0.22, 0.62), 10.0, 6.0))
+		card.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 2, 10.0, 7.0, UITheme.GOLD.darkened(0.18), 3.0))
 		_skills_vbox.add_child(card)
 
 		var vb: VBoxContainer = VBoxContainer.new()
@@ -484,8 +484,9 @@ func _build_attribute_skill_matrix(h: CampaignHero) -> void:
 		if h.attribute_points > 0 and aval < 10:
 			var aid_cap: String = aid
 			var hid_cap: String = h.id
-			var btn_a: Button = UITheme.make_button("+1 属性", Vector2(74.0, 24.0), 11)
-			btn_a.add_theme_color_override("font_color", Color(0.58, 0.96, 0.56))
+			var btn_a: Button = UITheme.make_button("+1 属性", Vector2(78.0, 26.0), 11)
+			UITheme.apply_button_plaque(btn_a, Color(0.86, 1.06, 0.82, 0.98), Color(0.52, 0.86, 0.50), 8.0, 3.0)
+			btn_a.add_theme_color_override("font_color", Color(0.82, 1.0, 0.78))
 			btn_a.pressed.connect(func() -> void:
 				var res: Dictionary = _campaign.spend_hero_attribute_point(hid_cap, aid_cap)
 				if bool(res.get("ok", false)):
@@ -518,9 +519,10 @@ func _add_skill_row(parent: VBoxContainer, h: CampaignHero, sid: String, aval: i
 			break
 
 	var row: PanelContainer = PanelContainer.new()
-	var bcol: Color = UITheme.GOLD if is_sel else (Color(0.54, 0.94, 0.56) if unclaimed_here else Color(0.28, 0.24, 0.18, 0.50))
-	var bgc: Color = Color(0.23, 0.185, 0.125, 0.95) if is_sel else Color(0.145, 0.122, 0.098, 0.86)
-	row.add_theme_stylebox_override("panel", UITheme.make_pill_style(bgc, bcol, 8.0, 4.0))
+	var bcol: Color = UITheme.GOLD if is_sel else (Color(0.54, 0.94, 0.56) if unclaimed_here else UITheme.BORDER_MUTED)
+	var bgc: Color = Color(0.23, 0.185, 0.125, 0.96) if is_sel else UITheme.BG_ROW
+	var acc_c: Color = UITheme.GOLD if is_sel else (Color(0.54, 0.94, 0.56) if unclaimed_here else Color(0.0, 0.0, 0.0, 0.0))
+	row.add_theme_stylebox_override("panel", UITheme.make_card_style(bgc, bcol, 1, 8.0, 4.0, acc_c, 3.5))
 	parent.add_child(row)
 
 	var hb: HBoxContainer = HBoxContainer.new()
@@ -606,7 +608,9 @@ func _build_skill_detail_and_perks(h: CampaignHero) -> void:
 	var req_xp: float = SkillSystem.get_xp_for_next_skill_level(slv, srules)
 
 	var head_card: PanelContainer = PanelContainer.new()
-	head_card.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.13, 0.11, 0.088, 0.94), UITheme.GOLD, 11.0, 9.0))
+	var head_sb: PaintedPanelStyle = UITheme.make_card_style(UITheme.BG_PANEL, UITheme.GOLD, 2, 12.0, 9.0)
+	head_sb.top_trim_color = UITheme.GOLD
+	head_card.add_theme_stylebox_override("panel", head_sb)
 	_detail_vbox.add_child(head_card)
 
 	var hvb: VBoxContainer = VBoxContainer.new()
@@ -659,9 +663,10 @@ func _build_skill_detail_and_perks(h: CampaignHero) -> void:
 
 			var pcard: PanelContainer = PanelContainer.new()
 			pcard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var pborder: Color = UITheme.GOLD if is_picked else (Color(0.54, 0.94, 0.56) if (unlocked and chosen_id.is_empty()) else Color(0.32, 0.27, 0.20, 0.55))
-			var pbg: Color = Color(0.24, 0.195, 0.125, 0.95) if is_picked else (Color(0.145, 0.122, 0.098, 0.90) if not is_locked_out else Color(0.10, 0.09, 0.08, 0.72))
-			pcard.add_theme_stylebox_override("panel", UITheme.make_pill_style(pbg, pborder, 9.0, 7.0))
+			var pborder: Color = UITheme.GOLD if is_picked else (Color(0.54, 0.94, 0.56) if (unlocked and chosen_id.is_empty()) else UITheme.BORDER_MUTED)
+			var pbg: Color = Color(0.24, 0.195, 0.125, 0.96) if is_picked else (UITheme.BG_ROW if not is_locked_out else Color(0.11, 0.095, 0.082, 0.78))
+			var pacc: Color = UITheme.GOLD if is_picked else (Color(0.54, 0.94, 0.56) if (unlocked and chosen_id.is_empty()) else Color(0.0, 0.0, 0.0, 0.0))
+			pcard.add_theme_stylebox_override("panel", UITheme.make_card_style(pbg, pborder, 2 if is_picked else 1, 9.0, 7.0, pacc, 3.5))
 			row_hb.add_child(pcard)
 
 			var pvb: VBoxContainer = VBoxContainer.new()
@@ -682,8 +687,9 @@ func _build_skill_detail_and_perks(h: CampaignHero) -> void:
 				var sid_c: String = sid
 				var tier_c: int = tier
 				var pid_c: String = pid
-				var btn_pick: Button = UITheme.make_button("选择此专精", Vector2(0.0, 27.0), 11)
-				btn_pick.add_theme_color_override("font_color", Color(0.58, 0.96, 0.56))
+				var btn_pick: Button = UITheme.make_button("选择此专精", Vector2(0.0, 30.0), 12)
+				UITheme.apply_button_plaque(btn_pick, Color(0.86, 1.06, 0.82, 0.98), Color(0.52, 0.86, 0.50), 10.0, 4.0)
+				btn_pick.add_theme_color_override("font_color", Color(0.84, 1.0, 0.80))
 				btn_pick.pressed.connect(func() -> void:
 					var res: Dictionary = _campaign.select_hero_perk(hid_c, sid_c, tier_c, pid_c)
 					if bool(res.get("ok", false)):
