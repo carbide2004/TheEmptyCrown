@@ -56,8 +56,31 @@ var team_display_names: Dictionary = {}
 ## facing: Vector2
 ## formation_id: String (optional, defaults by unit role)
 var squads: Array[Dictionary] = []
+## Queued mid-battle reinforcement waves per team:
+## reinforcement_waves[team] is an Array of waves; each wave is Array[Dictionary] of squad spec dicts
+## matching `setup.squads` format.
+var reinforcement_waves: Dictionary = {0: [], 1: []}
 ## Optional campaign skill/perk battle bonuses per team: team_id (int) -> Dictionary
 var team_modifiers: Dictionary = {}
+
+
+func add_reinforcement_wave(team: int, wave_specs: Array[Dictionary]) -> void:
+	if wave_specs.is_empty():
+		return
+	if not reinforcement_waves.has(team):
+		reinforcement_waves[team] = []
+	var cleaned_wave: Array[Dictionary] = []
+	for raw_spec: Dictionary in wave_specs:
+		if raw_spec.is_empty():
+			continue
+		var spec: Dictionary = raw_spec.duplicate(true)
+		spec["team"] = int(spec.get("team", team))
+		var raw_facing: Variant = spec.get("facing", Vector2(0.0, -1.0 if team == 0 else 1.0))
+		var f_vec: Vector2 = raw_facing as Vector2 if raw_facing is Vector2 else Vector2(0.0, -1.0 if team == 0 else 1.0)
+		spec["facing"] = f_vec.normalized() if f_vec.length_squared() > 0.0001 else Vector2(0.0, -1.0 if team == 0 else 1.0)
+		cleaned_wave.append(spec)
+	if not cleaned_wave.is_empty():
+		(reinforcement_waves[team] as Array).append(cleaned_wave)
 
 
 func add_squad(

@@ -41,6 +41,7 @@ var _slider_rugged: HSlider
 var _lbl_rugged_val: Label
 var _slider_forest: HSlider
 var _lbl_forest_val: Label
+var _opt_battle_size: OptionButton
 var _input_seed: LineEdit
 var _lbl_siege_hint: Label
 var _btn_cancel: Button
@@ -270,6 +271,21 @@ func _build_scene_strip() -> VBoxContainer:
 	_lbl_forest_val.custom_minimum_size = Vector2(40.0, 0.0)
 	hb2.add_child(_lbl_forest_val)
 
+	hb2.add_child(VSeparator.new())
+	hb2.add_child(_make_label("同屏规模：", 12, COLOR_DIM))
+	_opt_battle_size = OptionButton.new()
+	_opt_battle_size.custom_minimum_size = Vector2(96.0, 26.0)
+	_opt_battle_size.focus_mode = Control.FOCUS_NONE
+	_opt_battle_size.add_theme_font_size_override("font_size", 12)
+	_opt_battle_size.tooltip_text = "同屏最大参战人数；超出规模的部队将作为援军分批增援入场"
+	for preset: int in GameSession.BATTLE_SIZE_PRESETS:
+		_opt_battle_size.add_item("%d 人" % preset, preset)
+	_opt_battle_size.item_selected.connect(func(idx: int) -> void:
+		if idx >= 0:
+			GameSession.set_battle_size_limit(_opt_battle_size.get_item_id(idx))
+	)
+	hb2.add_child(_opt_battle_size)
+
 	_lbl_siege_hint = _make_label("（云梯攻城仅步兵可登城）", 11, Color(0.95, 0.72, 0.34))
 	_lbl_siege_hint.visible = false
 	hb2.add_child(_lbl_siege_hint)
@@ -498,6 +514,10 @@ func _sync_all_ui() -> void:
 	_update_terrain_slider_labels()
 	_input_seed.text = str(_params.seed)
 	_lbl_siege_hint.visible = is_siege
+	if _opt_battle_size != null:
+		var bs_idx: int = _opt_battle_size.get_item_index(GameSession.get_battle_size_limit())
+		if bs_idx >= 0 and _opt_battle_size.selected != bs_idx:
+			_opt_battle_size.select(bs_idx)
 
 	for i in range(UITheme.BIOME_SPECS.size()):
 		if String(UITheme.BIOME_SPECS[i][0]) == _params.biome:

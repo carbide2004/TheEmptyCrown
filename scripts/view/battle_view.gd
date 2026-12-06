@@ -8,6 +8,92 @@ const FIXED_SIM_DT: float = 1.0 / 30.0
 const HUD_REFRESH_INTERVAL: float = 0.10
 const RIGHT_DRAG_THRESHOLD_PX: float = 18.0
 const LEFT_DRAG_THRESHOLD_PX: float = 10.0
+const SOLDIER_BATCH_INIT_CAP: int = 64
+const BATTLEFIELD_MM_AABB: AABB = AABB(Vector3(-90.0, -24.0, -90.0), Vector3(180.0, 72.0, 180.0))
+
+const _SOLDIER_MM_SHADER_CODE: String = """
+shader_type spatial;
+render_mode cull_disabled, depth_draw_opaque, diffuse_lambert, specular_disabled;
+
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_disable;
+uniform vec4 tint_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
+uniform float alpha_scissor : hint_range(0.0, 1.0) = 0.5;
+
+varying vec3 v_face_normal_view;
+
+void vertex() {
+	if (INSTANCE_CUSTOM.x < 0.0) {
+		UV.x = 1.0 - UV.x;
+	}
+	// Living soldiers (INSTANCE_CUSTOM.z >= 0.0): cylindrical Y-axis billboard + local Z card lean (INSTANCE_CUSTOM.y)
+	// Dead soldiers (INSTANCE_CUSTOM.z < 0.0): render directly with exact 3D slope-aligned instance Transform3D
+	if (INSTANCE_CUSTOM.z >= 0.0) {
+		vec3 cam_z = vec3(MAIN_CAM_INV_VIEW_MATRIX[2].x, 0.0, MAIN_CAM_INV_VIEW_MATRIX[2].z);
+		float cam_z_len = length(cam_z);
+		vec3 fwd_z = cam_z_len > 0.0001 ? (cam_z / cam_z_len) : vec3(0.0, 0.0, 1.0);
+		vec3 up_y = vec3(0.0, 1.0, 0.0);
+		vec3 right_x = normalize(cross(up_y, fwd_z));
+		float tilt = INSTANCE_CUSTOM.y;
+		float ct = cos(tilt);
+		float st = sin(tilt);
+		vec3 r_tilted = right_x * ct + up_y * st;
+		vec3 u_tilted = -right_x * st + up_y * ct;
+		float sx = length(MODEL_MATRIX[0].xyz);
+		float sy = length(MODEL_MATRIX[1].xyz);
+		float sz = length(MODEL_MATRIX[2].xyz);
+		MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
+			vec4(r_tilted * sx, 0.0),
+			vec4(u_tilted * sy, 0.0),
+			vec4(fwd_z * sz, 0.0),
+			MODEL_MATRIX[3]
+		);
+		MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
+	}
+	v_face_normal_view = normalize(MODELVIEW_NORMAL_MATRIX * NORMAL);
+}
+
+void fragment() {
+	vec4 tex = texture(albedo_tex, UV);
+	vec4 col = tex * tint_color * COLOR;
+	ALPHA = col.a;
+	ALPHA_SCISSOR_THRESHOLD = alpha_scissor;
+	ALBEDO = col.rgb;
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
+	// Point normal to world-up in view space so sky ambient is uniform across 0..360 camera yaw.
+	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+}
+
+void light() {
+	float ndl_up = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	float ndl_face = dot(normalize(v_face_normal_view), LIGHT) * 0.5 + 0.5;
+	float wrap = mix(0.48 + ndl_up * 0.42, ndl_face, 0.14);
+	DIFFUSE_LIGHT += wrap * ATTENUATION * LIGHT_COLOR / PI;
+}
+"""
+
+static var _soldier_mm_shader: Shader = null
+
+
+class SoldierVisRec extends RefCounted:
+	var soldier: SoldierSim
+	var mm: MultiMesh
+	var inst_idx: int = 0
+	var shadow_idx: int = -1
+	var shadow_basis: Basis = Basis.IDENTITY
+	var cmd_ring: MeshInstance3D = null
+	var base_h: float = 2.0
+	var flip_x: float = 1.0
+	var target_flip: float = 1.0
+	var dead_switched: bool = false
+	var dead_settled: bool = false
+	var dead_yaw: float = 0.0
+	var dust_timer: float = 0.0
+	var streak_timer: float = 0.0
+	var prev_pos: Vector2 = Vector2.ZERO
+	var prev_anim_phase: float = 0.0
+	var base_modulate: Color = Color.WHITE
+	var last_modulate: Color = Color.WHITE
 
 var registry: DataRegistry
 var world: BattleWorld
@@ -65,8 +151,9 @@ var _shadows_mm: MultiMesh
 # Caches & per-entity visual state
 var _unit_textures: Dictionary = {} # unit_id -> Texture2D
 var _unit_is_fallback_tex: Dictionary = {} # unit_id -> bool
-var _unit_sprite_materials: Dictionary = {} # Texture2D -> ShaderMaterial
-var _soldier_visuals: Dictionary = {} # soldier_id -> Dictionary
+var _soldier_batches: Dictionary = {} # tex_key: String -> {mmi, mm, material, capacity, count, pixel_h, aspect}
+var _soldier_visuals: Dictionary = {} # soldier_id -> SoldierVisRec
+var _soldier_vis_list: Array[SoldierVisRec] = []
 var _squad_banners: Dictionary = {} # squad_id -> Dictionary
 var _resolved_team_colors: Dictionary = {} # team_id -> {"primary": Color, "secondary": Color}
 
@@ -400,13 +487,10 @@ func sync_cinematic_soldiers() -> void:
 
 
 func _snapshot_soldier_prev_state() -> void:
-	if world == null:
-		return
-	for s in world.all_soldiers:
-		if _soldier_visuals.has(s.id):
-			var v: Dictionary = _soldier_visuals[s.id] as Dictionary
-			v["prev_pos"] = s.pos
-			v["prev_anim_phase"] = s.anim_phase
+	for rec: SoldierVisRec in _soldier_vis_list:
+		var s: SoldierSim = rec.soldier
+		rec.prev_pos = s.pos
+		rec.prev_anim_phase = s.anim_phase
 
 
 ## Shows/hides the whole battlefield (terrain, armies, sun) and pauses it while hidden.
@@ -474,7 +558,9 @@ func _start_battle_with_params(p_params: BattleSceneParams, prepared_world: Batt
 
 	_shadows_mmi = null
 	_shadows_mm = null
+	_soldier_batches.clear()
 	_soldier_visuals.clear()
+	_soldier_vis_list.clear()
 	_squad_banners.clear()
 	_selection_rings.clear()
 	_sel_ring_state.clear()
@@ -583,7 +669,6 @@ func _start_battle_with_params(p_params: BattleSceneParams, prepared_world: Batt
 func _preload_unit_textures() -> void:
 	_unit_textures.clear()
 	_unit_is_fallback_tex.clear()
-	_unit_sprite_materials.clear()
 
 	for uid in registry.get_all_unit_ids():
 		var udef: Dictionary = registry.get_unit(uid)
@@ -620,12 +705,12 @@ func _generate_fallback_unit_texture(udef: Dictionary) -> ImageTexture:
 
 
 func _spawn_all_visuals() -> void:
-	# Create a single batched MultiMeshInstance3D for all soldier ground shadows (1 draw call vs 224).
-	# Spare capacity covers squads that arrive mid-battle (tutorial stages, reinforcements).
+	# Create a single batched MultiMeshInstance3D for all soldier ground shadows (1 draw call).
+	# Capacity grows dynamically when mid-battle reinforcement waves arrive.
 	_shadows_mm = MultiMesh.new()
 	_shadows_mm.transform_format = MultiMesh.TRANSFORM_3D
 	_shadows_mm.mesh = _shadow_mesh
-	_shadows_mm.instance_count = world.all_soldiers.size() + SHADOW_SPARE_CAPACITY
+	_shadows_mm.instance_count = maxi(64, world.all_soldiers.size() + SHADOW_SPARE_CAPACITY)
 	_shadows_mm.visible_instance_count = 0
 	_next_shadow_idx = 0
 	_shadows_mmi = MultiMeshInstance3D.new()
@@ -633,14 +718,112 @@ func _spawn_all_visuals() -> void:
 	_shadows_mmi.multimesh = _shadows_mm
 	_shadows_mmi.material_override = _shadow_mat
 	_shadows_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_shadows_mmi.custom_aabb = BATTLEFIELD_MM_AABB
 	_soldiers_root.add_child(_shadows_mmi)
 
 	for sq in world.squads:
 		spawn_squad_visuals(sq)
 
 
-## Builds soldier puppets, banner and (for the player) selection ring for one squad.
-## Called for the starting roster and for squads spawned mid-battle.
+func _ensure_shadow_capacity(needed: int) -> void:
+	if _shadows_mm == null or needed <= _shadows_mm.instance_count:
+		return
+	var old_count: int = _next_shadow_idx
+	var new_cap: int = maxi(needed + SHADOW_SPARE_CAPACITY, _shadows_mm.instance_count * 2)
+	var saved_xfs: Array[Transform3D] = []
+	saved_xfs.resize(old_count)
+	for i in range(old_count):
+		saved_xfs[i] = _shadows_mm.get_instance_transform(i)
+	_shadows_mm.instance_count = new_cap
+	for i in range(old_count):
+		_shadows_mm.set_instance_transform(i, saved_xfs[i])
+	_shadows_mm.visible_instance_count = old_count
+
+
+func _get_or_create_soldier_batch(tex: Texture2D, is_fallback: bool) -> Dictionary:
+	var tex_id: int = tex.get_instance_id() if tex != null else 0
+	var tex_key: String = "%d_%d" % [tex_id, 1 if is_fallback else 0]
+	if _soldier_batches.has(tex_key):
+		return _soldier_batches[tex_key] as Dictionary
+
+	if _soldier_mm_shader == null:
+		_soldier_mm_shader = Shader.new()
+		_soldier_mm_shader.code = _SOLDIER_MM_SHADER_CODE
+
+	var tex_w: float = float(tex.get_width()) if tex != null else 512.0
+	var tex_h: float = float(tex.get_height()) if tex != null else 512.0
+	var aspect: float = tex_w / maxf(1.0, tex_h)
+	var bottom_margin_px: float = 14.0 if is_fallback else 28.0
+	var pivot_y: float = 0.5 - (bottom_margin_px / maxf(1.0, tex_h))
+
+	# Unit-height QuadMesh with exact bottom-center foot pivot at local (0, 0, 0)
+	var quad: QuadMesh = QuadMesh.new()
+	quad.size = Vector2(aspect, 1.0)
+	quad.center_offset = Vector3(0.0, pivot_y, 0.0)
+
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	mat.shader = _soldier_mm_shader
+	mat.set_shader_parameter("albedo_tex", tex)
+	mat.set_shader_parameter("tint_color", Color.WHITE)
+	mat.set_shader_parameter("alpha_scissor", 0.5)
+
+	var mm: MultiMesh = MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = quad
+	mm.instance_count = SOLDIER_BATCH_INIT_CAP
+	mm.visible_instance_count = 0
+
+	var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
+	mmi.name = "SoldierBatch_%s" % tex_key
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.custom_aabb = BATTLEFIELD_MM_AABB
+	_soldiers_root.add_child(mmi)
+
+	var batch: Dictionary = {
+		"mmi": mmi,
+		"mm": mm,
+		"material": mat,
+		"capacity": SOLDIER_BATCH_INIT_CAP,
+		"count": 0,
+		"pixel_h": tex_h,
+		"aspect": aspect,
+	}
+	_soldier_batches[tex_key] = batch
+	return batch
+
+
+func _grow_soldier_batch(batch: Dictionary, min_capacity: int) -> void:
+	var mm: MultiMesh = batch["mm"] as MultiMesh
+	var old_count: int = int(batch["count"])
+	var old_cap: int = int(batch["capacity"])
+	var new_cap: int = maxi(min_capacity, old_cap * 2)
+
+	var saved_xfs: Array[Transform3D] = []
+	var saved_cols: Array[Color] = []
+	var saved_cust: Array[Color] = []
+	saved_xfs.resize(old_count)
+	saved_cols.resize(old_count)
+	saved_cust.resize(old_count)
+	for i in range(old_count):
+		saved_xfs[i] = mm.get_instance_transform(i)
+		saved_cols[i] = mm.get_instance_color(i)
+		saved_cust[i] = mm.get_instance_custom_data(i)
+
+	mm.instance_count = new_cap
+	for i in range(old_count):
+		mm.set_instance_transform(i, saved_xfs[i])
+		mm.set_instance_color(i, saved_cols[i])
+		mm.set_instance_custom_data(i, saved_cust[i])
+	mm.visible_instance_count = old_count
+	batch["capacity"] = new_cap
+
+
+## Builds batched MultiMesh soldier puppets, banner and (for the player) selection ring for one squad.
+## Called for the starting roster and for squads spawned mid-battle (reinforcements, tutorials).
 func spawn_squad_visuals(sq: SquadSim) -> void:
 	if _resolved_team_colors.is_empty():
 		_resolved_team_colors = BattleSetup.resolve_team_colors(registry, world.setup)
@@ -652,8 +835,13 @@ func spawn_squad_visuals(sq: SquadSim) -> void:
 	var is_fallback: bool = bool(_unit_is_fallback_tex.get(sq.unit_id, false))
 	var world_h: float = float(sq.unit_def.get("sprite_world_height", 2.6 if sq.is_mounted() else 2.0))
 
-	# Spawn each soldier paper-puppet node (mixed squads use each soldier's own authentic sprite & scale!)
+	if _shadows_mm != null:
+		_ensure_shadow_capacity(_next_shadow_idx + sq.soldiers.size())
+
+	# Spawn each soldier into its per-texture MultiMesh batch (mixed squads use each soldier's own sprite & scale!)
 	for s in sq.soldiers:
+		if _soldier_visuals.has(s.id):
+			continue
 		var shadow_idx: int = -1
 		if _shadows_mm != null and _next_shadow_idx < _shadows_mm.instance_count:
 			shadow_idx = _next_shadow_idx
@@ -670,11 +858,11 @@ func spawn_squad_visuals(sq: SquadSim) -> void:
 		_spawn_soldier_visual(s, s_tex, s_world_h, s_fallback, f_secondary, shadow_idx)
 
 	# The cinematic camera never shows the tactical banners.
-	if not cinematic_mode:
+	if not cinematic_mode and not _squad_banners.has(sq.id):
 		_spawn_squad_banner(sq, f_primary, f_secondary)
 
 	# Spawn selection ring under player-controllable squads
-	if sq.team == 0 and not sq.is_allied_ai and not cinematic_mode:
+	if sq.team == 0 and not sq.is_allied_ai and not cinematic_mode and not _selection_rings.has(sq.id):
 		# Terrain-hugging brushed ring, rebuilt each frame while selected (see _sync_squad_banners).
 		if _sel_ring_mat == null:
 			_sel_ring_mat = GroundMarkerKit.make_material(GroundMarkerKit.TEX_STROKE, GroundMarkerKit.COLOR_SELECT, 1)
@@ -691,11 +879,7 @@ func _spawn_soldier_visual(
 	commander_gold: Color,
 	shadow_idx: int
 ) -> void:
-	var root: Node3D = Node3D.new()
-	root.name = "Soldier_%d" % s.id
 	var y: float = world.terrain.get_height(s.pos.x, s.pos.y)
-	root.position = Vector3(s.pos.x, y, s.pos.y)
-	_soldiers_root.add_child(root)
 
 	# Batched ground contact shadow in MultiMesh
 	var sh_scale: float = 1.65 if s.mounted else 1.0
@@ -703,81 +887,57 @@ func _spawn_soldier_visual(
 	if _shadows_mm != null and shadow_idx >= 0 and shadow_idx < _shadows_mm.instance_count:
 		_shadows_mm.set_instance_transform(shadow_idx, Transform3D(sh_basis, Vector3(s.pos.x, y + 0.04, s.pos.y)))
 
-	# Paper-soldier Sprite3D anchored cleanly at feet (manual Y-billboard in _sync_soldier_visuals
-	# so local Z roll/tilt animations — gallop rock, charge lean, melee chop, hit recoil — actually render!)
-	# Uses view-independent 2.5D lighting shader so rotating the camera 180 deg never turns sprites black.
-	var sprite: Sprite3D = Sprite3D.new()
-	sprite.texture = tex
-	sprite.centered = true
-	sprite.billboard = BaseMaterial3D.BILLBOARD_DISABLED
-	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-	sprite.alpha_scissor_threshold = 0.42
-	sprite.shaded = true
-	sprite.double_sided = true
-	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	sprite.material_override = _get_paper_sprite_material(tex)
-	var base_mod_init: Color = Color(1.06, 1.02, 0.94, 1.0) if s.is_commander else Color.WHITE
-	sprite.set_instance_shader_parameter("modulate_color", base_mod_init)
+	# Allocate instance slot in per-texture MultiMesh batch
+	var batch: Dictionary = _get_or_create_soldier_batch(tex, is_fallback)
+	var inst_idx: int = int(batch["count"])
+	if inst_idx >= int(batch["capacity"]):
+		_grow_soldier_batch(batch, inst_idx + 1)
+	var mm: MultiMesh = batch["mm"] as MultiMesh
+	batch["count"] = inst_idx + 1
+	mm.visible_instance_count = inst_idx + 1
 
-	var tex_h: float = float(tex.get_height()) if tex != null else 512.0
-	var bottom_margin_px: float = 14.0 if is_fallback else 28.0
+	var tex_h: float = float(batch["pixel_h"])
 	var cmd_boost: float = 1.15 if (s.is_hero and s.is_commander) else (1.10 if (s.is_hero or s.is_commander) else 1.0)
-	# Normalize pixels-per-meter against process_sprites.py CATEGORY_SPECS so all unit classes
-	# (512px infantry/archer/pikeman, 640px cavalry) keep exact human/horse proportions.
-	var ref_body_px: float = tex_h
-	if not is_fallback:
-		ref_body_px = 500.0 if s.mounted else 360.0
-	sprite.pixel_size = (world_h * cmd_boost) / maxf(64.0, ref_body_px)
-	sprite.offset = Vector2(0.0, tex_h * 0.5 - bottom_margin_px)
-	root.add_child(sprite)
+	var ref_body_px: float = tex_h if is_fallback else (500.0 if s.mounted else 360.0)
+	var pixel_size: float = (world_h * cmd_boost) / maxf(64.0, ref_body_px)
+	var base_h: float = tex_h * pixel_size
+	var base_mod_init: Color = Color(1.06, 1.02, 0.94, 1.0) if s.is_commander else Color.WHITE
 
-	# Commander / Hero halo crown disc beneath feet
+	mm.set_instance_transform(
+		inst_idx,
+		Transform3D(Basis(Vector3(base_h, 0.0, 0.0), Vector3(0.0, base_h, 0.0), Vector3(0.0, 0.0, base_h)), Vector3(s.pos.x, y, s.pos.y))
+	)
+	mm.set_instance_color(inst_idx, base_mod_init)
+	mm.set_instance_custom_data(inst_idx, Color(1.0, 0.0, 1.0, 0.0))
+
+	# Commander / Hero halo crown disc beneath feet (only ~1-6 lightweight nodes total)
 	var cmd_ring: MeshInstance3D = null
 	if (s.is_commander or s.is_hero) and not cinematic_mode:
 		cmd_ring = MeshInstance3D.new()
+		cmd_ring.name = "CmdRing_%d" % s.id
 		cmd_ring.mesh = GroundMarkerKit.flat_ring_mesh()
 		var cr: float = 1.15 if s.is_commander else 0.95
 		cmd_ring.scale = Vector3(cr, 1.0, cr)
-		cmd_ring.position = Vector3(0.0, 0.08, 0.0)
+		cmd_ring.position = Vector3(s.pos.x, y + 0.08, s.pos.y)
 		cmd_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var ring_col: Color = Color(commander_gold.r, commander_gold.g, commander_gold.b, 0.92) if s.is_commander else Color(0.86, 0.84, 0.78, 0.85)
 		cmd_ring.material_override = GroundMarkerKit.make_material(GroundMarkerKit.TEX_STROKE, ring_col, 1)
-		root.add_child(cmd_ring)
+		_soldiers_root.add_child(cmd_ring)
 
-	_soldier_visuals[s.id] = {
-		"root": root,
-		"sprite": sprite,
-		"cmd_ring": cmd_ring,
-		"shadow_idx": shadow_idx,
-		"shadow_basis": sh_basis,
-		"flip_x": 1.0,
-		"target_flip": 1.0,
-		"dead_switched": false,
-		"dead_settled": false,
-		"dead_yaw": 0.0,
-		"dust_timer": 0.0,
-		"streak_timer": 0.0,
-		"prev_pos": s.pos,
-		"prev_anim_phase": s.anim_phase,
-		"base_modulate": base_mod_init,
-		"last_modulate": base_mod_init,
-	}
-
-
-func _get_paper_sprite_material(tex: Texture2D) -> ShaderMaterial:
-	if _unit_sprite_materials.has(tex):
-		return _unit_sprite_materials[tex] as ShaderMaterial
-	var mat: ShaderMaterial = ViewAssetUtils.make_paper_sprite_material(tex, Color.WHITE, false, 0.42)
-	_unit_sprite_materials[tex] = mat
-	return mat
-
-
-func _set_soldier_sprite_modulate(v: Dictionary, sprite: Sprite3D, col: Color) -> void:
-	var prev: Color = v.get("last_modulate", Color.WHITE) as Color
-	if not col.is_equal_approx(prev):
-		v["last_modulate"] = col
-		sprite.set_instance_shader_parameter("modulate_color", col)
+	var rec: SoldierVisRec = SoldierVisRec.new()
+	rec.soldier = s
+	rec.mm = mm
+	rec.inst_idx = inst_idx
+	rec.shadow_idx = shadow_idx
+	rec.shadow_basis = sh_basis
+	rec.cmd_ring = cmd_ring
+	rec.base_h = base_h
+	rec.prev_pos = s.pos
+	rec.prev_anim_phase = s.anim_phase
+	rec.base_modulate = base_mod_init
+	rec.last_modulate = base_mod_init
+	_soldier_visuals[s.id] = rec
+	_soldier_vis_list.append(rec)
 
 
 func _spawn_squad_banner(sq: SquadSim, primary: Color, secondary: Color) -> void:
@@ -1595,93 +1755,95 @@ func _sync_soldier_visuals(delta: float) -> void:
 			braced_pike_squads[sq.id] = true
 		if sq.is_ranged() and sq.has_ammo():
 			ranged_squads[sq.id] = true
-	var hidden_shadow_xf: Transform3D = Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -50.0, 0.0))
+	var hidden_xf: Transform3D = Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -50.0, 0.0))
 	var interp_alpha: float = 1.0 if paused else clampf(_sim_accumulator / FIXED_SIM_DT, 0.0, 1.0)
 	var sim_dt: float = 0.0 if paused else delta * time_scale
+	var flip_step: float = delta / 0.06
+	var terrain: TerrainHeightField = world.terrain
+	var shadows_mm: MultiMesh = _shadows_mm
+	var is_snow_map: bool = terrain.is_snow_biome
+	var is_desert_map: bool = terrain.is_desert_biome
+	var has_braced_pikes: bool = not braced_pike_squads.is_empty()
+	var has_ranged_sq: bool = not ranged_squads.is_empty()
 
-	for s in world.all_soldiers:
-		if not _soldier_visuals.has(s.id):
-			continue
-		var v: Dictionary = _soldier_visuals[s.id] as Dictionary
-		if bool(v["dead_settled"]):
+	for rec: SoldierVisRec in _soldier_vis_list:
+		if rec.dead_settled:
 			continue
 
-		var root: Node3D = v["root"] as Node3D
-		var sprite: Sprite3D = v["sprite"] as Sprite3D
-		var sh_idx: int = int(v["shadow_idx"])
+		var s: SoldierSim = rec.soldier
+		var mm: MultiMesh = rec.mm
+		var idx: int = rec.inst_idx
+		var sh_idx: int = rec.shadow_idx
 
 		if s.exited_map:
-			root.visible = false
-			if _shadows_mm != null and sh_idx >= 0:
-				_shadows_mm.set_instance_transform(sh_idx, hidden_shadow_xf)
-			v["dead_settled"] = true
+			mm.set_instance_transform(idx, hidden_xf)
+			if shadows_mm != null and sh_idx >= 0:
+				shadows_mm.set_instance_transform(sh_idx, hidden_xf)
+			if rec.cmd_ring != null:
+				rec.cmd_ring.visible = false
+			rec.dead_settled = true
 			continue
-		root.visible = true
 
-		var prev_pos: Vector2 = v.get("prev_pos", s.pos) as Vector2
-		var vis_pos: Vector2 = prev_pos.lerp(s.pos, interp_alpha) if s.alive else s.pos
-		var vis_anim: float = lerpf(float(v.get("prev_anim_phase", s.anim_phase)), s.anim_phase, interp_alpha)
-		var ground_y: float = world.terrain.get_height(vis_pos.x, vis_pos.y)
-		root.position = Vector3(vis_pos.x, ground_y, vis_pos.y)
+		var vis_pos: Vector2 = rec.prev_pos.lerp(s.pos, interp_alpha) if s.alive else s.pos
+		var vis_anim: float = lerpf(rec.prev_anim_phase, s.anim_phase, interp_alpha)
+		var ground_y: float = terrain.get_height(vis_pos.x, vis_pos.y)
+		var base_h: float = rec.base_h
 
 		if not s.alive:
-			# Death flop: switch off billboard, hide commander halo, preserve facing yaw, and flatten onto slope!
-			if not bool(v["dead_switched"]):
-				v["dead_switched"] = true
-				v["dead_yaw"] = cam_yaw_y
-				sprite.billboard = BaseMaterial3D.BILLBOARD_DISABLED
-				var cmd_r: MeshInstance3D = v.get("cmd_ring", null) as MeshInstance3D
-				if cmd_r != null:
-					cmd_r.visible = false
-				if _shadows_mm != null and sh_idx >= 0:
-					_shadows_mm.set_instance_transform(sh_idx, hidden_shadow_xf)
+			# Death flop: disable shader billboard (custom.z = -1.0), hide commander halo & shadow, flatten onto slope!
+			if not rec.dead_switched:
+				rec.dead_switched = true
+				rec.dead_yaw = cam_yaw_y
+				if rec.cmd_ring != null:
+					rec.cmd_ring.visible = false
+				if shadows_mm != null and sh_idx >= 0:
+					shadows_mm.set_instance_transform(sh_idx, hidden_xf)
 
 			var fall_t: float = clampf(s.death_time / 0.34, 0.0, 1.0)
 			var ease_fall: float = 1.0 - pow(1.0 - fall_t, 3.0)
-			var n: Vector3 = world.terrain.get_normal(s.pos.x, s.pos.y)
+			var n: Vector3 = terrain.get_normal(s.pos.x, s.pos.y)
 			var slope_pitch: float = atan2(n.z, n.y)
 			var slope_roll: float = -atan2(n.x, n.y)
-
-			sprite.position = Vector3(0.0, lerpf(0.0, 0.07, ease_fall), 0.0)
-			sprite.rotation = Vector3(
+			var dead_rot: Vector3 = Vector3(
 				lerpf(0.0, -PI * 0.48 + slope_pitch, ease_fall),
-				float(v.get("dead_yaw", 0.0)) + s.death_fall_dir * 0.35,
+				rec.dead_yaw + s.death_fall_dir * 0.35,
 				lerpf(0.0, slope_roll, ease_fall)
 			)
-			var flip_last: float = float(v["flip_x"])
-			sprite.flip_h = (flip_last < 0.0)
-			sprite.scale = Vector3(1.0, 1.0, 1.0)
-			_set_soldier_sprite_modulate(v, sprite, Color.WHITE.lerp(Color(0.50, 0.46, 0.44, 0.90), ease_fall))
+			var dead_basis: Basis = Basis.from_euler(dead_rot).scaled_local(Vector3(base_h, base_h, base_h))
+			mm.set_instance_transform(idx, Transform3D(dead_basis, Vector3(s.pos.x, ground_y + lerpf(0.0, 0.07, ease_fall), s.pos.y)))
+			var flip_sign_dead: float = -1.0 if rec.flip_x < 0.0 else 1.0
+			mm.set_instance_custom_data(idx, Color(flip_sign_dead, 0.0, -1.0, 0.0))
+			var dead_col: Color = Color.WHITE.lerp(Color(0.50, 0.46, 0.44, 0.90), ease_fall)
+			if not dead_col.is_equal_approx(rec.last_modulate):
+				rec.last_modulate = dead_col
+				mm.set_instance_color(idx, dead_col)
 			if fall_t >= 1.0:
-				v["dead_settled"] = true
+				rec.dead_settled = true
 			continue
 
-		if _shadows_mm != null and sh_idx >= 0:
-			_shadows_mm.set_instance_transform(
+		if shadows_mm != null and sh_idx >= 0:
+			shadows_mm.set_instance_transform(
 				sh_idx,
-				Transform3D(v["shadow_basis"] as Basis, Vector3(vis_pos.x, ground_y + 0.04, vis_pos.y))
+				Transform3D(rec.shadow_basis, Vector3(vis_pos.x, ground_y + 0.04, vis_pos.y))
 			)
+		if rec.cmd_ring != null:
+			rec.cmd_ring.position = Vector3(vis_pos.x, ground_y + 0.08, vis_pos.y)
 
 		# Living soldier Layer-1 Paper-Puppet Procedural Animations
-		# 1. Smooth 0.12s 3D paper-flip turn across camera plane.
-		# NOTE: Godot 4 BILLBOARD_FIXED_Y ignores negative scale.x (uses length of basis axis),
-		# so horizontal mirroring MUST drive sprite.flip_h while abs(safe_flip) drives the card-turn width!
 		var speed: float = s.vel.length()
-		var target_flip: float = float(v.get("target_flip", 1.0))
+		var target_flip: float = rec.target_flip
 		var move_right: float = cam_right_2d.dot(s.vel)
 		if speed > 0.35 and absf(move_right) > 0.18:
-			# Flip immediately whenever movement direction has a leftward/rightward screen component
 			target_flip = -1.0 if move_right < 0.0 else 1.0
 		else:
 			var face_right: float = cam_right_2d.dot(s.facing)
 			if absf(face_right) > 0.08:
 				target_flip = -1.0 if face_right < 0.0 else 1.0
-		v["target_flip"] = target_flip
+		rec.target_flip = target_flip
 
-		var flip_x: float = move_toward(float(v["flip_x"]), target_flip, delta / 0.06)
-		v["flip_x"] = flip_x
+		var flip_x: float = move_toward(rec.flip_x, target_flip, flip_step)
+		rec.flip_x = flip_x
 		var safe_flip: float = flip_x if absf(flip_x) >= 0.06 else (0.06 if flip_x >= 0.0 else -0.06)
-		sprite.flip_h = (flip_x < 0.0)
 
 		var breath: float = sin(vis_anim * 0.9) * 0.024
 		var bob_y: float = 0.0
@@ -1690,7 +1852,6 @@ func _sync_soldier_visuals(delta: float) -> void:
 		var sy_mult: float = 1.0 + breath
 
 		if s.mounted:
-			# Cavalry gallop bounce (natural ~2.2 strides/s, subtle saddle rock + steady forward charge lean)
 			if speed > 0.4:
 				var cav_cyc: float = vis_anim * 0.62
 				bob_y = absf(sin(cav_cyc)) * clampf(speed * 0.040, 0.0, 0.34)
@@ -1700,52 +1861,47 @@ func _sync_soldier_visuals(delta: float) -> void:
 				tilt_z -= safe_flip * cm * 0.24
 				sx_mult *= (1.0 + cm * 0.07)
 				sy_mult *= (1.0 - cm * 0.04)
-			# Spawn hoof dust (snow puffs in snow, golden sand in desert) while galloping/charging
 			if not paused:
-				var dtimer: float = float(v["dust_timer"]) - sim_dt
+				var dtimer: float = rec.dust_timer - sim_dt
 				if (s.charge_momentum > 0.25 or speed > 5.8) and dtimer <= 0.0:
 					dtimer = 0.10 if s.charge_momentum > 0.55 else 0.15
 					var puff_col: Color = Color(0.68, 0.62, 0.50, 0.58)
-					if world.terrain.is_in_snow(vis_pos.x, vis_pos.y):
+					if is_snow_map and terrain.is_in_snow(vis_pos.x, vis_pos.y):
 						puff_col = Color(0.86, 0.91, 0.96, 0.64)
-					elif world.terrain.is_in_desert(vis_pos.x, vis_pos.y):
+					elif is_desert_map and terrain.is_in_desert(vis_pos.x, vis_pos.y):
 						puff_col = Color(0.88, 0.74, 0.46, 0.60)
 					vfx_view.spawn_dust_puff(Vector3(vis_pos.x, ground_y + 0.26, vis_pos.y), 0.68 if s.charge_momentum > 0.55 else 0.52, puff_col)
-				v["dust_timer"] = dtimer
-				# Periodic couched-lance charge speed streaks behind fast-charging horsemen (gameplay readability only)
+				rec.dust_timer = dtimer
 				if not cinematic_mode:
-					var stimer: float = float(v.get("streak_timer", 0.0)) - sim_dt
+					var stimer: float = rec.streak_timer - sim_dt
 					if s.charge_momentum > 0.55 and speed > 6.0 and stimer <= 0.0:
 						stimer = 0.22
-						var vdir: Vector2 = s.vel.normalized()
+						var vdir: Vector2 = s.vel / speed
 						var trail_pos: Vector3 = Vector3(vis_pos.x - vdir.x * 0.7, ground_y + 1.25, vis_pos.y - vdir.y * 0.7)
 						var streak_col: Color = Color(0.96, 0.90, 0.72, 0.72) if s.team == 0 else Color(0.96, 0.78, 0.62, 0.68)
 						vfx_view.spawn_charge_streak(trail_pos, vdir, streak_col, 0.92)
-					v["streak_timer"] = stimer
+					rec.streak_timer = stimer
 		else:
-			# Infantry grounded marching stride (~1.9 footsteps/s) + subtle weighty shoulder sway
 			if speed > 0.35:
 				var inf_cyc: float = vis_anim * 0.62
 				bob_y = absf(sin(inf_cyc)) * clampf(speed * 0.036, 0.0, 0.16)
 				tilt_z = sin(inf_cyc) * clampf(speed * 0.015, 0.0, 0.065)
-			elif braced_pike_squads.has(s.squad_id):
-				# Braced anti-cavalry pike wall hunkers down with forward pike set
+			elif has_braced_pikes and braced_pike_squads.has(s.squad_id):
 				sy_mult *= 0.93
 				sx_mult *= 1.05
 				tilt_z -= safe_flip * 0.11
 
-		# Attack animations separated cleanly by weapon class:
-		# 0 = melee/charge chop & thrust, 1 = bow/crossbow draw-release recoil, 2 = thrown axe/javelin hurl
-		var lunge_offset: Vector3 = Vector3.ZERO
+		var lunge_x: float = 0.0
+		var lunge_z: float = 0.0
 		if s.attack_lunge > 0.01:
 			var hero_m: float = 1.22 if (s.is_hero or s.is_commander) else 1.0
 			if s.last_attack_kind == 1:
-				# Bow / Crossbow / Horse Archer crisp loose + upward-back recoil kick
 				if s.attack_lunge > 0.30:
 					var rt: float = (s.attack_lunge - 0.30) / 0.70
 					var kick: float = sin(rt * PI)
 					var kick_d: float = -0.32 * kick * hero_m
-					lunge_offset = Vector3(s.attack_dir.x * kick_d, 0.0, s.attack_dir.y * kick_d)
+					lunge_x = s.attack_dir.x * kick_d
+					lunge_z = s.attack_dir.y * kick_d
 					tilt_z += safe_flip * kick * 0.25
 					bob_y += kick * 0.13 * hero_m
 					sy_mult *= (1.0 + kick * 0.09)
@@ -1754,77 +1910,81 @@ func _sync_soldier_visuals(delta: float) -> void:
 					var settle_r: float = s.attack_lunge / 0.30
 					tilt_z += safe_flip * settle_r * 0.06
 			elif s.last_attack_kind == 2:
-				# Throwing axe / javelin: quick coil-back -> forward hurl lunge
 				if s.attack_lunge > 0.74:
 					var tw: float = sin(((1.0 - s.attack_lunge) / 0.26) * PI)
 					tilt_z += safe_flip * tw * 0.24
-					lunge_offset = Vector3(-s.attack_dir.x * 0.16 * tw, 0.0, -s.attack_dir.y * 0.16 * tw)
+					lunge_x = -s.attack_dir.x * 0.16 * tw
+					lunge_z = -s.attack_dir.y * 0.16 * tw
 				elif s.attack_lunge > 0.18:
 					var tp: float = sin(((s.attack_lunge - 0.18) / 0.56) * PI)
 					var throw_d: float = tp * 0.58 * hero_m
-					lunge_offset = Vector3(s.attack_dir.x * throw_d, 0.0, s.attack_dir.y * throw_d)
+					lunge_x = s.attack_dir.x * throw_d
+					lunge_z = s.attack_dir.y * throw_d
 					tilt_z -= safe_flip * tp * 0.32
 					bob_y += tp * 0.16 * hero_m
 					sx_mult *= (1.0 + tp * 0.08)
 					sy_mult *= (1.0 - tp * 0.05)
 			else:
-				# Melee & Mounted Strike: snappy Wind-Up -> Forward Chop/Thrust -> Settle
 				if s.attack_lunge > 0.76:
-					# Crisp pull-back / horse rear-up wind-up
 					var wu: float = (1.0 - s.attack_lunge) / 0.24
 					var wu_arc: float = sin(wu * PI)
 					var pull_d: float = -0.18 * wu_arc * hero_m
-					lunge_offset = Vector3(s.attack_dir.x * pull_d, 0.0, s.attack_dir.y * pull_d)
+					lunge_x = s.attack_dir.x * pull_d
+					lunge_z = s.attack_dir.y * pull_d
 					tilt_z += safe_flip * wu_arc * (0.28 if s.mounted else 0.24)
 					bob_y += wu_arc * (0.32 if s.mounted else 0.08) * hero_m
 					sy_mult *= (1.0 + wu_arc * 0.07)
 				elif s.attack_lunge > 0.16:
-					# Explosive forward strike lunge + chop/lance lean + squash-stretch
 					var st_t: float = (s.attack_lunge - 0.16) / 0.60
 					var peak: float = sin(st_t * PI)
 					var l_amt: float = peak * (1.08 if s.mounted else 0.72) * hero_m
-					lunge_offset = Vector3(s.attack_dir.x * l_amt, 0.0, s.attack_dir.y * l_amt)
+					lunge_x = s.attack_dir.x * l_amt
+					lunge_z = s.attack_dir.y * l_amt
 					tilt_z -= safe_flip * peak * (0.42 if s.mounted else 0.38)
 					bob_y += peak * (0.28 if s.mounted else 0.16) * hero_m
 					sx_mult *= (1.0 + peak * 0.11)
 					sy_mult *= (1.0 - peak * 0.07)
 				else:
-					# Smooth settle back into guard stance
 					var set_t: float = s.attack_lunge / 0.16
 					var l_res: float = set_t * 0.14
-					lunge_offset = Vector3(s.attack_dir.x * l_res, 0.0, s.attack_dir.y * l_res)
+					lunge_x = s.attack_dir.x * l_res
+					lunge_z = s.attack_dir.y * l_res
 					tilt_z -= safe_flip * set_t * 0.08
-		elif ranged_squads.has(s.squad_id) and s.recent_fire_timer > 0.0 and (not s.in_melee) and speed < 0.5 and s.attack_timer > 0.0 and s.attack_timer < 0.45:
-			# Subtle bow-draw / crossbow-aim tension lean just before loosing the next volley
+		elif has_ranged_sq and s.recent_fire_timer > 0.0 and (not s.in_melee) and speed < 0.5 and s.attack_timer > 0.0 and s.attack_timer < 0.45 and ranged_squads.has(s.squad_id):
 			var draw_t: float = clampf(1.0 - s.attack_timer / 0.45, 0.0, 1.0)
 			tilt_z -= safe_flip * draw_t * 0.09
 			sx_mult *= (1.0 + draw_t * 0.04)
 			sy_mult *= (1.0 - draw_t * 0.03)
 
-		# Hit Recoil Flinch (visible backward stagger + brief squash on taking damage)
 		if s.hit_flash > 0.05:
 			var hf: float = clampf(s.hit_flash, 0.0, 1.0)
 			tilt_z += safe_flip * hf * 0.24
 			sx_mult *= (1.0 + hf * 0.10)
 			sy_mult *= (1.0 - hf * 0.10)
 
-		# Stunned (Breach Shock / Boulder Knockback) fast dizzy side-wobble + amber daze tint
-		var base_mod: Color = v["base_modulate"] as Color
+		var base_mod: Color = rec.base_modulate
 		if s.stun_timer > 0.01:
 			var stun_t: float = _visual_time * 28.0 + float(s.id) * 1.7
 			tilt_z += sin(stun_t) * 0.26
 			bob_y += absf(cos(stun_t)) * 0.08
 			base_mod = base_mod.lerp(Color(1.42, 1.04, 0.42, 1.0), 0.65)
 
-		sprite.position = Vector3(lunge_offset.x, bob_y, lunge_offset.z)
-		sprite.scale = Vector3(absf(safe_flip) * sx_mult, sy_mult, 1.0)
-		sprite.rotation = Vector3(0.0, cam_yaw_y, tilt_z)
+		var inst_sx: float = base_h * absf(safe_flip) * sx_mult
+		var inst_sy: float = base_h * sy_mult
+		mm.set_instance_transform(
+			idx,
+			Transform3D(
+				Basis(Vector3(inst_sx, 0.0, 0.0), Vector3(0.0, inst_sy, 0.0), Vector3(0.0, 0.0, base_h)),
+				Vector3(vis_pos.x + lunge_x, ground_y + bob_y, vis_pos.y + lunge_z)
+			)
+		)
+		var flip_sign: float = -1.0 if flip_x < 0.0 else 1.0
+		mm.set_instance_custom_data(idx, Color(flip_sign, tilt_z, 1.0, 0.0))
 
-		# Hit flash modulate (restrained pale lift on taking damage -- painterly, not a glow)
-		if s.hit_flash > 0.01:
-			_set_soldier_sprite_modulate(v, sprite, BattleVfxView.hit_flash_modulate(base_mod, s.hit_flash))
-		else:
-			_set_soldier_sprite_modulate(v, sprite, base_mod)
+		var final_mod: Color = BattleVfxView.hit_flash_modulate(base_mod, s.hit_flash) if s.hit_flash > 0.01 else base_mod
+		if not final_mod.is_equal_approx(rec.last_modulate):
+			rec.last_modulate = final_mod
+			mm.set_instance_color(idx, final_mod)
 
 
 func _sync_squad_banners() -> void:
@@ -1987,6 +2147,25 @@ func _format_squad_banner_text(sq: SquadSim, alive_n: int, c: Vector2, gy: float
 
 
 func _consume_sim_events() -> void:
+	# Spawn visuals & HUD cards for any newly arrived real-time reinforcement waves
+	for reinf in world.recent_reinforcement_events:
+		var r_team: int = int(reinf.get("team", 0))
+		var r_cnt: int = int(reinf.get("count", 0))
+		var r_ids: Array = reinf.get("squad_ids", []) as Array
+		var spawned_squads: Array[SquadSim] = []
+		for sid_var in r_ids:
+			var sq: SquadSim = world.get_squad(int(sid_var))
+			if sq != null:
+				spawn_squad_visuals(sq)
+				spawned_squads.append(sq)
+		if not cinematic_mode and hud != null:
+			if r_team == 0:
+				hud.add_reinforcement_squad_cards(world, spawned_squads, _unit_textures)
+				hud.show_callout("我军援军抵达战场（+%d 人）！" % r_cnt, Color(0.66, 0.96, 0.68), 3.6)
+			else:
+				hud.show_callout("敌军援军杀入战场（+%d 人）！" % r_cnt, Color(0.98, 0.56, 0.34), 3.6)
+			_hud_dirty = true
+
 	for hit in world.recent_melee_hits:
 		var pos: Vector3 = hit["pos"] as Vector3
 		var hit_dir: Vector2 = hit.get("dir", Vector2.RIGHT) as Vector2

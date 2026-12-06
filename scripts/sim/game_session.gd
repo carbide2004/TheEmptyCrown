@@ -4,6 +4,10 @@ extends RefCounted
 ## Pure data/reference holder; works cleanly both in interactive Godot scenes and headless tests.
 
 const DEFAULT_SAVE_PATH: String = "user://empty_crown_campaign_save.json"
+const BATTLE_SIZE_PRESETS: Array[int] = [400, 600, 800, 1000]
+
+## Configurable maximum soldiers on the 3D battlefield simultaneously (400 / 600 / 800 / 1000).
+static var battle_size_limit: int = 600
 
 ## "skirmish" | "campaign" | "campaign_battle" | "campaign_return"
 static var mode: String = "skirmish"
@@ -23,6 +27,21 @@ static var is_tutorial_skirmish: bool = false
 ## True when the prologue cinematic is replayed from the main menu (returns to the menu afterwards).
 static var intro_replay: bool = false
 static var tutorial: TutorialState = TutorialState.new()
+
+
+static func set_battle_size_limit(val: int) -> void:
+	var best: int = BATTLE_SIZE_PRESETS[0]
+	var best_diff: int = absi(val - best)
+	for preset: int in BATTLE_SIZE_PRESETS:
+		var d: int = absi(val - preset)
+		if d < best_diff:
+			best_diff = d
+			best = preset
+	battle_size_limit = best
+
+
+static func get_battle_size_limit() -> int:
+	return battle_size_limit
 
 
 static func start_skirmish_mode() -> void:

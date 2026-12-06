@@ -86,6 +86,8 @@ var _is_campaign_mode: bool = false
 var _retreat_confirm_timer: float = 0.0
 var _withdraw_block_reason: String = ""
 var _team0_base_name: String = "奥瑞恩王国"
+var _team0_pri_color: Color = Color(0.62, 0.16, 0.17)
+var _team0_sec_color: Color = Color(0.83, 0.64, 0.22)
 var _last_ai_takeover_tier: int = -1
 
 # Siege mode compact status bar (shown only when world.siege_layout != null)
@@ -384,6 +386,8 @@ func setup_for_battle(world: BattleWorld, unit_textures: Dictionary) -> void:
 	if t1_name.is_empty():
 		t1_name = String(f1.get("name_zh", "格雷石共和国"))
 	_team0_base_name = t0_name
+	_team0_pri_color = c0
+	_team0_sec_color = c0_sec
 	_last_ai_takeover_tier = -1
 	# Names stay whole: the AI tier lives in the tooltip (and on the AI-takeover button), not in the name.
 	_lbl_team0_name.text = t0_name
@@ -413,7 +417,7 @@ func setup_for_battle(world: BattleWorld, unit_textures: Dictionary) -> void:
 	for sq_c in world.squads:
 		if sq_c.team == 0 and not sq_c.is_allied_ai:
 			team0_sq_count += 1
-	var card_width: float = 132.0 if team0_sq_count > 6 else 150.0
+	var card_width: float = 114.0 if team0_sq_count > 9 else (132.0 if team0_sq_count > 6 else 150.0)
 
 	var hotkey_idx: int = 1
 	for sq in world.squads:
@@ -423,6 +427,30 @@ func setup_for_battle(world: BattleWorld, unit_textures: Dictionary) -> void:
 		var card_info: Dictionary = _create_squad_card(sq, hotkey_idx, c0, c0_sec, tex, card_width)
 		_card_widgets[sq.id] = card_info
 		hotkey_idx += 1
+
+
+func add_reinforcement_squad_cards(
+	_world: BattleWorld,
+	new_squads: Array[SquadSim],
+	unit_textures: Dictionary
+) -> void:
+	var added_any: bool = false
+	for sq in new_squads:
+		if sq == null or sq.team != 0 or sq.is_allied_ai or _card_widgets.has(sq.id):
+			continue
+		var hotkey_idx: int = _card_widgets.size() + 1
+		var tex: Texture2D = unit_textures.get(sq.unit_id, null) as Texture2D
+		var card_info: Dictionary = _create_squad_card(sq, hotkey_idx, _team0_pri_color, _team0_sec_color, tex, 132.0)
+		_card_widgets[sq.id] = card_info
+		added_any = true
+	if added_any:
+		var total_cards: int = _card_widgets.size()
+		var target_w: float = 104.0 if total_cards > 11 else (114.0 if total_cards > 9 else (132.0 if total_cards > 6 else 150.0))
+		for w_var in _card_widgets.values():
+			var w: Dictionary = w_var as Dictionary
+			var p: PanelContainer = w.get("panel", null) as PanelContainer
+			if p != null:
+				p.custom_minimum_size = Vector2(target_w, 164.0)
 
 
 func refresh_state(
@@ -442,10 +470,12 @@ func _refresh_top_bar(world: BattleWorld, paused: bool, time_scale: float) -> vo
 	var t1_alive: int = world.get_team_alive_count(1)
 	var t0_init: int = maxi(1, world.get_team_initial_count(0))
 	var t1_init: int = maxi(1, world.get_team_initial_count(1))
+	var t0_pending: int = world.get_pending_reinforcement_count(0)
+	var t1_pending: int = world.get_pending_reinforcement_count(1)
 	var total_alive: int = maxi(1, t0_alive + t1_alive)
 
-	_lbl_team0_count.text = "%d / %d" % [t0_alive, t0_init]
-	_lbl_team1_count.text = "%d / %d" % [t1_alive, t1_init]
+	_lbl_team0_count.text = ("%d/%d (+%d援)" % [t0_alive, t0_init, t0_pending]) if t0_pending > 0 else ("%d / %d" % [t0_alive, t0_init])
+	_lbl_team1_count.text = ("%d/%d (+%d援)" % [t1_alive, t1_init, t1_pending]) if t1_pending > 0 else ("%d / %d" % [t1_alive, t1_init])
 
 	var ratio_0: float = float(t0_alive) / float(total_alive)
 	_bar_team0_fill.size_flags_stretch_ratio = maxf(0.02, ratio_0)

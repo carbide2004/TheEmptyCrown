@@ -52,13 +52,30 @@ var recent_skill_events: Array[Dictionary] = []
 var recent_siege_events: Array[Dictionary] = []
 var recent_rally_events: Array[Dictionary] = []
 var recent_rout_events: Array[Dictionary] = []
+var recent_reinforcement_events: Array[Dictionary] = []
 
 var _next_projectile_id: int = 1
 var _slot_recalc_timer: float = 0.0
 var _step_parity: bool = false
+var _tick_counter: int = 0
 var _team_has_commander_setup: Dictionary = {0: false, 1: false}
 var _next_squad_id: int = 1
 var _next_soldier_id: int = 1
+## Real-time reinforcement wave queue copied from setup.reinforcement_waves
+var _pending_waves: Dictionary = {0: [], 1: []}
+var _initial_team_cap: Dictionary = {0: 0, 1: 0}
+var _wave_cooldown: Dictionary = {0: 0.0, 1: 0.0}
+## Flat cached forest zone arrays for zero-Dictionary per-soldier cover checks
+var _forest_count: int = 0
+var _forest_cx: PackedFloat32Array = PackedFloat32Array()
+var _forest_cz: PackedFloat32Array = PackedFloat32Array()
+var _forest_r: PackedFloat32Array = PackedFloat32Array()
+var _forest_r2: PackedFloat32Array = PackedFloat32Array()
+var _forest_dens: PackedFloat32Array = PackedFloat32Array()
+var _forest_min_x: float = INF
+var _forest_max_x: float = -INF
+var _forest_min_z: float = INF
+var _forest_max_z: float = -INF
 ## When true the battle never ends on its own (scripted scenarios that bring enemies in stages).
 var hold_battle_end: bool = false
 ## Optional per-team campaign skill/perk tactical modifiers (empty in skirmish/balance tests).
@@ -101,6 +118,7 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 	recent_siege_events.clear()
 	recent_rally_events.clear()
 	recent_rout_events.clear()
+	recent_reinforcement_events.clear()
 
 	elapsed_time = 0.0
 	battle_over = false
@@ -108,12 +126,28 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 	_next_projectile_id = 1
 	_slot_recalc_timer = 0.0
 	_step_parity = false
+	_tick_counter = 0
 
 	skill_cooldowns = {
 		0: {"hold": 0.0, "charge": 0.0},
 		1: {"hold": 0.0, "charge": 0.0},
 	}
 	_team_has_commander_setup = {0: false, 1: false}
+	_pending_waves = {0: [], 1: []}
+	_wave_cooldown = {0: 0.0, 1: 0.0}
+	if setup != null and setup.reinforcement_waves is Dictionary:
+		for team_k: int in [0, 1]:
+			var raw_waves: Array = setup.reinforcement_waves.get(team_k, []) as Array
+			var copied_waves: Array = []
+			for w_var in raw_waves:
+				if w_var is Array:
+					var w_copy: Array[Dictionary] = []
+					for sp_var in w_var as Array:
+						if sp_var is Dictionary:
+							w_copy.append((sp_var as Dictionary).duplicate(true))
+					if not w_copy.is_empty():
+						copied_waves.append(w_copy)
+			_pending_waves[team_k] = copied_waves
 
 	_next_squad_id = 1
 	_next_soldier_id = 1
@@ -122,6 +156,12 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 
 	for spec in setup.squads:
 		spawn_squad(spec)
+
+	_initial_team_cap = {
+		0: get_team_initial_count(0),
+		1: get_team_initial_count(1),
+	}
+	_sync_forest_cache()
 
 	if siege_layout != null:
 		siege_engines = siege_layout.create_default_engines()
@@ -261,6 +301,9 @@ func spawn_squad(spec: Dictionary) -> SquadSim:
 		soldier_by_id[s.id] = s
 	if siege_layout != null or village_layout != null:
 		sq.refresh_cache()
+	if sq.team == 0 and sq.is_allied_ai and allied_ai == null:
+		allied_ai = BattleAI.new(0, 3, registry)
+		allied_ai.allied_only = true
 	spatial_grid.rebuild(all_soldiers)
 	return sq
 
@@ -306,6 +349,39 @@ func clear_visual_events() -> void:
 	recent_siege_events.clear()
 	recent_rally_events.clear()
 	recent_rout_events.clear()
+	recent_reinforcement_events.clear()
+
+
+func has_pending_reinforcements(team: int) -> bool:
+	var waves: Array = _pending_waves.get(team, []) as Array
+	return not waves.is_empty()
+
+
+func get_pending_wave_count(team: int) -> int:
+	var waves: Array = _pending_waves.get(team, []) as Array
+	return waves.size()
+
+
+func get_pending_reinforcement_count(team: int) -> int:
+	var waves: Array = _pending_waves.get(team, []) as Array
+	var total: int = 0
+	for w_var in waves:
+		if not (w_var is Array):
+			continue
+		for sp_var in w_var as Array:
+			if not (sp_var is Dictionary):
+				continue
+			var sp: Dictionary = sp_var as Dictionary
+			var is_h: bool = bool(sp.get("is_hero", false)) or not String(sp.get("hero_id", "")).is_empty()
+			if is_h:
+				total += 1
+			elif sp.has("composition") and sp["composition"] is Array and (sp["composition"] as Array).size() >= 2:
+				for mc_var in sp["composition"] as Array:
+					if mc_var is Dictionary:
+						total += maxi(0, int((mc_var as Dictionary).get("count", 0)))
+			else:
+				total += maxi(0, int(sp.get("count", 0)))
+	return total
 
 
 func get_siege_engine(engine_id: int) -> SiegeEngineSim:
@@ -445,8 +521,12 @@ func step(dt: float) -> void:
 		return
 
 	elapsed_time += clamped_dt
+	_tick_counter += 1
+	_sync_forest_cache()
 
 	# 1. Cooldowns & squad buff timers
+	_wave_cooldown[0] = maxf(0.0, float(_wave_cooldown.get(0, 0.0)) - clamped_dt)
+	_wave_cooldown[1] = maxf(0.0, float(_wave_cooldown.get(1, 0.0)) - clamped_dt)
 	for team_key in skill_cooldowns.keys():
 		var cds: Dictionary = skill_cooldowns[team_key] as Dictionary
 		cds["hold"] = maxf(0.0, float(cds["hold"]) - clamped_dt)
@@ -511,8 +591,147 @@ func step(dt: float) -> void:
 		if broken > 0:
 			push_event(recent_siege_events, {"type": "village_barricade_broken"})
 
+	# 7c. Trigger real-time reinforcement waves when casualty / battlefield cap thresholds are met
+	_step_reinforcements()
+
 	# 8. Check victory / defeat condition
 	_check_battle_end()
+
+
+func _sync_forest_cache() -> void:
+	if not terrain.has_forest_flag or terrain.forest_zones.is_empty():
+		_forest_count = 0
+		_forest_min_x = INF
+		_forest_max_x = -INF
+		_forest_min_z = INF
+		_forest_max_z = -INF
+		return
+	var zones: Array[Dictionary] = terrain.forest_zones
+	var n: int = zones.size()
+	_forest_count = n
+	if _forest_cx.size() != n:
+		_forest_cx.resize(n)
+		_forest_cz.resize(n)
+		_forest_r.resize(n)
+		_forest_r2.resize(n)
+		_forest_dens.resize(n)
+	var min_x: float = INF
+	var max_x: float = -INF
+	var min_z: float = INF
+	var max_z: float = -INF
+	for i in range(n):
+		var z: Dictionary = zones[i]
+		var c: Vector2 = z["center"] as Vector2
+		var r: float = float(z["radius"])
+		_forest_cx[i] = c.x
+		_forest_cz[i] = c.y
+		_forest_r[i] = r
+		_forest_r2[i] = r * r
+		_forest_dens[i] = float(z.get("density", 1.0))
+		if c.x - r < min_x:
+			min_x = c.x - r
+		if c.x + r > max_x:
+			max_x = c.x + r
+		if c.y - r < min_z:
+			min_z = c.y - r
+		if c.y + r > max_z:
+			max_z = c.y + r
+	_forest_min_x = min_x
+	_forest_max_x = max_x
+	_forest_min_z = min_z
+	_forest_max_z = max_z
+
+
+func _step_reinforcements() -> void:
+	var w0: Array = _pending_waves.get(0, []) as Array
+	var w1: Array = _pending_waves.get(1, []) as Array
+	if w0.is_empty() and w1.is_empty():
+		return
+	var size_limit: int = GameSession.get_battle_size_limit()
+	var total_alive_field: int = get_team_alive_count(0) + get_team_alive_count(1)
+	var field_threshold: int = floori(float(size_limit) * 0.72)
+	for team: int in [0, 1]:
+		var waves: Array = _pending_waves.get(team, []) as Array
+		if waves.is_empty():
+			continue
+		if float(_wave_cooldown.get(team, 0.0)) > 0.0:
+			continue
+		var team_fighting: int = get_team_fighting_count(team)
+		var team_cap: int = int(_initial_team_cap.get(team, 0))
+		var team_threshold: int = maxi(20, floori(float(team_cap) * 0.65))
+		if team_fighting <= team_threshold or total_alive_field <= field_threshold:
+			var spawned_n: int = _spawn_next_reinforcement_wave(team)
+			total_alive_field += spawned_n
+
+
+func _spawn_next_reinforcement_wave(team: int) -> int:
+	var waves: Array = _pending_waves.get(team, []) as Array
+	if waves.is_empty():
+		return 0
+	var next_wave: Array = waves.pop_front() as Array
+	_wave_cooldown[team] = 10.0
+
+	var wave_len: int = next_wave.size()
+	var spawned_count: int = 0
+	var spawned_ids: Array[int] = []
+	var inward_facing: Vector2 = Vector2(0.0, -1.0 if team == 0 else 1.0)
+	if village_layout != null:
+		inward_facing = Vector2.UP if team == village_layout.attacker_team else Vector2.DOWN
+
+	for i in range(wave_len):
+		if not (next_wave[i] is Dictionary):
+			continue
+		var spec: Dictionary = (next_wave[i] as Dictionary).duplicate(true)
+		spec["team"] = team
+		var uid: String = String(spec.get("unit_id", ""))
+		var udef_ov: Dictionary = spec.get("unit_def_override", {}) as Dictionary
+		var udef: Dictionary = udef_ov if not udef_ov.is_empty() else registry.get_unit(uid)
+		var is_mnt: bool = bool(udef.get("mounted", false))
+		var spawn_pos: Vector2 = _compute_reinforcement_spawn_pos(team, i, wave_len, is_mnt)
+		spec["start_pos"] = spawn_pos
+		spec["facing"] = inward_facing
+		var sq: SquadSim = spawn_squad(spec)
+		if sq != null:
+			spawned_count += sq.initial_count
+			spawned_ids.append(sq.id)
+			# March newly arrived squads gently onto the field so they clear the border
+			var march_goal: Vector2 = terrain.clamp_position(spawn_pos + inward_facing * 8.0, 6.0)
+			if siege_layout != null:
+				march_goal = siege_layout.clamp_order_anchor(march_goal, is_mnt)
+			elif village_layout != null:
+				march_goal = village_layout.resolve_movement(spawn_pos, march_goal)
+			sq.issue_move(march_goal, inward_facing)
+
+	if spawned_count > 0:
+		push_event(recent_reinforcement_events, {
+			"team": team,
+			"count": spawned_count,
+			"squad_ids": spawned_ids,
+			"remaining_waves": waves.size(),
+		})
+	return spawned_count
+
+
+func _compute_reinforcement_spawn_pos(team: int, idx: int, wave_len: int, is_mounted: bool) -> Vector2:
+	var spread_x: float = (float(idx) - float(wave_len - 1) * 0.5) * 14.0
+	if siege_layout != null:
+		var max_x: float = maxf(8.0, siege_layout.wall_half_width - 10.0)
+		var sx: float = clampf(spread_x, -max_x, max_x)
+		if team == 0:
+			var att_z: float = minf(TerrainHeightField.HALF_SIZE - 8.0, siege_layout.approach_min_z + 24.0)
+			return siege_layout.clamp_order_anchor(terrain.clamp_position(Vector2(sx, att_z), 7.0), is_mounted)
+		else:
+			var def_z: float = siege_layout.rear_wall_front_z + 6.5
+			return siege_layout.clamp_order_anchor(terrain.clamp_position(Vector2(sx, def_z), 7.0), is_mounted)
+
+	var edge_z: float = 61.0 if team == 0 else -61.0
+	if village_layout != null:
+		edge_z = 61.0 if team == village_layout.attacker_team else -61.0
+	var desired: Vector2 = Vector2(clampf(spread_x, -52.0, 52.0), edge_z)
+	var valid: Vector2 = BattleSetup._find_valid_field_spawn(terrain, desired, team)
+	if village_layout != null:
+		valid = village_layout.resolve_movement(valid, valid)
+	return valid
 
 
 func build_result() -> BattleResult:
@@ -634,6 +853,92 @@ func build_result() -> BattleResult:
 			tot["kills"] = int(tot["kills"]) + kills
 			tot["xp"] = int(tot["xp"]) + xp
 
+	# Account for any unspawned reinforcement reserves as intact survivors (0 casualties, 0 XP)
+	# so campaign party totals NEVER lose troops that stayed in reserve!
+	for r_team: int in [0, 1]:
+		var rem_waves: Array = _pending_waves.get(r_team, []) as Array
+		for w_var in rem_waves:
+			if not (w_var is Array):
+				continue
+			for sp_var in w_var as Array:
+				if not (sp_var is Dictionary):
+					continue
+				var sp: Dictionary = sp_var as Dictionary
+				var sp_uid: String = String(sp.get("unit_id", ""))
+				var sp_hero_id: String = String(sp.get("hero_id", ""))
+				var sp_is_hero: bool = bool(sp.get("is_hero", false)) or not sp_hero_id.is_empty()
+				var sp_is_cmd: bool = bool(sp.get("is_commander", false))
+				var sp_is_ally: bool = bool(sp.get("is_allied_ai", false))
+				var sp_owner: String = String(sp.get("owner_party_id", ""))
+				if not sp_is_hero and sp.has("composition") and sp["composition"] is Array and (sp["composition"] as Array).size() >= 2:
+					for mc_var in sp["composition"] as Array:
+						if not (mc_var is Dictionary):
+							continue
+						var mc: Dictionary = mc_var as Dictionary
+						var m_uid: String = String(mc.get("unit_id", ""))
+						var m_cnt: int = maxi(0, int(mc.get("count", 0)))
+						if m_uid.is_empty() or m_cnt <= 0:
+							continue
+						var m_udef: Dictionary = registry.get_unit(m_uid)
+						res.squad_results.append({
+							"squad_id": -1,
+							"team": r_team,
+							"unit_id": m_uid,
+							"name_zh": String(m_udef.get("name_zh", m_uid)),
+							"initial": m_cnt,
+							"survivors": m_cnt,
+							"casualties": 0,
+							"routed": 0,
+							"kills": 0,
+							"xp": 0,
+							"is_commander": sp_is_cmd and m_uid == sp_uid,
+							"is_hero": false,
+							"hero_id": "",
+							"is_allied_ai": sp_is_ally,
+							"owner_party_id": sp_owner,
+							"from_mixed_squad": true,
+							"from_reserve": true,
+						})
+						if res.team_totals.has(r_team):
+							var tot_rm: Dictionary = res.team_totals[r_team] as Dictionary
+							tot_rm["initial"] = int(tot_rm["initial"]) + m_cnt
+							tot_rm["survivors"] = int(tot_rm["survivors"]) + m_cnt
+				else:
+					var sp_udef_ov: Dictionary = sp.get("unit_def_override", {}) as Dictionary
+					var sp_udef: Dictionary = sp_udef_ov if not sp_udef_ov.is_empty() else registry.get_unit(sp_uid)
+					var sp_cnt: int = 1 if sp_is_hero else maxi(0, int(sp.get("count", 0)))
+					if sp_cnt <= 0:
+						continue
+					var r_entry: Dictionary = {
+						"squad_id": -1,
+						"team": r_team,
+						"unit_id": sp_uid,
+						"name_zh": String(sp_udef.get("name_zh", sp_uid)),
+						"initial": sp_cnt,
+						"survivors": sp_cnt,
+						"casualties": 0,
+						"routed": 0,
+						"kills": 0,
+						"xp": 0,
+						"is_commander": sp_is_cmd,
+						"is_hero": sp_is_hero,
+						"hero_id": sp_hero_id,
+						"is_allied_ai": sp_is_ally,
+						"owner_party_id": sp_owner,
+						"from_reserve": true,
+					}
+					if sp_is_hero:
+						var h_max: float = maxf(1.0, float(sp_udef.get("hp", 100.0)))
+						var h_ratio: float = clampf(float(sp.get("start_hp_ratio", 1.0)), 0.10, 1.0)
+						r_entry["hp_remaining"] = maxf(1.0, h_max * h_ratio)
+						r_entry["max_hp"] = h_max
+						r_entry["exited_map"] = false
+					res.squad_results.append(r_entry)
+					if res.team_totals.has(r_team):
+						var tot_r: Dictionary = res.team_totals[r_team] as Dictionary
+						tot_r["initial"] = int(tot_r["initial"]) + sp_cnt
+						tot_r["survivors"] = int(tot_r["survivors"]) + sp_cnt
+
 	return res
 
 
@@ -736,6 +1041,16 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 	var sq_team: int = sq.team
 	var sq_target_pos: Vector2 = sq.target_pos
 	var sq_target_facing: Vector2 = sq.target_facing
+	var sq_is_wedge: bool = (sq.formation_id == "wedge")
+	var sq_charge_active: bool = (sq.charge_buff_timer > 0.0 or sq_order == SquadSim.Order.CHARGE)
+	var sq_is_hold: bool = (sq_order == SquadSim.Order.HOLD)
+	var has_forest_zones: bool = (_forest_count > 0)
+	var f_min_x: float = _forest_min_x
+	var f_max_x: float = _forest_max_x
+	var f_min_z: float = _forest_min_z
+	var f_max_z: float = _forest_max_z
+	var tick_mod: int = _tick_counter
+	var force_slope_refresh: bool = (_tick_counter <= 2)
 
 	for s in sq.soldiers:
 		if not s.alive:
@@ -746,7 +1061,7 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 		if s.exited_map:
 			continue
 
-		# Per-soldier stats (zero-overhead copy for homogeneous squads; exact per-unit for mixed squads)
+		# Per-soldier stats (zero-overhead copy for homogeneous squads; cached typed fields for mixed squads)
 		var s_mounted: bool = is_mounted_unit
 		var s_ranged: bool = is_ranged_unit
 		var s_ha: bool = is_horse_archer_unit
@@ -762,20 +1077,19 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 		var s_vel_lerp_t: float = vel_lerp_t
 		var s_turn_max_step: float = turn_max_step
 		var s_ha_opt_r: float = ha_opt_r
-		if is_mixed_sq and not s.unit_def.is_empty():
-			var su: Dictionary = s.unit_def
+		if is_mixed_sq and s.stats_cached:
 			s_mounted = s.mounted
-			s_ranged = int(su.get("ammo", 0)) > 0
-			s_ha = s_mounted and s_ranged
-			s_thrown = int(su.get("thrown_ammo", 0)) > 0
-			s_atk_range = float(su.get("attack_range", 2.0))
-			s_atk_cd = maxf(0.25, float(su.get("attack_cooldown", 1.2)))
-			s_armor_load = 0.88 + clampf(float(su.get("armor", 15.0)) / 80.0, 0.0, 0.48)
-			s_thrown_cd = maxf(0.4, float(su.get("thrown_cooldown", 1.85)))
-			s_base_speed = float(su.get("move_speed", 4.0))
+			s_ranged = s.cached_is_ranged
+			s_ha = s.cached_is_horse_archer
+			s_thrown = s.cached_has_thrown
+			s_atk_range = s.cached_attack_range
+			s_atk_cd = s.cached_attack_cooldown
+			s_armor_load = s.cached_armor_load
+			s_thrown_cd = s.cached_thrown_cooldown
+			s_base_speed = s.cached_move_speed
 			var paced_speed: float = minf(s_base_speed, base_speed * 1.15) if sq_order == SquadSim.Order.MOVE else s_base_speed
 			s_base_squad_speed = paced_speed * squad_speed_mult
-			var s_rad: float = 0.72 if s_mounted else 0.44
+			var s_rad: float = s.cached_radius
 			var s_ha_kite: bool = s_ha and sq_order == SquadSim.Order.ATTACK_SQUAD and sq_fire_at_will and s.ammo > 0
 			s_melee_detect = maxf(3.4, s_atk_range + 1.4) if not s_ranged else (13.5 if s_ha_kite else (3.6 if s_ha else 3.2))
 			s_melee_reach = (s_atk_range if not s_ranged else 1.85) + s_rad + 0.45
@@ -801,7 +1115,27 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 		var sx: float = s.pos.x
 		var sz: float = s.pos.y
 		var in_water: bool = terrain.is_in_water(sx, sz) if has_river else false
-		var forest_cover: float = terrain.get_forest_cover(sx, sz) if has_forest else 0.0
+		var forest_cover: float = 0.0
+		if has_forest_zones and not in_water and sx >= f_min_x and sx <= f_max_x and sz >= f_min_z and sz <= f_max_z:
+			var skip_f: bool = has_siege and (siege_layout.is_on_rampart(s.pos) or siege_layout.is_inside_courtyard(s.pos))
+			if not skip_f:
+				for fi in range(_forest_count):
+					var fdx: float = sx - _forest_cx[fi]
+					var fdz: float = sz - _forest_cz[fi]
+					var fd2: float = fdx * fdx + fdz * fdz
+					if fd2 >= _forest_r2[fi]:
+						continue
+					var fr: float = _forest_r[fi]
+					var fdist: float = sqrt(fd2)
+					var fdens: float = _forest_dens[fi]
+					var fcov: float = fdens
+					var fcore: float = fr * 0.72
+					if fdist > fcore:
+						fcov = fdens * lerpf(1.0, 0.35, clampf((fdist - fcore) / maxf(0.01, fr - fcore), 0.0, 1.0))
+					if fcov > forest_cover:
+						forest_cover = fcov
+				if forest_cover > 1.0:
+					forest_cover = 1.0
 		var snow_depth: float = terrain.get_snow_depth(sx, sz) if is_snow else 0.0
 		var desert_heat: float = terrain.get_desert_heat(sx, sz) if is_desert else 0.0
 
@@ -890,7 +1224,11 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 			all_arrived = false
 
 		var move_dir: Vector2 = to_goal / dist_goal if dist_goal > 0.001 else Vector2.ZERO
-		var slope_dir: float = terrain.get_directional_slope_unit(sx, sz, move_dir) if dist_goal > 0.15 else 0.0
+		var slope_dir: float = 0.0
+		if dist_goal > 0.15:
+			if force_slope_refresh or ((s.id + tick_mod) % 3 == 0):
+				s.cached_slope_dir = terrain.get_directional_slope_unit(sx, sz, move_dir)
+			slope_dir = s.cached_slope_dir
 		var climbing_ladder: bool = (has_siege and not s_mounted and siege_layout.is_climbing_ladder(s.pos))
 
 		# Inlined max speed computation (avoids per-soldier VM call overhead)
@@ -947,7 +1285,7 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 		speed_sum += vel_len
 		s.anim_phase += dt * (2.6 + vel_len * (1.15 if s_mounted else 1.55))
 
-		# Inlined facing turn
+		# Inlined facing turn (fast-path skips trig when already aligned)
 		var target_face: Vector2 = desired_facing
 		if vel_len > 0.75 and not engaging_close:
 			target_face = s.vel / vel_len
@@ -955,12 +1293,81 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 			var to_near: Vector2 = (nearest_enemy.pos - s.pos).normalized()
 			if is_attack_or_charge or dist_to_nearest <= s_melee_reach or s.facing.dot(to_near) >= -0.15:
 				target_face = to_near
-		if target_face.length_squared() > 0.001:
-			s.facing = s.facing.rotated(clampf(s.facing.angle_to(target_face.normalized()), -s_turn_max_step, s_turn_max_step)).normalized()
+		var tf_len2: float = target_face.length_squared()
+		if tf_len2 > 0.001:
+			var tf_n: Vector2 = target_face if absf(tf_len2 - 1.0) < 0.002 else (target_face / sqrt(tf_len2))
+			if s.facing.dot(tf_n) < 0.9994:
+				s.facing = s.facing.rotated(clampf(s.facing.angle_to(tf_n), -s_turn_max_step, s_turn_max_step)).normalized()
 
+		# Inlined charge momentum (avoids per-soldier GDScript call frame)
 		if s_mounted:
-			_step_soldier_charge_momentum(s, sq, dt, s_base_speed, in_water, forest_cover, snow_depth)
-		_step_soldier_stamina(s, sq, dt, s_armor_load, slope_dir, in_water, forest_cover, snow_depth, desert_heat, climbing_ladder, vel_len)
+			if s_ha and s.ammo > 0 and not is_charge_order:
+				s.charge_momentum = maxf(0.0, s.charge_momentum - dt * 1.8)
+			else:
+				var f_chg_m: float = SoldierSim.FATIGUE_CHARGE_MULTS[fat_tier]
+				var m_cap: float = f_chg_m
+				var b_rate: float = 0.62 * f_chg_m
+				if in_water:
+					m_cap = minf(m_cap, 0.60)
+					b_rate *= 0.65
+				if forest_cover >= 0.25:
+					m_cap = minf(m_cap, lerpf(1.0, 0.45, forest_cover))
+					b_rate *= lerpf(1.0, 0.48, forest_cover)
+				if snow_depth >= 0.50:
+					m_cap = minf(m_cap, lerpf(1.0, 0.72, snow_depth))
+					b_rate *= lerpf(1.0, 0.74, snow_depth)
+				if vel_len / maxf(1.0, s_base_speed) >= 0.55 and not s.in_melee:
+					if sq_is_wedge:
+						b_rate *= 1.25
+					if sq_charge_active:
+						b_rate *= 1.3
+					if s.charge_momentum < m_cap:
+						s.charge_momentum = minf(m_cap, s.charge_momentum + dt * b_rate)
+					elif s.charge_momentum > m_cap:
+						s.charge_momentum = maxf(m_cap, s.charge_momentum - dt * 1.8)
+				else:
+					s.charge_momentum = maxf(0.0, s.charge_momentum - dt * 1.35)
+
+		# Inlined stamina update (avoids per-soldier GDScript call frame)
+		var in_snow_s: bool = snow_depth >= 0.50
+		var in_forest_s: bool = forest_cover >= 0.25
+		var in_desert_s: bool = desert_heat >= 0.50
+		var stam_delta: float = 0.0
+		if s.in_melee:
+			stam_delta = -2.6 * s_armor_load
+			if in_snow_s:
+				stam_delta -= 0.9 * snow_depth
+			if in_desert_s:
+				stam_delta -= 0.75 * s_armor_load * desert_heat
+			if in_water:
+				stam_delta -= 1.0
+		elif vel_len >= 0.45:
+			var is_chg_now: bool = sq_charge_active or s.charge_momentum >= 0.45
+			stam_delta = -(4.1 if is_chg_now else 1.15) * s_armor_load
+			if slope_dir > 0.05:
+				stam_delta -= slope_dir * 4.5 * s_armor_load
+			if in_water:
+				stam_delta -= 2.4
+			if in_snow_s:
+				stam_delta -= (2.3 if s_mounted else 1.45) * snow_depth
+			if in_desert_s:
+				stam_delta -= (0.95 if s_mounted else 0.85) * s_armor_load * desert_heat
+			if in_forest_s:
+				stam_delta -= (1.65 if s_mounted else 0.35) * forest_cover
+			if climbing_ladder:
+				stam_delta -= 3.2
+		else:
+			var rec_r: float = 5.4 if sq_is_hold else 4.2
+			if s.recent_fire_timer > 0.0:
+				rec_r *= 0.18
+			if in_water:
+				rec_r *= 0.50
+			if in_snow_s:
+				rec_r *= lerpf(1.0, 0.72, snow_depth)
+			if in_desert_s:
+				rec_r *= lerpf(1.0, 0.84, desert_heat)
+			stam_delta = rec_r
+		s.stamina = clampf(s.stamina + stam_delta * dt, 0.0, 100.0)
 
 		# Combat actions: charge impact, melee, thrown weapons (throwing axes / javelins), primary ranged
 		if s_mounted and s.charge_momentum >= 0.42 and s.impact_cooldown <= 0.0:
@@ -1704,6 +2111,12 @@ func _check_battle_end() -> void:
 		return
 	var t0_fighting: int = get_team_fighting_count(0)
 	var t1_fighting: int = get_team_fighting_count(1)
+	if t0_fighting <= 0 and has_pending_reinforcements(0):
+		_spawn_next_reinforcement_wave(0)
+		t0_fighting = get_team_fighting_count(0)
+	if t1_fighting <= 0 and has_pending_reinforcements(1):
+		_spawn_next_reinforcement_wave(1)
+		t1_fighting = get_team_fighting_count(1)
 	if t0_fighting <= 0 and t1_fighting <= 0:
 		battle_over = true
 		winner_team = -1
