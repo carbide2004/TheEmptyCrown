@@ -18,7 +18,11 @@ var _backdrop_wait_frames: int = 1
 
 var _registry: DataRegistry
 var _selected_faction: String = "aurelia"
+var _selected_color_hex: String = "#2E6899"
+var _user_picked_color: bool = false
 var _faction_buttons: Dictionary = {}
+var _color_buttons: Dictionary = {}
+var _lbl_color_name: Label
 var _input_company_name: LineEdit
 var _lbl_faction_desc: Label
 var _lbl_new_campaign_feedback: Label
@@ -223,13 +227,13 @@ func _build_menu_ui() -> void:
 
 func _build_new_campaign_card(parent: Control) -> void:
 	_new_campaign_card = PanelContainer.new()
-	_new_campaign_card.custom_minimum_size = Vector2(780.0, 540.0)
+	_new_campaign_card.custom_minimum_size = Vector2(780.0, 560.0)
 	_new_campaign_card.visible = false
-	_new_campaign_card.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.10, 0.09, 0.08, 0.94), UITheme.GOLD, 3, 8, 24.0, 20.0))
+	_new_campaign_card.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.10, 0.09, 0.08, 0.94), UITheme.GOLD, 3, 8, 24.0, 18.0))
 	parent.add_child(_new_campaign_card)
 
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
+	vb.add_theme_constant_override("separation", 10)
 	_new_campaign_card.add_child(vb)
 
 	var t: Label = UITheme.make_label("创建六国佣兵战役", 24, UITheme.GOLD)
@@ -265,13 +269,33 @@ func _build_new_campaign_card(parent: Control) -> void:
 		_faction_buttons[fid] = btn
 
 	var desc_panel: PanelContainer = PanelContainer.new()
-	desc_panel.custom_minimum_size = Vector2(0.0, 120.0)
+	desc_panel.custom_minimum_size = Vector2(0.0, 108.0)
 	desc_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 1, 5, 14.0, 10.0))
 	vb.add_child(desc_panel)
 
 	_lbl_faction_desc = UITheme.make_label("", 13, UITheme.TEXT_MAIN)
 	_lbl_faction_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_panel.add_child(_lbl_faction_desc)
+
+	var color_row: HBoxContainer = HBoxContainer.new()
+	color_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	color_row.add_theme_constant_override("separation", 8)
+	vb.add_child(color_row)
+	color_row.add_child(UITheme.make_label("战团旗帜色：", 14, UITheme.TEXT_MAIN))
+	_color_buttons.clear()
+	for entry: Dictionary in BattleSetup.HERALDRY_PALETTE:
+		var hex_str: String = String(entry["hex"])
+		var name_zh: String = String(entry["name_zh"])
+		var sw_btn: Button = UITheme.make_button("", Vector2(34.0, 28.0), 13)
+		sw_btn.name = "ColorSwatch_" + hex_str.substr(1)
+		sw_btn.tooltip_text = "%s (%s)" % [name_zh, hex_str]
+		var hex_cap: String = hex_str
+		sw_btn.pressed.connect(func() -> void: _select_color(hex_cap, true))
+		color_row.add_child(sw_btn)
+		_color_buttons[hex_str] = sw_btn
+	_lbl_color_name = UITheme.make_label("", 13, UITheme.GOLD)
+	_lbl_color_name.custom_minimum_size = Vector2(68.0, 0.0)
+	color_row.add_child(_lbl_color_name)
 
 	var opt_row: HBoxContainer = HBoxContainer.new()
 	opt_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -317,6 +341,7 @@ func _build_new_campaign_card(parent: Control) -> void:
 	vb.add_child(_lbl_new_campaign_feedback)
 
 	_select_faction("aurelia")
+	_select_color(_selected_color_hex, false)
 
 
 func _build_overwrite_confirm_card(parent: Control) -> void:
@@ -530,6 +555,23 @@ func _select_faction(fid: String) -> void:
 	]
 
 
+func _select_color(hex: String, user_initiated: bool = true) -> void:
+	var norm: String = BattleSetup.normalize_color_hex(hex)
+	if norm.is_empty():
+		return
+	_selected_color_hex = norm
+	if user_initiated:
+		_user_picked_color = true
+	for k in _color_buttons.keys():
+		var k_str: String = String(k)
+		var btn: Button = _color_buttons[k] as Button
+		UITheme.style_color_swatch(btn, k_str, k_str == _selected_color_hex)
+	if _lbl_color_name != null:
+		_lbl_color_name.text = BattleSetup.get_heraldry_color_name_zh(_selected_color_hex)
+		var c: Color = Color.from_string(_selected_color_hex, UITheme.GOLD)
+		_lbl_color_name.add_theme_color_override("font_color", c.lightened(0.35))
+
+
 func _on_launch_new_campaign() -> void:
 	if _launching:
 		return
@@ -554,7 +596,7 @@ func _commit_launch_new_campaign(save_path: String = CampaignWorld.DEFAULT_SAVE_
 	if cname.is_empty():
 		cname = "穹下自由佣兵团"
 	var seed_val: int = int(Time.get_unix_time_from_system()) % 899999 + 100000
-	if not cw.start_new_campaign(_selected_faction, cname, seed_val, _registry):
+	if not cw.start_new_campaign(_selected_faction, cname, seed_val, _registry, _selected_color_hex):
 		_show_new_campaign_error("战役初始化失败！")
 		return false
 	if not cw.save_to_file(save_path):

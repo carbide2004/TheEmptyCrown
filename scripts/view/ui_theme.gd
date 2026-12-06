@@ -241,6 +241,21 @@ static func apply_button_tint(
 	btn.add_theme_stylebox_override("pressed", p_sb)
 
 
+## Styles a compact medieval heraldry color swatch button consistently across all states.
+static func style_color_swatch(btn: Button, swatch_hex: String, selected: bool) -> void:
+	var col: Color = Color.from_string(swatch_hex, GOLD)
+	if selected:
+		apply_button_tint(btn, col, GOLD.lightened(0.30), 2, 2.0, 2.0)
+		btn.text = "✓"
+		var check_col: Color = TEXT_INK if col.get_luminance() > 0.52 else Color(1.0, 0.96, 0.84)
+		btn.add_theme_color_override("font_color", check_col)
+		btn.add_theme_color_override("font_hover_color", check_col)
+		btn.add_theme_color_override("font_pressed_color", check_col)
+	else:
+		apply_button_tint(btn, col.darkened(0.08), BORDER_MUTED, 1, 2.0, 2.0)
+		btn.text = ""
+
+
 static func make_button(text: String, min_size: Vector2, font_size: int) -> Button:
 	if _btn_style_normal == null:
 		# Share the exact same ui_frame_wood geometry as make_panel_style() so any caller overriding

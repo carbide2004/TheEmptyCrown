@@ -187,7 +187,8 @@ func start_new_campaign(
 	start_faction_id: String = "aurelia",
 	company_name_zh: String = "穹下自由佣兵团",
 	p_seed: int = 420619,
-	p_registry: DataRegistry = null
+	p_registry: DataRegistry = null,
+	player_color_hex: String = ""
 ) -> bool:
 	if not load_static_data(p_registry):
 		return false
@@ -272,7 +273,8 @@ func start_new_campaign(
 	player.name_zh = company_name_zh if not company_name_zh.strip_edges().is_empty() else "穹下自由佣兵团"
 	player.kind = "player"
 	player.faction_id = valid_fid
-	player.color_hex = String(fdef.get("secondary_color", "#D4A338"))
+	var norm_color: String = BattleSetup.normalize_color_hex(player_color_hex)
+	player.color_hex = norm_color if not norm_color.is_empty() else String(fdef.get("secondary_color", "#D4A338"))
 	player.pos = start_pos
 	player.target_pos = start_pos
 	player.home_pos = start_pos
@@ -3072,6 +3074,7 @@ func prepare_encounter_battle(
 		false
 	)
 	setup.team_modifiers[0] = battle_bonuses.duplicate(true)
+	apply_player_battle_colors(setup)
 	setup.team_display_names = {
 		0: player.name_zh,
 		1: b.name_zh,
@@ -3374,6 +3377,7 @@ func prepare_join_battle(
 		false
 	)
 	setup.team_modifiers[0] = battle_bonuses.duplicate(true)
+	apply_player_battle_colors(setup)
 	var t0_disp: String = player.name_zh
 	if ally_names.size() == 1:
 		t0_disp = "%s · %s" % [player.name_zh, ally_names[0]]
@@ -5633,6 +5637,36 @@ func get_rank_check(rank: String, fid: String) -> Dictionary:
 			return {"ok": false, "reason": "需为%s效力满 %d 天（当前 %d），或关系达到 %d" % [fname, need_days, served, alt_rel]}
 		return {"ok": true}
 	return {"ok": false, "reason": "未知身份"}
+
+
+func set_player_banner_color(hex: String) -> Dictionary:
+	if player == null:
+		return {"ok": false, "reason_zh": "尚未初始化玩家战团。"}
+	var norm_hex: String = BattleSetup.normalize_color_hex(hex)
+	if norm_hex.is_empty():
+		return {"ok": false, "reason_zh": "无效的旗帜颜色代码。"}
+	player.color_hex = norm_hex
+	if diplomacy.player_status == "king" and not crown.faction.is_empty():
+		crown.faction["primary_color"] = norm_hex
+		crown.faction["secondary_color"] = BattleSetup.derive_secondary_hex(norm_hex)
+		crown._install_faction(self)
+		for lord: CampaignParty in lords:
+			if lord.faction_id == CampaignCrown.REALM_ID:
+				lord.color_hex = norm_hex
+	sync_player_caravan_allegiance()
+	return {"ok": true, "color_hex": norm_hex, "message_zh": "战团旗帜色已更新。"}
+
+
+func apply_player_battle_colors(setup: BattleSetup) -> void:
+	if setup == null or player == null:
+		return
+	var pri_hex: String = BattleSetup.normalize_color_hex(player.color_hex)
+	if pri_hex.is_empty():
+		return
+	setup.team_colors[0] = {
+		"primary": pri_hex,
+		"secondary": BattleSetup.derive_secondary_hex(pri_hex),
+	}
 
 
 func sync_player_caravan_allegiance() -> void:

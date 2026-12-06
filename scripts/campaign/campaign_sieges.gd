@@ -407,6 +407,7 @@ func prepare_assault(
 		entries.append_array(world.armies.build_entries(world, supports, world.get_max_battle_squads() - world.armies.regular_squads(entries), true))
 	var defense: Dictionary = _build_defenders(world, fort)
 	var setup: BattleSetup = _build_assault_setup(world, siege, fort, entries, defense, bonuses, String(attackers["commander_id"]))
+	world.apply_player_battle_colors(setup)
 	world.active_battle_context = {
 		"mode": "siege",
 		"siege_id": siege_id,

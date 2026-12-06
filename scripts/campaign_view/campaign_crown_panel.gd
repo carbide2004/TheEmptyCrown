@@ -40,7 +40,9 @@ static func _build_founding(parent: VBoxContainer, world: CampaignWorld, on_acti
 	row.add_child(UITheme.make_label("旗帜颜色", 15, UITheme.TEXT_MAIN))
 	var flag: ColorPickerButton = ColorPickerButton.new()
 	flag.name = "CrownFlagColor"
-	flag.color = Color.from_string(String(cfg["default_color"]), UITheme.GOLD)
+	var default_flag_col: Color = Color.from_string(String(cfg["default_color"]), UITheme.GOLD)
+	var player_flag_hex: String = BattleSetup.normalize_color_hex(world.player.color_hex) if world.player != null else ""
+	flag.color = Color.from_string(player_flag_hex, default_flag_col) if not player_flag_hex.is_empty() else default_flag_col
 	flag.edit_alpha = false
 	flag.custom_minimum_size = Vector2(112, 35)
 	flag.tooltip_text = "点击更改新王国旗帜的颜色"

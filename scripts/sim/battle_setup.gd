@@ -3,6 +3,27 @@ extends RefCounted
 ## Clean entry contract for launching any Calardia tactical battle.
 ## Designed to accept data from a future Mount & Blade style World Map, custom skirmish, or Siege Assault.
 
+const COLOR_CONTRAST_THRESHOLD: float = 0.32
+const HERALDRY_PALETTE: Array[Dictionary] = [
+	{"hex": "#2E6899", "name_zh": "皇家蓝"},
+	{"hex": "#9E2A2B", "name_zh": "绯红"},
+	{"hex": "#2D6E48", "name_zh": "翡翠绿"},
+	{"hex": "#C8942E", "name_zh": "古金"},
+	{"hex": "#6B3C73", "name_zh": "帝紫"},
+	{"hex": "#C96A2B", "name_zh": "琥珀橙"},
+	{"hex": "#2F7A78", "name_zh": "海青"},
+	{"hex": "#4B5666", "name_zh": "玄铁"},
+	{"hex": "#B8B09C", "name_zh": "象牙银"},
+	{"hex": "#7B243B", "name_zh": "酒红"},
+]
+const HIGH_CONTRAST_FALLBACKS: Array[String] = [
+	"#C84332",
+	"#2C7A5B",
+	"#2F6CA3",
+	"#C48A2C",
+	"#7A3F82",
+]
+
 var _syncing_seed: bool = false
 var terrain_seed: int = 104729:
 	set(v):
@@ -22,6 +43,8 @@ var team_factions: Dictionary = {
 	0: "aurelia",
 	1: "greystone",
 }
+## Optional per-team heraldry colors: team_id (int) -> {"primary": String, "secondary": String}
+var team_colors: Dictionary = {}
 ## Optional party/army display names shown on BattleHUD top bar & result modal (falls back to faction name when empty)
 var team_display_names: Dictionary = {}
 ## Array of Dictionaries with keys:
@@ -976,3 +999,104 @@ static func _make_roster_entry(unit_def: Dictionary, count_override: int, is_com
 		"count": cnt,
 		"is_commander": is_commander,
 	}
+
+
+static func normalize_color_hex(raw: String) -> String:
+	var s: String = raw.strip_edges()
+	if s.begins_with("#"):
+		s = s.substr(1)
+	if s.length() != 6:
+		return ""
+	for i in range(6):
+		var c: int = s.unicode_at(i)
+		var is_digit: bool = c >= 48 and c <= 57
+		var is_upper: bool = c >= 65 and c <= 70
+		var is_lower: bool = c >= 97 and c <= 102
+		if not (is_digit or is_upper or is_lower):
+			return ""
+	return "#" + s.to_upper()
+
+
+static func derive_secondary_hex(primary_hex: String) -> String:
+	var norm: String = normalize_color_hex(primary_hex)
+	if norm.is_empty():
+		return "#D4A338"
+	var base: Color = Color.from_string(norm, Color(0.83, 0.64, 0.22))
+	return "#" + base.lightened(0.35).to_html(false).to_upper()
+
+
+static func get_heraldry_color_name_zh(hex: String) -> String:
+	var norm: String = normalize_color_hex(hex)
+	if norm.is_empty():
+		return "自定义"
+	for entry: Dictionary in HERALDRY_PALETTE:
+		if String(entry.get("hex", "")).to_upper() == norm:
+			return String(entry.get("name_zh", norm))
+	return norm
+
+
+static func color_perceptual_distance(a: Color, b: Color) -> float:
+	## Redmean weighted Euclidean RGB distance. Threshold COLOR_CONTRAST_THRESHOLD (0.32) cleanly separates
+	## similar hues (e.g. Crimson vs Burgundy, Azure vs Valgard Blue) while preserving distinct medieval pairings.
+	var rmean: float = (a.r + b.r) * 0.5
+	var dr: float = a.r - b.r
+	var dg: float = a.g - b.g
+	var db: float = a.b - b.b
+	return sqrt((2.0 + rmean) * dr * dr + 4.0 * dg * dg + (3.0 - rmean) * db * db)
+
+
+static func resolve_team_colors(registry: DataRegistry, setup: BattleSetup) -> Dictionary:
+	## Pure sim-safe team battle color resolver with Anti-Collision Contrast Guarantee.
+	## Preserves Team 0's color (player's warband/faction banner) and shifts Team 1 if primaries collide.
+	var default_pri: Dictionary = {
+		0: Color(0.62, 0.16, 0.17),
+		1: Color(0.18, 0.35, 0.24),
+	}
+	var default_sec: Dictionary = {
+		0: Color(0.83, 0.64, 0.22),
+		1: Color(0.75, 0.82, 0.78),
+	}
+	var resolved: Dictionary = {}
+	for t: int in [0, 1]:
+		var fid: String = "aurelia" if t == 0 else "greystone"
+		if setup != null:
+			fid = String(setup.team_factions.get(t, fid))
+		var fdef: Dictionary = registry.get_faction(fid) if registry != null else {}
+		var pri: Color = Color.from_string(String(fdef.get("primary_color", "")), default_pri[t] as Color)
+		var sec: Color = Color.from_string(String(fdef.get("secondary_color", "")), default_sec[t] as Color)
+		if setup != null and setup.team_colors.has(t) and setup.team_colors[t] is Dictionary:
+			var tc: Dictionary = setup.team_colors[t] as Dictionary
+			var pri_hex: String = normalize_color_hex(String(tc.get("primary", "")))
+			var sec_hex: String = normalize_color_hex(String(tc.get("secondary", "")))
+			if not pri_hex.is_empty():
+				pri = Color.from_string(pri_hex, pri)
+				if sec_hex.is_empty():
+					sec = pri.lightened(0.35)
+			if not sec_hex.is_empty():
+				sec = Color.from_string(sec_hex, sec)
+		resolved[t] = {"primary": pri, "secondary": sec}
+
+	var c0_dict: Dictionary = resolved[0] as Dictionary
+	var c1_dict: Dictionary = resolved[1] as Dictionary
+	var c0_pri: Color = c0_dict["primary"] as Color
+	var c1_pri: Color = c1_dict["primary"] as Color
+	var c1_sec: Color = c1_dict["secondary"] as Color
+
+	if color_perceptual_distance(c0_pri, c1_pri) < COLOR_CONTRAST_THRESHOLD:
+		# Team 0 (player) color is preserved untouched; shift Team 1 to a crisp high-contrast alternative.
+		if color_perceptual_distance(c0_pri, c1_sec) >= COLOR_CONTRAST_THRESHOLD:
+			c1_dict["primary"] = c1_sec
+			c1_dict["secondary"] = c1_sec.lightened(0.25)
+		else:
+			var best_col: Color = Color.from_string(HIGH_CONTRAST_FALLBACKS[0], Color(0.78, 0.26, 0.20))
+			var best_dist: float = -1.0
+			for cand_hex: String in HIGH_CONTRAST_FALLBACKS:
+				var cand: Color = Color.from_string(cand_hex, best_col)
+				var d: float = color_perceptual_distance(c0_pri, cand)
+				if d > best_dist:
+					best_dist = d
+					best_col = cand
+			c1_dict["primary"] = best_col
+			c1_dict["secondary"] = best_col.lightened(0.32)
+
+	return resolved

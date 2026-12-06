@@ -15,6 +15,8 @@ var _dismiss_armed_hero_id: String = ""
 
 var _modal_panel: PanelContainer
 var _lbl_summary: Label
+var _color_buttons: Dictionary = {}
+var _lbl_banner_color: Label
 var _lbl_feedback: Label
 var _heroes_vbox: VBoxContainer
 var _troops_vbox: VBoxContainer
@@ -90,8 +92,28 @@ func _build_ui() -> void:
 	_lbl_summary = UITheme.make_label("", 13, UITheme.TEXT_MAIN)
 	main_vb.add_child(_lbl_summary)
 
+	var banner_row: HBoxContainer = HBoxContainer.new()
+	banner_row.add_theme_constant_override("separation", 6)
+	main_vb.add_child(banner_row)
+	banner_row.add_child(UITheme.make_label("战团旗色：", 13, UITheme.GOLD))
+	_color_buttons.clear()
+	for entry: Dictionary in BattleSetup.HERALDRY_PALETTE:
+		var hex_str: String = String(entry["hex"])
+		var name_zh: String = String(entry["name_zh"])
+		var sw_btn: Button = UITheme.make_button("", Vector2(30.0, 24.0), 11)
+		sw_btn.name = "PartyColorSwatch_" + hex_str.substr(1)
+		sw_btn.tooltip_text = "切换战团旗帜色：%s (%s)" % [name_zh, hex_str]
+		var hex_cap: String = hex_str
+		sw_btn.pressed.connect(func() -> void: _on_select_banner_color(hex_cap))
+		banner_row.add_child(sw_btn)
+		_color_buttons[hex_str] = sw_btn
+	_lbl_banner_color = UITheme.make_label("", 12, UITheme.TEXT_MAIN)
+	_lbl_banner_color.custom_minimum_size = Vector2(72.0, 0.0)
+	banner_row.add_child(_lbl_banner_color)
+
 	_lbl_feedback = UITheme.make_label("", 13, Color(0.96, 0.82, 0.36))
-	main_vb.add_child(_lbl_feedback)
+	_lbl_feedback.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	banner_row.add_child(_lbl_feedback)
 
 	main_vb.add_child(HSeparator.new())
 
@@ -185,6 +207,8 @@ func _refresh() -> void:
 		used_w, max_w, " [超重!]" if used_w > max_w + 0.01 else "",
 		spd, p.renown, p.morale,
 	]
+
+	_refresh_banner_color_row()
 
 	for ch in _heroes_vbox.get_children():
 		_heroes_vbox.remove_child(ch)
@@ -622,3 +646,31 @@ static func resolve_upgrade_batch_count(can_up: int, ctrl_held: bool, shift_held
 	if shift_held:
 		return mini(5, can_up)
 	return 1
+
+
+func _refresh_banner_color_row() -> void:
+	if _campaign == null or _campaign.player == null:
+		return
+	var cur_hex: String = BattleSetup.normalize_color_hex(_campaign.player.color_hex)
+	for k in _color_buttons.keys():
+		var k_str: String = String(k)
+		var btn: Button = _color_buttons[k] as Button
+		UITheme.style_color_swatch(btn, k_str, k_str == cur_hex)
+	if _lbl_banner_color != null:
+		_lbl_banner_color.text = BattleSetup.get_heraldry_color_name_zh(cur_hex)
+		var col: Color = Color.from_string(cur_hex, UITheme.GOLD)
+		_lbl_banner_color.add_theme_color_override("font_color", col.lightened(0.35))
+
+
+func _on_select_banner_color(hex: String) -> void:
+	if _campaign == null:
+		return
+	var res: Dictionary = _campaign.set_player_banner_color(hex)
+	if bool(res.get("ok", false)):
+		var cname: String = BattleSetup.get_heraldry_color_name_zh(String(res.get("color_hex", hex)))
+		var scope_tag: String = "王国与战团旗帜色" if _campaign.diplomacy.player_status == "king" else "战团旗帜色"
+		_lbl_feedback.text = "已将%s更改为「%s」。" % [scope_tag, cname]
+		_refresh_banner_color_row()
+		party_changed.emit()
+	else:
+		_lbl_feedback.text = String(res.get("reason_zh", "旗帜色修改失败。"))

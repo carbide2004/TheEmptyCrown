@@ -181,7 +181,9 @@ func refresh_settlement_badges(campaign: CampaignWorld) -> void:
 		if not settlement_nodes.has(s.id):
 			continue
 		var rec: Dictionary = settlement_nodes[s.id] as Dictionary
-		if rec["faction_id"] != s.faction_id:
+		var cur_fdef: Dictionary = campaign.registry.get_faction(s.faction_id)
+		var cur_color_hex: String = String(cur_fdef.get("primary_color", "#9E2A2B"))
+		if rec["faction_id"] != s.faction_id or String(rec.get("color_hex", "")) != cur_color_hex:
 			var old: Node3D = rec["root"] as Node3D
 			var parent: Node = old.get_parent()
 			parent.remove_child(old)
@@ -1121,6 +1123,7 @@ func _build_settlement_miniature(campaign: CampaignWorld, s: CampaignSettlement,
 		"root": node,
 		"label": lbl,
 		"faction_id": s.faction_id,
+		"color_hex": String(fdef.get("primary_color", "#9E2A2B")),
 	}
 
 

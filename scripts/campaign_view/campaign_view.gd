@@ -829,22 +829,30 @@ func _create_party_token_node(party: CampaignParty, is_player: bool) -> Dictiona
 
 
 static func _token_base_color(party: CampaignParty, is_player: bool) -> Color:
-	var color: Color = Color(0.62, 0.48, 0.24) if is_player else Color.from_string(party.color_hex, Color(0.50, 0.38, 0.34))
-	return Color.from_hsv(color.h, minf(color.s, 0.55 if party.kind == "lord" else 0.45), clampf(color.v * 0.85, 0.2, 0.68))
+	var fallback: Color = Color(0.62, 0.48, 0.24) if is_player else Color(0.50, 0.38, 0.34)
+	var color: Color = Color.from_string(party.color_hex, fallback)
+	var max_s: float = 0.68 if is_player else (0.55 if party.kind == "lord" else 0.45)
+	var v_mult: float = 0.92 if is_player else 0.85
+	var v_min: float = 0.24 if is_player else 0.20
+	var v_max: float = 0.78 if is_player else 0.68
+	return Color.from_hsv(color.h, minf(color.s, max_s), clampf(color.v * v_mult, v_min, v_max))
 
 
-static func _sync_token_base_color(party: CampaignParty, token: Dictionary) -> void:
+static func _sync_token_base_color(party: CampaignParty, token: Dictionary, is_player: bool = false) -> bool:
 	if String(token["color_hex"]) == party.color_hex:
-		return
+		return false
 	token["color_hex"] = party.color_hex
 	var material: StandardMaterial3D = token["base_material"] as StandardMaterial3D
-	material.albedo_color = _token_base_color(party, false)
+	material.albedo_color = _token_base_color(party, is_player)
+	return true
 
 
 func _sync_player_token(_delta: float) -> void:
 	if _player_token.is_empty():
 		return
 	var p: CampaignParty = campaign.player
+	if _sync_token_base_color(p, _player_token, true):
+		_faction_sec_colors.erase(CampaignCrown.REALM_ID)
 	var root: Node3D = _player_token["root"] as Node3D
 	var sp: Sprite3D = _player_token["sprite"] as Sprite3D
 	var lbl: Label3D = _player_token["label"] as Label3D

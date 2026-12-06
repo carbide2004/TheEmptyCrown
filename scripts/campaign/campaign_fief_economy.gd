@@ -227,7 +227,10 @@ func caravan_faction(world: CampaignWorld) -> String:
 
 
 func caravan_color(world: CampaignWorld) -> String:
-	return String(world.registry.get_faction(caravan_faction(world)).get("primary_color", world.player.color_hex))
+	var fid: String = caravan_faction(world)
+	if fid == "mercenaries":
+		return world.player.color_hex
+	return String(world.registry.get_faction(fid).get("primary_color", world.player.color_hex))
 
 
 func caravan_can_visit(world: CampaignWorld, town: CampaignSettlement) -> bool:

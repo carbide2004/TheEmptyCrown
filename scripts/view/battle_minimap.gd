@@ -135,25 +135,16 @@ func setup_for_battle(world: BattleWorld) -> void:
 			_canvas.queue_redraw()
 		return
 
-	# Resolve faction colors dynamically from DataRegistry
+	# Resolve team colors via BattleSetup (respects custom warband color + anti-collision guarantee)
+	var resolved: Dictionary = BattleSetup.resolve_team_colors(world.registry, world.setup)
 	for team_idx in [0, 1]:
-		var fid: String = String(world.setup.team_factions.get(team_idx, "aurelia" if team_idx == 0 else "greystone"))
-		var fdef: Dictionary = world.registry.get_faction(fid)
+		var tc: Dictionary = resolved.get(team_idx, {}) as Dictionary
 		var fallback_pri: Color = Color(0.75, 0.22, 0.22) if team_idx == 0 else Color(0.24, 0.56, 0.36)
 		var fallback_sec: Color = UITheme.GOLD if team_idx == 0 else Color(0.78, 0.84, 0.80)
-		var pri: Color = Color.from_string(String(fdef.get("primary_color", "")), fallback_pri)
-		var sec: Color = Color.from_string(String(fdef.get("secondary_color", "")), fallback_sec)
-		# Boost slightly if very dark so dots pop cleanly against dark forest/earth terrain
-		pri = pri.lightened(0.14)
-		_team_colors[team_idx] = {"pri": pri, "sec": sec}
-
-	# Avoid identical colors in same-faction mirrors by tinting Team 1's outline/fill subtly
-	var f0_id: String = String(world.setup.team_factions.get(0, ""))
-	var f1_id: String = String(world.setup.team_factions.get(1, ""))
-	if f0_id == f1_id:
-		var c0: Dictionary = _team_colors[0] as Dictionary
-		_team_colors[0] = {"pri": Color(0.46, 0.58, 0.70), "sec": UITheme.GOLD}
-		_team_colors[1] = {"pri": Color(0.72, 0.28, 0.22), "sec": (c0["sec"] as Color)}
+		var pri: Color = tc.get("primary", fallback_pri) as Color
+		var sec: Color = tc.get("secondary", fallback_sec) as Color
+		# Boost slightly so dots pop cleanly against dark forest/earth terrain
+		_team_colors[team_idx] = {"pri": pri.lightened(0.14), "sec": sec}
 
 	_bake_terrain_texture(world)
 	if _canvas != null:

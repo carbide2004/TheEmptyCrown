@@ -68,6 +68,7 @@ var _unit_is_fallback_tex: Dictionary = {} # unit_id -> bool
 var _unit_sprite_materials: Dictionary = {} # Texture2D -> ShaderMaterial
 var _soldier_visuals: Dictionary = {} # soldier_id -> Dictionary
 var _squad_banners: Dictionary = {} # squad_id -> Dictionary
+var _resolved_team_colors: Dictionary = {} # team_id -> {"primary": Color, "secondary": Color}
 
 # Shared ground shadow mesh & material
 var _shadow_mesh: QuadMesh
@@ -502,12 +503,13 @@ func _start_battle_with_params(p_params: BattleSceneParams, prepared_world: Batt
 	_apply_biome_atmosphere(current_params.biome)
 	terrain_view.build_from_heightfield(world.terrain, terrain_bake)
 
-	var f0_def: Dictionary = registry.get_faction(String(setup.team_factions.get(0, "aurelia")))
-	var f1_def: Dictionary = registry.get_faction(String(setup.team_factions.get(1, "greystone")))
-	var c0_pri: Color = Color.from_string(String(f0_def.get("primary_color", "#9E2A2B")), Color(0.62, 0.16, 0.17))
-	var c0_sec: Color = Color.from_string(String(f0_def.get("secondary_color", "#D4A338")), Color(0.83, 0.64, 0.22))
-	var c1_pri: Color = Color.from_string(String(f1_def.get("primary_color", "#2D5A3D")), Color(0.18, 0.35, 0.24))
-	var c1_sec: Color = Color.from_string(String(f1_def.get("secondary_color", "#4A525A")), Color(0.29, 0.32, 0.35))
+	_resolved_team_colors = BattleSetup.resolve_team_colors(registry, world.setup)
+	var c0_dict: Dictionary = _resolved_team_colors[0] as Dictionary
+	var c1_dict: Dictionary = _resolved_team_colors[1] as Dictionary
+	var c0_pri: Color = c0_dict["primary"] as Color
+	var c0_sec: Color = c0_dict["secondary"] as Color
+	var c1_pri: Color = c1_dict["primary"] as Color
+	var c1_sec: Color = c1_dict["secondary"] as Color
 
 	if world.siege_layout != null:
 		siege_castle_view = SiegeCastleView.new()
@@ -554,6 +556,8 @@ func _start_battle_with_params(p_params: BattleSceneParams, prepared_world: Batt
 		if sq.team == 0 and not sq.is_allied_ai:
 			selected_squad_ids.append(sq.id)
 
+	var f0_def: Dictionary = registry.get_faction(String(setup.team_factions.get(0, "aurelia")))
+	var f1_def: Dictionary = registry.get_faction(String(setup.team_factions.get(1, "greystone")))
 	var f0_name: String = String(f0_def.get("name_zh", "奥瑞恩王国"))
 	var f1_name: String = String(f1_def.get("name_zh", "格雷石共和国"))
 	var ai_badge: String = ""
@@ -638,9 +642,11 @@ func _spawn_all_visuals() -> void:
 ## Builds soldier puppets, banner and (for the player) selection ring for one squad.
 ## Called for the starting roster and for squads spawned mid-battle.
 func spawn_squad_visuals(sq: SquadSim) -> void:
-	var fdef: Dictionary = registry.get_faction(String(sq.unit_def.get("faction", "aurelia")))
-	var f_primary: Color = Color.from_string(String(fdef.get("primary_color", "#9E2A2B")), Color(0.62, 0.16, 0.17))
-	var f_secondary: Color = Color.from_string(String(fdef.get("secondary_color", "#D4A338")), Color(0.83, 0.64, 0.22))
+	if _resolved_team_colors.is_empty():
+		_resolved_team_colors = BattleSetup.resolve_team_colors(registry, world.setup)
+	var tc_dict: Dictionary = _resolved_team_colors.get(sq.team, {}) as Dictionary
+	var f_primary: Color = tc_dict.get("primary", Color(0.62, 0.16, 0.17) if sq.team == 0 else Color(0.18, 0.35, 0.24)) as Color
+	var f_secondary: Color = tc_dict.get("secondary", Color(0.83, 0.64, 0.22) if sq.team == 0 else Color(0.75, 0.82, 0.78)) as Color
 
 	var tex: Texture2D = _resolve_squad_texture(sq)
 	var is_fallback: bool = bool(_unit_is_fallback_tex.get(sq.unit_id, false))
@@ -2033,9 +2039,8 @@ func _consume_sim_events() -> void:
 		var r_pos: Vector3 = rev.get("pos", Vector3.ZERO) as Vector3
 		var r_name: String = String(rev.get("name_zh", "部队"))
 		var r_cnt: int = int(rev.get("alive_count", 0))
-		var r_fid: String = String(world.setup.team_factions.get(r_team, "aurelia" if r_team == 0 else "greystone"))
-		var r_fdef: Dictionary = registry.get_faction(r_fid)
-		var ring_col: Color = Color.from_string(String(r_fdef.get("secondary_color", "#D4A338")), Color(0.98, 0.86, 0.36)).lerp(Color.WHITE, 0.18)
+		var r_tc: Dictionary = _resolved_team_colors.get(r_team, {}) as Dictionary
+		var ring_col: Color = (r_tc.get("secondary", Color(0.98, 0.86, 0.36)) as Color).lerp(Color.WHITE, 0.18)
 		vfx_view.spawn_ground_ring(r_pos, ring_col, 7.2, 0.90)
 		if r_team == 0:
 			hud.show_callout("部队重整！%s (%d人) 重返战阵！" % [r_name, r_cnt], Color(0.98, 0.86, 0.38), 2.6)

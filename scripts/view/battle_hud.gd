@@ -361,16 +361,21 @@ func setup_for_battle(world: BattleWorld, unit_textures: Dictionary) -> void:
 		_callout_anchor.offset_top = 128.0 if is_siege else 94.0
 		_callout_anchor.offset_bottom = 172.0 if is_siege else 138.0
 
-	# Faction headers & colors
+	# Faction headers & resolved anti-collision team colors
 	var f0_id: String = String(world.setup.team_factions.get(0, "aurelia"))
 	var f1_id: String = String(world.setup.team_factions.get(1, "greystone"))
 	var f0: Dictionary = world.registry.get_faction(f0_id)
 	var f1: Dictionary = world.registry.get_faction(f1_id)
 
-	var c0: Color = Color.from_string(String(f0.get("primary_color", "#9E2A2B")), Color(0.62, 0.16, 0.17))
-	var c1: Color = Color.from_string(String(f1.get("primary_color", "#2D5A3D")), Color(0.18, 0.35, 0.24))
-	var c0_sec: Color = Color.from_string(String(f0.get("secondary_color", "#D4A338")), COLOR_BORDER_GOLD)
-	var c1_sec: Color = Color.from_string(String(f1.get("secondary_color", "#C8D1D9")), Color(0.75, 0.82, 0.78))
+	var team_colors: Dictionary = BattleSetup.resolve_team_colors(world.registry, world.setup)
+	var c0_dict: Dictionary = team_colors[0] as Dictionary
+	var c1_dict: Dictionary = team_colors[1] as Dictionary
+	var c0: Color = c0_dict["primary"] as Color
+	var c1: Color = c1_dict["primary"] as Color
+	var c0_sec: Color = c0_dict["secondary"] as Color
+	var c1_sec: Color = c1_dict["secondary"] as Color
+	var c0_bar: Color = c0.lightened(0.09) if c0.get_luminance() < 0.16 else c0
+	var c1_bar: Color = c1.lightened(0.09) if c1.get_luminance() < 0.16 else c1
 
 	var t0_name: String = String(world.setup.team_display_names.get(0, "")).strip_edges()
 	if t0_name.is_empty():
@@ -389,8 +394,8 @@ func setup_for_battle(world: BattleWorld, unit_textures: Dictionary) -> void:
 	_lbl_team1_name.mouse_filter = Control.MOUSE_FILTER_PASS
 	_lbl_team0_name.add_theme_color_override("font_color", c0_sec.lerp(Color.WHITE, 0.15))
 	_lbl_team1_name.add_theme_color_override("font_color", c1_sec.lerp(Color.WHITE, 0.25))
-	_bar_team0_fill.color = c0
-	_bar_team1_fill.color = c1
+	_bar_team0_fill.color = c0_bar
+	_bar_team1_fill.color = c1_bar
 	_bar_team0_morale.add_theme_stylebox_override("fill", _make_bar_fill_style(c0_sec))
 	_bar_team1_morale.add_theme_stylebox_override("fill", _make_bar_fill_style(c1_sec.lerp(c1, 0.35)))
 	if _bar_keep_cap != null:
@@ -789,16 +794,33 @@ func _build_top_bar() -> void:
 	center_box.add_theme_constant_override("separation", 5)
 	hbox.add_child(center_box)
 
+	var power_frame: PanelContainer = PanelContainer.new()
+	power_frame.custom_minimum_size = Vector2(260.0, 12.0)
+	var pf_sb: StyleBoxFlat = StyleBoxFlat.new()
+	pf_sb.bg_color = Color(0.05, 0.04, 0.03, 0.95)
+	pf_sb.border_color = Color(0.46, 0.37, 0.24, 0.92)
+	pf_sb.set_border_width_all(1)
+	pf_sb.set_content_margin_all(1.0)
+	power_frame.add_theme_stylebox_override("panel", pf_sb)
+	center_box.add_child(power_frame)
+
 	var power_track: HBoxContainer = HBoxContainer.new()
-	power_track.custom_minimum_size = Vector2(260.0, 10.0)
-	power_track.add_theme_constant_override("separation", 2)
-	center_box.add_child(power_track)
+	power_track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	power_track.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	power_track.add_theme_constant_override("separation", 0)
+	power_frame.add_child(power_track)
 
 	_bar_team0_fill = ColorRect.new()
 	_bar_team0_fill.color = Color(0.52, 0.17, 0.14)
 	_bar_team0_fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bar_team0_fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	power_track.add_child(_bar_team0_fill)
+
+	var power_divider: ColorRect = ColorRect.new()
+	power_divider.color = Color(0.96, 0.86, 0.56, 0.96)
+	power_divider.custom_minimum_size = Vector2(2.0, 10.0)
+	power_divider.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	power_track.add_child(power_divider)
 
 	_bar_team1_fill = ColorRect.new()
 	_bar_team1_fill.color = Color(0.22, 0.34, 0.25)
