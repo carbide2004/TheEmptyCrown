@@ -337,7 +337,7 @@ func _build_menu_ui() -> void:
 	_lbl_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_lbl_feedback)
 
-	var ver: Label = UITheme.make_label("v0.18.0 千人战场合批提速 · 骑砍级编制、地牢与真实粮仓补给", 11, UITheme.TEXT_DIM)
+	var ver: Label = UITheme.make_label("v0.18.1 千人战场 · 6槽多存档与全场景动态BGM", 11, UITheme.TEXT_DIM)
 	vb.add_child(ver)
 
 	# Sleek understated bottom-right BGM mute pill button
