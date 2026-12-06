@@ -687,27 +687,22 @@ func _test_perf04_main_menu_fast_first_frame_and_cache() -> void:
 	var mm1: MainMenuView = mm_packed.instantiate() as MainMenuView
 	root.add_child(mm1)
 	var ready_ms: int = Time.get_ticks_msec() - t0
-	var ui_immediate: bool = mm1._menu_card != null and mm1._menu_card.visible and mm1._map_mesh == null
-
-	var t_bg0: int = Time.get_ticks_msec()
-	mm1._process(0.016)
-	mm1._process(0.016)
-	var cold_bg_ms: int = Time.get_ticks_msec() - t_bg0
-	var bg_built: bool = mm1._map_mesh != null and mm1._map_mesh.get_child_count() > 0
+	var bg1: TextureRect = mm1.find_child("MainMenuBackdrop", true, false) as TextureRect
+	var ui_immediate: bool = mm1._menu_card != null and mm1._menu_card.visible
+	var bg_built: bool = bg1 != null and bg1.texture != null
 	mm1.queue_free()
 
-	# Second MainMenu entry (returning from campaign/battle) should hit static cache
+	# Second MainMenu entry (returning from campaign/battle) should stay fast & cached
 	var t_ret0: int = Time.get_ticks_msec()
 	var mm2: MainMenuView = mm_packed.instantiate() as MainMenuView
 	root.add_child(mm2)
-	mm2._process(0.016)
-	mm2._process(0.016)
 	var warm_total_ms: int = Time.get_ticks_msec() - t_ret0
-	var warm_bg_built: bool = mm2._map_mesh != null and mm2._map_mesh.get_child_count() > 0
+	var bg2: TextureRect = mm2.find_child("MainMenuBackdrop", true, false) as TextureRect
+	var warm_bg_built: bool = bg2 != null and bg2.texture != null
 	mm2.queue_free()
 
 	_check(
-		"PERF-04: MainMenu shows UI immediately (<500ms), defers lightweight backdrop (%dms cold -> %dms warm cached)" % [cold_bg_ms, warm_total_ms],
+		"PERF-04: MainMenu shows UI and static key-art backdrop immediately (<500ms, cold %dms -> warm %dms)" % [ready_ms, warm_total_ms],
 		ui_immediate and ready_ms < 500 and bg_built and warm_bg_built and warm_total_ms < 500,
-		"ready=%dms cold_bg=%dms warm=%dms ui_imm=%s bg=%s warm_bg=%s" % [ready_ms, cold_bg_ms, warm_total_ms, str(ui_immediate), str(bg_built), str(warm_bg_built)]
+		"ready=%dms warm=%dms ui_imm=%s bg=%s warm_bg=%s" % [ready_ms, warm_total_ms, str(ui_immediate), str(bg_built), str(warm_bg_built)]
 	)

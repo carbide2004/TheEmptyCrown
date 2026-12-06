@@ -1,6 +1,6 @@
 class_name MainMenuView
 extends Node3D
-## Calardia Main Menu with a live slowly-orbiting 3D 6-kingdom continental tabletop diorama backdrop.
+## Calardia Main Menu with hand-painted medieval key-art backdrop and Bannerlord left navigation curtain.
 ## Routes cleanly into:
 ## 1. New 6-Kingdom Mercenary Overworld Campaign (choose starting kingdom & company name)
 ## 2. Continue Saved Campaign (JSON save)
@@ -9,12 +9,7 @@ extends Node3D
 const CAMPAIGN_SCENE_PATH: String = "res://scenes/campaign.tscn"
 const BATTLE_SCENE_PATH: String = "res://scenes/battle.tscn"
 const INTRO_SCENE_PATH: String = "res://scenes/campaign_intro.tscn"
-
-var _map_mesh: CampaignMapMesh
-var _orbit_cam: Camera3D
-var _orbit_angle: float = 0.25
-var _backdrop_pending: bool = false
-var _backdrop_wait_frames: int = 1
+const MENU_BG_PATH: String = "res://assets/ui/main_menu_bg.jpg"
 
 var _registry: DataRegistry
 var _selected_faction: String = "aurelia"
@@ -44,11 +39,7 @@ func _ready() -> void:
 	_registry.load_all()
 	GameSession.tutorial.ensure_prefs_loaded()
 
-	_setup_diorama_stage()
 	_build_menu_ui()
-	# Defer lightweight continent backdrop until after the first UI frame renders
-	_backdrop_pending = true
-	_backdrop_wait_frames = 1
 
 
 func _sync_modal_dim() -> void:
@@ -78,65 +69,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				_new_campaign_card.visible = false
 				_menu_card.visible = true
 				_sync_modal_dim()
-
-
-func _process(delta: float) -> void:
-	if _backdrop_pending and not _launching:
-		if _backdrop_wait_frames > 0:
-			_backdrop_wait_frames -= 1
-		else:
-			_backdrop_pending = false
-			_build_deferred_diorama_backdrop()
-	_orbit_angle += delta * 0.085
-	if _orbit_cam != null:
-		var r: float = 215.0
-		var cam_pos: Vector3 = Vector3(sin(_orbit_angle) * r, 128.0, cos(_orbit_angle) * r)
-		_orbit_cam.global_position = cam_pos
-		_orbit_cam.look_at(Vector3(0.0, 2.0, 4.0), Vector3.UP)
-
-
-func _setup_diorama_stage() -> void:
-	var env: Environment = Environment.new()
-	var sky: Sky = Sky.new()
-	var sky_mat: ProceduralSkyMaterial = ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.28, 0.42, 0.58)
-	sky_mat.sky_horizon_color = Color(0.84, 0.74, 0.58)
-	sky_mat.ground_horizon_color = Color(0.24, 0.28, 0.32)
-	sky_mat.ground_bottom_color = Color(0.10, 0.13, 0.16)
-	sky.sky_material = sky_mat
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.76
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.fog_enabled = true
-	env.fog_light_color = Color(0.76, 0.70, 0.58)
-	env.fog_density = 0.00065
-
-	var we: WorldEnvironment = WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
-
-	var sun: DirectionalLight3D = DirectionalLight3D.new()
-	sun.light_color = Color(1.0, 0.89, 0.72)
-	sun.light_energy = 1.55
-	sun.rotation_degrees = Vector3(-34.0, -40.0, 0.0)
-	add_child(sun)
-
-	_orbit_cam = Camera3D.new()
-	_orbit_cam.fov = 42.0
-	_orbit_cam.near = 0.8
-	_orbit_cam.far = 1000.0
-	_orbit_cam.current = true
-	add_child(_orbit_cam)
-
-
-func _build_deferred_diorama_backdrop() -> void:
-	if _map_mesh != null:
-		return
-	_map_mesh = CampaignMapMesh.new()
-	add_child(_map_mesh)
-	_map_mesh.build_menu_diorama(_registry)
 
 
 func _peek_continue_summary(mem_formal: bool, can_cont: bool) -> String:
@@ -173,7 +105,24 @@ func _build_menu_ui() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	canvas.add_child(root)
 
-	# 1. Bannerlord-style Left Vertical Translucent Gradient Curtain (leaves 65%+ right diorama open)
+	# 0. Full-bleed hand-painted medieval key-art backdrop
+	var bg_fallback: ColorRect = ColorRect.new()
+	bg_fallback.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg_fallback.color = Color(0.055, 0.048, 0.040, 1.0)
+	bg_fallback.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(bg_fallback)
+
+	var bg_art: TextureRect = TextureRect.new()
+	bg_art.name = "MainMenuBackdrop"
+	bg_art.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if ResourceLoader.exists(MENU_BG_PATH):
+		bg_art.texture = load(MENU_BG_PATH) as Texture2D
+	root.add_child(bg_art)
+
+	# 1. Bannerlord-style Left Vertical Translucent Gradient Curtain (blends softly into the key art)
 	_menu_card = Control.new()
 	_menu_card.name = "MainMenuCurtain"
 	_menu_card.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -183,10 +132,10 @@ func _build_menu_ui() -> void:
 	var grad: Gradient = Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.42, 0.72, 1.0])
 	grad.colors = PackedColorArray([
-		Color(0.052, 0.044, 0.036, 0.92),
-		Color(0.052, 0.044, 0.036, 0.80),
-		Color(0.052, 0.044, 0.036, 0.36),
-		Color(0.052, 0.044, 0.036, 0.0),
+		Color(0.045, 0.038, 0.032, 0.84),
+		Color(0.045, 0.038, 0.032, 0.66),
+		Color(0.045, 0.038, 0.032, 0.24),
+		Color(0.045, 0.038, 0.032, 0.0),
 	])
 	var grad_tex: GradientTexture2D = GradientTexture2D.new()
 	grad_tex.gradient = grad
