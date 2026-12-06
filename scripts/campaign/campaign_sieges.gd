@@ -291,7 +291,9 @@ func estimate_defender_strength(world: CampaignWorld, fort: CampaignSettlement) 
 
 func daily_tick(world: CampaignWorld) -> void:
 	validate_player_camp(world)
-	var ratio: float = float(_rules(world)["defender_attrition_per_day"])
+	var scfg: Dictionary = _rules(world)
+	var skirmish_ratio: float = float(scfg.get("defender_attrition_per_day", 0.005))
+	var starvation_ratio: float = float(scfg.get("starvation_attrition_per_day", 0.08))
 	for siege in _records.values():
 		if String(siege["state"]) not in ["camp", "assault_ready"]:
 			continue
@@ -299,14 +301,35 @@ func daily_tick(world: CampaignWorld) -> void:
 		if not _at_war(world, siege, fort):
 			_end_siege(world, siege, "交战条件已变，围城解除。")
 			continue
+		world.garrison.ensure_granary(world, fort)
+		var starving: bool = fort.food_store <= 0.01
+		var ratio: float = starvation_ratio if starving else skirmish_ratio
+		if starving and not bool(siege.get("starvation_logged", false)) and fort.get_garrison_total() > 0:
+			siege["starvation_logged"] = true
+			var s_msg: String = "⚠ %s粮仓告罄！守军陷入饥荒，开始大量减员！" % fort.name_zh
+			world._log_event(s_msg, "warn")
+			world.diplomacy.log_event(world.get_current_day(), s_msg, "warn")
 		var roster: Array[Dictionary] = fort.garrison_troops.duplicate()
 		var running: int = 0
 		var casualties: int = 0
 		for stack in roster:
 			running += int(stack["count"])
 			var quota: int = ceili(float(running) * ratio)
-			CampaignParty.remove_from_troop_stacks(fort.garrison_troops, String(stack["unit_id"]), quota - casualties)
+			var delta: int = quota - casualties
 			casualties = quota
+			if delta <= 0:
+				continue
+			var uid: String = String(stack["unit_id"])
+			if starving:
+				var lost: int = maxi(1, ceili(float(delta) * 0.6))
+				var wound_n: int = maxi(0, delta - lost)
+				CampaignParty.remove_from_troop_stacks(fort.garrison_troops, uid, lost)
+				if wound_n > 0:
+					var cur_st: Dictionary = CampaignParty.find_troop_stack(fort.garrison_troops, uid)
+					if not cur_st.is_empty():
+						cur_st["wounded"] = clampi(int(cur_st.get("wounded", 0)) + wound_n, 0, int(cur_st.get("count", 0)))
+			else:
+				CampaignParty.remove_from_troop_stacks(fort.garrison_troops, uid, delta)
 
 
 func finish_relief(world: CampaignWorld, party_id: String, player_won: bool) -> void:
@@ -372,7 +395,7 @@ func get_assault_preview(world: CampaignWorld, siege_id: String) -> Dictionary:
 	preview["settlement_name_zh"] = fort.name_zh
 	preview["defender_count"] = defense["count"]
 	preview["reserve_count"] = defense["reserves"]
-	preview["defender_strength"] = float(defense["strength"]) * auto_resolve_defender_mult(world, fort)
+	preview["defender_strength"] = float(defense.get("total_strength", defense["strength"])) * auto_resolve_defender_mult(world, fort)
 	preview["ally_count"] = ally_count
 	preview["ally_strength"] = ally_strength
 	var template: Dictionary = SiegeLayout.get_template(fort.battle_template)
@@ -412,7 +435,7 @@ func prepare_assault(
 		"mode": "siege",
 		"siege_id": siege_id,
 		"bandit_name_zh": setup.team_display_names[1],
-		"bandit_strength": defense["strength"],
+		"bandit_strength": defense.get("total_strength", defense["strength"]),
 		"player_strength": world.player.get_combat_strength(world.registry, world.hero_rules),
 		"commander_hero_id": attackers["commander_id"],
 		"army_battle": not supports.is_empty(),
@@ -432,6 +455,19 @@ func _build_assault_setup(world: CampaignWorld, siege: Dictionary, fort: Campaig
 	setup.team_modifiers[0] = bonuses.duplicate(true)
 	setup.team_modifiers[1] = {"army_morale_add": float((_rules(world)["assault_defender_bonus"] as Dictionary)["morale"])}
 	setup.team_display_names = {0: world.player.name_zh, 1: "%s守军" % fort.name_zh}
+	world._apply_battle_size_and_reinforcements(setup, true)
+	var res_entries: Array[Dictionary] = defense.get("reserve_entries", []) as Array[Dictionary]
+	if not res_entries.is_empty():
+		var prepared_res: Array[Dictionary] = []
+		for re: Dictionary in res_entries:
+			var rspec: Dictionary = re.duplicate(true)
+			rspec["team"] = 1
+			rspec["is_commander"] = false
+			rspec["is_allied_ai"] = false
+			rspec["facing"] = Vector2(0.0, 1.0)
+			prepared_res.append(rspec)
+		for wave_var: Variant in world._chunk_reinforcement_specs(prepared_res, 140):
+			setup.add_reinforcement_wave(1, wave_var as Array[Dictionary])
 	return setup
 
 
@@ -645,19 +681,36 @@ func _build_defenders(world: CampaignWorld, fort: CampaignSettlement) -> Diction
 	var running: int = 0
 	var deployed: int = 0
 	var entries: Array[Dictionary] = []
+	var reserve_entries: Array[Dictionary] = []
 	var strength: float = 0.0
+	var reserve_strength: float = 0.0
 	for entry in roster:
-		running += int(entry["count"])
+		var orig_count: int = int(entry["count"])
+		running += orig_count
 		var quota: int = roundi(float(running) * scale)
 		var take: int = quota - deployed
 		deployed = quota
-		if take <= 0:
-			continue
-		entry["count"] = take
-		entry["is_commander"] = entries.is_empty()
-		entries.append(entry)
-		strength += _entry_strength(world, entry)
-	return {"entries": entries, "strength": strength, "count": count, "reserves": total - count}
+		var excess: int = orig_count - take
+		if take > 0:
+			var init_entry: Dictionary = entry.duplicate(true)
+			init_entry["count"] = take
+			init_entry["is_commander"] = entries.is_empty()
+			entries.append(init_entry)
+			strength += _entry_strength(world, init_entry)
+		if excess > 0:
+			var res_entry: Dictionary = entry.duplicate(true)
+			res_entry["count"] = excess
+			res_entry["is_commander"] = false
+			reserve_entries.append(res_entry)
+			reserve_strength += _entry_strength(world, res_entry)
+	return {
+		"entries": entries,
+		"reserve_entries": reserve_entries,
+		"strength": strength,
+		"total_strength": strength + reserve_strength,
+		"count": count,
+		"reserves": total - count,
+	}
 
 
 func _entry_strength(world: CampaignWorld, entry: Dictionary) -> float:

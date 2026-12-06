@@ -16,6 +16,7 @@ var _settlement: CampaignSettlement = null
 var _unit_textures: Dictionary = {}
 
 var _town_tab: String = "overview"
+var _garrison_subtab: String = "troops" # "troops" | "dungeon"
 var _market_cat: String = "all"  # "all" | "food" | "trade" | "mount"
 
 var _backdrop: ColorRect
@@ -71,6 +72,7 @@ func open_for_settlement(campaign: CampaignWorld, settlement: CampaignSettlement
 	_unit_textures = unit_textures
 	_set_feedback("")
 	_town_tab = "overview"
+	_garrison_subtab = "troops"
 	_market_cat = "all"
 	_saved_buy_scroll_v = 0
 	_saved_sell_scroll_v = 0
@@ -248,7 +250,7 @@ func _build_ui() -> void:
 	_header_plaque_wrap.anchor_top = 0.0
 	_header_plaque_wrap.anchor_bottom = 0.0
 	_header_plaque_wrap.offset_left = 436.0
-	_header_plaque_wrap.offset_right = -16.0
+	_header_plaque_wrap.offset_right = -352.0
 	_header_plaque_wrap.offset_top = 14.0
 	_header_plaque_wrap.offset_bottom = 112.0
 	_header_plaque_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -282,7 +284,7 @@ func _build_ui() -> void:
 
 	_plaque_stats_hb = HBoxContainer.new()
 	_plaque_stats_hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	_plaque_stats_hb.add_theme_constant_override("separation", 16)
+	_plaque_stats_hb.add_theme_constant_override("separation", 11)
 	plaque_vb.add_child(_plaque_stats_hb)
 
 	# Left Vertical Bannerlord Menu Drawer
@@ -495,6 +497,14 @@ func _refresh() -> void:
 		# Top-center stat icon strip
 		var def_text: String = ("志愿兵 %d/%d" % [s.recruits_available, s.recruits_max]) if s.kind == "village" else _garrison_compact_label(s)
 		_plaque_stats_hb.add_child(_make_stat_chip("troops", def_text, fcol.lightened(0.25), UITheme.TEXT_MAIN, 12))
+		if s.kind != "village":
+			var granary_days: float = _campaign.garrison.get_granary_days(_campaign, s)
+			var g_txt: String = "粮仓告罄!" if granary_days <= 0.1 else ("粮仓 %.0f天" % granary_days)
+			var g_col: Color = UITheme.ACCENT_BAD if granary_days <= 0.1 else (UITheme.GOLD if granary_days < 4.0 else UITheme.ACCENT_GOOD)
+			_plaque_stats_hb.add_child(_make_stat_chip("food", g_txt, g_col, g_col, 12))
+			var dung_total: int = s.get_prisoner_total() + s.dungeon_lords.size()
+			if dung_total > 0:
+				_plaque_stats_hb.add_child(_make_stat_chip("crown" if not s.dungeon_lords.is_empty() else "troops", "地牢 %d俘" % dung_total, Color(0.88, 0.68, 0.42), UITheme.TEXT_MAIN, 12))
 		var owner_name: String = _campaign.get_settlement_owner_name(s)
 		if owner_name.is_empty():
 			owner_name = fname
@@ -632,6 +642,9 @@ func _build_fortified_drawer_body() -> void:
 	_build_siege_action(_drawer_body)
 
 	var garrison_sub: String = _garrison_compact_label(s)
+	var dung_drawer_n: int = s.get_prisoner_total() + s.dungeon_lords.size()
+	if dung_drawer_n > 0 and _campaign.garrison.can_inspect(_campaign, s):
+		garrison_sub += " · 地牢 %d 俘" % dung_drawer_n
 	var court_badge: String = "★" if _has_court_highlight() else ""
 
 	if s.kind == "town":
@@ -921,8 +934,50 @@ func _build_siege_action(parent: VBoxContainer) -> void:
 # =========================================================================
 
 func _build_garrison_tab(mods: Dictionary) -> void:
-	var check: Dictionary = _campaign.garrison.transfer_check(_campaign, _settlement)
+	var s: CampaignSettlement = _settlement
+	var check: Dictionary = _campaign.garrison.transfer_check(_campaign, s)
 	var blocked: String = String(check.get("reason_zh", "")) if not bool(check["ok"]) else ""
+	var garrison_limit: int = _campaign.garrison.capacity(_campaign, s)
+	var dungeon_cap: int = _campaign.garrison.prisoner_capacity(_campaign, s)
+	var dung_lords_n: int = s.dungeon_lords.size()
+
+	# Sub-tab switcher: Garrison Troops | Settlement Dungeon + Granary badge
+	var sub_hb: HBoxContainer = HBoxContainer.new()
+	sub_hb.add_theme_constant_override("separation", 8)
+	_body_container.add_child(sub_hb)
+
+	var troops_lbl: String = "驻军编队 (%d/%d)" % [s.get_garrison_total(), garrison_limit]
+	var dung_lbl: String = "地牢俘虏 (%d/%d%s)" % [
+		s.get_prisoner_total(),
+		dungeon_cap,
+		(" · %d领主" % dung_lords_n) if dung_lords_n > 0 else "",
+	]
+	for tab_spec: Array in [["troops", troops_lbl], ["dungeon", dung_lbl]]:
+		var tid: String = String(tab_spec[0])
+		var btn_sub: Button = UITheme.make_button(String(tab_spec[1]), Vector2(180.0, 30.0), 12)
+		if _garrison_subtab == tid:
+			btn_sub.add_theme_color_override("font_color", UITheme.GOLD)
+			UITheme.apply_button_tint(btn_sub, Color(0.28, 0.21, 0.12, 0.96), UITheme.GOLD, 2, 10.0, 3.0)
+		btn_sub.pressed.connect(func() -> void:
+			if _garrison_subtab != tid:
+				_garrison_subtab = tid
+				_set_feedback("")
+				_refresh()
+		)
+		sub_hb.add_child(btn_sub)
+
+	var granary_days: float = _campaign.garrison.get_granary_days(_campaign, s)
+	var g_txt: String = "⚠ 粮仓告罄！（围城将陷入饥荒）" if granary_days <= 0.1 else ("据点粮仓：约 %.0f 天存粮" % granary_days)
+	var g_col: Color = UITheme.ACCENT_BAD if granary_days <= 0.1 else (UITheme.GOLD if granary_days < 4.0 else UITheme.TEXT_DIM)
+	var lbl_granary: Label = UITheme.make_label(g_txt, 12, g_col)
+	lbl_granary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl_granary.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	sub_hb.add_child(lbl_granary)
+
+	if _garrison_subtab == "dungeon":
+		_build_dungeon_subtab(mods, blocked, dungeon_cap)
+		return
+
 	var help: String = "存取以兵种为单位。伤员优先转移；「全部」按剩余位置尽量转移。"
 	_body_container.add_child(UITheme.make_label(help if blocked.is_empty() else blocked, 12, UITheme.TEXT_DIM))
 
@@ -931,9 +986,236 @@ func _build_garrison_tab(mods: Dictionary) -> void:
 	cols.add_theme_constant_override("separation", 12)
 	_body_container.add_child(cols)
 	var party_limit: int = _campaign.player.get_party_limit(_campaign.rules, mods)
-	var garrison_limit: int = _campaign.garrison.capacity(_campaign, _settlement)
 	_build_garrison_column(cols, true, blocked, party_limit, garrison_limit)
 	_build_garrison_column(cols, false, blocked, party_limit, garrison_limit)
+
+
+func _build_dungeon_subtab(mods: Dictionary, blocked: String, dungeon_cap: int) -> void:
+	var s: CampaignSettlement = _settlement
+	var p: CampaignParty = _campaign.player
+	var p_pris_limit: int = p.get_prisoner_limit(_campaign.rules, mods)
+	var help: String = "可将随军俘虏与被俘领主关入直辖据点地牢；和平条约生效或据点陷落时俘虏将被释放。"
+	_body_container.add_child(UITheme.make_label(help if blocked.is_empty() else blocked, 12, UITheme.TEXT_DIM))
+
+	var cols: HBoxContainer = HBoxContainer.new()
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cols.add_theme_constant_override("separation", 12)
+	_body_container.add_child(cols)
+
+	var dung_room: int = maxi(0, dungeon_cap - s.get_prisoner_total())
+	var party_room: int = maxi(0, p_pris_limit - p.get_total_prisoners())
+
+	# Left Column: Player Escorted Prisoners + Captive Lords
+	var left_card: PanelContainer = PanelContainer.new()
+	left_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_card.add_theme_stylebox_override("panel", _make_flat_section_style(Color(0.11, 0.095, 0.078, 0.88), Color(0.45, 0.37, 0.27, 0.45), 12.0, 10.0))
+	cols.add_child(left_card)
+	var left_vb: VBoxContainer = VBoxContainer.new()
+	left_vb.add_theme_constant_override("separation", 7)
+	left_card.add_child(left_vb)
+	var l_head: HBoxContainer = HBoxContainer.new()
+	l_head.add_theme_constant_override("separation", 7)
+	left_vb.add_child(l_head)
+	l_head.add_child(UIIcon.create("party", 15.0, UITheme.GOLD))
+	var l_title_s: String = "我方押解俘虏  %d / %d" % [p.get_total_prisoners(), p_pris_limit]
+	if not _campaign.diplomacy.captive_lords.is_empty():
+		l_title_s += " · 押解领主 %d 人" % _campaign.diplomacy.captive_lords.size()
+	l_head.add_child(UITheme.make_label(l_title_s, 15, UITheme.GOLD))
+	var l_sep: ColorRect = ColorRect.new()
+	l_sep.custom_minimum_size = Vector2(0.0, 1.0)
+	l_sep.color = Color(0.55, 0.45, 0.30, 0.32)
+	left_vb.add_child(l_sep)
+
+	var l_scroll: ScrollContainer = ScrollContainer.new()
+	l_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	l_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left_vb.add_child(l_scroll)
+	_garrison_scrolls.append(l_scroll)
+	var l_rows: VBoxContainer = VBoxContainer.new()
+	l_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l_rows.add_theme_constant_override("separation", 4)
+	l_scroll.add_child(l_rows)
+
+	var has_party_captives: bool = false
+	if not _campaign.diplomacy.captive_lords.is_empty():
+		has_party_captives = true
+		l_rows.add_child(UITheme.make_label("押解中的敌国领主", 12, UITheme.GOLD))
+		for li: int in range(_campaign.diplomacy.captive_lords.size()):
+			var cl: Dictionary = _campaign.diplomacy.captive_lords[li]
+			_add_dungeon_lord_row(l_rows, cl, true, li, "", blocked)
+	if not p.prisoners.is_empty():
+		has_party_captives = true
+		if not _campaign.diplomacy.captive_lords.is_empty():
+			l_rows.add_child(UITheme.make_label("押解中的士兵俘虏", 12, UITheme.TEXT_DIM))
+		for pr: Dictionary in p.prisoners:
+			_add_dungeon_prisoner_row(l_rows, pr, true, dung_room, blocked)
+	if not has_party_captives:
+		l_rows.add_child(UITheme.make_label("随军暂无俘虏。", 13, UITheme.TEXT_DIM))
+
+	# Right Column: Settlement Dungeon
+	var inspected: bool = _campaign.garrison.can_inspect(_campaign, s)
+	var right_card: PanelContainer = PanelContainer.new()
+	right_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_card.add_theme_stylebox_override("panel", _make_flat_section_style(Color(0.11, 0.095, 0.078, 0.88), Color(0.45, 0.37, 0.27, 0.45), 12.0, 10.0))
+	cols.add_child(right_card)
+	var right_vb: VBoxContainer = VBoxContainer.new()
+	right_vb.add_theme_constant_override("separation", 7)
+	right_card.add_child(right_vb)
+	var r_head: HBoxContainer = HBoxContainer.new()
+	r_head.add_theme_constant_override("separation", 7)
+	right_vb.add_child(r_head)
+	r_head.add_child(UIIcon.create("crown", 15.0, UITheme.GOLD))
+	var r_title_s: String = "据点地牢  %d / %d" % [s.get_prisoner_total(), dungeon_cap]
+	if not inspected:
+		r_title_s = "敌方地牢"
+	elif not s.dungeon_lords.is_empty():
+		r_title_s += " · 关押领主 %d 人" % s.dungeon_lords.size()
+	r_head.add_child(UITheme.make_label(r_title_s, 15, UITheme.GOLD))
+	var r_sep: ColorRect = ColorRect.new()
+	r_sep.custom_minimum_size = Vector2(0.0, 1.0)
+	r_sep.color = Color(0.55, 0.45, 0.30, 0.32)
+	right_vb.add_child(r_sep)
+
+	var r_scroll: ScrollContainer = ScrollContainer.new()
+	r_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	r_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_vb.add_child(r_scroll)
+	_garrison_scrolls.append(r_scroll)
+	var r_rows: VBoxContainer = VBoxContainer.new()
+	r_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r_rows.add_theme_constant_override("separation", 4)
+	r_scroll.add_child(r_rows)
+
+	if not inspected:
+		r_rows.add_child(UITheme.make_label("无法查看敌方地牢。", 13, UITheme.TEXT_DIM))
+		return
+
+	var has_dung_captives: bool = false
+	if not s.dungeon_lords.is_empty():
+		has_dung_captives = true
+		r_rows.add_child(UITheme.make_label("关押中的领主", 12, UITheme.GOLD))
+		for dl: Dictionary in s.dungeon_lords:
+			_add_dungeon_lord_row(r_rows, dl, false, -1, String(dl.get("lord_id", "")), blocked)
+	if not s.garrison_prisoners.is_empty():
+		has_dung_captives = true
+		if not s.dungeon_lords.is_empty():
+			r_rows.add_child(UITheme.make_label("关押中的士兵俘虏", 12, UITheme.TEXT_DIM))
+		for dpr: Dictionary in s.garrison_prisoners:
+			_add_dungeon_prisoner_row(r_rows, dpr, false, party_room, blocked)
+	if not has_dung_captives:
+		r_rows.add_child(UITheme.make_label("地牢目前空置。", 13, UITheme.TEXT_DIM))
+
+
+func _add_dungeon_lord_row(rows: VBoxContainer, entry: Dictionary, deposit: bool, captive_idx: int, lord_id: String, blocked: String) -> void:
+	var lname: String = String(entry.get("name_zh", "领主"))
+	var lfid: String = String(entry.get("faction_id", ""))
+	var fname: String = String(_campaign.registry.get_faction(lfid).get("name_zh", lfid))
+	var lv: int = int(entry.get("level", 1))
+	var day: int = int(entry.get("day", 1))
+
+	var card: PanelContainer = PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _make_flat_row_style(Color(0.175, 0.138, 0.095, 0.85)))
+	rows.add_child(card)
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	card.add_child(row)
+	row.add_child(UIIcon.create("crown", 18.0, UITheme.GOLD))
+	var info: VBoxContainer = VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_theme_constant_override("separation", 1)
+	row.add_child(info)
+	info.add_child(UITheme.make_label("%s（Lv.%d）" % [lname, lv], 13, UITheme.GOLD))
+	info.add_child(UITheme.make_label("%s · 第 %d 天被俘" % [fname, day], 11, UITheme.TEXT_DIM))
+
+	var btn_txt: String = "关入地牢" if deposit else "带出地牢"
+	var btn: Button = UITheme.make_button(btn_txt, Vector2(88.0, 28.0), 12)
+	btn.disabled = not blocked.is_empty()
+	btn.tooltip_text = blocked if not blocked.is_empty() else ("将 %s %s" % [lname, btn_txt])
+	if deposit:
+		btn.pressed.connect(_transfer_dungeon_lord.bind(true, captive_idx, "", lname))
+	else:
+		btn.pressed.connect(_transfer_dungeon_lord.bind(false, -1, lord_id, lname))
+	row.add_child(btn)
+
+
+func _add_dungeon_prisoner_row(rows: VBoxContainer, stack: Dictionary, deposit: bool, room: int, blocked: String) -> void:
+	var unit_id: String = String(stack.get("unit_id", ""))
+	var count: int = int(stack.get("count", 0))
+	if unit_id.is_empty() or count <= 0:
+		return
+	var unit: Dictionary = _campaign.registry.get_unit(unit_id)
+	var unit_name: String = String(unit.get("name_zh", unit_id))
+
+	var card: PanelContainer = PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _make_flat_row_style())
+	rows.add_child(card)
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	card.add_child(row)
+	var portrait: TextureRect = TextureRect.new()
+	portrait.custom_minimum_size = Vector2(32.0, 34.0)
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait.texture = _unit_textures.get(unit_id) as Texture2D
+	row.add_child(portrait)
+	var info: VBoxContainer = VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_theme_constant_override("separation", 1)
+	row.add_child(info)
+	info.add_child(UITheme.make_label("T%d %s" % [int(unit.get("tier", 1)), unit_name], 13))
+	info.add_child(UITheme.make_label("%d 名俘虏" % count, 11, UITheme.TEXT_DIM))
+
+	var action: String = "关押" if deposit else "取出"
+	var available: int = mini(count, room)
+	var amounts: Array[int] = [1, 10, available]
+	var captions: Array[String] = ["%s 1" % action, "10", "最多 %d" % available if available > 0 and available < count else "全部"]
+	for i: int in range(amounts.size()):
+		var quantity: int = amounts[i]
+		var btn: Button = UITheme.make_button(captions[i], Vector2(58.0, 28.0), 12)
+		btn.disabled = not blocked.is_empty() or quantity <= 0 or quantity > available
+		btn.tooltip_text = blocked if not blocked.is_empty() else ("%s %d 名俘虏" % [action, quantity] if not btn.disabled else "俘虏数量或剩余位置不足。")
+		btn.pressed.connect(_transfer_dungeon_prisoner.bind(deposit, unit_id, unit_name, quantity))
+		row.add_child(btn)
+
+
+func _transfer_dungeon_prisoner(deposit: bool, unit_id: String, unit_name: String, count: int) -> void:
+	var res: Dictionary = (
+		_campaign.garrison.deposit_prisoner(_campaign, _settlement.id, unit_id, count)
+		if deposit
+		else _campaign.garrison.withdraw_prisoner(_campaign, _settlement.id, unit_id, count)
+	)
+	if not bool(res.get("ok", false)):
+		_set_feedback(String(res.get("reason_zh", "")))
+		return
+	var positions: Array[int] = []
+	for scroll: ScrollContainer in _garrison_scrolls:
+		positions.append(scroll.scroll_vertical)
+	_set_feedback("已%s %d 名%s俘虏。" % ["关押" if deposit else "取出", int(res.get("count", count)), unit_name])
+	state_changed.emit()
+	_refresh()
+	for i: int in range(positions.size()):
+		if i < _garrison_scrolls.size():
+			_garrison_scrolls[i].set_deferred("scroll_vertical", positions[i])
+
+
+func _transfer_dungeon_lord(deposit: bool, captive_idx: int, lord_id: String, lord_name: String) -> void:
+	var res: Dictionary = (
+		_campaign.garrison.deposit_captive_lord(_campaign, _settlement.id, captive_idx)
+		if deposit
+		else _campaign.garrison.withdraw_captive_lord(_campaign, _settlement.id, lord_id)
+	)
+	if not bool(res.get("ok", false)):
+		_set_feedback(String(res.get("reason_zh", "")))
+		return
+	var positions: Array[int] = []
+	for scroll: ScrollContainer in _garrison_scrolls:
+		positions.append(scroll.scroll_vertical)
+	_set_feedback("已将 %s %s。" % [lord_name, "关入地牢" if deposit else "带出地牢"])
+	state_changed.emit()
+	_refresh()
+	for i: int in range(positions.size()):
+		if i < _garrison_scrolls.size():
+			_garrison_scrolls[i].set_deferred("scroll_vertical", positions[i])
 
 
 func _build_garrison_column(cols: HBoxContainer, deposit: bool, blocked: String, party_limit: int, garrison_limit: int) -> void:

@@ -83,6 +83,8 @@ func transfer_settlement(
 	fort.prosperity *= 1.0 - float(cfg["prosperity_loss_on_capture"])
 	var garrison_size: int = roundi(float(world.garrison.capacity(world, fort)) * float(cfg["garrison_left_ratio"]))
 	world.garrison.reseed(world, fort, garrison_size)
+	var victor_is_player: bool = (cause == "player_siege" or new_owner == world.player.id)
+	var liberated: Dictionary = world.garrison.liberate_dungeon(world, fort, new_faction, victor_is_player)
 	var villages: int = 0
 	for village in world.settlements:
 		if village.kind == "village" and village.bound_to == fort.id:
@@ -101,12 +103,22 @@ func transfer_settlement(
 	var name_zh: String = String(world.registry.get_faction(new_faction).get("name_zh", new_faction))
 	var village_note: String = "，%d 座附属村庄一同易主" % villages if villages > 0 else ""
 	var owner_note: String = "，封给你管辖" if new_owner == world.player.id else ""
-	var message: String = "%s攻陷了%s%s%s！" % [name_zh, fort.name_zh, village_note, owner_note]
+	var freed_n: int = int(liberated.get("freed_troops", 0))
+	var freed_lords: Array = liberated.get("freed_lords", []) as Array
+	var lib_note: String = ""
+	if freed_n > 0 or not freed_lords.is_empty():
+		var parts: PackedStringArray = PackedStringArray()
+		if freed_n > 0:
+			parts.append("解救 %d 名俘虏" % freed_n)
+		if not freed_lords.is_empty():
+			parts.append("释放 %s" % "、".join(freed_lords))
+		lib_note = "（%s）" % "，".join(parts)
+	var message: String = "%s攻陷了%s%s%s%s！" % [name_zh, fort.name_zh, village_note, owner_note, lib_note]
 	world.diplomacy.log_event(world.get_current_day(), message, "good")
 	world._log_event(message, "gold")
 	if not daily_tick(world, old_faction, new_faction):
 		world.diplomacy.compute_borders(world.settlements)
-	return {"ok": true, "message_zh": message, "owner_lord_id": new_owner, "villages": villages}
+	return {"ok": true, "message_zh": message, "owner_lord_id": new_owner, "villages": villages, "liberated": liberated}
 
 
 func daily_tick(world: CampaignWorld, captured_from: String = "", captor: String = "") -> bool:
@@ -178,6 +190,10 @@ func _eliminate(world: CampaignWorld, fid: String, conqueror: String) -> void:
 	for i: int in range(world.diplomacy.captive_lords.size() - 1, -1, -1):
 		if String(world.diplomacy.captive_lords[i].get("faction_id", "")) == fid:
 			world.diplomacy.captive_lords.remove_at(i)
+	for settlement in world.settlements:
+		for j: int in range(settlement.dungeon_lords.size() - 1, -1, -1):
+			if String(settlement.dungeon_lords[j].get("faction_id", "")) == fid:
+				settlement.dungeon_lords.remove_at(j)
 	for village in world.settlements:
 		if village.faction_id != fid or village.kind != "village":
 			continue

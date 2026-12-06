@@ -306,6 +306,13 @@ func update_settlement_hover(campaign: CampaignWorld, settlement: CampaignSettle
 	var intel: String = campaign.garrison.intel_text(campaign, settlement)
 	if not intel.is_empty():
 		info += "\n" + intel
+	if settlement.kind != "village" and campaign.garrison.can_estimate_exact(campaign, settlement):
+		var g_days: float = campaign.garrison.get_granary_days(campaign, settlement)
+		var g_str: String = "粮仓告罄" if g_days <= 0.1 else ("粮仓约 %.0f 天" % g_days)
+		var dung_n: int = settlement.get_prisoner_total() + settlement.dungeon_lords.size()
+		if dung_n > 0:
+			g_str += " · 地牢 %d 俘" % dung_n
+		info += "\n" + g_str
 	var siege: Dictionary = campaign.sieges.get_for_settlement(settlement.id)
 	if not siege.is_empty() and _siege_markers.has(String(siege["id"])):
 		var attacker: String = String(siege["attacker_faction"])

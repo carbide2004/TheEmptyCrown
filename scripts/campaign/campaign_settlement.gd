@@ -24,12 +24,20 @@ var notable: Dictionary = {}
 # Village recruit pool
 var recruits_unit_id: String = ""
 var recruits_available: int = 0
-var recruits_max: int = 9
+var recruits_max: int = 18
 var recruit_cost: int = 18
 
 # Fortified settlement garrison; troop stacks use the CampaignParty format.
 var garrison_troops: Array[Dictionary] = []
 var garrison_last_weekly_wage: int = 0
+
+# Settlement dungeon (troop prisoners & captive lords) and siege granary food buffer.
+## [{"unit_id": String, "count": int}]
+var garrison_prisoners: Array[Dictionary] = []
+## [{"lord_id": String, "name_zh": String, "faction_id": String, "level": int, "day": int}]
+var dungeon_lords: Array[Dictionary] = []
+var food_store: float = 0.0
+var food_store_max: float = 0.0
 
 # Projects and completed buildings belong to the settlement; workshops are player investments.
 var completed_buildings: Array[String] = []
@@ -87,11 +95,11 @@ static func create_from_spec(
 		s.recruit_cost = maxi(s.recruit_cost, int(round(float(hire_tbl.get(str(rec_tier), 95)) * 0.78)))
 	if s.kind == "village":
 		if rec_tier >= 3:
-			s.recruits_max = rng.randi_range(4, 6)
-			s.recruits_available = rng.randi_range(2, s.recruits_max)
-		else:
-			s.recruits_max = rng.randi_range(7, 11)
+			s.recruits_max = rng.randi_range(8, 12)
 			s.recruits_available = rng.randi_range(4, s.recruits_max)
+		else:
+			s.recruits_max = rng.randi_range(14, 22)
+			s.recruits_available = rng.randi_range(8, s.recruits_max)
 	elif s.kind == "town":
 		s.restock_town(registry, catalog, rng, true, rules)
 	return s
@@ -122,9 +130,77 @@ func get_garrison_ready() -> int:
 	return ready
 
 
+func get_prisoner_total() -> int:
+	var total: int = 0
+	for pr in garrison_prisoners:
+		total += maxi(0, int(pr.get("count", 0)))
+	return total
+
+
+func add_dungeon_prisoners(unit_id: String, count: int, cap: int) -> int:
+	if unit_id.is_empty() or count <= 0 or cap <= 0:
+		return 0
+	var room: int = maxi(0, cap - get_prisoner_total())
+	var add_n: int = mini(count, room)
+	if add_n <= 0:
+		return 0
+	for i in range(garrison_prisoners.size()):
+		if String(garrison_prisoners[i].get("unit_id", "")) == unit_id:
+			garrison_prisoners[i]["count"] = int(garrison_prisoners[i].get("count", 0)) + add_n
+			return add_n
+	garrison_prisoners.append({"unit_id": unit_id, "count": add_n})
+	return add_n
+
+
+func remove_dungeon_prisoners(unit_id: String, count: int) -> int:
+	if unit_id.is_empty() or count <= 0:
+		return 0
+	for i in range(garrison_prisoners.size()):
+		if String(garrison_prisoners[i].get("unit_id", "")) != unit_id:
+			continue
+		var cur_c: int = int(garrison_prisoners[i].get("count", 0))
+		var rem: int = mini(count, cur_c)
+		var left: int = cur_c - rem
+		if left <= 0:
+			garrison_prisoners.remove_at(i)
+		else:
+			garrison_prisoners[i]["count"] = left
+		return rem
+	return 0
+
+
+func add_dungeon_lord(entry: Dictionary) -> void:
+	var lid: String = String(entry.get("lord_id", ""))
+	if lid.is_empty():
+		return
+	var clean: Dictionary = {
+		"lord_id": lid,
+		"name_zh": String(entry.get("name_zh", lid)),
+		"faction_id": String(entry.get("faction_id", "")),
+		"level": maxi(1, int(entry.get("level", 1))),
+		"day": int(entry.get("day", 1)),
+	}
+	for i in range(dungeon_lords.size()):
+		if String(dungeon_lords[i].get("lord_id", "")) == lid:
+			dungeon_lords[i] = clean
+			return
+	dungeon_lords.append(clean)
+
+
+func remove_dungeon_lord(lord_id: String) -> Dictionary:
+	if lord_id.is_empty():
+		return {}
+	for i in range(dungeon_lords.size()):
+		if String(dungeon_lords[i].get("lord_id", "")) == lord_id:
+			var removed: Dictionary = dungeon_lords[i]
+			dungeon_lords.remove_at(i)
+			return removed
+	return {}
+
+
 func restock_daily(registry: DataRegistry, catalog: ItemCatalog, rng: RandomNumberGenerator, rules: Dictionary = {}) -> void:
 	if kind == "village":
-		var add_n: int = rng.randi_range(1, 3)
+		var add_n: int = rng.randi_range(3, 6)
 		recruits_available = mini(recruits_max, recruits_available + add_n)
 	elif kind == "town":
 		restock_town(registry, catalog, rng, false, rules)
@@ -388,6 +464,10 @@ func to_dict() -> Dictionary:
 		"battle_template": battle_template,
 		"garrison_troops": garrison_troops.duplicate(true),
 		"garrison_last_weekly_wage": garrison_last_weekly_wage,
+		"garrison_prisoners": garrison_prisoners.duplicate(true),
+		"dungeon_lords": dungeon_lords.duplicate(true),
+		"food_store": food_store,
+		"food_store_max": food_store_max,
 		"completed_buildings": completed_buildings.duplicate(),
 		"building_queue": building_queue.duplicate(true),
 		"workshop_id": workshop_id,
@@ -425,6 +505,20 @@ static func from_dict(d: Dictionary, registry: DataRegistry = null) -> CampaignS
 	s.battle_template = String(d.get("battle_template", ""))
 	s.garrison_troops = CampaignParty.troop_stacks_from_dict(d.get("garrison_troops", []) as Array)
 	s.garrison_last_weekly_wage = int(d.get("garrison_last_weekly_wage", 0))
+	s.garrison_prisoners.clear()
+	for gp_var in (d.get("garrison_prisoners", []) as Array):
+		if gp_var is Dictionary:
+			var gp: Dictionary = gp_var as Dictionary
+			var gp_uid: String = String(gp.get("unit_id", ""))
+			var gp_cnt: int = int(gp.get("count", 0))
+			if not gp_uid.is_empty() and gp_cnt > 0:
+				s.garrison_prisoners.append({"unit_id": gp_uid, "count": gp_cnt})
+	s.dungeon_lords.clear()
+	for dl_var in (d.get("dungeon_lords", []) as Array):
+		if dl_var is Dictionary:
+			s.add_dungeon_lord(dl_var as Dictionary)
+	s.food_store = maxf(0.0, float(d.get("food_store", 0.0)))
+	s.food_store_max = maxf(0.0, float(d.get("food_store_max", 0.0)))
 	for id: Variant in d.get("completed_buildings", []):
 		if id is String and not id.is_empty() and not s.completed_buildings.has(id):
 			s.completed_buildings.append(id)

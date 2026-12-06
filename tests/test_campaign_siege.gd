@@ -26,7 +26,7 @@ func _check(ok: bool, label: String) -> void:
 func _world() -> CampaignWorld:
 	var world: CampaignWorld = CampaignWorld.new()
 	world.start_new_campaign("aurelia", "围城测试", 424242)
-	world.player.add_troops("aurelia_levy", 25)
+	world.player.add_troops("aurelia_levy", 95)
 	world.diplomacy.set_status("vassal", "aurelia", world.get_current_day())
 	world.player.pos = world.get_kingdom_capital("frostmarch").pos
 	world.bandits.clear()

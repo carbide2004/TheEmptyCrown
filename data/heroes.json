@@ -1398,7 +1398,7 @@
       "sprite_unit_id": "aurelia_knight",
       "level": 8,
       "ai_tier": 4,
-      "target_troops": 48,
+      "target_troops": 195,
       "patrol_radius": 36.0,
       "attributes": {
         "vigor": 5,
@@ -1501,7 +1501,7 @@
       "sprite_unit_id": "aurelia_man_at_arms",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 36,
+      "target_troops": 95,
       "patrol_radius": 30.0,
       "attributes": {
         "vigor": 5,
@@ -1602,7 +1602,7 @@
       "sprite_unit_id": "aurelia_marksman",
       "level": 7,
       "ai_tier": 4,
-      "target_troops": 38,
+      "target_troops": 120,
       "patrol_radius": 28.0,
       "attributes": {
         "vigor": 3,
@@ -1699,7 +1699,7 @@
       "sprite_unit_id": "aurelia_knight",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 36,
+      "target_troops": 95,
       "patrol_radius": 30.0,
       "attributes": {
         "vigor": 5,
@@ -1800,7 +1800,7 @@
       "sprite_unit_id": "aurelia_sergeant",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 34,
+      "target_troops": 85,
       "patrol_radius": 28.0,
       "attributes": {
         "vigor": 5,
@@ -1897,7 +1897,7 @@
       "sprite_unit_id": "aurelia_sergeant",
       "level": 7,
       "ai_tier": 4,
-      "target_troops": 38,
+      "target_troops": 120,
       "patrol_radius": 24.0,
       "attributes": {
         "vigor": 5,
@@ -1994,7 +1994,7 @@
       "sprite_unit_id": "aurelia_crossbowman",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 36,
+      "target_troops": 95,
       "patrol_radius": 28.0,
       "attributes": {
         "vigor": 3,
@@ -2091,7 +2091,7 @@
       "sprite_unit_id": "aurelia_crossbowman",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 34,
+      "target_troops": 85,
       "patrol_radius": 28.0,
       "attributes": {
         "vigor": 3,
@@ -2188,7 +2188,7 @@
       "sprite_unit_id": "greystone_halberdier",
       "level": 8,
       "ai_tier": 4,
-      "target_troops": 48,
+      "target_troops": 195,
       "patrol_radius": 32.0,
       "attributes": {
         "vigor": 5,
@@ -2287,7 +2287,7 @@
       "sprite_unit_id": "greystone_sharpshooter",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 36,
+      "target_troops": 95,
       "patrol_radius": 28.0,
       "attributes": {
         "vigor": 3,
@@ -2388,7 +2388,7 @@
       "sprite_unit_id": "greystone_pikeman",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 36,
+      "target_troops": 95,
       "patrol_radius": 28.0,
       "attributes": {
         "vigor": 5,
@@ -2485,7 +2485,7 @@
       "sprite_unit_id": "greystone_sharpshooter",
       "level": 7,
       "ai_tier": 4,
-      "target_troops": 36,
+      "target_troops": 95,
       "patrol_radius": 28.0,
       "attributes": {
         "vigor": 3,
@@ -2586,7 +2586,7 @@
       "sprite_unit_id": "greystone_sergeant",
       "level": 7,
       "ai_tier": 4,
-      "target_troops": 40,
+      "target_troops": 128,
       "patrol_radius": 28.0,
       "attributes": {
         "vigor": 5,
@@ -2683,7 +2683,7 @@
       "sprite_unit_id": "greystone_pikeman",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 34,
+      "target_troops": 85,
       "patrol_radius": 26.0,
       "attributes": {
         "vigor": 5,
@@ -2780,7 +2780,7 @@
       "sprite_unit_id": "greystone_halberdier",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 34,
+      "target_troops": 85,
       "patrol_radius": 26.0,
       "attributes": {
         "vigor": 5,
@@ -2877,7 +2877,7 @@
       "sprite_unit_id": "greystone_pikeman",
       "level": 5,
       "ai_tier": 3,
-      "target_troops": 34,
+      "target_troops": 85,
       "patrol_radius": 28.0,
       "attributes": {
         "vigor": 5,
@@ -2974,7 +2974,7 @@
       "sprite_unit_id": "valgard_huscarl",
       "level": 8,
       "ai_tier": 4,
-      "target_troops": 46,
+      "target_troops": 180,
       "patrol_radius": 34.0,
       "attributes": {
         "vigor": 5,
@@ -3073,7 +3073,7 @@
       "sprite_unit_id": "valgard_veteran",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 36,
+      "target_troops": 95,
       "patrol_radius": 28.0,
       "attributes": {
         "vigor": 5,
@@ -3170,7 +3170,7 @@
       "sprite_unit_id": "valgard_huscarl",
       "level": 7,
       "ai_tier": 4,
-      "target_troops": 38,
+      "target_troops": 120,
       "patrol_radius": 28.0,
       "attributes": {
         "vigor": 5,
@@ -3267,7 +3267,7 @@
       "sprite_unit_id": "valgard_veteran",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 36,
+      "target_troops": 95,
       "patrol_radius": 28.0,
       "attributes": {
         "vigor": 5,
@@ -3364,7 +3364,7 @@
       "sprite_unit_id": "valgard_veteran_archer",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 34,
+      "target_troops": 85,
       "patrol_radius": 30.0,
       "attributes": {
         "vigor": 3,
@@ -3461,7 +3461,7 @@
       "sprite_unit_id": "valgard_warrior",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 34,
+      "target_troops": 85,
       "patrol_radius": 26.0,
       "attributes": {
         "vigor": 5,
@@ -3558,7 +3558,7 @@
       "sprite_unit_id": "valgard_veteran",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 38,
+      "target_troops": 120,
       "patrol_radius": 28.0,
       "attributes": {
         "vigor": 5,
@@ -3655,7 +3655,7 @@
       "sprite_unit_id": "valgard_huscarl",
       "level": 7,
       "ai_tier": 4,
-      "target_troops": 34,
+      "target_troops": 85,
       "patrol_radius": 26.0,
       "attributes": {
         "vigor": 5,
@@ -3752,7 +3752,7 @@
       "sprite_unit_id": "frostmarch_knight",
       "level": 8,
       "ai_tier": 4,
-      "target_troops": 48,
+      "target_troops": 195,
       "patrol_radius": 36.0,
       "attributes": {
         "vigor": 5,
@@ -3855,7 +3855,7 @@
       "sprite_unit_id": "frostmarch_marksman",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 36,
+      "target_troops": 95,
       "patrol_radius": 30.0,
       "attributes": {
         "vigor": 3,
@@ -3952,7 +3952,7 @@
       "sprite_unit_id": "frostmarch_knight",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 38,
+      "target_troops": 120,
       "patrol_radius": 30.0,
       "attributes": {
         "vigor": 5,
@@ -4053,7 +4053,7 @@
       "sprite_unit_id": "frostmarch_marksman",
       "level": 7,
       "ai_tier": 4,
-      "target_troops": 38,
+      "target_troops": 120,
       "patrol_radius": 30.0,
       "attributes": {
         "vigor": 3,
@@ -4150,7 +4150,7 @@
       "sprite_unit_id": "frostmarch_longbowman",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 34,
+      "target_troops": 85,
       "patrol_radius": 28.0,
       "attributes": {
         "vigor": 3,
@@ -4247,7 +4247,7 @@
       "sprite_unit_id": "frostmarch_guard",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 36,
+      "target_troops": 95,
       "patrol_radius": 26.0,
       "attributes": {
         "vigor": 5,
@@ -4344,7 +4344,7 @@
       "sprite_unit_id": "frostmarch_guard",
       "level": 7,
       "ai_tier": 4,
-      "target_troops": 38,
+      "target_troops": 120,
       "patrol_radius": 28.0,
       "attributes": {
         "vigor": 5,
@@ -4441,7 +4441,7 @@
       "sprite_unit_id": "frostmarch_horseman",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 34,
+      "target_troops": 85,
       "patrol_radius": 28.0,
       "attributes": {
         "vigor": 5,
@@ -4542,7 +4542,7 @@
       "sprite_unit_id": "ashland_lancer",
       "level": 8,
       "ai_tier": 4,
-      "target_troops": 46,
+      "target_troops": 180,
       "patrol_radius": 38.0,
       "attributes": {
         "vigor": 5,
@@ -4641,7 +4641,7 @@
       "sprite_unit_id": "ashland_veteran_horse_archer",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 36,
+      "target_troops": 95,
       "patrol_radius": 34.0,
       "attributes": {
         "vigor": 3,
@@ -4742,7 +4742,7 @@
       "sprite_unit_id": "ashland_veteran_horse_archer",
       "level": 7,
       "ai_tier": 4,
-      "target_troops": 40,
+      "target_troops": 128,
       "patrol_radius": 30.0,
       "attributes": {
         "vigor": 3,
@@ -4843,7 +4843,7 @@
       "sprite_unit_id": "ashland_steppe_lancer",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 36,
+      "target_troops": 95,
       "patrol_radius": 28.0,
       "attributes": {
         "vigor": 5,
@@ -4940,7 +4940,7 @@
       "sprite_unit_id": "ashland_lancer",
       "level": 7,
       "ai_tier": 4,
-      "target_troops": 40,
+      "target_troops": 128,
       "patrol_radius": 32.0,
       "attributes": {
         "vigor": 5,
@@ -5037,7 +5037,7 @@
       "sprite_unit_id": "ashland_horse_archer",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 34,
+      "target_troops": 85,
       "patrol_radius": 30.0,
       "attributes": {
         "vigor": 3,
@@ -5138,7 +5138,7 @@
       "sprite_unit_id": "ashland_veteran_horse_archer",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 36,
+      "target_troops": 95,
       "patrol_radius": 28.0,
       "attributes": {
         "vigor": 3,
@@ -5239,7 +5239,7 @@
       "sprite_unit_id": "ashland_horse_archer",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 34,
+      "target_troops": 85,
       "patrol_radius": 28.0,
       "attributes": {
         "vigor": 3,
@@ -5340,7 +5340,7 @@
       "sprite_unit_id": "solari_mamluke",
       "level": 8,
       "ai_tier": 4,
-      "target_troops": 48,
+      "target_troops": 195,
       "patrol_radius": 36.0,
       "attributes": {
         "vigor": 5,
@@ -5443,7 +5443,7 @@
       "sprite_unit_id": "solari_horseman",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 36,
+      "target_troops": 95,
       "patrol_radius": 32.0,
       "attributes": {
         "vigor": 5,
@@ -5544,7 +5544,7 @@
       "sprite_unit_id": "solari_mamluke",
       "level": 7,
       "ai_tier": 4,
-      "target_troops": 42,
+      "target_troops": 136,
       "patrol_radius": 30.0,
       "attributes": {
         "vigor": 5,
@@ -5645,7 +5645,7 @@
       "sprite_unit_id": "solari_mamluke",
       "level": 7,
       "ai_tier": 4,
-      "target_troops": 38,
+      "target_troops": 120,
       "patrol_radius": 32.0,
       "attributes": {
         "vigor": 5,
@@ -5746,7 +5746,7 @@
       "sprite_unit_id": "solari_mamluke",
       "level": 7,
       "ai_tier": 4,
-      "target_troops": 40,
+      "target_troops": 128,
       "patrol_radius": 30.0,
       "attributes": {
         "vigor": 5,
@@ -5847,7 +5847,7 @@
       "sprite_unit_id": "solari_archer",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 36,
+      "target_troops": 95,
       "patrol_radius": 28.0,
       "attributes": {
         "vigor": 3,
@@ -5944,7 +5944,7 @@
       "sprite_unit_id": "solari_archer",
       "level": 6,
       "ai_tier": 3,
-      "target_troops": 34,
+      "target_troops": 85,
       "patrol_radius": 28.0,
       "attributes": {
         "vigor": 3,
@@ -6041,7 +6041,7 @@
       "sprite_unit_id": "solari_master_archer",
       "level": 7,
       "ai_tier": 4,
-      "target_troops": 36,
+      "target_troops": 95,
       "patrol_radius": 28.0,
       "attributes": {
         "vigor": 3,
@@ -6138,7 +6138,7 @@
       "sprite_unit_id": "crownlands_imperial_halberdier",
       "level": 7,
       "ai_tier": 4,
-      "target_troops": 28,
+      "target_troops": 78,
       "patrol_radius": 22.0,
       "attributes": {
         "vigor": 5,

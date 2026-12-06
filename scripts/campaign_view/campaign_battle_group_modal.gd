@@ -65,6 +65,8 @@ var _lbl_groups_header: Label
 var _pool_vbox: VBoxContainer
 var _groups_vbox: VBoxContainer
 var _lbl_retreat_info: Label
+var _battle_size_buttons: Dictionary = {} # int preset -> Button
+var _lbl_reinforcement_tag: Label
 var _btn_retreat: Button
 var _btn_rearguard: Button
 var _btn_toggle_detail: Button
@@ -487,11 +489,39 @@ func _build_ui() -> void:
 	_groups_vbox.add_theme_constant_override("separation", 4)
 	grp_scroll.add_child(_groups_vbox)
 
-	# --- Retreat Info & Action Footer ---
+	# --- Retreat Info, Battle-Size Selector & Action Footer ---
 	var foot_sep: ColorRect = ColorRect.new()
 	foot_sep.custom_minimum_size = Vector2(0.0, 1.0)
 	foot_sep.color = Color(0.62, 0.50, 0.32, 0.35)
 	main_vb.add_child(foot_sep)
+
+	var bsize_bar: HBoxContainer = HBoxContainer.new()
+	bsize_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	bsize_bar.add_theme_constant_override("separation", 10)
+	main_vb.add_child(bsize_bar)
+
+	var bsize_pill: PanelContainer = PanelContainer.new()
+	bsize_pill.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.10, 0.088, 0.072, 0.90), UITheme.BORDER_MUTED, 10.0, 3.0))
+	bsize_bar.add_child(bsize_pill)
+
+	var bsize_hb: HBoxContainer = HBoxContainer.new()
+	bsize_hb.add_theme_constant_override("separation", 5)
+	bsize_pill.add_child(bsize_hb)
+	bsize_hb.add_child(UITheme.make_label("同屏规模", 11, UITheme.TEXT_DIM))
+	_battle_size_buttons.clear()
+	for preset: int in GameSession.BATTLE_SIZE_PRESETS:
+		var btn_p: Button = UITheme.make_button("%d" % preset, Vector2(46.0, 22.0), 11)
+		btn_p.tooltip_text = "设置 3D 战场最大同屏士兵数上限为 %d 人（超出部分按波次实时增援）" % preset
+		btn_p.pressed.connect(func() -> void:
+			GameSession.set_battle_size_limit(preset)
+			_refresh()
+		)
+		bsize_hb.add_child(btn_p)
+		_battle_size_buttons[preset] = btn_p
+
+	_lbl_reinforcement_tag = UITheme.make_label("超同屏上限 · 其余自动分波增援", 12, UITheme.GOLD)
+	_lbl_reinforcement_tag.visible = false
+	bsize_bar.add_child(_lbl_reinforcement_tag)
 
 	_lbl_retreat_info = UITheme.make_label("", 12, UITheme.TEXT_DIM)
 	_lbl_retreat_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -596,6 +626,8 @@ func _refresh() -> void:
 	var defense: CampaignSettlement = null
 	if _bandit != null:
 		defense = _campaign.village_raids.defense_village(_campaign, _bandit.id)
+	var ally_total_count: int = 0
+	var enemy_total_count: int = 0
 
 	if _overworld_battle != null:
 		_lbl_title.text = "加入会战 · %s" % _overworld_battle.label_zh
@@ -629,6 +661,7 @@ func _refresh() -> void:
 				continue
 			ally_str += ap.get_combat_strength(reg, _campaign.hero_rules)
 			var a_n: int = ap.get_ready_troops() + ap.get_living_heroes().size()
+			ally_total_count += a_n
 			ally_parts.append("%s（%d 人）" % [ap.name_zh, a_n])
 		_lbl_ally_intel.visible = true
 		_lbl_ally_intel.text = "友军协同：%s（战力 %.0f）" % ["、".join(ally_parts), ally_str]
@@ -654,6 +687,7 @@ func _refresh() -> void:
 			var e_n: int = ep.get_ready_troops() + ep.get_living_heroes().size()
 			e_total_j += e_n
 			e_parts_j.append("%s（%d 人）" % [ep.name_zh, e_n])
+		enemy_total_count = e_total_j
 		enemy_col = _faction_color(first_foe_fid, enemy_col)
 		_lbl_enemy_name.text = "敌对联军（%d 人）" % e_total_j
 		var combined_str: float = deployed_str + ally_str
@@ -673,6 +707,8 @@ func _refresh() -> void:
 		_side_choice_panel.visible = false
 		var ally_count: int = int(preview.get("ally_count", 0))
 		var ally_strength: float = float(preview.get("ally_strength", 0.0))
+		ally_total_count = ally_count
+		enemy_total_count = int(preview.get("defender_count", 0)) + int(preview.get("reserve_count", 0))
 		_lbl_ally_intel.visible = ally_count > 0
 		_lbl_ally_intel.text = "友军 %d 人已到营，可协同攻城；超额编组留作后备。" % ally_count
 		var s_name_zh: String = String(preview.get("settlement_name_zh", "围城据点"))
@@ -687,7 +723,7 @@ func _refresh() -> void:
 		_set_odds(deployed_str + ally_strength, float(preview.get("defender_strength", 0.0)), "我方出战 %.0f%s" % [deployed_str, ally_label], our_col, enemy_col)
 		_lbl_enemy_intel.text = String(preview.get("defender_intel_zh", ""))
 		if int(preview.get("reserve_count", 0)) > 0:
-			_lbl_enemy_intel.text += "   ·   部分守军留作后备"
+			_lbl_enemy_intel.text += "   ·   超员守军分波增援"
 		_lbl_terrain_intel.text = String(preview.get("terrain_zh", ""))
 		_lbl_retreat_info.visible = true
 		_lbl_retreat_info.text = "自动结算时，守军占据城墙优势。" if _join_blocked_reason.is_empty() else _join_blocked_reason
@@ -698,6 +734,8 @@ func _refresh() -> void:
 		_lbl_ally_intel.visible = false
 		var escort: Array[CampaignParty] = _campaign.armies.nearby_lords(_campaign, p, p.pos)
 		if not escort.is_empty():
+			for el: CampaignParty in escort:
+				ally_total_count += el.get_ready_troops() + el.get_living_heroes().size()
 			_lbl_ally_intel.visible = true
 			_lbl_ally_intel.text = "军团：%d 支领主部队在场协同作战，超额编组留作后备。" % escort.size()
 		_btn_auto.text = "坐镇指挥 · 自动结算"
@@ -705,6 +743,10 @@ func _refresh() -> void:
 
 		var boss_list: Array[CampaignHero] = _bandit.get_living_heroes()
 		var enemy_total_n: int = _bandit.get_total_troops() + boss_list.size()
+		enemy_total_count = _bandit.get_ready_troops() + boss_list.size()
+		if _campaign.armies.army_for_party(_bandit.id) != _campaign.armies.get_player_army(_campaign):
+			for e_sup: CampaignParty in _campaign.armies.nearby_lords(_campaign, _bandit, _bandit.pos):
+				enemy_total_count += e_sup.get_ready_troops() + e_sup.get_living_heroes().size()
 		enemy_col = _faction_color(_bandit.faction_id, enemy_col)
 		_lbl_title.text = "遭遇敌军 · %s（%d 人）" % [_bandit.name_zh, enemy_total_n]
 		_lbl_enemy_name.text = "%s（%d 人）" % [_bandit.name_zh, enemy_total_n]
@@ -743,6 +785,7 @@ func _refresh() -> void:
 			_lbl_title.text = "驰援 %s · 击退 %s" % [defense.name_zh, _bandit.name_zh]
 			_lbl_ally_intel.visible = true
 			var militia: CampaignParty = _campaign.build_village_militia(defense)
+			ally_total_count += militia.get_ready_troops()
 			var militia_strength: float = militia.get_combat_strength(reg, _campaign.hero_rules)
 			_lbl_ally_intel.text = "%d 名民兵并肩作战，守住村心。" % militia.get_ready_troops()
 			_set_odds(deployed_str + militia_strength, e_str, "我方 %.0f + 民兵 %.0f" % [deployed_str, militia_strength], our_col, enemy_col)
@@ -808,6 +851,23 @@ func _refresh() -> void:
 		_deployed_hero_ids.size(), _groups.size(), deployed_total, reserve_txt
 	]
 	_lbl_deploy_summary.add_theme_color_override("font_color", Color(0.98, 0.74, 0.34) if reserve_n > 0 else UITheme.GOLD)
+
+	var cur_bsize: int = GameSession.get_battle_size_limit()
+	for preset_k: Variant in _battle_size_buttons:
+		var preset_v: int = int(preset_k)
+		var btn_p: Button = _battle_size_buttons[preset_k] as Button
+		if preset_v == cur_bsize:
+			btn_p.add_theme_color_override("font_color", UITheme.GOLD)
+			UITheme.apply_button_tint(btn_p, Color(0.28, 0.21, 0.12, 0.96), UITheme.GOLD, 2, 6.0, 2.0)
+		else:
+			btn_p.add_theme_color_override("font_color", UITheme.TEXT_DIM)
+			UITheme.apply_button_tint(btn_p, Color(0.13, 0.11, 0.09, 0.85), Color(0.38, 0.32, 0.24, 0.55), 1, 6.0, 2.0)
+	if _lbl_reinforcement_tag != null:
+		var total_participating: int = deployed_total + _deployed_hero_ids.size() + ally_total_count + enemy_total_count
+		var over_cap: bool = total_participating > cur_bsize
+		_lbl_reinforcement_tag.visible = over_cap
+		if over_cap:
+			_lbl_reinforcement_tag.text = "★ 总参战 %d 人 · 超同屏上限，其余自动分波增援" % total_participating
 
 	var can_start: bool = (not _groups.is_empty() or not _deployed_hero_ids.is_empty()) and _join_blocked_reason.is_empty()
 	_btn_fight.disabled = not can_start

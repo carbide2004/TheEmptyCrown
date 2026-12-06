@@ -450,6 +450,233 @@ func get_max_battle_squads() -> int:
 	return clampi(base_max + int(mods.get("max_battle_squads_bonus", 0)), 1, 8)
 
 
+func get_battle_size_limit() -> int:
+	var sess_lim: int = GameSession.get_battle_size_limit()
+	if sess_lim > 0:
+		return clampi(sess_lim, 200, 1200)
+	return clampi(int(rules.get("default_battle_size", 600)), 200, 1200)
+
+
+func _apply_battle_size_and_reinforcements(setup: BattleSetup, is_siege: bool = false) -> void:
+	if setup == null or setup.squads.is_empty():
+		return
+	var t0_total: int = 0
+	var t1_total: int = 0
+	for spec: Dictionary in setup.squads:
+		var team: int = int(spec.get("team", 0))
+		var cnt: int = maxi(0, int(spec.get("count", 0)))
+		if team == 0:
+			t0_total += cnt
+		elif team == 1:
+			t1_total += cnt
+	var limit: int = get_battle_size_limit()
+	if t0_total + t1_total <= limit:
+		return
+
+	var tac_shift: float = 0.0
+	if player != null and not is_siege:
+		var mods: Dictionary = get_player_modifiers()
+		var skills_d: Dictionary = mods.get("skills", {}) as Dictionary
+		var tac_lv: int = int(skills_d.get("tactics", 0))
+		tac_shift = clampf(float(tac_lv) * 0.0008, 0.0, 0.08)
+
+	var t0_cap: int = 0
+	var t1_cap: int = 0
+	if t0_total > 0 and t1_total > 0:
+		var t0_ratio: float = clampf(float(t0_total) / float(t0_total + t1_total) + tac_shift, 0.25, 0.75)
+		t0_cap = clampi(roundi(float(limit) * t0_ratio), 1, t0_total)
+		t1_cap = clampi(limit - t0_cap, 1, t1_total)
+		if t0_cap + t1_cap < limit:
+			t0_cap = mini(t0_total, limit - t1_cap)
+	else:
+		t0_cap = mini(t0_total, limit)
+		t1_cap = mini(t1_total, limit)
+
+	var team_caps: Dictionary = {0: t0_cap, 1: t1_cap}
+	var new_squads: Array[Dictionary] = []
+	for team: int in [0, 1]:
+		var team_specs: Array[Dictionary] = []
+		for spec: Dictionary in setup.squads:
+			if int(spec.get("team", 0)) == team:
+				team_specs.append(spec)
+		if team_specs.is_empty():
+			continue
+		var cap: int = int(team_caps[team])
+		var team_sum: int = t0_total if team == 0 else t1_total
+		if team_sum <= cap:
+			for sp: Dictionary in team_specs:
+				new_squads.append(sp)
+			continue
+
+		var kept_by_idx: Dictionary = {}
+		var overflow_specs: Array[Dictionary] = []
+		var remaining: int = cap
+
+		for i: int in range(team_specs.size()):
+			var sp: Dictionary = team_specs[i]
+			var is_h: bool = bool(sp.get("is_hero", false)) or not String(sp.get("hero_id", "")).is_empty()
+			if is_h:
+				var cnt: int = maxi(1, int(sp.get("count", 1)))
+				kept_by_idx[i] = sp.duplicate(true)
+				remaining = maxi(0, remaining - cnt)
+
+		for i: int in range(team_specs.size()):
+			if kept_by_idx.has(i):
+				continue
+			var sp: Dictionary = team_specs[i]
+			if not bool(sp.get("is_commander", false)):
+				continue
+			var cnt: int = maxi(0, int(sp.get("count", 0)))
+			if cnt <= 0:
+				continue
+			var take: int = mini(cnt, maxi(1, remaining))
+			if take >= cnt:
+				kept_by_idx[i] = sp.duplicate(true)
+				remaining = maxi(0, remaining - cnt)
+			else:
+				var split_res: Dictionary = _split_squad_spec(sp, take)
+				kept_by_idx[i] = split_res["head"] as Dictionary
+				overflow_specs.append(split_res["tail"] as Dictionary)
+				remaining = maxi(0, remaining - take)
+
+		for i: int in range(team_specs.size()):
+			if kept_by_idx.has(i):
+				continue
+			var sp: Dictionary = team_specs[i]
+			var cnt: int = maxi(0, int(sp.get("count", 0)))
+			if cnt <= 0:
+				continue
+			if remaining <= 0:
+				var ov_full: Dictionary = sp.duplicate(true)
+				ov_full["is_commander"] = false
+				overflow_specs.append(ov_full)
+			elif cnt <= remaining:
+				kept_by_idx[i] = sp.duplicate(true)
+				remaining -= cnt
+			else:
+				var split_res: Dictionary = _split_squad_spec(sp, remaining)
+				kept_by_idx[i] = split_res["head"] as Dictionary
+				overflow_specs.append(split_res["tail"] as Dictionary)
+				remaining = 0
+
+		for i: int in range(team_specs.size()):
+			if kept_by_idx.has(i):
+				new_squads.append(kept_by_idx[i] as Dictionary)
+
+		if not overflow_specs.is_empty():
+			for wave_var: Variant in _chunk_reinforcement_specs(overflow_specs, 140):
+				setup.add_reinforcement_wave(team, wave_var as Array[Dictionary])
+
+	setup.squads = new_squads
+
+
+static func _split_squad_spec(spec: Dictionary, take_count: int) -> Dictionary:
+	var total: int = maxi(0, int(spec.get("count", 0)))
+	var take: int = clampi(take_count, 0, total)
+	var head: Dictionary = spec.duplicate(true)
+	var tail: Dictionary = spec.duplicate(true)
+	tail["is_commander"] = false
+	var raw_comp: Variant = spec.get("composition", [])
+	if raw_comp is Array and (raw_comp as Array).size() >= 2:
+		var comp: Array = raw_comp as Array
+		var comp_total: int = 0
+		for mc_v: Variant in comp:
+			if mc_v is Dictionary:
+				comp_total += maxi(0, int((mc_v as Dictionary).get("count", 0)))
+		var eff_take: int = clampi(take, 0, comp_total)
+		var scale: float = float(eff_take) / float(maxi(1, comp_total))
+		var running: int = 0
+		var assigned_head: int = 0
+		var head_comp: Array[Dictionary] = []
+		var tail_comp: Array[Dictionary] = []
+		for mc_v: Variant in comp:
+			if not (mc_v is Dictionary):
+				continue
+			var mc: Dictionary = mc_v as Dictionary
+			var m_uid: String = String(mc.get("unit_id", ""))
+			var m_cnt: int = maxi(0, int(mc.get("count", 0)))
+			if m_uid.is_empty() or m_cnt <= 0:
+				continue
+			running += m_cnt
+			var quota: int = clampi(roundi(float(running) * scale), assigned_head, eff_take)
+			var take_m: int = clampi(quota - assigned_head, 0, m_cnt)
+			var left_after: int = comp_total - running
+			if assigned_head + take_m + left_after < eff_take:
+				take_m = mini(m_cnt, eff_take - assigned_head - left_after)
+			assigned_head += take_m
+			var over_m: int = m_cnt - take_m
+			if take_m > 0:
+				head_comp.append({"unit_id": m_uid, "count": take_m})
+			if over_m > 0:
+				tail_comp.append({"unit_id": m_uid, "count": over_m})
+		_apply_composition_to_spec(head, head_comp)
+		_apply_composition_to_spec(tail, tail_comp)
+	else:
+		head["count"] = take
+		tail["count"] = maxi(0, total - take)
+	return {"head": head, "tail": tail}
+
+
+static func _apply_composition_to_spec(spec: Dictionary, comp: Array[Dictionary]) -> void:
+	var total: int = 0
+	var dom_uid: String = String(spec.get("unit_id", ""))
+	var dom_cnt: int = -1
+	for mc: Dictionary in comp:
+		var m_cnt: int = int(mc.get("count", 0))
+		total += m_cnt
+		if m_cnt > dom_cnt:
+			dom_cnt = m_cnt
+			dom_uid = String(mc.get("unit_id", dom_uid))
+	spec["count"] = total
+	spec["unit_id"] = dom_uid
+	if comp.size() >= 2:
+		spec["composition"] = comp
+	else:
+		spec.erase("composition")
+
+
+func _chunk_reinforcement_specs(specs: Array[Dictionary], max_per_wave: int = 140) -> Array:
+	var wave_cap: int = maxi(20, max_per_wave)
+	var waves: Array = []
+	var cur_wave: Array[Dictionary] = []
+	var cur_count: int = 0
+	for raw_sp: Dictionary in specs:
+		var pending: Dictionary = raw_sp.duplicate(true)
+		pending["is_commander"] = false
+		while int(pending.get("count", 0)) > 0:
+			var p_cnt: int = int(pending.get("count", 0))
+			var room: int = wave_cap - cur_count
+			if p_cnt <= room:
+				cur_wave.append(pending)
+				cur_count += p_cnt
+				break
+			elif cur_count > 0 and p_cnt <= wave_cap:
+				waves.append(cur_wave)
+				cur_wave = []
+				cur_count = 0
+				cur_wave.append(pending)
+				cur_count = p_cnt
+				break
+			else:
+				if room <= 0:
+					waves.append(cur_wave)
+					cur_wave = []
+					cur_count = 0
+					room = wave_cap
+				var split_res: Dictionary = _split_squad_spec(pending, room)
+				var head_sp: Dictionary = split_res["head"] as Dictionary
+				if int(head_sp.get("count", 0)) > 0:
+					cur_wave.append(head_sp)
+					cur_count += int(head_sp.get("count", 0))
+				waves.append(cur_wave)
+				cur_wave = []
+				cur_count = 0
+				pending = split_res["tail"] as Dictionary
+	if not cur_wave.is_empty():
+		waves.append(cur_wave)
+	return waves
+
+
 func get_max_deployed_heroes() -> int:
 	return clampi(int(hero_rules.get("max_deployed_heroes", 3)), 1, 3)
 
@@ -1041,6 +1268,21 @@ func _step_town_rest(dh: float) -> void:
 		resting_settlement_id = ""
 
 
+func _get_lord_daily_food_need(lord: CampaignParty) -> float:
+	if lord == null:
+		return 0.4
+	return maxf(0.4, lord.get_daily_food_need(rules) * 0.65)
+
+
+func _get_lord_food_days_remaining(lord: CampaignParty) -> float:
+	if lord == null:
+		return 99.0
+	var daily: float = _get_lord_daily_food_need(lord)
+	if daily <= 0.001:
+		return 99.0
+	return lord.get_total_food_rations(item_catalog) / daily
+
+
 func _lord_needs_replenish(lord: CampaignParty) -> bool:
 	# Once returning, stay committed until _replenish_lord_troops finishes the town stop.
 	if lord.ai_state == "replenish":
@@ -1051,7 +1293,7 @@ func _lord_needs_replenish(lord: CampaignParty) -> bool:
 	return (
 		ready < maxi(12, int(round(float(lord.target_troop_count) * replenish_ratio)))
 		or (lord_hero != null and lord_hero.is_wounded() and ready < int(round(float(lord.target_troop_count) * 0.82)))
-		or lord.get_food_days_remaining(rules, item_catalog) < 2.0
+		or _get_lord_food_days_remaining(lord) < 2.0
 	)
 
 
@@ -1067,10 +1309,12 @@ func _set_lord_navigation_intent(lord: CampaignParty, state: String, settlement_
 
 
 func _set_lord_replenish_target(lord: CampaignParty) -> CampaignSettlement:
+	var low_food: bool = _get_lord_food_days_remaining(lord) < 2.0
 	var town: CampaignSettlement = get_settlement(lord.target_settlement_id)
-	if town == null or town.faction_id != lord.faction_id or town.kind == "village":
-		town = _find_nearest_faction_settlement(lord.faction_id, lord.pos, lord.home_settlement_id)
+	if town == null or town.faction_id != lord.faction_id or town.kind == "village" or (low_food and town.kind != "town"):
+		town = _find_nearest_faction_settlement(lord.faction_id, lord.pos, lord.home_settlement_id, low_food)
 	if town != null:
+		village_raids.cancel_lord(self, lord.id)
 		_set_lord_navigation_intent(lord, "replenish", town.id)
 		lord.target_pos = town.pos
 	return town
@@ -1092,8 +1336,8 @@ func _step_lords(dh: float) -> void:
 		if l.ai_state == "exile":
 			continue
 		if l.respawn_timer_hours > 0.0:
-			if diplomacy.is_lord_captive(l.id):
-				continue # held for ransom in the player's camp
+			if diplomacy.is_lord_captive(l.id) or garrison.is_lord_in_any_dungeon(self, l.id):
+				continue # held for ransom in player camp or a settlement dungeon
 			l.respawn_timer_hours = maxf(0.0, l.respawn_timer_hours - dh)
 			if l.respawn_timer_hours <= 0.0:
 				_respawn_lord_at_home(l)
@@ -1718,6 +1962,7 @@ func start_overworld_battle(side_a_party: CampaignParty, side_b_party: CampaignP
 
 	side_a_party.active_battle_id = ob.id
 	if side_a_party.kind == "lord":
+		village_raids.cancel_lord(self, side_a_party.id)
 		_set_lord_navigation_intent(side_a_party, "battle")
 	else:
 		side_a_party.ai_state = "battle"
@@ -1725,6 +1970,8 @@ func start_overworld_battle(side_a_party: CampaignParty, side_b_party: CampaignP
 	side_a_party.pos = terrain.clamp_to_passable(ob.pos + Vector2(-0.9, 0.0))
 
 	side_b_party.active_battle_id = ob.id
+	if side_b_party.kind == "lord":
+		village_raids.cancel_lord(self, side_b_party.id)
 	side_b_party.ai_state = "battle"
 	side_b_party.is_moving = false
 	side_b_party.pos = terrain.clamp_to_passable(ob.pos + Vector2(0.9, 0.0))
@@ -1743,6 +1990,7 @@ func _join_party_to_overworld_battle(ob: OverworldBattle, party: CampaignParty, 
 	ob.add_party(party.id, side)
 	party.active_battle_id = ob.id
 	if party.kind == "lord":
+		village_raids.cancel_lord(self, party.id)
 		_set_lord_navigation_intent(party, "battle")
 	else:
 		party.ai_state = "battle"
@@ -1900,6 +2148,9 @@ func _finalize_overworld_battle(ob: OverworldBattle) -> void:
 		if pl.kind == "bandit" or pl.kind == "militia":
 			if lead_w != null and lead_w.kind == "lord":
 				_loot_party_inventory(lead_w, pl, 0.55)
+				var b_uid: String = pl.get_leader_unit_id(registry)
+				if not b_uid.is_empty():
+					lead_w.add_prisoners(b_uid, rng.randi_range(2, 5), 30)
 			_remove_bandit_by_id(pl.id)
 		else:
 			var stolen: Array[Dictionary] = _finish_npc_battle_defeat(pl, lead_w)
@@ -1975,6 +2226,10 @@ func _finish_npc_battle_defeat(party: CampaignParty, victor: CampaignParty, hero
 	elif party.kind == "lord":
 		if victor != null:
 			_loot_party_inventory(victor, party, 0.45)
+			if victor.kind == "lord":
+				var l_uid: String = party.get_leader_unit_id(registry)
+				if not l_uid.is_empty():
+					victor.add_prisoners(l_uid, rng.randi_range(4, 9), 30)
 		_defeat_lord(party, hero_already_ko)
 	return stolen
 
@@ -2166,16 +2421,17 @@ func _process_daily_tick(day_idx: int) -> void:
 		if s.kind == "town" and s.offered_bounty.is_empty():
 			if active_bounty.is_empty() or String(active_bounty.get("issuer_settlement_id", "")) != s.id:
 				s.offered_bounty = _generate_town_bounty(s)
-	sieges.daily_tick(self)
+	sieges.validate_player_camp(self)
 	fief_economy.daily_tick(self)
 	garrison.daily_tick(self, day_idx)
+	sieges.daily_tick(self)
 
 	# 5. Replenish roaming bandits gently, maintain real NPC supplies & heal active Lords/Caravans
 	_replenish_bandits(false)
 	for l in lords:
 		if l.ai_state != "exile" and l.respawn_timer_hours <= 0.0 and not l.is_in_overworld_battle():
-			l.consume_food(l.get_daily_food_need(rules), item_catalog)
-			if not armies.is_assigned(l.id) and _lord_needs_replenish(l):
+			l.consume_food(_get_lord_daily_food_need(l), item_catalog)
+			if not armies.is_assigned(l.id) and not war_ai.has_mission(l.id) and _lord_needs_replenish(l):
 				_set_lord_replenish_target(l)
 			if l.get_wounded_troops() > 0:
 				l.heal_wounded(maxi(1, int(ceil(float(l.get_wounded_troops()) * 0.35))))
@@ -3079,6 +3335,7 @@ func prepare_encounter_battle(
 		0: player.name_zh,
 		1: b.name_zh,
 	}
+	_apply_battle_size_and_reinforcements(setup, false)
 
 	active_battle_context = {
 		"mode": "encounter",
@@ -3388,6 +3645,7 @@ func prepare_join_battle(
 		0: t0_disp,
 		1: t1_disp,
 	}
+	_apply_battle_size_and_reinforcements(setup, false)
 
 	active_battle_context = {
 		"mode": "join_battle",
@@ -4648,7 +4906,7 @@ func _create_lord_from_spec(spec: Dictionary) -> CampaignParty:
 	l.ai_state = "patrol"
 	l.ai_rethink_timer = rng.randf_range(3.0, 9.0)
 	l.target_pos = _pick_lord_patrol_target(l)
-	l.gold = 2400
+	l.gold = maxi(2400, l.target_troop_count * 24)
 
 	var lh: CampaignHero = CampaignHero.create_lord_hero(spec)
 	l.heroes.append(lh)
@@ -4719,6 +4977,9 @@ func _create_caravan_from_spec(spec: Dictionary, start_gold: int) -> CampaignPar
 func _replenish_lord_troops(lord: CampaignParty) -> void:
 	if lord == null:
 		return
+	var visit_s: CampaignSettlement = get_settlement(lord.target_settlement_id)
+	if visit_s == null or visit_s.faction_id != lord.faction_id or visit_s.kind == "village":
+		visit_s = _find_nearest_faction_settlement(lord.faction_id, lord.pos, lord.home_settlement_id)
 	lord.heal_wounded(lord.get_wounded_troops())
 	for lh in lord.heroes:
 		lh.tick_daily_recovery(2.2)
@@ -4726,9 +4987,101 @@ func _replenish_lord_troops(lord: CampaignParty) -> void:
 	if need > 0:
 		var recruit_n: int = mini(need, maxi(6, int(ceil(float(need) * 0.70))))
 		_add_weighted_troops_from_pool(lord, lord.lord_retinue_pool, recruit_n)
-	_seed_npc_party_supplies(lord)
+	if visit_s != null and visit_s.faction_id == lord.faction_id:
+		garrison.transfer_npc_prisoners(self, lord, visit_s)
+	_lord_trade_and_resupply(lord, visit_s)
 	_set_lord_navigation_intent(lord, "patrol")
 	lord.target_pos = _pick_lord_patrol_target(lord)
+
+
+func _lord_trade_and_resupply(lord: CampaignParty, visit_s: CampaignSettlement) -> void:
+	if lord == null or item_catalog == null or not item_catalog.is_loaded():
+		return
+	var daily_need: float = _get_lord_daily_food_need(lord)
+	if visit_s != null and visit_s.kind == "town" and visit_s.faction_id == lord.faction_id:
+		# 1. Sell non-food war loot into the town market
+		for iid_var in lord.inventory.keys().duplicate():
+			var iid: String = String(iid_var)
+			var qty: int = lord.get_item_count(iid)
+			if qty <= 0:
+				continue
+			var spec: Dictionary = item_catalog.get_item(iid)
+			var cat: String = String(spec.get("category", ""))
+			var sell_qty: int = 0
+			if cat == "trade":
+				sell_qty = qty
+			elif cat == "mount":
+				var keep_n: int = 2 if iid == "pack_mule" else (1 if iid == "riding_horse" else 0)
+				sell_qty = maxi(0, qty - keep_n)
+			for _sq in range(sell_qty):
+				var sell_p: int = visit_s.get_item_sell_price(spec, item_catalog)
+				visit_s.market_stock[iid] = visit_s.get_market_stock(iid) + 1
+				lord.remove_item(iid, 1)
+				lord.gold += sell_p
+
+		# 2. Modest feudal stipend only if nearly bankrupt so lords can keep participating in the economy
+		if lord.gold < 250:
+			lord.gold += maxi(450, lord.target_troop_count * 6)
+
+		# 3. Buy real food from the town market up to ~12 days of rations
+		var target_rations: float = 12.0 * daily_need
+		var cur_rations: float = lord.get_total_food_rations(item_catalog)
+		var guard_buys: int = 0
+		while cur_rations < target_rations and guard_buys < 40:
+			guard_buys += 1
+			var best_fid: String = ""
+			var best_price: int = 999999
+			var best_rations: float = 14.0
+			for fspec in item_catalog.get_food_items():
+				var fid: String = String(fspec.get("id", ""))
+				if visit_s.get_market_stock(fid) <= 0:
+					continue
+				var buy_p: int = visit_s.get_item_buy_price(fspec, item_catalog)
+				if buy_p <= lord.gold and buy_p < best_price:
+					best_price = buy_p
+					best_fid = fid
+					best_rations = maxf(1.0, float(fspec.get("rations", 14.0)))
+			if best_fid.is_empty():
+				break
+			lord.gold -= best_price
+			visit_s.market_stock[best_fid] = maxi(0, visit_s.get_market_stock(best_fid) - 1)
+			lord.add_item(best_fid, 1)
+			cur_rations += best_rations
+
+		# Emergency fallback only if town market had almost no food so lords never deadlock
+		if cur_rations < 3.0 * daily_need:
+			var need_em: float = 4.0 * daily_need - cur_rations
+			var em_fid: String = _pick_regional_food_id(lord.faction_id)
+			if not em_fid.is_empty() and need_em > 0.1:
+				lord.add_food_rations(em_fid, need_em, item_catalog)
+	elif visit_s != null and visit_s.kind == "castle" and visit_s.faction_id == lord.faction_id:
+		garrison.ensure_granary(self, visit_s)
+		var min_reserve: float = visit_s.food_store_max * 0.40
+		var cur_rations: float = lord.get_total_food_rations(item_catalog)
+		var target_rations: float = 8.0 * daily_need
+		if visit_s.food_store > min_reserve and cur_rations < target_rations:
+			var take_r: float = minf(visit_s.food_store - min_reserve, target_rations - cur_rations)
+			if take_r > 0.5:
+				visit_s.food_store = maxf(0.0, visit_s.food_store - take_r)
+				var rfid: String = _pick_regional_food_id(lord.faction_id)
+				if not rfid.is_empty():
+					lord.add_food_rations(rfid, take_r, item_catalog)
+					cur_rations += take_r
+		if cur_rations < 3.0 * daily_need:
+			var need_em: float = 4.0 * daily_need - cur_rations
+			var em_fid: String = _pick_regional_food_id(lord.faction_id)
+			if not em_fid.is_empty() and need_em > 0.1:
+				lord.add_food_rations(em_fid, need_em, item_catalog)
+	else:
+		_seed_npc_party_supplies(lord)
+		return
+
+	var msum: Dictionary = lord.get_mount_summary(registry, item_catalog)
+	var cur_pack: int = int(msum.get("pack_count", 0))
+	if cur_pack < 2 and item_catalog.has_item("pack_mule"):
+		lord.add_item("pack_mule", 2 - cur_pack)
+	if int(msum.get("total_riding", 0)) < 1 and item_catalog.has_item("riding_horse"):
+		lord.add_item("riding_horse", 1)
 
 
 func _respawn_lord_at_home(lord: CampaignParty) -> void:
@@ -4831,9 +5184,11 @@ func _add_weighted_troops_from_pool(party: CampaignParty, pool: Array[Dictionary
 				break
 
 
-func _find_nearest_faction_settlement(fid: String, from_pos: Vector2, fallback_id: String = "") -> CampaignSettlement:
+func _find_nearest_faction_settlement(fid: String, from_pos: Vector2, fallback_id: String = "", prefer_town: bool = false) -> CampaignSettlement:
 	var best: CampaignSettlement = null
 	var best_d: float = INF
+	var best_town: CampaignSettlement = null
+	var best_town_d: float = INF
 	for s in settlements:
 		if s.faction_id != fid or s.kind == "village":
 			continue
@@ -4841,6 +5196,11 @@ func _find_nearest_faction_settlement(fid: String, from_pos: Vector2, fallback_i
 		if d < best_d:
 			best_d = d
 			best = s
+		if prefer_town and s.kind == "town" and d < best_town_d:
+			best_town_d = d
+			best_town = s
+	if prefer_town and best_town != null:
+		return best_town
 	if best != null:
 		return best
 	var fallback: CampaignSettlement = get_settlement(fallback_id)
@@ -4997,12 +5357,12 @@ func _seed_npc_party_supplies(party: CampaignParty, is_boss: bool = false) -> vo
 	var troops_n: int = party.get_total_troops()
 
 	if party.kind == "lord":
-		# Lords carry ~8 days of varied regional military rations + baggage animals
-		var target_days: float = 8.0
-		var daily_need: float = party.get_daily_food_need(rules)
+		# Lords carry ~12 days of varied regional military rations + baggage animals
+		var target_days: float = 12.0
+		var daily_need: float = _get_lord_daily_food_need(party)
 		var cur_rations: float = party.get_total_food_rations(item_catalog)
 		var need_rations: float = maxf(0.0, target_days * daily_need - cur_rations)
-		var packs_needed: int = mini(8, int(ceil(need_rations / 15.0)))
+		var packs_needed: int = mini(24, int(ceil(need_rations / 15.0)))
 		for _p in range(packs_needed):
 			var food_id: String = _pick_regional_food_id(fid)
 			if not food_id.is_empty():
@@ -5500,6 +5860,7 @@ func announce_war(aggressor: String, defender: String, why_zh: String) -> void:
 
 func announce_peace(a: String, b: String, res: Dictionary) -> void:
 	sieges.cancel_between(self, a, b)
+	garrison.release_dungeon_lords_on_peace(self, a, b)
 	village_raids.cancel_invalid(self)
 	quests.cancel_invalid(self, get_current_day())
 	var an: String = String(registry.get_faction(a).get("name_zh", a))
@@ -6222,6 +6583,16 @@ func sanitize_kingdom_state() -> void:
 		elif lord.respawn_timer_hours <= 0.001:
 			lord.respawn_timer_hours = float(rules.get("lord_respawn_hours", 60.0))
 			lord.troops.clear()
+	for site_d: CampaignSettlement in settlements:
+		garrison.ensure_granary(self, site_d)
+		for j in range(site_d.dungeon_lords.size() - 1, -1, -1):
+			var dl: Dictionary = site_d.dungeon_lords[j]
+			var dlord: CampaignParty = get_lord(String(dl.get("lord_id", "")))
+			if dlord == null or diplomacy.is_extinct(dlord.faction_id) or dlord.ai_state == "exile":
+				site_d.dungeon_lords.remove_at(j)
+			elif dlord.respawn_timer_hours <= 0.001:
+				dlord.respawn_timer_hours = float(rules.get("lord_respawn_hours", 60.0))
+				dlord.troops.clear()
 	var liege: String = diplomacy.player_liege if diplomacy.has_fief_rights() else ""
 	for sid: String in diplomacy.fief_ids.duplicate():
 		var fief: CampaignSettlement = get_settlement(sid)

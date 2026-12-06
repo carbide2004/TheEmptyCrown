@@ -147,6 +147,12 @@ func _build_ui() -> void:
 	var lbl_roles: Label = UITheme.make_label("战团职务", 14, UITheme.GOLD)
 	lbl_roles.tooltip_text = "任命同伴担任战团职务，以其对应技能为全军提供加成"
 	left_vb.add_child(lbl_roles)
+	var lbl_roles_note: Label = UITheme.make_label(
+		"4项职务需下方任命生效；步阵/骑战/远程/操练/战术/统御/交易自动取全队最高；战前★主帅决定AI托管档位。",
+		11, UITheme.TEXT_DIM
+	)
+	lbl_roles_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	left_vb.add_child(lbl_roles_note)
 	var r_scroll: ScrollContainer = ScrollContainer.new()
 	r_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	r_scroll.size_flags_stretch_ratio = 0.95

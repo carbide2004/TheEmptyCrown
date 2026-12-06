@@ -37,7 +37,7 @@ func _fixture() -> void:
 	_world.lords = [_raider]
 	_raider.pos = _village.pos
 	_raider.troops.clear()
-	_raider.add_troops("greystone_sergeant", 48)
+	_raider.add_troops("greystone_sergeant", maxi(48, _raider.target_troop_count))
 	_raider.rest_timer_hours = 0.0
 	_world.player.pos = _world.get_settlement("caelis_capital").pos
 	_world.diplomacy.declare_war(RAIDERS, DEFENDERS, 1, "验证村庄劫掠")

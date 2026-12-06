@@ -9,19 +9,21 @@
   },
   "rules": {
     "max_battle_squads": 6,
+    "default_battle_size": 600,
     "starting_gold": 650,
     "starting_renown": 10,
-    "base_party_limit": 28,
+    "base_party_limit": 36,
     "renown_per_extra_slot": 4,
-    "base_prisoner_limit": 12,
+    "base_prisoner_limit": 16,
     "payroll_interval_days": 7,
     "food_per_soldier_per_day": 0.22,
     "village_recruit_cost": 18,
     "garrison": {
-      "initial": {"town": [60, 90], "castle": [35, 55]},
-      "cap": {"town": 160, "castle": 100},
-      "daily_regen": {"town": 2, "castle": 1},
-      "regen_cap_ratio": 0.6,
+      "initial": {"town": [240, 340], "castle": [140, 200]},
+      "cap": {"town": 480, "castle": 260},
+      "daily_regen": {"town": 5, "castle": 3},
+      "regen_cap_ratio": 0.72,
+      "prisoner_cap": {"town": 90, "castle": 50},
       "daily_heal_ratio": 0.35,
       "tier_weights": {"1": 0.45, "2": 0.35, "3": 0.15, "4": 0.05},
       "roster_factions": {"whitegull": "mercenaries"},
@@ -32,11 +34,14 @@
     "siege": {
       "camp_radius": 3.5,
       "prep_hours": {"town": 48, "castle": 30},
-      "prep_speed_per_100_troops": 1.0,
-      "defender_attrition_per_day": 0.02,
-      "min_attackers": 20,
+      "prep_speed_per_100_troops": 0.65,
+      "defender_attrition_per_day": 0.005,
+      "starvation_attrition_per_day": 0.08,
+      "garrison_food_mult": 0.45,
+      "initial_granary_days": {"town": 16.0, "castle": 12.0},
+      "min_attackers": 45,
       "assault_defender_bonus": {"morale": 10},
-      "max_assault_defenders": 120,
+      "max_assault_defenders": 300,
       "auto_resolve_defender_mult": 1.4,
       "failed_assault_prep_ratio": 0.5
     },
@@ -67,7 +72,7 @@
       "max_march_hours": 17.0,
       "raid_hours": 18.0,
       "defense_radius": 9.0,
-      "min_raiders": 25
+      "min_raiders": 45
     },
     "army": {
       "min_rank": "vassal",
@@ -87,7 +92,7 @@
       "follow_distance": 2.0,
       "follow_speed_mult": 1.2,
       "ai_lords": [3, 5],
-      "max_troops_per_squad": 55,
+      "max_troops_per_squad": 120,
       "defeat_disengage_hours": 12.0
     },
     "fief_economy": {

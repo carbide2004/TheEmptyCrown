@@ -65,15 +65,16 @@ func _test_tactical_reserve(world: CampaignWorld, first: CampaignParty, second: 
 	world.player.pos = site
 	first.pos = site
 	second.pos = site
+	var ready_cap: int = int(world.rules["army"]["max_troops_per_squad"])
+	var initial_troops: int = ready_cap + 30
 	first.troops.clear()
-	first.add_troops("aurelia_knight", 85)
+	first.add_troops("aurelia_knight", initial_troops)
 	var bandit: CampaignParty = world.bandits[0]
 	bandit.pos = site
 	var prep: BattleSetup = world.prepare_encounter_battle(bandit.id, world.get_initial_battle_groups_for_player())
 	if prep == null:
 		_check(false, "Army field encounter prepares")
 		return
-	var ready_cap: int = int(world.rules["army"]["max_troops_per_squad"])
 	var squads: int = 0
 	var first_lord_deployed: int = 0
 	for entry in prep.squads:
@@ -90,7 +91,7 @@ func _test_tactical_reserve(world: CampaignWorld, first: CampaignParty, second: 
 	res.squad_results.append({"team": 0, "is_allied_ai": true, "owner_party_id": first.id, "unit_id": "aurelia_knight",
 		"initial": first_lord_deployed, "casualties": 12, "kills": 0})
 	world.apply_battle_result(res)
-	_check(first.get_total_troops() == 76 and first.get_ready_troops() == 73,
+	_check(first.get_total_troops() == initial_troops - 9 and first.get_ready_troops() == initial_troops - 12,
 		"Only casualties in the deployed lord's own detachment affect his roster")
 
 

@@ -17,10 +17,22 @@ static func simulate(
 	var tac_power_mult: float = float(mods.get("auto_resolve_power_mult", 1.0))
 	var tac_loss_mult: float = float(mods.get("auto_resolve_loss_mult", 1.0))
 
-	# Flatten any mixed-unit squads into per-unit specs so army-level power, casualties,
-	# kills, XP, and debrief rows remain strictly pool-invariant and exact per unit_id.
+	# Flatten any mixed-unit squads (initial + reinforcement waves) into per-unit specs so army-level
+	# power, casualties, kills, XP, and debrief rows remain strictly pool-invariant and exact per unit_id.
+	var all_raw_specs: Array[Dictionary] = []
+	for raw_spec: Dictionary in setup.squads:
+		all_raw_specs.append(raw_spec)
+	if setup.reinforcement_waves is Dictionary:
+		for team_k: int in [0, 1]:
+			var waves: Array = setup.reinforcement_waves.get(team_k, []) as Array
+			for w_var: Variant in waves:
+				if w_var is Array:
+					for sp_var: Variant in w_var as Array:
+						if sp_var is Dictionary:
+							all_raw_specs.append(sp_var as Dictionary)
+
 	var expanded_specs: Array[Dictionary] = []
-	for raw_spec in setup.squads:
+	for raw_spec: Dictionary in all_raw_specs:
 		var is_h_raw: bool = bool(raw_spec.get("is_hero", false))
 		var raw_comp: Variant = raw_spec.get("composition", [])
 		if not is_h_raw and raw_comp is Array and (raw_comp as Array).size() >= 2:

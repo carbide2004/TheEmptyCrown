@@ -214,7 +214,7 @@ static func compute_party_modifiers(party: Variant, skill_data: Dictionary = {})
 		map_speed_flat += 0.35
 
 	# --- Logistics, Party Limit, Food, Weight ---
-	var party_limit_bonus: int = int(floor(float(sk_ldr) * 0.28 + float(sk_stw) * 0.35))
+	var party_limit_bonus: int = int(floor(float(sk_ldr) * 0.65 + float(sk_stw) * 0.75))
 	var prisoner_limit_bonus: int = 0
 	var wage_discount: float = clampf(float(sk_ldr) * 0.0025, 0.0, 0.25)
 	var food_consumption_mult: float = clampf(1.0 - float(sk_stw) * 0.0025, 0.65, 1.0)
@@ -230,13 +230,13 @@ static func compute_party_modifiers(party: Variant, skill_data: Dictionary = {})
 	if _h_has(ldr_h, "ldr_25_a"):
 		morale_target_bonus += 6.0
 	if _h_has(ldr_h, "ldr_25_b"):
-		party_limit_bonus += 6
+		party_limit_bonus += 12
 		recruit_cost_mult *= 0.90
 	if _h_has(ldr_h, "ldr_50_a"):
 		wage_discount += 0.12
 		payroll_morale_bonus = 4.0
 	if _h_has(ldr_h, "ldr_75_a"):
-		party_limit_bonus += 12
+		party_limit_bonus += 25
 		renown_gain_mult += 0.25
 	if _h_has(ldr_h, "ldr_75_b"):
 		morale_cap_bonus += 6.0
@@ -249,13 +249,13 @@ static func compute_party_modifiers(party: Variant, skill_data: Dictionary = {})
 		carry_weight_bonus += 120.0
 		overweight_penalty_mult *= 0.50
 	if _h_has(qm_h, "stw_50_b"):
-		party_limit_bonus += 10
+		party_limit_bonus += 20
 		prisoner_limit_bonus += 4
 	if _h_has(qm_h, "stw_75_a"):
 		food_consumption_mult *= 0.85
 		wage_discount += 0.08
 	if _h_has(qm_h, "stw_75_b"):
-		party_limit_bonus += 15
+		party_limit_bonus += 35
 		carry_weight_bonus += 200.0
 
 	# --- Trade & Economy ---

@@ -45,7 +45,8 @@ func _test_campaign_operation() -> void:
 			lord.pos = world.terrain.clamp_to_passable(target.pos + Vector2(-5.0 if fid == ATK else 6.0, 0.0))
 			lord.rest_timer_hours = 0.0
 			lord.troops.clear()
-			lord.add_troops("aurelia_knight" if fid == ATK else "frostmarch_knight", 50 if fid == ATK else 35)
+			var troop_n: int = maxi(50 if fid == ATK else 35, lord.target_troop_count)
+			lord.add_troops("aurelia_knight" if fid == ATK else "frostmarch_knight", troop_n)
 			roster.append(lord)
 			count += 1
 			if count == (3 if fid == ATK else 1):

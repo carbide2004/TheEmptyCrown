@@ -132,7 +132,7 @@ func get_total_prisoner_ransom(registry: DataRegistry, rules: Dictionary, mods: 
 
 
 func get_party_limit(rules: Dictionary, mods: Dictionary = {}) -> int:
-	var base_lim: int = int(rules.get("base_party_limit", 28))
+	var base_lim: int = int(rules.get("base_party_limit", 36))
 	var per_slot: int = maxi(1, int(rules.get("renown_per_extra_slot", 4)))
 	var skill_bonus: int = int(mods.get("party_limit_bonus", 0))
 	if not mods.has("party_limit_bonus"):
@@ -141,12 +141,12 @@ func get_party_limit(rules: Dictionary, mods: Dictionary = {}) -> int:
 		var qm: CampaignHero = get_role_holder("quartermaster")
 		var sk_l: int = ldr.get_skill("leadership") if ldr != null else 0
 		var sk_s: int = qm.get_skill("steward") if qm != null else 0
-		skill_bonus = int(floor(float(sk_l) * 0.28 + float(sk_s) * 0.35))
+		skill_bonus = int(floor(float(sk_l) * 0.65 + float(sk_s) * 0.75))
 	return base_lim + (renown / per_slot) + skill_bonus
 
 
 func get_prisoner_limit(rules: Dictionary, mods: Dictionary = {}) -> int:
-	var base_p: int = int(rules.get("base_prisoner_limit", 12))
+	var base_p: int = int(rules.get("base_prisoner_limit", 16))
 	return base_p + (renown / 15) + int(mods.get("prisoner_limit_bonus", 0))
 
 
@@ -401,6 +401,23 @@ func add_prisoners(unit_id: String, count: int, max_prisoners: int) -> int:
 			return add_n
 	prisoners.append({"unit_id": unit_id, "count": add_n})
 	return add_n
+
+
+func remove_prisoners(unit_id: String, count: int) -> int:
+	if unit_id.is_empty() or count <= 0:
+		return 0
+	for i in range(prisoners.size()):
+		if String(prisoners[i].get("unit_id", "")) != unit_id:
+			continue
+		var cur_c: int = int(prisoners[i].get("count", 0))
+		var rem: int = mini(count, cur_c)
+		var left: int = cur_c - rem
+		if left <= 0:
+			prisoners.remove_at(i)
+		else:
+			prisoners[i]["count"] = left
+		return rem
+	return 0
 
 
 # =========================================================================

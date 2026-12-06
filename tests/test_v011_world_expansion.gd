@@ -493,7 +493,7 @@ func _test_crownlands_and_whitegull_neutral_rules(reg: DataRegistry) -> void:
 
 	# Crownlands village fair T3 recruit pricing (no 18g T3 exploit!)
 	var cl_vil: CampaignSettlement = cw.get_settlement("crownlands_vil_1")
-	_check(cl_vil != null and cl_vil.recruits_unit_id == "crownlands_guard" and cl_vil.recruit_cost >= 75 and cl_vil.recruits_max <= 6,
+	_check(cl_vil != null and cl_vil.recruits_unit_id == "crownlands_guard" and cl_vil.recruit_cost >= 75 and cl_vil.recruits_max <= 12,
 		"Crownlands village recruits T3 crownlands_guard at fair price (no exploit)",
 		"unit=%s cost=%d max=%d" % [cl_vil.recruits_unit_id, cl_vil.recruit_cost, cl_vil.recruits_max])
 
