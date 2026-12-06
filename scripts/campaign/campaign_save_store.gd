@@ -6,6 +6,9 @@ extends RefCounted
 const DEFAULT_SAVE_PATH: String = "user://empty_crown_campaign_save.json"
 const TUTORIAL_SAVE_PATH: String = "user://empty_crown_tutorial_save.json"
 const LEGACY_SAVE_PATH: String = "user://calardia_campaign_save.json"
+const AUTO_SLOT_ID: String = "autosave"
+const MANUAL_SLOT_COUNT: int = 5
+const ALL_FORMAL_SLOT_IDS: Array[String] = ["autosave", "slot_1", "slot_2", "slot_3", "slot_4", "slot_5"]
 const WORLD_EXPANSION_SCHEMA_VERSION: int = 4
 const CURRENT_SAVE_SCHEMA_VERSION: int = 12
 
@@ -18,11 +21,246 @@ static func get_temp_path(path: String) -> String:
 	return path + ".tmp"
 
 
+static func get_slot_path(slot_id: String) -> String:
+	if slot_id == AUTO_SLOT_ID:
+		return DEFAULT_SAVE_PATH
+	if slot_id == "tutorial":
+		return TUTORIAL_SAVE_PATH
+	if slot_id.begins_with("slot_"):
+		var suffix: String = slot_id.substr(5)
+		if suffix.is_valid_int():
+			var idx: int = int(suffix)
+			if idx >= 1 and idx <= MANUAL_SLOT_COUNT:
+				return "user://empty_crown_save_slot_%d.json" % idx
+	return DEFAULT_SAVE_PATH
+
+
+static func get_slot_title_zh(slot_id: String) -> String:
+	if slot_id == AUTO_SLOT_ID:
+		return "自动 / 快速存档 (F5)"
+	if slot_id == "tutorial":
+		return "独立教程存档槽"
+	if slot_id.begins_with("slot_"):
+		var suffix: String = slot_id.substr(5)
+		if suffix.is_valid_int():
+			var idx: int = int(suffix)
+			if idx >= 1 and idx <= MANUAL_SLOT_COUNT:
+				return "手动存档槽 %d" % idx
+	return "自动 / 快速存档 (F5)"
+
+
+static func _infer_slot_id_from_path(path: String) -> String:
+	if path == DEFAULT_SAVE_PATH:
+		return AUTO_SLOT_ID
+	if path == TUTORIAL_SAVE_PATH:
+		return "tutorial"
+	for idx: int in range(1, MANUAL_SLOT_COUNT + 1):
+		if path == "user://empty_crown_save_slot_%d.json" % idx:
+			return "slot_%d" % idx
+	return ""
+
+
+static func _build_save_meta(world: CampaignWorld, slot_id: String, note_zh: String = "") -> Dictionary:
+	var p: CampaignParty = world.player
+	var mods: Dictionary = world.get_player_modifiers()
+	var party_lim: int = p.get_party_limit(world.rules, mods)
+	var standing: String = "自由佣兵团"
+	if world.diplomacy != null and world.registry != null:
+		standing = world.diplomacy.get_status_label_zh(world.registry)
+	return {
+		"slot_id": slot_id,
+		"note_zh": note_zh.strip_edges(),
+		"saved_at_unix": int(Time.get_unix_time_from_system()),
+		"saved_at_text": Time.get_datetime_string_from_system(false, true),
+		"warband_name": p.name_zh,
+		"faction_id": p.faction_id,
+		"color_hex": p.color_hex,
+		"day": world.get_current_day(),
+		"gold": p.gold,
+		"troops": p.get_total_troops(),
+		"party_limit": party_lim,
+		"renown": p.renown,
+		"standing_zh": standing,
+	}
+
+
 static func has_save_file(path: String = DEFAULT_SAVE_PATH) -> bool:
-	for cand in _candidate_load_paths(path):
+	for cand: String in _candidate_load_paths(path):
 		if FileAccess.file_exists(cand):
 			return true
 	return false
+
+
+static func has_any_formal_save() -> bool:
+	for slot_id: String in ALL_FORMAL_SLOT_IDS:
+		if has_save_file(get_slot_path(slot_id)):
+			return true
+	return false
+
+
+static func _derive_legacy_standing_zh(dip: Dictionary, crown_d: Dictionary, registry: DataRegistry) -> String:
+	var status: String = String(dip.get("player_status", "free"))
+	var liege: String = String(dip.get("player_liege", ""))
+	if status == "free" or liege.is_empty():
+		return "自由佣兵团"
+	var fname: String = liege
+	if liege == CampaignCrown.REALM_ID:
+		fname = String(crown_d.get("realm_name_zh", "玩家王国"))
+	elif registry != null:
+		fname = String(registry.get_faction(liege).get("name_zh", liege))
+	if status == "king":
+		return "%s君主" % fname
+	return "%s%s" % [fname, "封臣" if status == "vassal" else "雇佣兵"]
+
+
+static func _get_slot_modified_time(path: String) -> int:
+	for cand: String in _candidate_load_paths(path):
+		if FileAccess.file_exists(cand):
+			return int(FileAccess.get_modified_time(cand))
+	return 0
+
+
+static func peek_slot_info(slot_id: String, registry: DataRegistry = null) -> Dictionary:
+	var path: String = get_slot_path(slot_id)
+	var has_backup: bool = FileAccess.file_exists(get_backup_path(path))
+	var info: Dictionary = {
+		"slot_id": slot_id,
+		"path": path,
+		"title_zh": get_slot_title_zh(slot_id),
+		"exists": false,
+		"has_backup": has_backup,
+		"warband_name": "",
+		"faction_id": "",
+		"faction_name_zh": "",
+		"color_hex": "#D4A338",
+		"day": 0,
+		"gold": 0,
+		"troops": 0,
+		"party_limit": 0,
+		"renown": 0,
+		"standing_zh": "",
+		"saved_at_unix": 0,
+		"saved_at_text": "",
+		"note_zh": "",
+	}
+	var parsed: Dictionary = {}
+	var source_path: String = ""
+	for cand: String in _candidate_load_paths(path):
+		if not FileAccess.file_exists(cand):
+			continue
+		var d: Dictionary = _read_json_dict(cand)
+		if not d.is_empty():
+			parsed = d
+			source_path = cand
+			break
+	if parsed.is_empty():
+		return info
+
+	var meta: Dictionary = parsed.get("save_meta", {}) as Dictionary if parsed.get("save_meta") is Dictionary else {}
+	var pd: Dictionary = parsed.get("player", {}) as Dictionary if parsed.get("player") is Dictionary else {}
+	var dip: Dictionary = parsed.get("diplomacy", {}) as Dictionary if parsed.get("diplomacy") is Dictionary else {}
+	var crown_d: Dictionary = parsed.get("crown", {}) as Dictionary if parsed.get("crown") is Dictionary else {}
+
+	var fac_id: String = String(meta.get("faction_id", pd.get("faction_id", "aurelia")))
+	var fac_name_zh: String = fac_id
+	if fac_id == CampaignCrown.REALM_ID:
+		fac_name_zh = String(crown_d.get("realm_name_zh", "玩家王国"))
+	elif registry != null and not fac_id.is_empty():
+		fac_name_zh = String(registry.get_faction(fac_id).get("name_zh", fac_id))
+
+	var troops_total: int = 0
+	if meta.has("troops"):
+		troops_total = int(meta.get("troops", 0))
+	else:
+		var t_arr: Array = pd.get("troops", []) as Array if pd.get("troops") is Array else []
+		for st_var: Variant in t_arr:
+			if st_var is Dictionary:
+				troops_total += int((st_var as Dictionary).get("count", 0))
+
+	var hours: float = float(parsed.get("campaign_hours", 8.0))
+	var fallback_day: int = maxi(1, int(floor(hours / 24.0)) + 1)
+	var standing_zh: String = String(meta.get("standing_zh", ""))
+	if standing_zh.is_empty():
+		standing_zh = _derive_legacy_standing_zh(dip, crown_d, registry)
+
+	var saved_unix: int = int(meta.get("saved_at_unix", 0))
+	var saved_text: String = String(meta.get("saved_at_text", ""))
+	if saved_text.is_empty() and not source_path.is_empty():
+		var mod_t: int = int(FileAccess.get_modified_time(source_path))
+		if mod_t > 0:
+			saved_text = Time.get_datetime_string_from_unix_time(mod_t, true)
+
+	info["exists"] = true
+	info["warband_name"] = String(meta.get("warband_name", pd.get("name_zh", "自由佣兵团")))
+	info["faction_id"] = fac_id
+	info["faction_name_zh"] = fac_name_zh
+	info["color_hex"] = String(meta.get("color_hex", pd.get("color_hex", "#D4A338")))
+	info["day"] = int(meta.get("day", fallback_day))
+	info["gold"] = int(meta.get("gold", pd.get("gold", 0)))
+	info["troops"] = troops_total
+	info["party_limit"] = int(meta.get("party_limit", 0))
+	info["renown"] = int(meta.get("renown", pd.get("renown", 0)))
+	info["standing_zh"] = standing_zh
+	info["saved_at_unix"] = saved_unix
+	info["saved_at_text"] = saved_text
+	info["note_zh"] = String(meta.get("note_zh", ""))
+	return info
+
+
+static func list_formal_slots(registry: DataRegistry = null) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for slot_id: String in ALL_FORMAL_SLOT_IDS:
+		out.append(peek_slot_info(slot_id, registry))
+	return out
+
+
+static func find_most_recent_slot(registry: DataRegistry = null) -> Dictionary:
+	var best: Dictionary = {}
+	var best_primary_ts: int = -1
+	var best_mod_ts: int = -1
+	for info: Dictionary in list_formal_slots(registry):
+		if not bool(info.get("exists", false)):
+			continue
+		var slot_id: String = String(info.get("slot_id", ""))
+		var meta_ts: int = int(info.get("saved_at_unix", 0))
+		var mod_ts: int = _get_slot_modified_time(String(info.get("path", "")))
+		var primary_ts: int = meta_ts if meta_ts > 0 else mod_ts
+		var is_better: bool = false
+		if best.is_empty():
+			is_better = true
+		elif primary_ts > best_primary_ts:
+			is_better = true
+		elif primary_ts == best_primary_ts:
+			if mod_ts > best_mod_ts:
+				is_better = true
+			elif mod_ts == best_mod_ts and slot_id == AUTO_SLOT_ID:
+				is_better = true
+		if is_better:
+			best = info
+			best_primary_ts = primary_ts
+			best_mod_ts = mod_ts
+	return best
+
+
+static func delete_slot(slot_id: String) -> bool:
+	var path: String = get_slot_path(slot_id)
+	var targets: Array[String] = [
+		path,
+		get_backup_path(path),
+		get_temp_path(path),
+		get_backup_path(path) + ".tmp",
+	]
+	if slot_id == AUTO_SLOT_ID:
+		targets.append(LEGACY_SAVE_PATH)
+		targets.append(get_backup_path(LEGACY_SAVE_PATH))
+		targets.append(get_temp_path(LEGACY_SAVE_PATH))
+	var removed_any: bool = false
+	for p: String in targets:
+		var abs_p: String = ProjectSettings.globalize_path(p)
+		if FileAccess.file_exists(abs_p):
+			if DirAccess.remove_absolute(abs_p) == OK:
+				removed_any = true
+	return removed_any
 
 
 static func serialize_world(world: CampaignWorld) -> Dictionary:
@@ -77,6 +315,25 @@ static func serialize_world(world: CampaignWorld) -> Dictionary:
 	}
 
 
+static func save_world_to_slot(world: CampaignWorld, slot_id: String, note_zh: String = "") -> Dictionary:
+	## Writes campaign JSON atomically into one of the named save slots with rich Bannerlord metadata.
+	world.last_save_error = ""
+	var path: String = get_slot_path(slot_id)
+	if world.player == null:
+		world.last_save_error = "战团状态未初始化"
+		return {"ok": false, "error": world.last_save_error, "path": path, "backup_path": get_backup_path(path), "slot_id": slot_id}
+
+	var payload: Dictionary = serialize_world(world)
+	payload["save_meta"] = _build_save_meta(world, slot_id, note_zh)
+	var write_res: Dictionary = write_json_atomic(path, payload)
+	write_res["slot_id"] = slot_id
+	if not bool(write_res.get("ok", false)):
+		world.last_save_error = String(write_res.get("error", "写入失败"))
+		return write_res
+	world._log_event("战役进度已保存至「%s」。" % get_slot_title_zh(slot_id), "info")
+	return write_res
+
+
 static func save_world_to_file(world: CampaignWorld, path: String = DEFAULT_SAVE_PATH) -> Dictionary:
 	## Writes campaign JSON atomically via a verified .tmp file and rotates the previous save to .bak.
 	world.last_save_error = ""
@@ -85,6 +342,7 @@ static func save_world_to_file(world: CampaignWorld, path: String = DEFAULT_SAVE
 		return {"ok": false, "error": world.last_save_error, "path": path, "backup_path": get_backup_path(path)}
 
 	var payload: Dictionary = serialize_world(world)
+	payload["save_meta"] = _build_save_meta(world, _infer_slot_id_from_path(path), "")
 	var write_res: Dictionary = write_json_atomic(path, payload)
 	if not bool(write_res.get("ok", false)):
 		world.last_save_error = String(write_res.get("error", "写入失败"))

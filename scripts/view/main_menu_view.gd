@@ -29,7 +29,9 @@ var _tutorial_card: PanelContainer
 var _chk_new_campaign_tutorial: CheckBox
 var _chk_new_campaign_intro: CheckBox
 var _btn_continue: Button
+var _btn_load_save: Button
 var _btn_continue_tutorial: Button
+var _save_load_modal: CampaignSaveLoadModal
 var _lbl_feedback: Label
 var _launching: bool = false
 
@@ -57,7 +59,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var kev: InputEventKey = event as InputEventKey
 		if kev.pressed and not kev.echo and kev.keycode == KEY_ESCAPE:
-			if _overwrite_confirm_card != null and _overwrite_confirm_card.visible:
+			if _save_load_modal != null and _save_load_modal.visible:
+				_save_load_modal.close_modal()
+			elif _overwrite_confirm_card != null and _overwrite_confirm_card.visible:
 				_overwrite_confirm_card.visible = false
 				_new_campaign_card.visible = true
 				_sync_modal_dim()
@@ -74,26 +78,51 @@ func _unhandled_input(event: InputEvent) -> void:
 func _peek_continue_summary(mem_formal: bool, can_cont: bool) -> String:
 	if not can_cont:
 		return "暂无正式战役存档"
+	var latest: Dictionary = CampaignSaveStore.find_most_recent_slot(_registry)
+	if not latest.is_empty():
+		return "%s · 第 %d 天 · %d 金" % [
+			String(latest.get("warband_name", "自由佣兵团")),
+			int(latest.get("day", 1)),
+			int(latest.get("gold", 0)),
+		]
 	if mem_formal:
 		var cw: CampaignWorld = GameSession.active_campaign as CampaignWorld
 		if cw != null and cw.player != null:
 			return "%s · 第 %d 天 · %d 金" % [cw.player.name_zh, cw.get_current_day(), cw.player.gold]
-	var save_path: String = CampaignWorld.DEFAULT_SAVE_PATH
-	if not FileAccess.file_exists(save_path):
-		save_path = CampaignSaveStore.get_backup_path(save_path)
-	if FileAccess.file_exists(save_path):
-		var rf: FileAccess = FileAccess.open(save_path, FileAccess.READ)
-		if rf != null:
-			var parsed: Variant = JSON.parse_string(rf.get_as_text())
-			if parsed is Dictionary:
-				var d: Dictionary = parsed as Dictionary
-				var pd: Dictionary = d.get("player", {}) as Dictionary
-				var cname: String = String(pd.get("name_zh", "自由佣兵团"))
-				var hours: float = float(d.get("campaign_hours", 8.0))
-				var day: int = maxi(1, int(floor(hours / 24.0)) + 1)
-				var gold: int = int(pd.get("gold", 0))
-				return "%s · 第 %d 天 · %d 金" % [cname, day, gold]
 	return "继续上次保存的六国佣兵征程"
+
+
+func _refresh_save_nav_buttons() -> void:
+	var mem_formal: bool = (GameSession.active_campaign is CampaignWorld) and not (GameSession.active_campaign as CampaignWorld).is_tutorial_campaign
+	var has_any_disk: bool = CampaignSaveStore.has_any_formal_save()
+	var can_cont: bool = has_any_disk or mem_formal
+	var save_sub: String = _peek_continue_summary(mem_formal, can_cont)
+	if _btn_continue != null:
+		_btn_continue.disabled = not can_cont
+		if _btn_continue.has_meta("nav_subtitle"):
+			(_btn_continue.get_meta("nav_subtitle") as Label).text = save_sub
+		if not can_cont and _btn_continue.has_meta("nav_title"):
+			(_btn_continue.get_meta("nav_title") as Label).add_theme_color_override("font_color", Color(0.50, 0.45, 0.38, 0.75))
+			(_btn_continue.get_meta("nav_subtitle") as Label).add_theme_color_override("font_color", Color(0.44, 0.40, 0.34, 0.65))
+		elif _btn_continue.has_meta("nav_title"):
+			(_btn_continue.get_meta("nav_title") as Label).add_theme_color_override("font_color", UITheme.GOLD.lightened(0.10))
+			(_btn_continue.get_meta("nav_subtitle") as Label).add_theme_color_override("font_color", UITheme.TEXT_DIM)
+
+	var existing_count: int = 0
+	for slot: Dictionary in CampaignSaveStore.list_formal_slots(_registry):
+		if bool(slot.get("exists", false)):
+			existing_count += 1
+	if _btn_load_save != null:
+		_btn_load_save.disabled = (existing_count == 0)
+		var load_sub: String = ("管理全部 6 个存档槽（已有 %d 份）" % existing_count) if existing_count > 0 else "暂无可读取存档"
+		if _btn_load_save.has_meta("nav_subtitle"):
+			(_btn_load_save.get_meta("nav_subtitle") as Label).text = load_sub
+		if existing_count == 0 and _btn_load_save.has_meta("nav_title"):
+			(_btn_load_save.get_meta("nav_title") as Label).add_theme_color_override("font_color", Color(0.50, 0.45, 0.38, 0.75))
+			(_btn_load_save.get_meta("nav_subtitle") as Label).add_theme_color_override("font_color", Color(0.44, 0.40, 0.34, 0.65))
+		elif _btn_load_save.has_meta("nav_title"):
+			(_btn_load_save.get_meta("nav_title") as Label).add_theme_color_override("font_color", UITheme.TEXT_MAIN)
+			(_btn_load_save.get_meta("nav_subtitle") as Label).add_theme_color_override("font_color", UITheme.TEXT_DIM)
 
 
 func _build_menu_ui() -> void:
@@ -220,19 +249,15 @@ func _build_menu_ui() -> void:
 	vb.add_child(top_gap)
 
 	# Bannerlord Vertical Navigation Stack
-	var mem_formal: bool = (GameSession.active_campaign is CampaignWorld) and not (GameSession.active_campaign as CampaignWorld).is_tutorial_campaign
-	var can_cont: bool = CampaignWorld.has_save_file(CampaignWorld.DEFAULT_SAVE_PATH) or mem_formal
-	var save_sub: String = _peek_continue_summary(mem_formal, can_cont)
-
-	_btn_continue = UITheme.make_menu_nav_button("继续征程", save_sub, Vector2(320.0, 54.0))
-	_btn_continue.disabled = not can_cont
-	if not can_cont and _btn_continue.has_meta("nav_title"):
-		(_btn_continue.get_meta("nav_title") as Label).add_theme_color_override("font_color", Color(0.50, 0.45, 0.38, 0.75))
-		(_btn_continue.get_meta("nav_subtitle") as Label).add_theme_color_override("font_color", Color(0.44, 0.40, 0.34, 0.65))
-	elif _btn_continue.has_meta("nav_title"):
-		(_btn_continue.get_meta("nav_title") as Label).add_theme_color_override("font_color", UITheme.GOLD.lightened(0.10))
+	_btn_continue = UITheme.make_menu_nav_button("继续征程", "暂无正式战役存档", Vector2(320.0, 54.0))
 	_btn_continue.pressed.connect(_on_continue_campaign)
 	vb.add_child(_btn_continue)
+
+	_btn_load_save = UITheme.make_menu_nav_button("读取存档", "暂无可读取存档", Vector2(320.0, 50.0))
+	_btn_load_save.pressed.connect(_open_load_save_modal)
+	vb.add_child(_btn_load_save)
+
+	_refresh_save_nav_buttons()
 
 	var btn_new: Button = UITheme.make_menu_nav_button("开始新战役", "六国佣兵沙盘 · 自由建团", Vector2(320.0, 52.0))
 	if btn_new.has_meta("nav_title"):
@@ -295,6 +320,14 @@ func _build_menu_ui() -> void:
 
 	# 3. Beginner Tutorial Selection Card (hidden initially)
 	_build_tutorial_card(center)
+
+	# 4. 6-Slot Save Archive Modal (hidden initially)
+	_save_load_modal = CampaignSaveLoadModal.new()
+	_save_load_modal.name = "MainMenuSaveLoadModal"
+	_save_load_modal.closed.connect(_on_save_load_modal_closed)
+	_save_load_modal.load_slot_requested.connect(_on_load_slot_from_menu)
+	_save_load_modal.delete_slot_requested.connect(_on_delete_slot_from_menu)
+	root.add_child(_save_load_modal)
 
 
 func _build_new_campaign_card(parent: Control) -> void:
@@ -554,6 +587,8 @@ func _build_tutorial_card(parent: Control) -> void:
 func _open_new_campaign_panel() -> void:
 	_menu_card.visible = false
 	_tutorial_card.visible = false
+	if _save_load_modal != null and _save_load_modal.visible:
+		_save_load_modal.visible = false
 	if _overwrite_confirm_card != null:
 		_overwrite_confirm_card.visible = false
 	if _lbl_new_campaign_feedback != null:
@@ -565,12 +600,58 @@ func _open_new_campaign_panel() -> void:
 func _open_tutorial_panel() -> void:
 	_menu_card.visible = false
 	_new_campaign_card.visible = false
+	if _save_load_modal != null and _save_load_modal.visible:
+		_save_load_modal.visible = false
 	if _overwrite_confirm_card != null:
 		_overwrite_confirm_card.visible = false
 	if _btn_continue_tutorial != null:
 		_btn_continue_tutorial.visible = CampaignWorld.has_save_file(CampaignWorld.TUTORIAL_SAVE_PATH)
 	_tutorial_card.visible = true
 	_sync_modal_dim()
+
+
+func _open_load_save_modal() -> void:
+	if _save_load_modal == null:
+		return
+	_menu_card.visible = false
+	_new_campaign_card.visible = false
+	_tutorial_card.visible = false
+	if _overwrite_confirm_card != null:
+		_overwrite_confirm_card.visible = false
+	_sync_modal_dim()
+	_save_load_modal.open_modal(CampaignSaveLoadModal.MODE_LOAD_ONLY, _registry)
+
+
+func _on_save_load_modal_closed() -> void:
+	_menu_card.visible = true
+	_sync_modal_dim()
+	_refresh_save_nav_buttons()
+
+
+func _on_load_slot_from_menu(slot_id: String) -> void:
+	if _launching:
+		return
+	var slot_path: String = CampaignSaveStore.get_slot_path(slot_id)
+	var cw: CampaignWorld = CampaignWorld.new()
+	if cw.load_from_file(slot_path, _registry):
+		_launching = true
+		GameSession.tutorial.stop_tutorial(false)
+		GameSession.start_campaign_mode(cw)
+		get_tree().change_scene_to_file(CAMPAIGN_SCENE_PATH)
+		return
+	if _save_load_modal != null:
+		_save_load_modal.refresh_slots("⚠ %s 读取失败或存档已损坏。" % CampaignSaveStore.get_slot_title_zh(slot_id), true)
+
+
+func _on_delete_slot_from_menu(slot_id: String) -> void:
+	var title_zh: String = CampaignSaveStore.get_slot_title_zh(slot_id)
+	if CampaignSaveStore.delete_slot(slot_id):
+		if _save_load_modal != null:
+			_save_load_modal.refresh_slots("已删除 %s。" % title_zh)
+	else:
+		if _save_load_modal != null:
+			_save_load_modal.refresh_slots("未能删除 %s（存档可能已不存在）。" % title_zh, true)
+	_refresh_save_nav_buttons()
 
 
 func _on_launch_full_tutorial() -> void:
@@ -717,12 +798,21 @@ func _on_continue_campaign() -> void:
 	if _launching:
 		return
 	GameSession.tutorial.stop_tutorial(false)
-	var has_disk_save: bool = CampaignWorld.has_save_file(CampaignWorld.DEFAULT_SAVE_PATH)
-	if has_disk_save:
+	var latest: Dictionary = CampaignSaveStore.find_most_recent_slot(_registry)
+	var has_disk_save: bool = not latest.is_empty() or CampaignSaveStore.has_any_formal_save()
+	if not latest.is_empty():
+		var latest_path: String = String(latest.get("path", CampaignWorld.DEFAULT_SAVE_PATH))
 		var cw: CampaignWorld = CampaignWorld.new()
-		if cw.load_from_file(CampaignWorld.DEFAULT_SAVE_PATH, _registry):
+		if cw.load_from_file(latest_path, _registry):
 			_launching = true
 			GameSession.start_campaign_mode(cw)
+			get_tree().change_scene_to_file(CAMPAIGN_SCENE_PATH)
+			return
+	if CampaignWorld.has_save_file(CampaignWorld.DEFAULT_SAVE_PATH):
+		var cw_def: CampaignWorld = CampaignWorld.new()
+		if cw_def.load_from_file(CampaignWorld.DEFAULT_SAVE_PATH, _registry):
+			_launching = true
+			GameSession.start_campaign_mode(cw_def)
 			get_tree().change_scene_to_file(CAMPAIGN_SCENE_PATH)
 			return
 	if GameSession.active_campaign is CampaignWorld and not (GameSession.active_campaign as CampaignWorld).is_tutorial_campaign:

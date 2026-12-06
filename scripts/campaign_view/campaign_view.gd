@@ -215,6 +215,10 @@ func _setup_scene_nodes() -> void:
 	hud.character_modal_requested.connect(_open_character_modal)
 	hud.focus_player_requested.connect(_focus_on_player)
 	hud.save_requested.connect(_on_save_requested)
+	hud.save_load_modal_requested.connect(_on_save_load_modal_requested)
+	hud.save_to_slot_requested.connect(_on_save_to_slot_requested)
+	hud.load_from_slot_requested.connect(_on_load_from_slot_requested)
+	hud.delete_save_slot_requested.connect(_on_delete_save_slot_requested)
 	hud.tutorial_save_slot_confirmed.connect(_on_tutorial_save_slot_confirmed)
 	hud.tutorial_save_formal_confirmed.connect(_on_tutorial_save_formal_confirmed)
 	hud.main_menu_requested.connect(_on_main_menu_requested)
@@ -321,6 +325,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if hud.ending_modal.visible:
 			if kev.pressed and not kev.echo and kev.keycode == KEY_ESCAPE:
 				hud.ending_modal.continue_campaign()
+			return
+		if hud.save_load_modal != null and hud.save_load_modal.visible:
+			if kev.pressed and not kev.echo and kev.keycode == KEY_ESCAPE:
+				hud.save_load_modal.close_modal()
+				get_viewport().set_input_as_handled()
 			return
 		if kev.keycode == KEY_SPACE and not hud.is_any_modal_open():
 			if kev.pressed and not kev.echo:
@@ -1339,6 +1348,65 @@ func _on_save_requested() -> void:
 		hud.open_tutorial_save_confirm(CampaignWorld.has_save_file(CampaignWorld.DEFAULT_SAVE_PATH))
 		return
 	_save_campaign_manual()
+
+
+func _on_save_load_modal_requested() -> void:
+	if campaign == null:
+		return
+	if hud.battle_group_modal != null and hud.battle_group_modal.visible:
+		return
+	if campaign.is_tutorial_campaign:
+		_on_save_requested()
+		return
+	campaign.stop_player()
+	hud.save_load_modal.open_modal(CampaignSaveLoadModal.MODE_SAVE_LOAD, campaign.registry, campaign)
+	hud.sync_tutorial_overlay()
+
+
+func _on_save_to_slot_requested(slot_id: String, note_zh: String) -> void:
+	if campaign == null:
+		return
+	var was_tutorial: bool = campaign.is_tutorial_campaign
+	campaign.is_tutorial_campaign = false
+	var res: Dictionary = CampaignSaveStore.save_world_to_slot(campaign, slot_id, note_zh)
+	var title_zh: String = CampaignSaveStore.get_slot_title_zh(slot_id)
+	if bool(res.get("ok", false)):
+		hud.save_load_modal.clear_note_input()
+		hud.save_load_modal.refresh_slots("已保存至 %s！" % title_zh)
+		hud.show_callout("已保存至 %s！" % title_zh, Color(0.60, 0.95, 0.62), 2.4)
+	else:
+		campaign.is_tutorial_campaign = was_tutorial
+		var err_s: String = String(res.get("error", campaign.last_save_error))
+		if err_s.is_empty():
+			err_s = "请检查目录写入权限"
+		hud.save_load_modal.refresh_slots("⚠ 保存失败：%s" % err_s, true)
+		hud.show_callout("⚠ 存档写入失败（%s）" % err_s, Color(0.98, 0.50, 0.40), 3.0)
+	hud.refresh_hud(campaign, cam_rig.focus_xz)
+
+
+func _on_load_from_slot_requested(slot_id: String) -> void:
+	var slot_path: String = CampaignSaveStore.get_slot_path(slot_id)
+	var loaded_cw: CampaignWorld = CampaignWorld.new()
+	var reg: DataRegistry = campaign.registry if campaign != null else null
+	if not loaded_cw.load_from_file(slot_path, reg):
+		hud.save_load_modal.refresh_slots(
+			"⚠ 读取 %s 失败（存档缺失或已损坏）。" % CampaignSaveStore.get_slot_title_zh(slot_id),
+			true
+		)
+		return
+	hud.save_load_modal.close_modal()
+	GameSession.tutorial.stop_tutorial(false)
+	GameSession.start_campaign_mode(loaded_cw)
+	get_tree().change_scene_to_file("res://scenes/campaign.tscn")
+
+
+func _on_delete_save_slot_requested(slot_id: String) -> void:
+	var title_zh: String = CampaignSaveStore.get_slot_title_zh(slot_id)
+	if CampaignSaveStore.delete_slot(slot_id):
+		hud.save_load_modal.refresh_slots("已删除 %s。" % title_zh)
+		hud.show_callout("已删除 %s" % title_zh, Color(0.96, 0.78, 0.42), 2.0)
+	else:
+		hud.save_load_modal.refresh_slots("未能删除 %s（存档可能已不存在）。" % title_zh, true)
 
 
 func _on_tutorial_save_slot_confirmed() -> void:

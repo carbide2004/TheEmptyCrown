@@ -12,6 +12,10 @@ signal party_modal_requested()
 signal character_modal_requested(hero_id: String)
 signal focus_player_requested()
 signal save_requested()
+signal save_load_modal_requested()
+signal save_to_slot_requested(slot_id: String, note_zh: String)
+signal load_from_slot_requested(slot_id: String)
+signal delete_save_slot_requested(slot_id: String)
 signal tutorial_save_slot_confirmed()
 signal tutorial_save_formal_confirmed()
 signal main_menu_requested()
@@ -45,6 +49,7 @@ var ending_modal: CampaignEndingModal
 var _lbl_standing: Label
 var settlement_modal: CampaignSettlementModal
 var battle_group_modal: CampaignBattleGroupModal
+var save_load_modal: CampaignSaveLoadModal
 var tutorial_panel: TutorialGuidePanel
 
 var _root: Control
@@ -208,6 +213,8 @@ func _close_other_management_screens(keep: String) -> void:
 		settlement_modal.visible = false
 	if lord_dialogue_modal != null and lord_dialogue_modal.visible:
 		lord_dialogue_modal.visible = false
+	if save_load_modal != null and save_load_modal.visible:
+		save_load_modal.visible = false
 
 
 func _switch_management_screen(target_tab: String) -> void:
@@ -262,6 +269,7 @@ func is_any_modal_open() -> bool:
 		or (ending_modal != null and ending_modal.visible)
 		or (settlement_modal != null and settlement_modal.visible)
 		or (battle_group_modal != null and battle_group_modal.visible)
+		or (save_load_modal != null and save_load_modal.visible)
 		or (_debrief_backdrop != null and _debrief_backdrop.visible)
 		or (_save_confirm_backdrop != null and _save_confirm_backdrop.visible)
 	)
@@ -790,6 +798,19 @@ func _build_ui() -> void:
 	_root.add_child(battle_group_modal)
 
 	_build_save_confirm_modal()
+	save_load_modal = CampaignSaveLoadModal.new()
+	save_load_modal.name = "CampaignSaveLoadModal"
+	save_load_modal.closed.connect(func() -> void: modal_state_changed.emit())
+	save_load_modal.save_slot_requested.connect(func(slot_id: String, note_zh: String) -> void:
+		save_to_slot_requested.emit(slot_id, note_zh)
+	)
+	save_load_modal.load_slot_requested.connect(func(slot_id: String) -> void:
+		load_from_slot_requested.emit(slot_id)
+	)
+	save_load_modal.delete_slot_requested.connect(func(slot_id: String) -> void:
+		delete_save_slot_requested.emit(slot_id)
+	)
+	_root.add_child(save_load_modal)
 	# Keep global callout banner above all modals so save errors and notices are never occluded
 	_build_callout_banner()
 	ending_modal = CampaignEndingModal.new()
@@ -1052,9 +1073,9 @@ func _build_top_right_system_and_minimap() -> void:
 	btn_focus.pressed.connect(func() -> void: focus_player_requested.emit())
 	sys_hb.add_child(btn_focus)
 
-	var btn_save: Button = UITheme.make_icon_button("save", "保存 F5", Vector2(72.0, 26.0), 11, 13.0, UITheme.GOLD)
-	btn_save.tooltip_text = "手动保存当前战役进度 (F5)"
-	btn_save.pressed.connect(func() -> void: save_requested.emit())
+	var btn_save: Button = UITheme.make_icon_button("save", "存档 F5", Vector2(72.0, 26.0), 11, 13.0, UITheme.GOLD)
+	btn_save.tooltip_text = "打开 6 槽位存档 / 读档管理器（按 F5 快速存档）"
+	btn_save.pressed.connect(func() -> void: save_load_modal_requested.emit())
 	sys_hb.add_child(btn_save)
 
 	_btn_tutorial = UITheme.make_icon_button("tutorial", "教程", Vector2(56.0, 26.0), 11, 13.0, UITheme.GOLD)
