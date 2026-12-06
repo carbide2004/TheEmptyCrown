@@ -116,6 +116,26 @@ func _test_royal_peace() -> void:
 		_check(dip.truce_days_left(REALM, foe, world.get_current_day()) == 0
 			and dip.is_at_war(REALM, foe) and world.is_faction_hostile_to_player(foe),
 			"Attacking a truced kingdom breaks the royal truce and restores war hostility")
+	var peaceful_lord: CampaignParty = null
+	for l2: CampaignParty in world.lords:
+		if l2.faction_id == "solari" and l2.is_active_on_map():
+			peaceful_lord = l2
+			break
+	if peaceful_lord != null:
+		world.faction_relations["solari"] = 0
+		world._on_player_attacked_party(peaceful_lord)
+		_check(dip.is_at_war(REALM, "solari") and world.is_faction_hostile_to_player("solari"),
+			"Attacking a peaceful kingdom's lord as king immediately declares formal war")
+	var prehostile_lord: CampaignParty = null
+	for l3: CampaignParty in world.lords:
+		if l3.faction_id == "valgard" and l3.is_active_on_map():
+			prehostile_lord = l3
+			break
+	if prehostile_lord != null:
+		world.faction_relations["valgard"] = -50
+		world._on_player_attacked_party(prehostile_lord)
+		_check(dip.is_at_war(REALM, "valgard"),
+			"Attacking a personally hostile kingdom's lord as king still declares formal kingdom war")
 	_check(world.crown.set_war(world, "greystone", true)["ok"], "The sovereign can declare war")
 	world.campaign_hours += float(rules["min_war_days"]) * 24.0
 	dip.add_war_score("greystone", REALM, winning_score)

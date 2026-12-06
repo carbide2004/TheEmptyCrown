@@ -267,17 +267,28 @@ func _test_neutral_attack_penalty() -> void:
 	cw.order_intercept_party(g.id, true)
 	_check("Forced attack engages the neutral lord", cw.pending_encounter_bandit_id == g.id)
 	var rel0: int = cw.get_faction_relation("greystone")
+	var hostile_rel: int = int(cw.diplomacy.cfg("player_hostility").get("hostile_relation", -30))
+	var expected_rel: int = mini(rel0 - 25, hostile_rel)
 	var setup: BattleSetup = cw.prepare_encounter_battle(g.id, cw.get_initial_battle_groups_for_player())
 	cw.prepare_encounter_battle(g.id, cw.get_initial_battle_groups_for_player()) # re-prepare must not double-penalize
-	_check("Attacking a neutral costs relation once", cw.get_faction_relation("greystone") == rel0 - 25, "rel=%d" % cw.get_faction_relation("greystone"))
+	_check("Attacking a neutral immediately turns them hostile once", cw.get_faction_relation("greystone") == expected_rel and cw.is_faction_hostile_to_player("greystone"), "rel=%d" % cw.get_faction_relation("greystone"))
 	if setup != null:
 		cw.apply_battle_result(_fake_victory(setup), false)
 	_check("Free company beating a lord does not capture (vassal perk)", cw.diplomacy.captive_lords.is_empty() and g.respawn_timer_hours > 0.0)
-	# Liege protection
+	# Vassal attacking a peaceful third kingdom turns them hostile to the player without dragging the liege into war
 	cw.diplomacy.declare_war("aurelia", "frostmarch", 1, "t")
-	cw.player.renown = 80
-	cw.sign_mercenary_contract("aurelia")
+	cw.player.renown = 200
+	cw.faction_relations["aurelia"] = 45
+	cw.swear_vassal_oath("aurelia")
 	_check("Cannot target own liege's lords", not bool(cw.get_intercept_check(_first_lord(cw, "aurelia").id).get("ok", true)))
+	var third_lord: CampaignParty = _first_lord(cw, "solari")
+	if third_lord != null:
+		third_lord.pos = cw.terrain.clamp_to_passable(cw.player.pos + Vector2(1.0, 0.0))
+		cw.faction_relations["solari"] = 0
+		cw._on_player_attacked_party(third_lord)
+		_check("Vassal attacking a third kingdom turns them hostile personally without starting a liege war",
+			cw.is_faction_hostile_to_player("solari") and not cw.diplomacy.is_at_war("aurelia", "solari"),
+			"rel=%d war=%s" % [cw.get_faction_relation("solari"), str(cw.diplomacy.is_at_war("aurelia", "solari"))])
 
 
 func _test_village_raid() -> void:

@@ -614,11 +614,16 @@ func get_intercept_check(party_id: String) -> Dictionary:
 		return {"ok": true, "hostile": true}
 	if not diplomacy.player_liege.is_empty() and p.faction_id == diplomacy.player_liege:
 		return {"ok": false, "reason": "不能攻击自己效忠的王国"}
-	var pen: int = int(diplomacy.cfg("player_hostility").get("attack_neutral_relation_penalty", 25))
+	var ph: Dictionary = diplomacy.cfg("player_hostility")
+	var pen: int = int(ph.get("attack_neutral_relation_penalty", 25))
+	var hostile_rel: int = int(ph.get("hostile_relation", -30))
 	var fname: String = String(registry.get_faction(p.faction_id).get("name_zh", p.faction_id))
+	var reason_txt: String = "%s与你并无战事：强行攻击将使该国立刻视你为敌（关系 -%d，至少降至 %d）" % [fname, pen, hostile_rel]
+	if diplomacy.player_status == "king" and diplomacy.is_kingdom(p.faction_id):
+		reason_txt = "%s与你的王国并无战事：强行攻击将立即触发全面战争（关系降至敌对）" % fname
 	return {
 		"ok": true, "hostile": false, "needs_force": true, "penalty": pen,
-		"reason": "%s与你并无战事：强行攻击将使关系 -%d，并可能被视为敌人" % [fname, pen],
+		"reason": reason_txt,
 	}
 
 
@@ -5741,15 +5746,20 @@ func _add_merit(pts: int, why_zh: String) -> void:
 
 
 func _on_player_attacked_party(p: CampaignParty) -> void:
-	## Attacking a non-hostile lord/caravan costs relation; striking your own liege breaks the oath.
+	## Attacking a non-hostile lord/caravan immediately turns that faction hostile to the player;
+	## attacking as an independent king starts a formal kingdom war; striking your own liege breaks the oath.
 	if p == null or p.kind == "bandit" or p.kind == "militia" or is_tutorial_campaign:
 		return
-	if is_party_hostile_to_player(p):
-		return
 	var fid: String = p.faction_id
-	var ph: Dictionary = diplomacy.cfg("player_hostility")
-	var fname: String = String(registry.get_faction(fid).get("name_zh", fid))
 	var day: int = get_current_day()
+	var ph: Dictionary = diplomacy.cfg("player_hostility")
+	var hostile_rel: int = int(ph.get("hostile_relation", -30))
+	var fname: String = String(registry.get_faction(fid).get("name_zh", fid))
+	var king_starts_war: bool = diplomacy.player_status == "king" and diplomacy.is_kingdom(fid) \
+		and fid != diplomacy.player_liege and not diplomacy.is_at_war(diplomacy.player_liege, fid)
+	var already_hostile: bool = is_party_hostile_to_player(p)
+	if already_hostile and not king_starts_war:
+		return
 	if fid == diplomacy.player_liege:
 		var bpen: int = int(ph.get("betray_liege_relation_penalty", 40))
 		armies.disband_player(self)
@@ -5757,19 +5767,25 @@ func _on_player_attacked_party(p: CampaignParty) -> void:
 		diplomacy.set_status("free", "", day)
 		sync_player_caravan_allegiance()
 		sieges.validate_player_camp(self)
-		change_faction_relation(fid, -bpen)
+		var b_now: int = change_faction_relation(fid, -bpen)
+		if b_now > hostile_rel:
+			change_faction_relation(fid, hostile_rel - b_now)
 		quests.cancel_invalid(self, day)
-		_log_event("⚠ 你对自己效忠的%s拔剑相向！誓约破裂，关系 -%d。" % [fname, bpen], "danger")
+		_log_event("⚠ 你对自己效忠的%s拔剑相向！誓约破裂，该国已视你为敌。" % fname, "danger")
 		return
 	var pen: int = int(ph.get("attack_neutral_relation_penalty", 25))
-	var now_rel: int = change_faction_relation(fid, -pen)
-	if diplomacy.player_status == "king" and diplomacy.is_kingdom(fid) and diplomacy.truce_days_left(diplomacy.player_liege, fid, day) > 0:
-		if diplomacy.declare_war(diplomacy.player_liege, fid, day, "背弃停战协定"):
-			announce_war(diplomacy.player_liege, fid, "背弃停战协定")
+	var now_rel: int = get_faction_relation(fid)
+	if not already_hostile:
+		now_rel = change_faction_relation(fid, -pen)
+		if now_rel > hostile_rel:
+			now_rel = change_faction_relation(fid, hostile_rel - now_rel)
+	if king_starts_war:
+		var war_why: String = "背弃停战协定" if diplomacy.truce_days_left(diplomacy.player_liege, fid, day) > 0 else "不宣而战"
+		if diplomacy.declare_war(diplomacy.player_liege, fid, day, war_why):
+			announce_war(diplomacy.player_liege, fid, war_why)
 	quests.cancel_invalid(self, day)
-	_log_event("⚠ 你攻击了%s的%s，关系 -%d（当前 %d）%s。" % [
-		fname, p.name_zh, pen, now_rel, "，该国已视你为敌" if is_faction_hostile_to_player(fid) else ""
-	], "danger")
+	var tail_zh: String = "，双方已正式开战" if king_starts_war else ("，该国已视你为敌" if is_faction_hostile_to_player(fid) else "")
+	_log_event("⚠ 你攻击了%s的%s，关系降至 %d%s。" % [fname, p.name_zh, now_rel, tail_zh], "danger")
 
 
 func _defeat_party_after_player_battle(p: CampaignParty) -> void:
