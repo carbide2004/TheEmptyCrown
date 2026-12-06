@@ -469,16 +469,18 @@ static func compute_party_modifiers(party: Variant, skill_data: Dictionary = {})
 	var army_armor_mult: float = 1.0
 	var army_hp_mult: float = 1.0
 	var commander_aura_add: float = 0.0
+	var tac_perk_h: CampaignHero = tac_h if tac_h != null else leader
+	var ldr_perk_h: CampaignHero = ldr_h if ldr_h != null else leader
 	if _h_has(scout_h, "sct_75_b"):
 		army_morale_add += 6.0
-	if _h_has(leader, "tac_50_b"):
+	if _h_has(tac_perk_h, "tac_50_b"):
 		army_morale_add += 6.0
 		army_speed_mult *= 1.05
-	if _h_has(leader, "ldr_25_a"):
+	if _h_has(ldr_perk_h, "ldr_25_a"):
 		army_morale_add += 5.0
-	if _h_has(leader, "ldr_50_b"):
+	if _h_has(ldr_perk_h, "ldr_50_b"):
 		commander_aura_add += 8.0
-	if _h_has(leader, "ldr_75_b"):
+	if _h_has(ldr_perk_h, "ldr_75_b"):
 		army_morale_add += 10.0
 	if _h_has(eng_h, "eng_50_a"):
 		army_armor_mult *= 1.04

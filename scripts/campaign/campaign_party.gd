@@ -26,6 +26,7 @@ var ai_state: String = "patrol" # "patrol" | "chase" | "flee" | "hunt" | "replen
 var home_pos: Vector2 = Vector2.ZERO
 var patrol_radius: float = 22.0
 var ai_rethink_timer: float = 0.0
+var ai_scan_cooldown_hours: float = 0.0
 var encounter_cooldown: float = 0.0
 ## Transient A* waypoint path (recomputed on demand, never blocks save/load)
 var nav_path: Array[Vector2] = []
@@ -852,6 +853,110 @@ func get_map_speed(
 	terrain_feat: Dictionary = {}
 ) -> float:
 	return float(get_map_speed_breakdown(registry, terrain_mult, catalog, mods, terrain_feat)["total"])
+
+
+func get_map_speed_fast(world: CampaignWorld, terrain_mult: float = 1.0, catalog: ItemCatalog = null) -> float:
+	## Zero-allocation fast path computing the exact same speed as get_map_speed(registry, terrain_mult, catalog).
+	var reg: DataRegistry = world.registry if world != null else null
+	var total: int = 0
+	var mounted_n: int = 0
+	var wounded_n: int = 0
+	for st in troops:
+		var cnt_st: int = int(st.get("count", 0))
+		total += cnt_st
+		wounded_n += int(st.get("wounded", 0))
+		if reg != null:
+			var udef: Dictionary = reg.get_unit(String(st.get("unit_id", "")))
+			if bool(udef.get("mounted", false)):
+				mounted_n += cnt_st
+	var cav_ratio: float = float(mounted_n) / float(maxi(1, total))
+	var cav_bonus: float = cav_ratio * 2.2
+	var base_spd: float = 5.6
+
+	var foot_mount_bonus: float = 0.0
+	var herd_penalty: float = 0.0
+	var overweight_penalty: float = 0.0
+
+	if catalog != null:
+		var living_hero_count: int = 0
+		for h in heroes:
+			if h.alive:
+				living_hero_count += 1
+		var carry_bonus: float = 0.0
+		var total_animals: float = 0.0
+		var riding_speed_sum: float = 0.0
+		var riding_total: int = 0
+		var used_w: float = 0.0
+		var check_weight: bool = (kind != "caravan")
+		for iid_var in inventory:
+			var cnt: int = int(inventory[iid_var])
+			if cnt <= 0:
+				continue
+			var spec: Dictionary = catalog.get_item(String(iid_var))
+			if check_weight:
+				used_w += float(spec.get("weight", 0.0)) * float(cnt)
+			if String(spec.get("category", "")) == "mount":
+				carry_bonus += float(spec.get("carry_bonus", 0.0)) * float(cnt)
+				total_animals += float(spec.get("herd_weight", 1.0)) * float(cnt)
+				if bool(spec.get("riding_bonus", false)):
+					riding_total += cnt
+					riding_speed_sum += float(spec.get("speed_bonus", 1.0)) * float(cnt)
+
+		var foot_tr: int = maxi(0, total - mounted_n)
+		var mounted_foot: int = mini(foot_tr, riding_total)
+		var irules: Dictionary = catalog.rules
+		var min_free: float = float(irules.get("herd_min_free_animals", 6))
+		var per_foot: float = float(irules.get("herd_animals_per_footman", 2.0))
+		var per_cav: float = float(irules.get("herd_animals_per_cavalry", 3.0))
+		var herd_limit: float = maxf(min_free, float(foot_tr) * per_foot + float(mounted_n) * per_cav + float(living_hero_count) * 2.0)
+		var herd_excess: float = maxf(0.0, total_animals - herd_limit)
+		herd_penalty = clampf(
+			herd_excess * float(irules.get("herd_penalty_per_excess", 0.06)),
+			0.0,
+			float(irules.get("herd_penalty_max", 1.6))
+		)
+		var max_foot_spd: float = float(irules.get("foot_mount_max_speed_bonus", 1.35))
+		var avg_quality: float = (riding_speed_sum / float(riding_total)) if riding_total > 0 else 1.0
+		var foot_ratio: float = float(mounted_foot) / float(maxi(1, total))
+		foot_mount_bonus = clampf(foot_ratio * max_foot_spd * clampf(avg_quality, 0.85, 1.35), 0.0, max_foot_spd * 1.25)
+
+		if check_weight:
+			for fid_var in food_partial_rations:
+				var rem_r: float = maxf(0.0, float(food_partial_rations[fid_var]))
+				if rem_r <= 0.05:
+					continue
+				var fspec: Dictionary = catalog.get_item(String(fid_var))
+				var pack_r: float = maxf(1.0, float(fspec.get("rations", 14.0)))
+				used_w += float(fspec.get("weight", 0.0)) * clampf(rem_r / pack_r, 0.0, 1.0)
+			var base_c: float = float(irules.get("base_carry_weight", 85.0))
+			var per_man: float = float(irules.get("carry_per_soldier", 12.0))
+			var per_hero: float = float(irules.get("carry_per_hero", 20.0))
+			var max_w: float = maxf(1.0, base_c + float(total) * per_man + float(living_hero_count) * per_hero + carry_bonus)
+			if used_w > max_w:
+				var scale: float = float(irules.get("overweight_speed_penalty_scale", 2.4))
+				var cap_p: float = float(irules.get("overweight_speed_penalty_max", 2.6))
+				overweight_penalty = clampf((used_w / max_w - 1.0) * scale, 0.0, cap_p)
+
+	var prisoner_n: int = 0
+	for pr in prisoners:
+		prisoner_n += int(pr.get("count", 0))
+	var size_penalty: float = clampf(float(total) * (0.014 if kind == "lord" else 0.028), 0.0, 0.78 if kind == "lord" else 1.45)
+	var prisoner_penalty: float = clampf(float(prisoner_n) * 0.045, 0.0, 0.85)
+	var wounded_ratio: float = float(wounded_n) / float(maxi(1, total))
+	var wound_penalty: float = wounded_ratio * 0.75
+	var morale_bonus: float = clampf((morale - 50.0) * 0.014, -0.45, 0.85)
+
+	var pre_terrain: float = (
+		base_spd + cav_bonus + foot_mount_bonus + morale_bonus
+		- size_penalty - prisoner_penalty - wound_penalty - overweight_penalty - herd_penalty
+	)
+	if kind == "bandit":
+		pre_terrain *= 0.94
+	elif kind == "lord":
+		pre_terrain *= 1.04
+	elif kind == "caravan":
+		pre_terrain *= 0.86
+	return maxf(2.2, pre_terrain * terrain_mult)
 
 
 func get_leader_unit_id(registry: DataRegistry) -> String:

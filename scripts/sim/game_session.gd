@@ -131,9 +131,9 @@ static func consume_battle_return() -> Dictionary:
 	return payload
 
 
-static func clear_all() -> void:
-	mode = "skirmish"
-	is_tutorial_skirmish = false
+static func clear_active_campaign() -> void:
+	if mode != "skirmish":
+		mode = "skirmish"
 	active_campaign = null
 	pending_battle_setup = null
 	pending_battle_title = ""
@@ -141,6 +141,16 @@ static func clear_all() -> void:
 	pending_siege_id = ""
 	last_battle_result = null
 	last_battle_retreated = false
+	saved_camera_focus = Vector2(-30.0, 2.0)
+	saved_camera_distance = 52.0
+	saved_camera_yaw = 0.0
 	saved_camera_pitch = 0.0
 	has_saved_camera = false
+
+
+static func clear_all() -> void:
+	clear_active_campaign()
+	mode = "skirmish"
+	is_tutorial_skirmish = false
+	intro_replay = false
 	tutorial.stop_tutorial(false)

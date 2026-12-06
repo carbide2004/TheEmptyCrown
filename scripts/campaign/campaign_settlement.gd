@@ -339,6 +339,10 @@ func get_market_stock(item_id: String) -> int:
 	return maxi(0, int(market_stock.get(item_id, 0)))
 
 
+func get_market_target_stock(item_id: String, fallback: int = 8) -> int:
+	return maxi(1, int(market_target_stock.get(item_id, fallback)))
+
+
 func get_item_local_price_float(item_spec: Dictionary, catalog: ItemCatalog, stock_override: int = -1) -> float:
 	## Dynamic regional + supply/demand unit price before buy/sell spread & Trade skill.
 	var iid: String = String(item_spec.get("id", ""))

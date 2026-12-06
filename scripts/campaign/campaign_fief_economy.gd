@@ -134,7 +134,7 @@ func workshop_preview(world: CampaignWorld, town: CampaignSettlement, id: String
 	var output: Dictionary = world.item_catalog.get_item(output_id)
 	var available: int = town.get_market_stock(input_id)
 	var offered: int = town.get_market_stock(output_id)
-	var reserve: int = ceili(float(town.market_target_stock.get(input_id, 1)) * float(world.rules["fief_economy"]["workshop_reserve_ratio"]))
+	var reserve: int = ceili(float(town.get_market_target_stock(input_id, 1)) * float(world.rules["fief_economy"]["workshop_reserve_ratio"]))
 	var units: int = 0
 	var profit: int = 0
 	while units < int(spec["batch_units"]) and available - units > reserve:
@@ -204,6 +204,7 @@ func launch_caravan(world: CampaignWorld, town: CampaignSettlement) -> Dictionar
 			break
 	if retired != null:
 		world.caravans.erase(retired)
+		world.caravan_by_id.erase(retired.id)
 	var caravan: CampaignParty = world._create_caravan_from_spec({
 		"id": id,
 		"name_zh": "你的商队 %s" % id.get_slice("_", 2),
@@ -217,6 +218,7 @@ func launch_caravan(world: CampaignWorld, town: CampaignSettlement) -> Dictionar
 	caravan.owner = world.player.id
 	world.player.gold -= int(cfg["cost"])
 	world.caravans.append(caravan)
+	world.caravan_by_id[caravan.id] = caravan
 	world._log_event("%s在%s完成备货准备，即将出发。" % [caravan.name_zh, town.name_zh], "good")
 	return {"ok": true, "caravan_id": caravan.id}
 

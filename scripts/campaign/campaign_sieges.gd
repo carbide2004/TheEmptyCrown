@@ -429,7 +429,7 @@ func prepare_assault(
 		world.armies.reserve_player_slots(world, entries, supports.size())
 		entries.append_array(world.armies.build_entries(world, supports, world.get_max_battle_squads() - world.armies.regular_squads(entries), true))
 	var defense: Dictionary = _build_defenders(world, fort)
-	var setup: BattleSetup = _build_assault_setup(world, siege, fort, entries, defense, bonuses, String(attackers["commander_id"]))
+	var setup: BattleSetup = _build_assault_setup(world, siege, fort, entries, defense, bonuses, String(attackers["commander_id"]), world.get_battle_size_limit())
 	world.apply_player_battle_colors(setup)
 	world.active_battle_context = {
 		"mode": "siege",
@@ -445,7 +445,7 @@ func prepare_assault(
 
 
 func _build_assault_setup(world: CampaignWorld, siege: Dictionary, fort: CampaignSettlement, entries: Array[Dictionary],
-	defense: Dictionary, bonuses: Dictionary, commander_id: String = "") -> BattleSetup:
+	defense: Dictionary, bonuses: Dictionary, commander_id: String = "", size_limit: int = -1) -> BattleSetup:
 	var params: BattleSceneParams = BattleSceneParams.create_for_settlement(fort, world.terrain)
 	world._apply_commander_ai_takeover_to_params(params, commander_id)
 	var setup: BattleSetup = BattleSetup.create_campaign_battle(
@@ -455,7 +455,9 @@ func _build_assault_setup(world: CampaignWorld, siege: Dictionary, fort: Campaig
 	setup.team_modifiers[0] = bonuses.duplicate(true)
 	setup.team_modifiers[1] = {"army_morale_add": float((_rules(world)["assault_defender_bonus"] as Dictionary)["morale"])}
 	setup.team_display_names = {0: world.player.name_zh, 1: "%s守军" % fort.name_zh}
-	world._apply_battle_size_and_reinforcements(setup, true)
+	var eff_limit: int = size_limit if size_limit > 0 else world.get_battle_size_limit()
+	setup.battle_size_limit = eff_limit
+	world._apply_battle_size_and_reinforcements(setup, true, eff_limit)
 	var res_entries: Array[Dictionary] = defense.get("reserve_entries", []) as Array[Dictionary]
 	if not res_entries.is_empty():
 		var prepared_res: Array[Dictionary] = []
@@ -466,7 +468,7 @@ func _build_assault_setup(world: CampaignWorld, siege: Dictionary, fort: Campaig
 			rspec["is_allied_ai"] = false
 			rspec["facing"] = Vector2(0.0, 1.0)
 			prepared_res.append(rspec)
-		for wave_var: Variant in world._chunk_reinforcement_specs(prepared_res, 140):
+		for wave_var: Variant in BattleSetup.chunk_reinforcement_specs(prepared_res, 140):
 			setup.add_reinforcement_wave(1, wave_var as Array[Dictionary])
 	return setup
 
@@ -478,7 +480,7 @@ func _resolve_ai_assault(world: CampaignWorld, siege: Dictionary, fort: Campaign
 		_end_siege(world, siege, "围城部队无力攻城，已撤围。")
 		return
 	attackers[0]["is_commander"] = true
-	var setup: BattleSetup = _build_assault_setup(world, siege, fort, attackers, _build_defenders(world, fort), {})
+	var setup: BattleSetup = _build_assault_setup(world, siege, fort, attackers, _build_defenders(world, fort), {}, "", 600)
 	siege["state"] = "assaulting"
 	var result: BattleResult = CampaignAutoResolver.simulate(setup, world.registry, {}, lords[0].morale, world.rng, auto_resolve_defender_mult(world, fort))
 	finish_assault(world, String(siege["id"]), CampaignWorld._aggregate_battle_squads(result), result.winner_team == 0)

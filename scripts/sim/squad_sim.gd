@@ -11,6 +11,8 @@ enum Order {
 	ROUTING,
 }
 
+const PIKE_BRACE_MIN_REACH: float = 1.65
+
 var id: int = 0
 var team: int = 0
 var unit_id: String = ""
@@ -148,7 +150,7 @@ func setup(
 				_has_any_thrown = true
 			if int(m_def.get("ammo", 0)) > 0:
 				_has_any_ranged = true
-			if float(m_def.get("anti_cavalry_mult", 1.0)) >= 1.5:
+			if float(m_def.get("anti_cavalry_mult", 1.0)) >= PIKE_BRACE_MIN_REACH:
 				_has_any_pike = true
 			morale_sum += float(m_def.get("morale_base", 75.0)) * float(m_cnt)
 			for _k in range(m_cnt):
@@ -156,7 +158,7 @@ func setup(
 	else:
 		_has_any_thrown = int(unit_def.get("thrown_ammo", 0)) > 0 and float(unit_def.get("thrown_range", 0.0)) > 4.0
 		_has_any_ranged = int(unit_def.get("ammo", 0)) > 0
-		_has_any_pike = float(unit_def.get("anti_cavalry_mult", 1.0)) >= 1.5
+		_has_any_pike = float(unit_def.get("anti_cavalry_mult", 1.0)) >= PIKE_BRACE_MIN_REACH
 		morale_sum = float(unit_def.get("morale_base", 75.0)) * float(maxi(1, p_count))
 
 	var total_n: int = soldier_specs.size() if is_mixed else p_count
@@ -213,7 +215,7 @@ static func _mixed_rank_priority(udef: Dictionary) -> int:
 		return 3
 	if float(udef.get("shield_block_front", 0.0)) >= 0.35:
 		return 0
-	if float(udef.get("anti_cavalry_mult", 1.0)) >= 1.5:
+	if float(udef.get("anti_cavalry_mult", 1.0)) >= PIKE_BRACE_MIN_REACH:
 		return 1
 	return 2
 
@@ -829,7 +831,7 @@ func get_effective_anti_cavalry() -> float:
 		var ac: float = float(s.unit_def.get("anti_cavalry_mult", 1.0))
 		active_n += 1
 		total_sum += ac
-		if ac >= 1.5:
+		if ac >= PIKE_BRACE_MIN_REACH:
 			pike_n += 1
 			pike_sum += ac
 	if active_n <= 0:
@@ -903,6 +905,10 @@ func get_effective_thrown_range() -> float:
 	return best_r if best_r > 0.0 else float(unit_def.get("thrown_range", 18.0))
 
 
+func has_pike_weapons() -> bool:
+	return _has_any_pike or float(unit_def.get("anti_cavalry_mult", 1.0)) >= PIKE_BRACE_MIN_REACH
+
+
 func is_braced() -> bool:
 	## Stationary or slow infantry/pikemen holding formation are braced against frontal cavalry charges.
 	if order == Order.ROUTING or is_mounted() or cached_alive_count <= 0:
@@ -910,10 +916,9 @@ func is_braced() -> bool:
 	var speed_limit: float = 2.1 if order == Order.HOLD else 1.45
 	if cached_avg_speed > speed_limit:
 		return false
-	var anti_cav: float = float(unit_def.get("anti_cavalry_mult", 1.0))
 	if order == Order.HOLD or formation_id == "shield_wall":
 		return true
-	if (anti_cav >= 1.5 or _has_any_pike) and (engaged_in_melee or cached_centroid.distance_to(target_pos) < 5.5):
+	if has_pike_weapons() and (engaged_in_melee or cached_centroid.distance_to(target_pos) < 5.5):
 		return true
 	return false
 

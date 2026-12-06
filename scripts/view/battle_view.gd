@@ -577,11 +577,13 @@ func _start_battle_with_params(p_params: BattleSceneParams, prepared_world: Batt
 			setup = _campaign_setup
 		elif _is_tutorial_skirmish:
 			_tutorial_setup = BattleSetup.create_tutorial_battle(registry)
+			_tutorial_setup.battle_size_limit = GameSession.get_battle_size_limit()
 			setup = _tutorial_setup
 		elif _has_custom_roster:
-			setup = BattleSetup.create_custom_battle(registry, current_params, _team0_faction, _team0_roster, _team1_faction, _team1_roster)
+			setup = BattleSetup.create_custom_battle(registry, current_params, _team0_faction, _team0_roster, _team1_faction, _team1_roster, GameSession.get_battle_size_limit())
 		else:
 			setup = BattleSetup.create_from_params(current_params)
+			setup.battle_size_limit = GameSession.get_battle_size_limit()
 		world = BattleWorld.new()
 		if not world.initialize(setup, registry, true):
 			push_error("BattleView: BattleWorld failed to initialize.")
@@ -2129,7 +2131,7 @@ func _format_squad_banner_text(sq: SquadSim, alive_n: int, c: Vector2, gy: float
 	if sq.order == SquadSim.Order.ROUTING:
 		return ("%s%s (%d) 溃散!" if sq.shattered else "%s%s (%d) 溃逃!") % [ally_tag, unit_name, alive_n]
 	var star: String = "★ " if sq.is_commander_squad else ""
-	var braced_tag: String = " [架枪]" if (sq.is_braced() and (float(sq.unit_def.get("anti_cavalry_mult", 1.0)) >= 1.8 or sq._has_any_pike)) else ""
+	var braced_tag: String = " [架枪]" if (sq.is_braced() and sq.has_pike_weapons()) else ""
 	var terrain_tag: String = ""
 	if world.siege_layout != null and world.siege_layout.is_on_rampart(c):
 		terrain_tag = " 城头"

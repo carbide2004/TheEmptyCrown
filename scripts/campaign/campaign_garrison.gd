@@ -485,25 +485,48 @@ func _refill_granary_daily(world: CampaignWorld, settlement: CampaignSettlement,
 	if deficit <= 0.05:
 		return
 	if settlement.kind == "town":
-		if world.item_catalog == null or not world.item_catalog.is_loaded():
-			return
-		var max_daily_pull: float = minf(deficit, maxf(daily_need * 2.5, 45.0))
-		var pulled: float = 0.0
-		for fid in GRANARY_FOOD_PRIORITY:
-			if pulled >= max_daily_pull - 0.05:
-				break
-			var stock: int = settlement.get_market_stock(fid)
-			if stock <= 0:
-				continue
-			var spec: Dictionary = world.item_catalog.get_item(fid)
-			var pack_rations: float = maxf(1.0, float(spec.get("rations", 14.0)))
-			var want_packs: int = mini(stock, maxi(1, int(ceil((max_daily_pull - pulled) / pack_rations))))
-			if want_packs <= 0:
-				continue
-			settlement.market_stock[fid] = stock - want_packs
-			var gained: float = float(want_packs) * pack_rations
-			pulled += gained
-			settlement.food_store = minf(settlement.food_store_max, settlement.food_store + gained)
+		if world.item_catalog != null and world.item_catalog.is_loaded():
+			var max_daily_pull: float = minf(deficit, maxf(daily_need * 2.5, 45.0))
+			var pulled: float = 0.0
+			for fid in GRANARY_FOOD_PRIORITY:
+				var room: float = max_daily_pull - pulled
+				if room <= 0.05:
+					break
+				var stock: int = settlement.get_market_stock(fid)
+				var target_stock: int = settlement.get_market_target_stock(fid, 8)
+				var keep_stock: int = maxi(2, ceili(float(target_stock) * 0.55))
+				var surplus: int = stock - keep_stock
+				if surplus <= 0:
+					continue
+				var spec: Dictionary = world.item_catalog.get_item(fid)
+				var pack_rations: float = maxf(1.0, float(spec.get("rations", 14.0)))
+				if room < pack_rations:
+					continue
+				var want_packs: int = mini(surplus, floori(room / pack_rations))
+				if want_packs <= 0:
+					continue
+				settlement.market_stock[fid] = stock - want_packs
+				var gained: float = float(want_packs) * pack_rations
+				pulled += gained
+				settlement.food_store = minf(settlement.food_store_max, settlement.food_store + gained)
+		var remaining_deficit: float = settlement.food_store_max - settlement.food_store
+		if remaining_deficit > 0.05:
+			var total_bound: int = 0
+			var unraided_bound: int = 0
+			for v in world.settlements:
+				if v.kind == "village" and v.bound_to == settlement.id:
+					total_bound += 1
+					if not world.is_settlement_raided(v):
+						unraided_bound += 1
+			var rural_supply: float = 0.0
+			if total_bound > 0:
+				if unraided_bound > 0:
+					var intact_ratio: float = float(unraided_bound) / float(total_bound)
+					rural_supply = minf(remaining_deficit, daily_need * 1.15 * intact_ratio)
+			else:
+				rural_supply = minf(remaining_deficit, daily_need * 1.10)
+			if rural_supply > 0.0:
+				settlement.food_store = minf(settlement.food_store_max, settlement.food_store + rural_supply)
 	elif settlement.kind == "castle":
 		var total_bound: int = 0
 		var unraided_bound: int = 0

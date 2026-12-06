@@ -63,8 +63,12 @@ var _next_squad_id: int = 1
 var _next_soldier_id: int = 1
 ## Real-time reinforcement wave queue copied from setup.reinforcement_waves
 var _pending_waves: Dictionary = {0: [], 1: []}
-var _initial_team_cap: Dictionary = {0: 0, 1: 0}
-var _wave_cooldown: Dictionary = {0: 0.0, 1: 0.0}
+var _initial_field_total: int = 0
+var _initial_team_counts: Dictionary = {0: 0, 1: 0}
+var _team_spawn_z_bounds: Dictionary = {0: Vector2(10.0, 58.0), 1: Vector2(-58.0, -10.0)}
+var _wave_cooldown: Dictionary = {0: 4.0, 1: 4.0}
+var _query_buf: Array[SoldierSim] = []
+var _grid_fresh_in_step: bool = false
 ## Flat cached forest zone arrays for zero-Dictionary per-soldier cover checks
 var _forest_count: int = 0
 var _forest_cx: PackedFloat32Array = PackedFloat32Array()
@@ -134,7 +138,9 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 	}
 	_team_has_commander_setup = {0: false, 1: false}
 	_pending_waves = {0: [], 1: []}
-	_wave_cooldown = {0: 0.0, 1: 0.0}
+	_wave_cooldown = {0: 4.0, 1: 4.0}
+	_query_buf.clear()
+	_grid_fresh_in_step = false
 	if setup != null and setup.reinforcement_waves is Dictionary:
 		for team_k: int in [0, 1]:
 			var raw_waves: Array = setup.reinforcement_waves.get(team_k, []) as Array
@@ -157,10 +163,12 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 	for spec in setup.squads:
 		spawn_squad(spec)
 
-	_initial_team_cap = {
+	_initial_team_counts = {
 		0: get_team_initial_count(0),
 		1: get_team_initial_count(1),
 	}
+	_initial_field_total = int(_initial_team_counts[0]) + int(_initial_team_counts[1])
+	_init_team_spawn_z_bounds()
 	_sync_forest_cache()
 
 	if siege_layout != null:
@@ -549,6 +557,7 @@ func step(dt: float) -> void:
 
 	# 3. Spatial grid rebuild
 	spatial_grid.rebuild(all_soldiers)
+	_grid_fresh_in_step = true
 
 	# 4. Periodic slot compaction so living soldiers close ranks naturally
 	_slot_recalc_timer += clamped_dt
@@ -596,6 +605,7 @@ func step(dt: float) -> void:
 
 	# 8. Check victory / defeat condition
 	_check_battle_end()
+	_grid_fresh_in_step = false
 
 
 func _sync_forest_cache() -> void:
@@ -642,14 +652,45 @@ func _sync_forest_cache() -> void:
 	_forest_max_z = max_z
 
 
+func _init_team_spawn_z_bounds() -> void:
+	for team: int in [0, 1]:
+		if village_layout != null:
+			var is_south: bool = (team == village_layout.attacker_team)
+			_team_spawn_z_bounds[team] = Vector2(10.0, 58.0) if is_south else Vector2(-58.0, -10.0)
+			continue
+		var sum_z: float = 0.0
+		var min_z: float = INF
+		var max_z: float = -INF
+		var count: int = 0
+		for sq: SquadSim in squads:
+			if sq.team != team:
+				continue
+			var sz: float = sq.target_pos.y
+			sum_z += sz
+			min_z = minf(min_z, sz)
+			max_z = maxf(max_z, sz)
+			count += 1
+		if count <= 0:
+			_team_spawn_z_bounds[team] = Vector2(10.0, 58.0) if team == 0 else Vector2(-58.0, -10.0)
+		else:
+			var avg_z: float = sum_z / float(count)
+			var z_lim: float = TerrainHeightField.HALF_SIZE - 7.0
+			if avg_z >= 0.0:
+				_team_spawn_z_bounds[team] = Vector2(clampf(minf(10.0, min_z - 6.0), -z_lim, z_lim), clampf(maxf(58.0, max_z + 6.0), -z_lim, z_lim))
+			else:
+				_team_spawn_z_bounds[team] = Vector2(clampf(minf(-58.0, min_z - 6.0), -z_lim, z_lim), clampf(maxf(-10.0, max_z + 6.0), -z_lim, z_lim))
+
+
 func _step_reinforcements() -> void:
 	var w0: Array = _pending_waves.get(0, []) as Array
 	var w1: Array = _pending_waves.get(1, []) as Array
 	if w0.is_empty() and w1.is_empty():
 		return
-	var size_limit: int = GameSession.get_battle_size_limit()
+	var size_limit: int = clampi(setup.battle_size_limit if setup != null else 600, 200, 1200)
+	var effective_cap: int = mini(size_limit, maxi(1, _initial_field_total))
+	var field_threshold: int = floori(float(effective_cap) * 0.72)
 	var total_alive_field: int = get_team_alive_count(0) + get_team_alive_count(1)
-	var field_threshold: int = floori(float(size_limit) * 0.72)
+	var is_siege_battle: bool = (siege_layout != null) or (setup != null and setup.is_siege())
 	for team: int in [0, 1]:
 		var waves: Array = _pending_waves.get(team, []) as Array
 		if waves.is_empty():
@@ -657,9 +698,14 @@ func _step_reinforcements() -> void:
 		if float(_wave_cooldown.get(team, 0.0)) > 0.0:
 			continue
 		var team_fighting: int = get_team_fighting_count(team)
-		var team_cap: int = int(_initial_team_cap.get(team, 0))
-		var team_threshold: int = maxi(20, floori(float(team_cap) * 0.65))
-		if team_fighting <= team_threshold or total_alive_field <= field_threshold:
+		var init_t: int = maxi(1, int(_initial_team_counts.get(team, 0)))
+		var team_threshold: int = maxi(12, floori(float(init_t) * 0.52))
+		var should_spawn: bool = false
+		if is_siege_battle and team == 1:
+			should_spawn = (team_fighting <= team_threshold)
+		else:
+			should_spawn = (team_fighting <= team_threshold) or (total_alive_field <= field_threshold and total_alive_field < size_limit)
+		if should_spawn:
 			var spawned_n: int = _spawn_next_reinforcement_wave(team)
 			total_alive_field += spawned_n
 
@@ -674,7 +720,9 @@ func _spawn_next_reinforcement_wave(team: int) -> int:
 	var wave_len: int = next_wave.size()
 	var spawned_count: int = 0
 	var spawned_ids: Array[int] = []
-	var inward_facing: Vector2 = Vector2(0.0, -1.0 if team == 0 else 1.0)
+	var z_bounds: Vector2 = _team_spawn_z_bounds.get(team, Vector2(10.0, 58.0) if team == 0 else Vector2(-58.0, -10.0)) as Vector2
+	var is_south_side: bool = (team == 0) if siege_layout != null else ((z_bounds.x + z_bounds.y) >= 0.0)
+	var inward_facing: Vector2 = Vector2(0.0, -1.0 if is_south_side else 1.0)
 	if village_layout != null:
 		inward_facing = Vector2.UP if team == village_layout.attacker_team else Vector2.DOWN
 
@@ -724,11 +772,13 @@ func _compute_reinforcement_spawn_pos(team: int, idx: int, wave_len: int, is_mou
 			var def_z: float = siege_layout.rear_wall_front_z + 6.5
 			return siege_layout.clamp_order_anchor(terrain.clamp_position(Vector2(sx, def_z), 7.0), is_mounted)
 
-	var edge_z: float = 61.0 if team == 0 else -61.0
+	var z_bounds: Vector2 = _team_spawn_z_bounds.get(team, Vector2(10.0, 58.0) if team == 0 else Vector2(-58.0, -10.0)) as Vector2
+	var is_south_side: bool = (z_bounds.x + z_bounds.y) >= 0.0
+	var edge_z: float = 61.0 if is_south_side else -61.0
 	if village_layout != null:
 		edge_z = 61.0 if team == village_layout.attacker_team else -61.0
 	var desired: Vector2 = Vector2(clampf(spread_x, -52.0, 52.0), edge_z)
-	var valid: Vector2 = BattleSetup._find_valid_field_spawn(terrain, desired, team)
+	var valid: Vector2 = BattleSetup.find_valid_field_spawn(terrain, desired, team, z_bounds.x, z_bounds.y)
 	if village_layout != null:
 		valid = village_layout.resolve_movement(valid, valid)
 	return valid
@@ -1630,106 +1680,6 @@ static func _apply_team_modifiers_to_unit_def(base_def: Dictionary, tmod: Dictio
 	return u
 
 
-func _step_soldier_charge_momentum(
-	s: SoldierSim,
-	sq: SquadSim,
-	dt: float,
-	base_speed: float,
-	in_water: bool,
-	forest_cover: float,
-	snow_depth: float
-) -> void:
-	if not s.mounted:
-		s.charge_momentum = 0.0
-		return
-	# Skirmishing horse archers with ammo do not build lance-charge momentum unless explicitly charging
-	var s_is_ha: bool = (s.mounted and int(s.unit_def.get("ammo", 0)) > 0) if sq.is_mixed else sq.is_horse_archer()
-	if s_is_ha and s.ammo > 0 and sq.order != SquadSim.Order.CHARGE:
-		s.charge_momentum = maxf(0.0, s.charge_momentum - dt * 1.8)
-		return
-	var fatigue_charge_mult: float = SoldierSim.get_fatigue_charge_mult(s.stamina)
-	var momentum_cap: float = fatigue_charge_mult
-	var build_rate: float = 0.62 * fatigue_charge_mult
-	if in_water:
-		momentum_cap = minf(momentum_cap, 0.60)
-		build_rate *= 0.65
-	if forest_cover >= 0.25:
-		momentum_cap = minf(momentum_cap, lerpf(1.0, 0.45, forest_cover))
-		build_rate *= lerpf(1.0, 0.48, forest_cover)
-	if snow_depth >= 0.50:
-		momentum_cap = minf(momentum_cap, lerpf(1.0, 0.72, snow_depth))
-		build_rate *= lerpf(1.0, 0.74, snow_depth)
-	if s.vel.length() / maxf(1.0, base_speed) >= 0.55 and not s.in_melee:
-		if sq.formation_id == "wedge":
-			build_rate *= 1.25
-		if sq.charge_buff_timer > 0.0 or sq.order == SquadSim.Order.CHARGE:
-			build_rate *= 1.3
-		if s.charge_momentum < momentum_cap:
-			s.charge_momentum = minf(momentum_cap, s.charge_momentum + dt * build_rate)
-		elif s.charge_momentum > momentum_cap:
-			s.charge_momentum = maxf(momentum_cap, s.charge_momentum - dt * 1.8)
-	else:
-		s.charge_momentum = maxf(0.0, s.charge_momentum - dt * 1.35)
-
-
-func _step_soldier_stamina(
-	s: SoldierSim,
-	sq: SquadSim,
-	dt: float,
-	armor_load: float,
-	slope_dir: float,
-	in_water: bool,
-	forest_cover: float,
-	snow_depth: float,
-	desert_heat: float,
-	climbing_ladder: bool,
-	vel_len: float = -1.0
-) -> void:
-	var in_snow: bool = snow_depth >= 0.50
-	var in_forest: bool = forest_cover >= 0.25
-	var in_desert: bool = desert_heat >= 0.50
-	var stam_delta: float = 0.0
-	if s.in_melee:
-		stam_delta = -2.6 * armor_load
-		if in_snow:
-			stam_delta -= 0.9 * snow_depth
-		if in_desert:
-			stam_delta -= 0.75 * armor_load * desert_heat
-		if in_water:
-			stam_delta -= 1.0
-	elif (vel_len if vel_len >= 0.0 else s.vel.length()) >= 0.45:
-		var is_charging_now: bool = (
-			sq.order == SquadSim.Order.CHARGE
-			or sq.charge_buff_timer > 0.0
-			or s.charge_momentum >= 0.45
-		)
-		stam_delta = -(4.1 if is_charging_now else 1.15) * armor_load
-		if slope_dir > 0.05:
-			stam_delta -= slope_dir * 4.5 * armor_load
-		if in_water:
-			stam_delta -= 2.4
-		if in_snow:
-			stam_delta -= (2.3 if s.mounted else 1.45) * snow_depth
-		if in_desert:
-			stam_delta -= (0.95 if s.mounted else 0.85) * armor_load * desert_heat
-		if in_forest:
-			stam_delta -= (1.65 if s.mounted else 0.35) * forest_cover
-		if climbing_ladder:
-			stam_delta -= 3.2
-	else:
-		var rec_rate: float = 5.4 if sq.order == SquadSim.Order.HOLD else 4.2
-		if s.recent_fire_timer > 0.0:
-			rec_rate *= 0.18
-		if in_water:
-			rec_rate *= 0.50
-		if in_snow:
-			rec_rate *= lerpf(1.0, 0.72, snow_depth)
-		if in_desert:
-			rec_rate *= lerpf(1.0, 0.84, desert_heat)
-		stam_delta = rec_rate
-	s.stamina = clampf(s.stamina + stam_delta * dt, 0.0, 100.0)
-
-
 func _step_morale(dt: float) -> void:
 	# Locate all living commanders per team (SIM-08: multi-commander armies take highest in-range aura)
 	var cmd_list: Dictionary = {0: [] as Array[Dictionary], 1: [] as Array[Dictionary]}
@@ -1963,12 +1913,16 @@ func _step_siege_systems(dt: float) -> void:
 
 
 func _step_siege_gate(dt: float) -> void:
-	var radius_sq: float = siege_layout.gate_attack_radius * siege_layout.gate_attack_radius
+	if not _grid_fresh_in_step:
+		spatial_grid.rebuild(all_soldiers)
+	var radius: float = siege_layout.gate_attack_radius
+	var radius_sq: float = radius * radius
 	var gate: Vector2 = siege_layout.gate_pos
 	var attackers: int = 0
-	for soldier: SoldierSim in all_soldiers:
-		if soldier.team == 0 and soldier.alive and not soldier.exited_map and not soldier.routing and not soldier.mounted \
-				and soldier.stun_timer <= 0.0 and soldier.pos.y > siege_layout.wall_front_z \
+	spatial_grid.query_into(gate, radius, _query_buf, 0)
+	for soldier: SoldierSim in _query_buf:
+		if not soldier.routing and not soldier.mounted and soldier.stun_timer <= 0.0 \
+				and soldier.pos.y > siege_layout.wall_front_z \
 				and soldier.pos.distance_squared_to(gate) < radius_sq:
 			attackers += 1
 	if attackers == 0:
@@ -1979,28 +1933,34 @@ func _step_siege_gate(dt: float) -> void:
 
 
 func _step_ladder_engine(eng: SiegeEngineSim, dt: float) -> void:
+	if not _grid_fresh_in_step:
+		spatial_grid.rebuild(all_soldiers)
 	var raise_r2: float = 5.5 * 5.5
 	var guard_r2: float = 5.0 * 5.0
-	var def_r2: float = 3.8 * 3.8
 	var top_pos: Vector2 = siege_layout.get_ladder_top_pos(eng.pos.x)
 	var att_raise: int = 0
 	var att_guard: int = 0
 	var def_top: int = 0
 
-	for s in all_soldiers:
-		if not s.alive or s.exited_map or s.routing or s.mounted or s.stun_timer > 0.0:
+	spatial_grid.query_into(eng.pos, 5.5, _query_buf, 0)
+	for s: SoldierSim in _query_buf:
+		if s.routing or s.mounted or s.stun_timer > 0.0:
 			continue
-		if s.team == 0:
-			# Only ground-level attackers outside the wall can raise or guard the base of a ladder (SIM-06)
-			if siege_layout.is_on_rampart(s.pos) or siege_layout.is_inside_courtyard(s.pos):
+		# Only ground-level attackers outside the wall can raise or guard the base of a ladder (SIM-06)
+		if siege_layout.is_on_rampart(s.pos) or siege_layout.is_inside_courtyard(s.pos):
+			continue
+		var d2_att: float = s.pos.distance_squared_to(eng.pos)
+		if d2_att <= raise_r2:
+			att_raise += 1
+		if d2_att <= guard_r2:
+			att_guard += 1
+
+	if eng.raised_progress >= 1.0:
+		spatial_grid.query_into(top_pos, 3.8, _query_buf, 1)
+		for s: SoldierSim in _query_buf:
+			if s.routing or s.mounted or s.stun_timer > 0.0:
 				continue
-			var d2_att: float = s.pos.distance_squared_to(eng.pos)
-			if d2_att <= raise_r2:
-				att_raise += 1
-			if d2_att <= guard_r2:
-				att_guard += 1
-		elif s.team == 1:
-			if s.pos.distance_squared_to(top_pos) <= def_r2 and siege_layout.is_on_rampart(s.pos):
+			if siege_layout.is_on_rampart(s.pos):
 				def_top += 1
 
 	eng.crew_count = att_raise
@@ -2044,15 +2004,19 @@ func _step_ladder_engine(eng: SiegeEngineSim, dt: float) -> void:
 func _step_siege_capture(dt: float) -> void:
 	if siege_layout == null:
 		return
+	if not _grid_fresh_in_step:
+		spatial_grid.rebuild(all_soldiers)
 	if not siege_layout.can_capture_keep():
 		_step_wall_capture(dt)
 		return
-	var r2: float = siege_layout.capture_radius * siege_layout.capture_radius
+	var cap_r: float = siege_layout.capture_radius
+	var r2: float = cap_r * cap_r
 	var flag_p: Vector2 = siege_layout.flag_pos
 	var att_n: int = 0
 	var def_n: int = 0
-	for s in all_soldiers:
-		if not s.alive or s.exited_map or s.routing:
+	spatial_grid.query_into(flag_p, cap_r + 1.0, _query_buf, -1)
+	for s: SoldierSim in _query_buf:
+		if s.routing:
 			continue
 		if s.pos.distance_squared_to(flag_p) <= r2:
 			if s.team == 0:
@@ -2075,11 +2039,13 @@ func _step_wall_capture(dt: float) -> void:
 	for i in range(siege_layout.wall_objectives.size()):
 		var objective: Dictionary = siege_layout.wall_objectives[i]
 		var center: Vector2 = objective["center"] as Vector2
-		var radius_sq: float = pow(float(objective["radius"]), 2.0)
+		var obj_r: float = float(objective["radius"])
+		var radius_sq: float = obj_r * obj_r
 		var attackers: int = 0
 		var defenders: int = 0
-		for soldier: SoldierSim in all_soldiers:
-			if not soldier.alive or soldier.exited_map or soldier.routing or not siege_layout.is_on_rampart(soldier.pos):
+		spatial_grid.query_into(center, obj_r + 1.0, _query_buf, -1)
+		for soldier: SoldierSim in _query_buf:
+			if soldier.routing or not siege_layout.is_on_rampart(soldier.pos):
 				continue
 			if soldier.pos.distance_squared_to(center) <= radius_sq:
 				if soldier.team == 0:

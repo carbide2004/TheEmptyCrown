@@ -89,7 +89,7 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
 func _ready() -> void:
-	muted = AudioServer.is_bus_mute(0)
+	muted = false
 	_rng.randomize()
 	_preload_all_streams()
 	_build_pools()
@@ -118,10 +118,55 @@ func _exit_tree() -> void:
 	_streams.clear()
 
 
+func is_muted() -> bool:
+	return muted
+
+
+func set_muted(value: bool) -> void:
+	if muted == value:
+		return
+	muted = value
+	_apply_local_mute_state()
+
+
 func toggle_mute() -> bool:
 	muted = not muted
-	AudioServer.set_bus_mute(0, muted)
+	_apply_local_mute_state()
 	return muted
+
+
+func _apply_local_mute_state() -> void:
+	if muted:
+		if _amb_player != null:
+			_amb_player.volume_db = -80.0
+			_amb_player.stream_paused = true
+		if _hooves_player != null:
+			_hooves_player.volume_db = -80.0
+			_hooves_player.stream_paused = true
+		if _melee_crowd_player != null:
+			_melee_crowd_player.volume_db = -80.0
+			_melee_crowd_player.stream_paused = true
+		if _voice_cmd_player != null:
+			_voice_cmd_player.stop()
+		_pending_voice_stream = null
+		_pending_voice_timer = 0.0
+		for p3 in _pool_3d:
+			if p3.playing:
+				p3.stop()
+		for p2 in _pool_2d:
+			if p2.playing:
+				p2.stop()
+		_hooves_level = 0.0
+		_melee_crowd_level = 0.0
+		_cached_gallopers = 0
+		_cached_melee_fighters = 0
+	else:
+		if _amb_player != null:
+			_amb_player.stream_paused = false
+		if _hooves_player != null:
+			_hooves_player.stream_paused = false
+		if _melee_crowd_player != null:
+			_melee_crowd_player.stream_paused = false
 
 
 func start_battle(biome: String, play_horn: bool = true) -> void:
@@ -136,21 +181,24 @@ func start_battle(biome: String, play_horn: bool = true) -> void:
 		var st: AudioStream = _streams.get(amb_key, null) as AudioStream
 		if st != null:
 			_amb_player.stream = st
-			_amb_player.volume_db = -17.0
+			_amb_player.volume_db = -80.0 if muted else -17.0
 			_amb_player.play()
+			_amb_player.stream_paused = muted
 
 	var hst: AudioStream = _streams.get("loop_hooves", null) as AudioStream
 	if hst != null and not _hooves_player.playing:
 		_hooves_player.stream = hst
-		_hooves_player.volume_db = -48.0
+		_hooves_player.volume_db = -80.0 if muted else -48.0
 		_hooves_player.play()
+		_hooves_player.stream_paused = muted
 	_hooves_level = 0.0
 
 	var cst: AudioStream = _streams.get("loop_melee_crowd", null) as AudioStream
 	if cst != null and not _melee_crowd_player.playing:
 		_melee_crowd_player.stream = cst
-		_melee_crowd_player.volume_db = -48.0
+		_melee_crowd_player.volume_db = -80.0 if muted else -48.0
 		_melee_crowd_player.play()
+		_melee_crowd_player.stream_paused = muted
 	_melee_crowd_level = 0.0
 
 	if play_horn:
@@ -171,6 +219,8 @@ func play_command(kind: String) -> void:
 
 
 func _queue_command_voice(category: String, base_db: float, pitch_jitter: float) -> void:
+	if muted:
+		return
 	if _voice_cmd_player == null or _voice_cmd_player.playing or _pending_voice_stream != null:
 		return
 	if not _can_trigger(category):
@@ -190,7 +240,7 @@ func play_battle_end(victory: bool) -> void:
 
 
 func consume_world_events(world: BattleWorld) -> void:
-	if world == null:
+	if world == null or muted:
 		return
 
 	# 1. Melee steel clashes, shield blocks & ranged impact foley (throttled per category)
@@ -259,6 +309,19 @@ func consume_world_events(world: BattleWorld) -> void:
 
 
 func update_continuous(world: BattleWorld, cam_dist: float, paused: bool, dt: float) -> void:
+	if muted:
+		_cached_gallopers = 0
+		_cached_melee_fighters = 0
+		_hooves_level = 0.0
+		_melee_crowd_level = 0.0
+		if _amb_player != null:
+			_amb_player.volume_db = -80.0
+		if _hooves_player != null:
+			_hooves_player.volume_db = -80.0
+		if _melee_crowd_player != null:
+			_melee_crowd_player.volume_db = -80.0
+		return
+
 	# Ambient wind softens gently when zoomed in close, swells slightly at high RTS overview
 	if _amb_player != null and _amb_player.playing:
 		var zoom_t: float = clampf((cam_dist - 15.0) / 53.0, 0.0, 1.0)
@@ -317,6 +380,8 @@ func update_continuous(world: BattleWorld, cam_dist: float, paused: bool, dt: fl
 
 
 func play_3d(category: String, world_pos: Vector3, base_db: float = -6.0, pitch_jitter: float = 0.08) -> void:
+	if muted:
+		return
 	if not _can_trigger(category):
 		return
 	var stream: AudioStream = _pick_variant_stream(category)
@@ -341,6 +406,8 @@ func play_3d(category: String, world_pos: Vector3, base_db: float = -6.0, pitch_
 
 
 func play_2d(category: String, base_db: float = -8.0, pitch_jitter: float = 0.04) -> void:
+	if muted:
+		return
 	if not _can_trigger(category):
 		return
 	var stream: AudioStream = _pick_variant_stream(category)

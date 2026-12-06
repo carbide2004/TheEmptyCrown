@@ -80,6 +80,7 @@ var cached_mass: float = 1.0
 var cached_is_ranged: bool = false
 var cached_is_horse_archer: bool = false
 var cached_has_thrown: bool = false
+var cached_thrown_kind: String = ""
 var cached_thrown_range: float = 18.0
 var cached_thrown_cooldown: float = 1.85
 var cached_thrown_damage: float = 28.0
@@ -121,6 +122,7 @@ func cache_from_def(udef: Dictionary) -> void:
 	cached_radius = 0.72 if is_mnt else 0.44
 	cached_is_horse_archer = is_mnt and cached_is_ranged
 	cached_has_thrown = int(udef.get("thrown_ammo", 0)) > 0 and float(udef.get("thrown_range", 0.0)) > 4.0
+	cached_thrown_kind = String(udef.get("thrown_weapon", ""))
 	cached_thrown_range = float(udef.get("thrown_range", 18.0))
 	cached_thrown_cooldown = maxf(0.4, float(udef.get("thrown_cooldown", 1.85)))
 	cached_thrown_damage = float(udef.get("thrown_damage", 28.0))

@@ -498,6 +498,8 @@ static func _hero_state(group: String, hero: CampaignHero, party: CampaignParty,
 		for record: Dictionary in world.diplomacy.captive_lords:
 			if String(record.get("party_id", "")) == party_id or String(record.get("hero_id", "")) == id:
 				return "captured"
+		if world.garrison != null and world.garrison.is_lord_in_any_dungeon(world, party_id):
+			return "captured"
 	if hero != null and not hero.alive:
 		return "dead"
 	if group == "companion" and hero == null and party == null and world != null and world.chronicle != null:
@@ -513,6 +515,16 @@ static func _hero_state(group: String, hero: CampaignHero, party: CampaignParty,
 	if group == "lord" and not world.intel.lord_sighting(party_id).is_empty():
 		return "seen"
 	return "available" if group == "companion" else "unknown"
+
+
+static func _find_lord_dungeon(world: CampaignWorld, lord_id: String) -> CampaignSettlement:
+	if world == null or lord_id.is_empty():
+		return null
+	for site: CampaignSettlement in world.settlements:
+		for entry: Dictionary in site.dungeon_lords:
+			if String(entry.get("lord_id", "")) == lord_id:
+				return site
+	return null
 
 
 static func _hero_state_label(state: String, group: String) -> String:
@@ -783,7 +795,11 @@ func _show_live_hero(sections: Array[Dictionary], page: Dictionary, world: Campa
 		_remove_fields(sections, ["身份"])
 		_add_field(fields, key, "身份", "领主")
 	if captive:
-		_add_field(fields, key, "俘获者", "", _party_hero_key(world, world.player.id if world.player != null else ""), world)
+		var dungeon_site: CampaignSettlement = _find_lord_dungeon(world, party_id)
+		if dungeon_site != null:
+			_add_field(fields, key, "关押地牢", dungeon_site.name_zh, "settlement:" + dungeon_site.id, world)
+		else:
+			_add_field(fields, key, "俘获者", "", _party_hero_key(world, world.player.id if world.player != null else ""), world)
 	_add_field(fields, key, "当前状态", _hero_state_label(state, group))
 	if group == "lord":
 		var relation: int = world.lord_relations.get_relation(party_id)

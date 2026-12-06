@@ -810,6 +810,8 @@ func _on_start_pressed() -> void:
 	var txt: String = _input_seed.text.strip_edges()
 	if txt.is_valid_int():
 		_params.seed = maxi(1, int(txt))
+	if _opt_battle_size != null and _opt_battle_size.selected >= 0:
+		GameSession.set_battle_size_limit(_opt_battle_size.get_item_id(_opt_battle_size.selected))
 	if (_team_roster[0] as Array).is_empty():
 		_reset_team_roster(0)
 	if (_team_roster[1] as Array).is_empty():

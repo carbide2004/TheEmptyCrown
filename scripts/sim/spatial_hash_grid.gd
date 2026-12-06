@@ -38,10 +38,6 @@ func _init() -> void:
 		_cells_t1[i] = []
 
 
-static func pack_cell_key(cx: int, cz: int) -> int:
-	return (cx + 2048) * 4096 + (cz + 2048)
-
-
 func clear() -> void:
 	for idx in _used_all:
 		_cells_all[idx].clear()
@@ -154,32 +150,36 @@ func compute_separation(s: SoldierSim) -> Vector2:
 	var ogz: int = clampi(int(maxf(0.0, (sz - SEP_GRID_ORIGIN) * INV_SEP_CELL_SIZE)), 0, SEP_GRID_DIM - 1)
 	var own_idx: int = ogz * SEP_GRID_DIM + ogx
 	var own_bucket: Array = _cells_all[own_idx]
-	for o: SoldierSim in own_bucket:
-		if o.id == self_id or not o.alive:
-			continue
-		checks += 1
-		var dx: float = sx - o.pos.x
-		var dz: float = sz - o.pos.y
-		var min_d: float = r_self + o.cached_radius
-		var dist2: float = dx * dx + dz * dz
-		if dist2 < min_d * min_d:
-			var push_mag: float = 3.2 if o.team == self_team else 2.2
-			if dist2 < 0.0001:
-				var h: int = (mini(self_id, o.id) * 37 + maxi(self_id, o.id) * 17) & 255
-				var ang: float = float(h) * (TAU / 256.0)
-				var dir_sign: float = 1.0 if self_id > o.id else -1.0
-				push_x += cos(ang) * dir_sign * push_mag
-				push_z += sin(ang) * dir_sign * push_mag
-			else:
-				var dist: float = sqrt(dist2)
-				var scale: float = ((min_d - dist) / min_d) * push_mag / dist
-				push_x += dx * scale
-				push_z += dz * scale
-			pushes += 1
-			if pushes >= MAX_SEP_PUSHES:
+	var own_n: int = own_bucket.size()
+	if own_n > 1:
+		var start_i: int = posmod(self_id, own_n) if own_n > MAX_SEP_CHECKS else 0
+		for step in range(own_n):
+			var o: SoldierSim = own_bucket[(start_i + step) % own_n] as SoldierSim
+			if o.id == self_id or not o.alive:
+				continue
+			checks += 1
+			var dx: float = sx - o.pos.x
+			var dz: float = sz - o.pos.y
+			var min_d: float = r_self + o.cached_radius
+			var dist2: float = dx * dx + dz * dz
+			if dist2 < min_d * min_d:
+				var push_mag: float = 3.2 if o.team == self_team else 2.2
+				if dist2 < 0.0001:
+					var h: int = (mini(self_id, o.id) * 37 + maxi(self_id, o.id) * 17) & 255
+					var ang: float = float(h) * (TAU / 256.0)
+					var dir_sign: float = 1.0 if self_id > o.id else -1.0
+					push_x += cos(ang) * dir_sign * push_mag
+					push_z += sin(ang) * dir_sign * push_mag
+				else:
+					var dist: float = sqrt(dist2)
+					var scale: float = ((min_d - dist) / min_d) * push_mag / dist
+					push_x += dx * scale
+					push_z += dz * scale
+				pushes += 1
+				if pushes >= MAX_SEP_PUSHES:
+					return Vector2(push_x, push_z)
+			if checks >= MAX_SEP_CHECKS:
 				return Vector2(push_x, push_z)
-		if checks >= MAX_SEP_CHECKS:
-			return Vector2(push_x, push_z)
 	if x0 == x1 and z0 == z1:
 		return Vector2(push_x, push_z)
 
@@ -190,9 +190,12 @@ func compute_separation(s: SoldierSim) -> Vector2:
 			if cidx == own_idx:
 				continue
 			var bucket: Array = _cells_all[cidx]
-			if bucket.is_empty():
+			var b_n: int = bucket.size()
+			if b_n == 0:
 				continue
-			for o: SoldierSim in bucket:
+			var start_b: int = posmod(self_id, b_n) if b_n > MAX_SEP_CHECKS else 0
+			for b_step in range(b_n):
+				var o: SoldierSim = bucket[(start_b + b_step) % b_n] as SoldierSim
 				if o.id == self_id or not o.alive:
 					continue
 				checks += 1

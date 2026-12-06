@@ -34,6 +34,8 @@ var caravan_templates: Array = []
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var world_seed: int = 420619
 var is_tutorial_campaign: bool = false
+var battle_size_limit: int = 600
+var _battle_size_overridden: bool = false
 
 # World clock (Warband style: starts Day 1, 08:00)
 var campaign_hours: float = 8.0
@@ -51,8 +53,11 @@ var player: CampaignParty = null
 var settlements: Array[CampaignSettlement] = []
 var settlement_by_id: Dictionary = {} # id -> CampaignSettlement
 var bandits: Array[CampaignParty] = []
+var bandit_by_id: Dictionary = {} # id -> CampaignParty
 var lords: Array[CampaignParty] = []
+var lord_by_id: Dictionary = {} # id -> CampaignParty
 var caravans: Array[CampaignParty] = []
+var caravan_by_id: Dictionary = {} # id -> CampaignParty
 var overworld_battles: Array[OverworldBattle] = []
 var faction_relations: Dictionary = {} # faction_id -> int
 var _next_bandit_seq: int = 1
@@ -137,6 +142,8 @@ func load_static_data(p_registry: DataRegistry = null) -> bool:
 	campaign_data = parsed as Dictionary
 	encyclopedia_rules = DataRegistry._load_json_dict("res://data/encyclopedia.json").get("rules", {}) as Dictionary
 	rules = campaign_data.get("rules", {}) as Dictionary
+	if not _battle_size_overridden:
+		battle_size_limit = clampi(int(rules.get("default_battle_size", 600)), 200, 1200)
 	bandit_templates = campaign_data.get("bandit_templates", []) as Array
 	caravan_templates = campaign_data.get("caravan_templates", []) as Array
 
@@ -303,9 +310,11 @@ func start_new_campaign(
 
 	# Populate roaming bandit parties, six-kingdom Lord armies, and cross-town Caravans
 	bandits.clear()
+	bandit_by_id.clear()
 	_replenish_bandits(true)
 	_spawn_kingdom_lords()
 	_spawn_kingdom_caravans()
+	rebuild_party_indexes()
 	conquest.initialize_owners(self)
 	diplomacy.compute_borders(settlements)
 	quests.refresh_offers(self, get_current_day(), true)
@@ -323,6 +332,23 @@ func start_tutorial_campaign(p_registry: DataRegistry = null) -> bool:
 	_spawn_tutorial_bandit_near_player()
 	_log_event("新手演练启动！跟随右上角指引熟悉沙盘行军、进城补给与 3D 战场指挥。", "gold")
 	return true
+
+
+func promote_tutorial_to_formal() -> Dictionary:
+	var prev: Dictionary = {
+		"is_tutorial_campaign": is_tutorial_campaign,
+		"diplomacy_enabled": diplomacy.enabled if diplomacy != null else true,
+	}
+	is_tutorial_campaign = false
+	if diplomacy != null:
+		diplomacy.enabled = true
+	return prev
+
+
+func rollback_tutorial_promotion(prev_state: Dictionary) -> void:
+	is_tutorial_campaign = bool(prev_state.get("is_tutorial_campaign", false))
+	if diplomacy != null:
+		diplomacy.enabled = bool(prev_state.get("diplomacy_enabled", true))
 
 
 func _spawn_tutorial_bandit_near_player(existing_party: CampaignParty = null) -> CampaignParty:
@@ -405,6 +431,7 @@ func _spawn_tutorial_bandit_near_player(existing_party: CampaignParty = null) ->
 	tb.encounter_cooldown = 0.0
 	if tb.get_total_troops() > 0:
 		bandits.insert(0, tb)
+		bandit_by_id[tb.id] = tb
 		return tb
 	return null
 
@@ -450,231 +477,58 @@ func get_max_battle_squads() -> int:
 	return clampi(base_max + int(mods.get("max_battle_squads_bonus", 0)), 1, 8)
 
 
+func set_battle_size_limit(limit: int) -> void:
+	battle_size_limit = clampi(limit, 200, 1200)
+	_battle_size_overridden = true
+
+
 func get_battle_size_limit() -> int:
-	var sess_lim: int = GameSession.get_battle_size_limit()
-	if sess_lim > 0:
-		return clampi(sess_lim, 200, 1200)
+	if battle_size_limit > 0:
+		return clampi(battle_size_limit, 200, 1200)
 	return clampi(int(rules.get("default_battle_size", 600)), 200, 1200)
 
 
-func _apply_battle_size_and_reinforcements(setup: BattleSetup, is_siege: bool = false) -> void:
+func _apply_battle_size_and_reinforcements(setup: BattleSetup, is_siege: bool = false, size_limit_override: int = -1) -> void:
 	if setup == null or setup.squads.is_empty():
 		return
-	var t0_total: int = 0
-	var t1_total: int = 0
-	for spec: Dictionary in setup.squads:
-		var team: int = int(spec.get("team", 0))
-		var cnt: int = maxi(0, int(spec.get("count", 0)))
-		if team == 0:
-			t0_total += cnt
-		elif team == 1:
-			t1_total += cnt
-	var limit: int = get_battle_size_limit()
-	if t0_total + t1_total <= limit:
-		return
-
+	var limit: int = clampi(size_limit_override, 200, 1200) if size_limit_override > 0 else get_battle_size_limit()
 	var tac_shift: float = 0.0
 	if player != null and not is_siege:
 		var mods: Dictionary = get_player_modifiers()
 		var skills_d: Dictionary = mods.get("skills", {}) as Dictionary
 		var tac_lv: int = int(skills_d.get("tactics", 0))
 		tac_shift = clampf(float(tac_lv) * 0.0008, 0.0, 0.08)
-
-	var t0_cap: int = 0
-	var t1_cap: int = 0
-	if t0_total > 0 and t1_total > 0:
-		var t0_ratio: float = clampf(float(t0_total) / float(t0_total + t1_total) + tac_shift, 0.25, 0.75)
-		t0_cap = clampi(roundi(float(limit) * t0_ratio), 1, t0_total)
-		t1_cap = clampi(limit - t0_cap, 1, t1_total)
-		if t0_cap + t1_cap < limit:
-			t0_cap = mini(t0_total, limit - t1_cap)
-	else:
-		t0_cap = mini(t0_total, limit)
-		t1_cap = mini(t1_total, limit)
-
-	var team_caps: Dictionary = {0: t0_cap, 1: t1_cap}
-	var new_squads: Array[Dictionary] = []
-	for team: int in [0, 1]:
-		var team_specs: Array[Dictionary] = []
-		for spec: Dictionary in setup.squads:
-			if int(spec.get("team", 0)) == team:
-				team_specs.append(spec)
-		if team_specs.is_empty():
-			continue
-		var cap: int = int(team_caps[team])
-		var team_sum: int = t0_total if team == 0 else t1_total
-		if team_sum <= cap:
-			for sp: Dictionary in team_specs:
-				new_squads.append(sp)
-			continue
-
-		var kept_by_idx: Dictionary = {}
-		var overflow_specs: Array[Dictionary] = []
-		var remaining: int = cap
-
-		for i: int in range(team_specs.size()):
-			var sp: Dictionary = team_specs[i]
-			var is_h: bool = bool(sp.get("is_hero", false)) or not String(sp.get("hero_id", "")).is_empty()
-			if is_h:
-				var cnt: int = maxi(1, int(sp.get("count", 1)))
-				kept_by_idx[i] = sp.duplicate(true)
-				remaining = maxi(0, remaining - cnt)
-
-		for i: int in range(team_specs.size()):
-			if kept_by_idx.has(i):
-				continue
-			var sp: Dictionary = team_specs[i]
-			if not bool(sp.get("is_commander", false)):
-				continue
-			var cnt: int = maxi(0, int(sp.get("count", 0)))
-			if cnt <= 0:
-				continue
-			var take: int = mini(cnt, maxi(1, remaining))
-			if take >= cnt:
-				kept_by_idx[i] = sp.duplicate(true)
-				remaining = maxi(0, remaining - cnt)
-			else:
-				var split_res: Dictionary = _split_squad_spec(sp, take)
-				kept_by_idx[i] = split_res["head"] as Dictionary
-				overflow_specs.append(split_res["tail"] as Dictionary)
-				remaining = maxi(0, remaining - take)
-
-		for i: int in range(team_specs.size()):
-			if kept_by_idx.has(i):
-				continue
-			var sp: Dictionary = team_specs[i]
-			var cnt: int = maxi(0, int(sp.get("count", 0)))
-			if cnt <= 0:
-				continue
-			if remaining <= 0:
-				var ov_full: Dictionary = sp.duplicate(true)
-				ov_full["is_commander"] = false
-				overflow_specs.append(ov_full)
-			elif cnt <= remaining:
-				kept_by_idx[i] = sp.duplicate(true)
-				remaining -= cnt
-			else:
-				var split_res: Dictionary = _split_squad_spec(sp, remaining)
-				kept_by_idx[i] = split_res["head"] as Dictionary
-				overflow_specs.append(split_res["tail"] as Dictionary)
-				remaining = 0
-
-		for i: int in range(team_specs.size()):
-			if kept_by_idx.has(i):
-				new_squads.append(kept_by_idx[i] as Dictionary)
-
-		if not overflow_specs.is_empty():
-			for wave_var: Variant in _chunk_reinforcement_specs(overflow_specs, 140):
-				setup.add_reinforcement_wave(team, wave_var as Array[Dictionary])
-
-	setup.squads = new_squads
+	setup.battle_size_limit = limit
+	BattleSetup.apply_battle_size_waves(setup, limit, tac_shift, 140)
 
 
-static func _split_squad_spec(spec: Dictionary, take_count: int) -> Dictionary:
-	var total: int = maxi(0, int(spec.get("count", 0)))
-	var take: int = clampi(take_count, 0, total)
-	var head: Dictionary = spec.duplicate(true)
-	var tail: Dictionary = spec.duplicate(true)
-	tail["is_commander"] = false
-	var raw_comp: Variant = spec.get("composition", [])
-	if raw_comp is Array and (raw_comp as Array).size() >= 2:
-		var comp: Array = raw_comp as Array
-		var comp_total: int = 0
-		for mc_v: Variant in comp:
-			if mc_v is Dictionary:
-				comp_total += maxi(0, int((mc_v as Dictionary).get("count", 0)))
-		var eff_take: int = clampi(take, 0, comp_total)
-		var scale: float = float(eff_take) / float(maxi(1, comp_total))
-		var running: int = 0
-		var assigned_head: int = 0
-		var head_comp: Array[Dictionary] = []
-		var tail_comp: Array[Dictionary] = []
-		for mc_v: Variant in comp:
-			if not (mc_v is Dictionary):
-				continue
-			var mc: Dictionary = mc_v as Dictionary
-			var m_uid: String = String(mc.get("unit_id", ""))
-			var m_cnt: int = maxi(0, int(mc.get("count", 0)))
-			if m_uid.is_empty() or m_cnt <= 0:
-				continue
-			running += m_cnt
-			var quota: int = clampi(roundi(float(running) * scale), assigned_head, eff_take)
-			var take_m: int = clampi(quota - assigned_head, 0, m_cnt)
-			var left_after: int = comp_total - running
-			if assigned_head + take_m + left_after < eff_take:
-				take_m = mini(m_cnt, eff_take - assigned_head - left_after)
-			assigned_head += take_m
-			var over_m: int = m_cnt - take_m
-			if take_m > 0:
-				head_comp.append({"unit_id": m_uid, "count": take_m})
-			if over_m > 0:
-				tail_comp.append({"unit_id": m_uid, "count": over_m})
-		_apply_composition_to_spec(head, head_comp)
-		_apply_composition_to_spec(tail, tail_comp)
-	else:
-		head["count"] = take
-		tail["count"] = maxi(0, total - take)
-	return {"head": head, "tail": tail}
+func get_nearby_battle_participants(target_party: CampaignParty) -> Dictionary:
+	if target_party == null:
+		return {"ok": false, "reason_zh": "找不到目标部队。"}
+	return lord_relations._nearby_check(self, target_party.id)
 
 
-static func _apply_composition_to_spec(spec: Dictionary, comp: Array[Dictionary]) -> void:
-	var total: int = 0
-	var dom_uid: String = String(spec.get("unit_id", ""))
-	var dom_cnt: int = -1
-	for mc: Dictionary in comp:
-		var m_cnt: int = int(mc.get("count", 0))
-		total += m_cnt
-		if m_cnt > dom_cnt:
-			dom_cnt = m_cnt
-			dom_uid = String(mc.get("unit_id", dom_uid))
-	spec["count"] = total
-	spec["unit_id"] = dom_uid
-	if comp.size() >= 2:
-		spec["composition"] = comp
-	else:
-		spec.erase("composition")
+func get_settlement_display_name(settlement_id: String) -> String:
+	return CampaignQuests._settlement_name(self, settlement_id)
 
 
-func _chunk_reinforcement_specs(specs: Array[Dictionary], max_per_wave: int = 140) -> Array:
-	var wave_cap: int = maxi(20, max_per_wave)
-	var waves: Array = []
-	var cur_wave: Array[Dictionary] = []
-	var cur_count: int = 0
-	for raw_sp: Dictionary in specs:
-		var pending: Dictionary = raw_sp.duplicate(true)
-		pending["is_commander"] = false
-		while int(pending.get("count", 0)) > 0:
-			var p_cnt: int = int(pending.get("count", 0))
-			var room: int = wave_cap - cur_count
-			if p_cnt <= room:
-				cur_wave.append(pending)
-				cur_count += p_cnt
-				break
-			elif cur_count > 0 and p_cnt <= wave_cap:
-				waves.append(cur_wave)
-				cur_wave = []
-				cur_count = 0
-				cur_wave.append(pending)
-				cur_count = p_cnt
-				break
-			else:
-				if room <= 0:
-					waves.append(cur_wave)
-					cur_wave = []
-					cur_count = 0
-					room = wave_cap
-				var split_res: Dictionary = _split_squad_spec(pending, room)
-				var head_sp: Dictionary = split_res["head"] as Dictionary
-				if int(head_sp.get("count", 0)) > 0:
-					cur_wave.append(head_sp)
-					cur_count += int(head_sp.get("count", 0))
-				waves.append(cur_wave)
-				cur_wave = []
-				cur_count = 0
-				pending = split_res["tail"] as Dictionary
-	if not cur_wave.is_empty():
-		waves.append(cur_wave)
-	return waves
+func dismiss_player_troops(unit_id: String, count: int) -> int:
+	if player == null or unit_id.is_empty() or count <= 0:
+		return 0
+	var max_removable: int = maxi(0, player.get_total_troops() - 1)
+	var req: int = mini(count, max_removable)
+	if req <= 0:
+		return 0
+	var removed: int = player.remove_troops(unit_id, req, false)
+	if removed <= 0:
+		return 0
+	if not player.battle_groups_pref.is_empty() and registry != null:
+		player.battle_groups_pref = player.validate_battle_groups(player.battle_groups_pref, registry, get_max_battle_squads())
+	if sieges != null:
+		sieges.validate_player_camp(self)
+	var u_name: String = String(registry.get_unit(unit_id).get("name_zh", unit_id)) if registry != null else unit_id
+	_log_event("已遣散 %s ×%d。" % [u_name, removed], "info")
+	return removed
 
 
 func get_max_deployed_heroes() -> int:
@@ -1331,12 +1185,19 @@ func _step_lords(dh: float) -> void:
 	var war_str_cache: Dictionary = {}
 	var player_vision: float = get_player_vision_radius()
 
+	var dungeon_lord_set: Dictionary = {}
+	for s_d in settlements:
+		for dl_entry in s_d.dungeon_lords:
+			var dl_id: String = String(dl_entry.get("lord_id", ""))
+			if not dl_id.is_empty():
+				dungeon_lord_set[dl_id] = true
+
 	for l in lords:
 		intel.observe_lord(self, l, player_vision)
 		if l.ai_state == "exile":
 			continue
 		if l.respawn_timer_hours > 0.0:
-			if diplomacy.is_lord_captive(l.id) or garrison.is_lord_in_any_dungeon(self, l.id):
+			if diplomacy.is_lord_captive(l.id) or dungeon_lord_set.has(l.id):
 				continue # held for ransom in player camp or a settlement dungeon
 			l.respawn_timer_hours = maxf(0.0, l.respawn_timer_hours - dh)
 			if l.respawn_timer_hours <= 0.0:
@@ -1370,127 +1231,182 @@ func _step_lords(dh: float) -> void:
 				l.nav_repath_timer = 0.0
 				continue
 		else:
-			# Hunt nearby bandits (respecting home-realm guard for Crownlands Halberdiers!)
-			var l_str: float = -1.0
-			var best_b: CampaignParty = null
-			var best_score: float = INF
-			for b in bandits:
-				if b.id == "tutorial_bandits" or not b.is_active_on_map() or _is_protected_npc_party(b):
-					continue
-				if b.encounter_cooldown > 0.0:
-					continue
-				if l.restrict_to_home_realm and b.pos.distance_to(l.home_pos) > l.patrol_radius + 8.0:
-					continue
-				var d2_b: float = l.pos.distance_squared_to(b.pos)
-				if d2_b > vision_r2:
-					continue
-				var d_b: float = sqrt(d2_b)
-				if b.faction_id != l.faction_id and not b.is_in_overworld_battle() and l.target_party_id != b.id and d_b > vision_r * 0.70:
-					continue
-				if l_str < 0.0:
-					l_str = l.get_combat_strength(registry, hero_rules)
-				var b_str: float = 0.0
-				if bandit_str_cache.has(b.id):
-					b_str = float(bandit_str_cache[b.id])
+			l.ai_scan_cooldown_hours = maxf(0.0, l.ai_scan_cooldown_hours - dh)
+			var keep_tracked_hunt: bool = false
+			if l.ai_scan_cooldown_hours > 0.0 and l.ai_state == "hunt" and not l.target_party_id.is_empty():
+				if l.encounter_cooldown > 0.0:
+					l.ai_scan_cooldown_hours = 0.0
+				elif l.target_party_id == "player":
+					if not player_safe and player.encounter_cooldown <= 0.0 and lord_relations.approach_id != l.id \
+						and is_party_hostile_to_player(l) and l.pos.distance_squared_to(player.pos) <= vision_r2 * 1.32:
+						l.target_pos = player.pos
+						keep_tracked_hunt = true
+						if _is_directly_reachable(l.pos, player.pos, enc_r):
+							stop_player()
+							waiting_in_camp = false
+							pending_encounter_bandit_id = l.id
+							sieges.note_lord_attack(self, l)
+							_log_event("⚠ %s 向我军发起攻击！" % l.name_zh, "danger")
+							return
+					else:
+						l.ai_scan_cooldown_hours = 0.0
 				else:
-					b_str = b.get_combat_strength(registry, hero_rules)
-					bandit_str_cache[b.id] = b_str
-				if l_str < b_str * 0.85:
-					continue
-				# Prefer bandits inside own realm or currently raiding a caravan
-				var score: float = d_b
-				if b.faction_id == l.faction_id:
-					score *= 0.78
-				if b.is_in_overworld_battle():
-					var ob_chk: OverworldBattle = get_overworld_battle(b.active_battle_id)
-					if ob_chk != null and ob_chk.side_a_ids.size() <= 1:
-						score *= 0.72
+					var cur_t: CampaignParty = get_ai_party(l.target_party_id)
+					var valid_t: bool = cur_t != null and cur_t.is_active_on_map() and cur_t.encounter_cooldown <= 0.0 \
+						and l.pos.distance_squared_to(cur_t.pos) <= vision_r2 * 1.32
+					if valid_t and cur_t.kind != "bandit":
+						valid_t = diplomacy.is_at_war(l.faction_id, cur_t.faction_id)
+					if valid_t and l.restrict_to_home_realm and cur_t.kind == "bandit" and cur_t.pos.distance_to(l.home_pos) > l.patrol_radius + 8.0:
+						valid_t = false
+					if valid_t:
+						l.target_pos = cur_t.pos
+						keep_tracked_hunt = true
+						if _is_directly_reachable(l.pos, cur_t.pos, enc_r):
+							if cur_t.is_in_overworld_battle():
+								var existing_ob: OverworldBattle = get_overworld_battle(cur_t.active_battle_id)
+								if existing_ob != null:
+									var tgt_side: String = _overworld_side_of(existing_ob, cur_t.id)
+									if not tgt_side.is_empty():
+										_join_party_to_overworld_battle(existing_ob, l, "b" if tgt_side == "a" else "a")
+							else:
+								var ob_new: OverworldBattle = start_overworld_battle(l, cur_t)
+								if ob_new != null and cur_t.kind != "bandit" and diplomacy.is_at_war(l.faction_id, cur_t.faction_id):
+									_on_war_battle_started(l, cur_t, ob_new)
+							continue
 					else:
+						l.ai_scan_cooldown_hours = 0.0
+
+			if l.ai_scan_cooldown_hours <= 0.0:
+				l.ai_scan_cooldown_hours = 0.25
+				# Hunt nearby bandits (respecting home-realm guard for Crownlands Halberdiers!)
+				var l_str: float = -1.0
+				var best_b: CampaignParty = null
+				var best_score: float = INF
+				for b in bandits:
+					if b.id == "tutorial_bandits" or not b.is_active_on_map() or _is_protected_npc_party(b):
 						continue
-				if score < best_score:
-					best_score = score
-					best_b = b
-
-			# Kingdom war: enemy lords & caravans compete with bandits for the lord's attention
-			if l.encounter_cooldown <= 0.0 and diplomacy.is_kingdom(l.faction_id) and diplomacy.count_wars(l.faction_id) > 0:
-				if l_str < 0.0:
-					l_str = l.get_combat_strength(registry, hero_rules)
-				for other_list in [lords, caravans]:
-					for o in (other_list as Array[CampaignParty]):
-						if o == l or not o.is_active_on_map() or o.encounter_cooldown > 0.0:
-							continue
-						if not diplomacy.is_at_war(l.faction_id, o.faction_id):
-							continue
-						var d2_o: float = l.pos.distance_squared_to(o.pos)
-						if d2_o > vision_r2:
-							continue
-						var o_str: float = 0.0
-						if war_str_cache.has(o.id):
-							o_str = float(war_str_cache[o.id])
-						else:
-							o_str = o.get_combat_strength(registry, hero_rules)
-							war_str_cache[o.id] = o_str
-						if o.is_in_overworld_battle():
-							var ob_o: OverworldBattle = get_overworld_battle(o.active_battle_id)
-							var o_side: String = _overworld_side_of(ob_o, o.id)
-							if ob_o == null or o_side.is_empty():
-								continue
-							# Never side with bandits just to hit a rival lord who is clearing them
-							if bool(_side_attitude(ob_o.side_b_ids if o_side == "a" else ob_o.side_a_ids)["bandit"]):
-								continue
-						elif l_str < o_str * (0.8 if o.kind == "lord" else 0.6):
-							continue
-						var score_o: float = sqrt(d2_o) * (0.62 if o.kind == "caravan" else 0.7)
-						if score_o < best_score:
-							best_score = score_o
-							best_b = o
-				# A hostile player warband is fair game too
-				if not player_safe and player.encounter_cooldown <= 0.0 and lord_relations.approach_id != l.id and is_party_hostile_to_player(l):
-					var d2_p: float = l.pos.distance_squared_to(player.pos)
-					if d2_p <= vision_r2:
-						if player_str < 0.0:
-							player_str = maxf(10.0, player.get_combat_strength(registry, hero_rules))
-						if l_str >= player_str * 1.05 and sqrt(d2_p) * 0.66 < best_score:
-							best_b = null
-							best_score = sqrt(d2_p) * 0.66
-							_set_lord_navigation_intent(l, "hunt", "", "player")
-							l.target_pos = player.pos
-							if _is_directly_reachable(l.pos, player.pos, enc_r):
-								stop_player()
-								waiting_in_camp = false
-								pending_encounter_bandit_id = l.id
-								sieges.note_lord_attack(self, l)
-								_log_event("⚠ %s 向我军发起攻击！" % l.name_zh, "danger")
-								return
-
-			if l.target_party_id == "player" and best_b == null and best_score < INF:
-				pass # keep chasing the player (target_pos already set above)
-			elif best_b != null and l.encounter_cooldown <= 0.0:
-				_set_lord_navigation_intent(l, "hunt", "", best_b.id)
-				l.target_pos = best_b.pos
-				if _is_directly_reachable(l.pos, best_b.pos, enc_r):
-					if best_b.is_in_overworld_battle():
-						var existing_ob: OverworldBattle = get_overworld_battle(best_b.active_battle_id)
-						if existing_ob != null:
-							var tgt_side: String = _overworld_side_of(existing_ob, best_b.id)
-							if not tgt_side.is_empty():
-								_join_party_to_overworld_battle(existing_ob, l, "b" if tgt_side == "a" else "a")
+					if b.encounter_cooldown > 0.0:
+						continue
+					if l.restrict_to_home_realm and b.pos.distance_to(l.home_pos) > l.patrol_radius + 8.0:
+						continue
+					var d2_b: float = l.pos.distance_squared_to(b.pos)
+					if d2_b > vision_r2:
+						continue
+					var d_b: float = sqrt(d2_b)
+					if b.faction_id != l.faction_id and not b.is_in_overworld_battle() and l.target_party_id != b.id and d_b > vision_r * 0.70:
+						continue
+					if l_str < 0.0:
+						l_str = l.get_combat_strength(registry, hero_rules)
+					var b_str: float = 0.0
+					if bandit_str_cache.has(b.id):
+						b_str = float(bandit_str_cache[b.id])
 					else:
-						var ob_new: OverworldBattle = start_overworld_battle(l, best_b)
-						if ob_new != null and best_b.kind != "bandit" and diplomacy.is_at_war(l.faction_id, best_b.faction_id):
-							_on_war_battle_started(l, best_b, ob_new)
-					continue
-			else:
-				var changed: bool = _set_lord_navigation_intent(l, "patrol")
+						b_str = b.get_combat_strength(registry, hero_rules)
+						bandit_str_cache[b.id] = b_str
+					if l_str < b_str * 0.85:
+						continue
+					# Prefer bandits inside own realm or currently raiding a caravan
+					var score: float = d_b
+					if b.faction_id == l.faction_id:
+						score *= 0.78
+					if b.is_in_overworld_battle():
+						var ob_chk: OverworldBattle = get_overworld_battle(b.active_battle_id)
+						if ob_chk != null and ob_chk.side_a_ids.size() <= 1:
+							score *= 0.72
+						else:
+							continue
+					if score < best_score:
+						best_score = score
+						best_b = b
+
+				# Kingdom war: enemy lords & caravans compete with bandits for the lord's attention
+				if l.encounter_cooldown <= 0.0 and diplomacy.is_kingdom(l.faction_id) and diplomacy.count_wars(l.faction_id) > 0:
+					if l_str < 0.0:
+						l_str = l.get_combat_strength(registry, hero_rules)
+					for other_list in [lords, caravans]:
+						for o in (other_list as Array[CampaignParty]):
+							if o == l or not o.is_active_on_map() or o.encounter_cooldown > 0.0:
+								continue
+							if not diplomacy.is_at_war(l.faction_id, o.faction_id):
+								continue
+							var d2_o: float = l.pos.distance_squared_to(o.pos)
+							if d2_o > vision_r2:
+								continue
+							var o_str: float = 0.0
+							if war_str_cache.has(o.id):
+								o_str = float(war_str_cache[o.id])
+							else:
+								o_str = o.get_combat_strength(registry, hero_rules)
+								war_str_cache[o.id] = o_str
+							if o.is_in_overworld_battle():
+								var ob_o: OverworldBattle = get_overworld_battle(o.active_battle_id)
+								var o_side: String = _overworld_side_of(ob_o, o.id)
+								if ob_o == null or o_side.is_empty():
+									continue
+								# Never side with bandits just to hit a rival lord who is clearing them
+								if bool(_side_attitude(ob_o.side_b_ids if o_side == "a" else ob_o.side_a_ids)["bandit"]):
+									continue
+							elif l_str < o_str * (0.8 if o.kind == "lord" else 0.6):
+								continue
+							var score_o: float = sqrt(d2_o) * (0.62 if o.kind == "caravan" else 0.7)
+							if score_o < best_score:
+								best_score = score_o
+								best_b = o
+					# A hostile player warband is fair game too
+					if not player_safe and player.encounter_cooldown <= 0.0 and lord_relations.approach_id != l.id and is_party_hostile_to_player(l):
+						var d2_p: float = l.pos.distance_squared_to(player.pos)
+						if d2_p <= vision_r2:
+							if player_str < 0.0:
+								player_str = maxf(10.0, player.get_combat_strength(registry, hero_rules))
+							if l_str >= player_str * 1.05 and sqrt(d2_p) * 0.66 < best_score:
+								best_b = null
+								best_score = sqrt(d2_p) * 0.66
+								_set_lord_navigation_intent(l, "hunt", "", "player")
+								l.target_pos = player.pos
+								if _is_directly_reachable(l.pos, player.pos, enc_r):
+									stop_player()
+									waiting_in_camp = false
+									pending_encounter_bandit_id = l.id
+									sieges.note_lord_attack(self, l)
+									_log_event("⚠ %s 向我军发起攻击！" % l.name_zh, "danger")
+									return
+
+				if l.target_party_id == "player" and best_b == null and best_score < INF:
+					pass # keep chasing the player (target_pos already set above)
+				elif best_b != null and l.encounter_cooldown <= 0.0:
+					_set_lord_navigation_intent(l, "hunt", "", best_b.id)
+					l.target_pos = best_b.pos
+					if _is_directly_reachable(l.pos, best_b.pos, enc_r):
+						if best_b.is_in_overworld_battle():
+							var existing_ob: OverworldBattle = get_overworld_battle(best_b.active_battle_id)
+							if existing_ob != null:
+								var tgt_side: String = _overworld_side_of(existing_ob, best_b.id)
+								if not tgt_side.is_empty():
+									_join_party_to_overworld_battle(existing_ob, l, "b" if tgt_side == "a" else "a")
+						else:
+							var ob_new: OverworldBattle = start_overworld_battle(l, best_b)
+							if ob_new != null and best_b.kind != "bandit" and diplomacy.is_at_war(l.faction_id, best_b.faction_id):
+								_on_war_battle_started(l, best_b, ob_new)
+						continue
+				else:
+					var changed: bool = _set_lord_navigation_intent(l, "patrol")
+					l.ai_rethink_timer -= dh
+					if changed or l.ai_rethink_timer <= 0.0 or l.pos.distance_to(l.target_pos) < 2.2:
+						l.ai_rethink_timer = rng.randf_range(6.0, 14.0)
+						l.target_pos = _pick_lord_patrol_target(l)
+						l.nav_path.clear()
+						l.nav_repath_timer = 0.0
+			elif not keep_tracked_hunt:
+				var changed_p: bool = _set_lord_navigation_intent(l, "patrol")
 				l.ai_rethink_timer -= dh
-				if changed or l.ai_rethink_timer <= 0.0 or l.pos.distance_to(l.target_pos) < 2.2:
+				if changed_p or l.ai_rethink_timer <= 0.0 or l.pos.distance_to(l.target_pos) < 2.2:
 					l.ai_rethink_timer = rng.randf_range(6.0, 14.0)
 					l.target_pos = _pick_lord_patrol_target(l)
 					l.nav_path.clear()
 					l.nav_repath_timer = 0.0
 
 		var l_spd_mult: float = terrain.get_move_speed_mult(l.pos.x, l.pos.y)
-		var l_spd: float = l.get_map_speed(registry, l_spd_mult)
+		var l_spd: float = l.get_map_speed_fast(self, l_spd_mult)
 		if l.ai_state == "patrol":
 			l_spd *= 0.78
 		elif l.ai_state == "hunt":
@@ -1571,61 +1487,90 @@ func _step_caravans(dh: float) -> void:
 			c.is_moving = false
 			continue
 
-		# Flee from stronger bandits spotted nearby
-		var c_str: float = -1.0
-		var threat_b: CampaignParty = null
-		var threat_d: float = vision_r
-		for b in bandits:
-			if b.id == "tutorial_bandits" or b.is_in_overworld_battle() or not b.is_active_on_map():
-				continue
-			if b.encounter_cooldown > 0.0:
-				continue
-			var d2_b: float = c.pos.distance_squared_to(b.pos)
-			if d2_b >= vision_r2:
-				continue
-			var d_b: float = sqrt(d2_b)
-			if d_b >= threat_d:
-				continue
-			if c_str < 0.0:
-				c_str = c.get_combat_strength(registry, hero_rules)
-			var b_str: float = 0.0
-			if bandit_str_cache.has(b.id):
-				b_str = float(bandit_str_cache[b.id])
-			else:
-				b_str = b.get_combat_strength(registry, hero_rules)
-				bandit_str_cache[b.id] = b_str
-			if b_str >= c_str * 0.88:
-				threat_d = d_b
-				threat_b = b
-		# Kingdom war: enemy lords hunt caravans, so they run (a hostile player warband too)
-		if diplomacy.count_wars(c.faction_id) > 0:
-			for l in lords:
-				if not l.is_active_on_map() or l.is_in_overworld_battle() or not diplomacy.is_at_war(c.faction_id, l.faction_id):
-					continue
-				var d_l: float = c.pos.distance_to(l.pos)
-				if d_l < threat_d * 0.9:
-					threat_d = d_l
-					threat_b = l
-		if (resting_settlement_id.is_empty() and pending_settlement_id.is_empty()) and is_party_hostile_to_player(c):
-			var d_pl: float = c.pos.distance_to(player.pos)
-			if d_pl < minf(threat_d, vision_r * 0.8):
-				threat_d = d_pl
-				threat_b = player
-
+		# Flee from stronger bandits spotted nearby (throttled perception scan at 0.25h)
+		c.ai_scan_cooldown_hours = maxf(0.0, c.ai_scan_cooldown_hours - dh)
 		var prev_c_state: String = c.ai_state
-		if threat_b != null:
-			c.ai_state = "flee"
-			var away: Vector2 = (c.pos - threat_b.pos).normalized() if threat_d > 0.05 else Vector2(1.0, 0.0)
-			c.target_pos = terrain.clamp_to_passable(c.pos + away * 16.0)
-		else:
-			c.ai_state = "trade"
-			c.target_pos = dest_town.pos
+		var handled_tracked_c: bool = false
+		if c.ai_scan_cooldown_hours > 0.0:
+			if c.ai_state == "flee" and not c.target_party_id.is_empty():
+				var cur_threat: CampaignParty = player if c.target_party_id == "player" else get_ai_party(c.target_party_id)
+				var threat_ok: bool = false
+				if cur_threat == player:
+					threat_ok = resting_settlement_id.is_empty() and pending_settlement_id.is_empty() \
+						and is_party_hostile_to_player(c) and c.pos.distance_squared_to(player.pos) < vision_r2
+				elif cur_threat != null:
+					threat_ok = cur_threat.is_active_on_map() and not cur_threat.is_in_overworld_battle() \
+						and cur_threat.encounter_cooldown <= 0.0 and c.pos.distance_squared_to(cur_threat.pos) < vision_r2
+				if threat_ok:
+					var td_cur: float = c.pos.distance_to(cur_threat.pos)
+					var away_cur: Vector2 = (c.pos - cur_threat.pos).normalized() if td_cur > 0.05 else Vector2(1.0, 0.0)
+					c.target_pos = terrain.clamp_to_passable(c.pos + away_cur * 16.0)
+					handled_tracked_c = true
+				else:
+					c.target_party_id = ""
+					c.ai_scan_cooldown_hours = 0.0
+			else:
+				c.ai_state = "trade"
+				c.target_pos = dest_town.pos
+				handled_tracked_c = true
+
+		if not handled_tracked_c:
+			c.ai_scan_cooldown_hours = 0.25
+			var c_str: float = -1.0
+			var threat_b: CampaignParty = null
+			var threat_d: float = vision_r
+			for b in bandits:
+				if b.id == "tutorial_bandits" or b.is_in_overworld_battle() or not b.is_active_on_map():
+					continue
+				if b.encounter_cooldown > 0.0:
+					continue
+				var d2_b: float = c.pos.distance_squared_to(b.pos)
+				if d2_b >= vision_r2:
+					continue
+				var d_b: float = sqrt(d2_b)
+				if d_b >= threat_d:
+					continue
+				if c_str < 0.0:
+					c_str = c.get_combat_strength(registry, hero_rules)
+				var b_str: float = 0.0
+				if bandit_str_cache.has(b.id):
+					b_str = float(bandit_str_cache[b.id])
+				else:
+					b_str = b.get_combat_strength(registry, hero_rules)
+					bandit_str_cache[b.id] = b_str
+				if b_str >= c_str * 0.88:
+					threat_d = d_b
+					threat_b = b
+			# Kingdom war: enemy lords hunt caravans, so they run (a hostile player warband too)
+			if diplomacy.count_wars(c.faction_id) > 0:
+				for l in lords:
+					if not l.is_active_on_map() or l.is_in_overworld_battle() or not diplomacy.is_at_war(c.faction_id, l.faction_id):
+						continue
+					var d_l: float = c.pos.distance_to(l.pos)
+					if d_l < threat_d * 0.9:
+						threat_d = d_l
+						threat_b = l
+			if (resting_settlement_id.is_empty() and pending_settlement_id.is_empty()) and is_party_hostile_to_player(c):
+				var d_pl: float = c.pos.distance_to(player.pos)
+				if d_pl < minf(threat_d, vision_r * 0.8):
+					threat_d = d_pl
+					threat_b = player
+
+			if threat_b != null:
+				c.ai_state = "flee"
+				c.target_party_id = threat_b.id
+				var away: Vector2 = (c.pos - threat_b.pos).normalized() if threat_d > 0.05 else Vector2(1.0, 0.0)
+				c.target_pos = terrain.clamp_to_passable(c.pos + away * 16.0)
+			else:
+				c.ai_state = "trade"
+				c.target_party_id = ""
+				c.target_pos = dest_town.pos
 		if c.ai_state != prev_c_state:
 			c.nav_path.clear()
 			c.nav_repath_timer = 0.0
 
 		var c_spd_mult: float = terrain.get_move_speed_mult(c.pos.x, c.pos.y)
-		var c_spd: float = c.get_map_speed(registry, c_spd_mult, item_catalog)
+		var c_spd: float = c.get_map_speed_fast(self, c_spd_mult, item_catalog)
 		if c.ai_state == "flee":
 			c_spd *= 1.08
 		var d_tgt: float = c.pos.distance_to(c.target_pos)
@@ -1846,72 +1791,121 @@ func _step_bandits(dh: float) -> void:
 
 		var prev_b_state: String = b.ai_state
 		var is_tut_bandit: bool = (b.id == "tutorial_bandits")
-		var b_str: float = b.get_combat_strength(registry, hero_rules)
+		b.ai_scan_cooldown_hours = maxf(0.0, b.ai_scan_cooldown_hours - dh)
+		var b_str: float = -1.0
 		var reacted_to_player: bool = false
 		if is_tut_bandit:
 			b.ai_state = "patrol"
+			b.target_party_id = ""
 		elif not player_safe and d_player <= vision_r and b.encounter_cooldown <= 0.0:
+			b_str = b.get_combat_strength(registry, hero_rules)
 			if b_str >= player_str * 1.06:
 				b.ai_state = "chase"
+				b.target_party_id = "player"
 				b.target_pos = player.pos
 				reacted_to_player = true
 			elif player_str >= b_str * 1.22:
 				b.ai_state = "flee"
+				b.target_party_id = "player"
 				var away: Vector2 = (b.pos - player.pos).normalized() if d_player > 0.01 else Vector2(1.0, 0.0)
 				b.target_pos = terrain.clamp_to_passable(b.pos + away * 18.0)
 				reacted_to_player = true
 			else:
-				b.ai_state = "patrol"
-		else:
+				if b.target_party_id == "player":
+					b.target_party_id = ""
+					b.ai_state = "patrol"
+		elif b.target_party_id == "player":
+			b.target_party_id = ""
 			b.ai_state = "patrol"
+			b.ai_scan_cooldown_hours = 0.0
 
-		# Secondary overworld AI awareness: flee stronger Lords, prey on vulnerable Caravans
-		if not is_tut_bandit and not reacted_to_player and b.encounter_cooldown <= 0.0:
-			var scary_lord: CampaignParty = null
-			var scary_d: float = vision_r * 0.85
-			var scary_d2: float = scary_d * scary_d
-			for l in lords:
-				if not l.is_active_on_map() or l.is_in_overworld_battle() or l.rest_timer_hours > 0.0:
-					continue
-				var dl2: float = b.pos.distance_squared_to(l.pos)
-				if dl2 >= scary_d2:
-					continue
-				var dl: float = sqrt(dl2)
-				if not lord_str_cache.has(l.id):
-					lord_str_cache[l.id] = l.get_combat_strength(registry, hero_rules)
-				if dl < scary_d and float(lord_str_cache[l.id]) >= b_str * 1.15:
-					scary_d = dl
-					scary_d2 = dl2
-					scary_lord = l
-			if scary_lord != null:
-				b.ai_state = "flee"
-				var away_l: Vector2 = (b.pos - scary_lord.pos).normalized() if scary_d > 0.05 else Vector2(1.0, 0.0)
-				b.target_pos = terrain.clamp_to_passable(b.pos + away_l * 18.0)
+		# Secondary overworld AI awareness (O(L+C) lord/caravan scan throttled to 0.25h)
+		if not is_tut_bandit and not reacted_to_player:
+			if b.encounter_cooldown > 0.0:
+				b.ai_state = "patrol"
+				b.target_party_id = ""
 			else:
-				var prey_c: CampaignParty = null
-				var prey_d: float = vision_r * 0.78
-				var prey_d2: float = prey_d * prey_d
-				for c in caravans:
-					if not c.is_active_on_map() or c.is_in_overworld_battle() or c.rest_timer_hours > 0.0:
-						continue
-					if c.encounter_cooldown > 0.0:
-						continue
-					var dc2: float = b.pos.distance_squared_to(c.pos)
-					if dc2 >= prey_d2:
-						continue
-					var dc: float = sqrt(dc2)
-					if not caravan_str_cache.has(c.id):
-						caravan_str_cache[c.id] = c.get_combat_strength(registry, hero_rules)
-					if dc < prey_d and b_str >= float(caravan_str_cache[c.id]) * 1.04:
-						prey_d = dc
-						prey_d2 = dc2
-						prey_c = c
-				if prey_c != null:
-					b.ai_state = "chase"
-					b.target_pos = prey_c.pos
-					if _is_directly_reachable(b.pos, prey_c.pos, enc_r):
-						start_overworld_battle(prey_c, b)
-						continue
+				var handled_tracked_b: bool = false
+				if b.ai_scan_cooldown_hours > 0.0:
+					if (b.ai_state == "chase" or b.ai_state == "flee") and not b.target_party_id.is_empty():
+						var cur_t: CampaignParty = get_ai_party(b.target_party_id)
+						var valid_bt: bool = cur_t != null and cur_t.is_active_on_map() and not cur_t.is_in_overworld_battle() and cur_t.rest_timer_hours <= 0.0
+						if valid_bt and b.ai_state == "chase":
+							valid_bt = cur_t.encounter_cooldown <= 0.0 and b.pos.distance_squared_to(cur_t.pos) <= vision_r * vision_r * 0.85
+							if valid_bt:
+								b.target_pos = cur_t.pos
+								handled_tracked_b = true
+								if _is_directly_reachable(b.pos, cur_t.pos, enc_r):
+									start_overworld_battle(cur_t, b)
+									continue
+						elif valid_bt and b.ai_state == "flee":
+							valid_bt = b.pos.distance_squared_to(cur_t.pos) <= vision_r * vision_r
+							if valid_bt:
+								var dl_cur: float = b.pos.distance_to(cur_t.pos)
+								var away_t: Vector2 = (b.pos - cur_t.pos).normalized() if dl_cur > 0.05 else Vector2(1.0, 0.0)
+								b.target_pos = terrain.clamp_to_passable(b.pos + away_t * 18.0)
+								handled_tracked_b = true
+						if not valid_bt:
+							b.target_party_id = ""
+							b.ai_state = "patrol"
+							b.ai_scan_cooldown_hours = 0.0
+					else:
+						handled_tracked_b = true
+
+				if not handled_tracked_b:
+					b.ai_scan_cooldown_hours = 0.25
+					if b_str < 0.0:
+						b_str = b.get_combat_strength(registry, hero_rules)
+					var scary_lord: CampaignParty = null
+					var scary_d: float = vision_r * 0.85
+					var scary_d2: float = scary_d * scary_d
+					for l in lords:
+						if not l.is_active_on_map() or l.is_in_overworld_battle() or l.rest_timer_hours > 0.0:
+							continue
+						var dl2: float = b.pos.distance_squared_to(l.pos)
+						if dl2 >= scary_d2:
+							continue
+						var dl: float = sqrt(dl2)
+						if not lord_str_cache.has(l.id):
+							lord_str_cache[l.id] = l.get_combat_strength(registry, hero_rules)
+						if dl < scary_d and float(lord_str_cache[l.id]) >= b_str * 1.15:
+							scary_d = dl
+							scary_d2 = dl2
+							scary_lord = l
+					if scary_lord != null:
+						b.ai_state = "flee"
+						b.target_party_id = scary_lord.id
+						var away_l: Vector2 = (b.pos - scary_lord.pos).normalized() if scary_d > 0.05 else Vector2(1.0, 0.0)
+						b.target_pos = terrain.clamp_to_passable(b.pos + away_l * 18.0)
+					else:
+						var prey_c: CampaignParty = null
+						var prey_d: float = vision_r * 0.78
+						var prey_d2: float = prey_d * prey_d
+						for c in caravans:
+							if not c.is_active_on_map() or c.is_in_overworld_battle() or c.rest_timer_hours > 0.0:
+								continue
+							if c.encounter_cooldown > 0.0:
+								continue
+							var dc2: float = b.pos.distance_squared_to(c.pos)
+							if dc2 >= prey_d2:
+								continue
+							var dc: float = sqrt(dc2)
+							if not caravan_str_cache.has(c.id):
+								caravan_str_cache[c.id] = c.get_combat_strength(registry, hero_rules)
+							if dc < prey_d and b_str >= float(caravan_str_cache[c.id]) * 1.04:
+								prey_d = dc
+								prey_d2 = dc2
+								prey_c = c
+						if prey_c != null:
+							b.ai_state = "chase"
+							b.target_party_id = prey_c.id
+							b.target_pos = prey_c.pos
+							if _is_directly_reachable(b.pos, prey_c.pos, enc_r):
+								start_overworld_battle(prey_c, b)
+								continue
+						else:
+							b.ai_state = "patrol"
+							b.target_party_id = ""
 
 		if b.ai_state != prev_b_state:
 			b.nav_path.clear()
@@ -1925,7 +1919,7 @@ func _step_bandits(dh: float) -> void:
 				b.nav_path.clear()
 
 		var b_spd_mult: float = terrain.get_move_speed_mult(b.pos.x, b.pos.y)
-		var b_spd: float = b.get_map_speed(registry, b_spd_mult)
+		var b_spd: float = b.get_map_speed_fast(self, b_spd_mult)
 		if is_tut_bandit:
 			b_spd *= 0.45
 		elif b.ai_state == "patrol":
@@ -2628,34 +2622,85 @@ func get_settlement_owner_name(settlement: CampaignSettlement) -> String:
 	return conquest.owner_name(self, settlement)
 
 
+func rebuild_lord_index() -> void:
+	lord_by_id.clear()
+	for l in lords:
+		if l != null and not l.id.is_empty():
+			lord_by_id[l.id] = l
+
+
+func rebuild_party_indexes() -> void:
+	bandit_by_id.clear()
+	for b in bandits:
+		if b != null and not b.id.is_empty():
+			bandit_by_id[b.id] = b
+	rebuild_lord_index()
+	caravan_by_id.clear()
+	for c in caravans:
+		if c != null and not c.id.is_empty():
+			caravan_by_id[c.id] = c
+
+
 func get_bandit(bandit_id: String) -> CampaignParty:
+	if bandit_id.is_empty():
+		return null
+	if bandit_by_id.size() != bandits.size():
+		bandit_by_id.clear()
+		for b in bandits:
+			if b != null and not b.id.is_empty():
+				bandit_by_id[b.id] = b
+	var cached: Variant = bandit_by_id.get(bandit_id, null)
+	if cached is CampaignParty and (cached as CampaignParty).id == bandit_id:
+		return cached as CampaignParty
 	for b in bandits:
 		if b.id == bandit_id:
+			bandit_by_id[b.id] = b
 			return b
 	return null
 
 
 func get_lord(lord_id: String) -> CampaignParty:
+	if lord_id.is_empty():
+		return null
+	if lord_by_id.size() != lords.size():
+		rebuild_lord_index()
+	var cached: Variant = lord_by_id.get(lord_id, null)
+	if cached is CampaignParty and (cached as CampaignParty).id == lord_id:
+		return cached as CampaignParty
 	for l in lords:
 		if l.id == lord_id:
+			rebuild_lord_index()
 			return l
 	return null
 
 
 func get_caravan(caravan_id: String) -> CampaignParty:
+	if caravan_id.is_empty():
+		return null
+	if caravan_by_id.size() != caravans.size():
+		caravan_by_id.clear()
+		for c in caravans:
+			if c != null and not c.id.is_empty():
+				caravan_by_id[c.id] = c
+	var cached: Variant = caravan_by_id.get(caravan_id, null)
+	if cached is CampaignParty and (cached as CampaignParty).id == caravan_id:
+		return cached as CampaignParty
 	for c in caravans:
 		if c.id == caravan_id:
+			caravan_by_id[c.id] = c
 			return c
 	return null
 
 
 func get_ai_party(party_id: String) -> CampaignParty:
-	var b: CampaignParty = get_bandit(party_id)
-	if b != null:
-		return b
+	if party_id.is_empty():
+		return null
 	var l: CampaignParty = get_lord(party_id)
 	if l != null:
 		return l
+	var b: CampaignParty = get_bandit(party_id)
+	if b != null:
+		return b
 	return get_caravan(party_id)
 
 
@@ -4872,10 +4917,13 @@ func _pick_passable_point_near(center: Vector2, radius: float, min_dist_from_pla
 
 func _spawn_kingdom_lords() -> void:
 	lords.clear()
+	lord_by_id.clear()
 	for spec_var in lord_templates:
 		if not (spec_var is Dictionary):
 			continue
-		lords.append(_create_lord_from_spec(spec_var as Dictionary))
+		var created_l: CampaignParty = _create_lord_from_spec(spec_var as Dictionary)
+		lords.append(created_l)
+		lord_by_id[created_l.id] = created_l
 
 
 func _create_lord_from_spec(spec: Dictionary) -> CampaignParty:
@@ -4923,11 +4971,14 @@ func _create_lord_from_spec(spec: Dictionary) -> CampaignParty:
 
 func _spawn_kingdom_caravans() -> void:
 	caravans.clear()
+	caravan_by_id.clear()
 	var start_gold: int = int(rules.get("caravan_starting_gold", 1200))
 	for spec_var in caravan_templates:
 		if not (spec_var is Dictionary):
 			continue
-		caravans.append(_create_caravan_from_spec(spec_var as Dictionary, start_gold))
+		var created_c: CampaignParty = _create_caravan_from_spec(spec_var as Dictionary, start_gold)
+		caravans.append(created_c)
+		caravan_by_id[created_c.id] = created_c
 
 
 func _create_caravan_from_spec(spec: Dictionary, start_gold: int) -> CampaignParty:
@@ -5034,7 +5085,9 @@ func _lord_trade_and_resupply(lord: CampaignParty, visit_s: CampaignSettlement) 
 			var best_rations: float = 14.0
 			for fspec in item_catalog.get_food_items():
 				var fid: String = String(fspec.get("id", ""))
-				if visit_s.get_market_stock(fid) <= 0:
+				var target_s: int = visit_s.get_market_target_stock(fid, 8)
+				var keep_floor: int = maxi(2, ceili(float(target_s) * 0.55))
+				if visit_s.get_market_stock(fid) <= keep_floor:
 					continue
 				var buy_p: int = visit_s.get_item_buy_price(fspec, item_catalog)
 				if buy_p <= lord.gold and buy_p < best_price:
@@ -5239,6 +5292,7 @@ func _replenish_bandits(initial_fill: bool) -> void:
 			var b: CampaignParty = _spawn_bandit_from_template(tmpl)
 			if b != null:
 				bandits.append(b)
+				bandit_by_id[b.id] = b
 				cur += 1
 				spawned_this_tick += 1
 				if not initial_fill and spawned_this_tick >= daily_cap:
@@ -5563,6 +5617,7 @@ func _populate_tavern_companions() -> void:
 
 
 func _remove_bandit_by_id(bandit_id: String) -> void:
+	bandit_by_id.erase(bandit_id)
 	for i in range(bandits.size() - 1, -1, -1):
 		if bandits[i].id == bandit_id:
 			bandits.remove_at(i)
@@ -6338,6 +6393,7 @@ func start_village_raid(settlement_id: String) -> Dictionary:
 	if m.get_total_troops() <= 0:
 		return {"ok": false, "reason": "村庄无人防守（数据缺失）"}
 	bandits.append(m)
+	bandit_by_id[m.id] = m
 	pending_settlement_id = ""
 	stop_player()
 	pending_encounter_bandit_id = m.id
@@ -6410,6 +6466,7 @@ func apply_village_raid_damage(s: CampaignSettlement, attacker_faction: String, 
 func _cleanup_raid_militia() -> void:
 	for i in range(bandits.size() - 1, -1, -1):
 		if bandits[i].kind == "militia" and bandits[i].id != pending_encounter_bandit_id:
+			bandit_by_id.erase(bandits[i].id)
 			bandits.remove_at(i)
 
 
@@ -6527,6 +6584,7 @@ func spawn_quest_bandits(template_id: String, near: CampaignSettlement, q: Dicti
 	b.name_zh = "【委托】%s" % b.name_zh
 	b.encounter_cooldown = 2.0
 	bandits.append(b)
+	bandit_by_id[b.id] = b
 	return b
 
 
@@ -6570,6 +6628,7 @@ func ensure_story_courier() -> CampaignParty:
 		return null
 	_seed_npc_party_supplies(b, true)
 	bandits.append(b)
+	bandit_by_id[b.id] = b
 	return b
 
 
@@ -6607,4 +6666,5 @@ func sanitize_kingdom_state() -> void:
 		intercept_target_id = ""
 	for i in range(bandits.size() - 1, -1, -1):
 		if bandits[i].kind == "militia" and bandits[i].id != pending_encounter_bandit_id:
+			bandit_by_id.erase(bandits[i].id)
 			bandits.remove_at(i)

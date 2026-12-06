@@ -293,9 +293,9 @@ func _test_lord_real_economy_and_save_roundtrip() -> void:
 func _test_battle_size_and_reinforcement_waves() -> void:
 	var cw: CampaignWorld = CampaignWorld.new()
 	cw.start_new_campaign("aurelia", "增援波次测试团", 18005)
-	var prev_limit: int = GameSession.get_battle_size_limit()
-	GameSession.set_battle_size_limit(400)
-	_check(cw.get_battle_size_limit() == 400, "CampaignWorld.get_battle_size_limit reflects GameSession preset (400)")
+	var prev_limit: int = cw.get_battle_size_limit()
+	cw.set_battle_size_limit(400)
+	_check(cw.get_battle_size_limit() == 400, "CampaignWorld.get_battle_size_limit reflects configured limit (400)")
 
 	# 1. Large field encounter exceeding battle_size_limit (400): ~301 Team 0 vs ~300 Team 1 (incl. mixed squad + hero)
 	cw.player.troops.clear()
@@ -355,7 +355,7 @@ func _test_battle_size_and_reinforcement_waves() -> void:
 			"t0=%d+%d/%d t1=%d+%d/%d max_wave=%d" % [init_t0, wave_t0, player_expected, init_t1, wave_t1, foe_expected, max_wave_sz])
 
 	# 2. Town siege with 300 garrison deploys template cap initially and queues excess into Team 1 reinforcement waves
-	GameSession.set_battle_size_limit(600)
+	cw.set_battle_size_limit(600)
 	var fort: CampaignSettlement = cw.get_kingdom_capital("frostmarch")
 	cw.diplomacy.set_status("vassal", "aurelia", cw.get_current_day())
 	cw.lords.clear()
@@ -386,4 +386,4 @@ func _test_battle_size_and_reinforcement_waves() -> void:
 			"Siege assault deploys template defender cap and routes remaining garrison into Team 1 reinforcement waves",
 			"init=%d waves=%d cap=%d" % [t1_init, t1_waves, tmpl_cap])
 
-	GameSession.set_battle_size_limit(prev_limit)
+	cw.set_battle_size_limit(prev_limit)

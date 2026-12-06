@@ -16,10 +16,6 @@ const RANGED_SHOCK_CAP: float = 28.0 # morale shock missile hits alone can build
 const RAMPART_MERLON_BLOCK_CHANCE: float = 0.55 # frontal missiles from below stopped by the stonework
 
 
-static func _soldier_def(s: SoldierSim, sq: SquadSim) -> Dictionary:
-	return s.unit_def if not s.unit_def.is_empty() else sq.unit_def
-
-
 static func _ensure_cached(s: SoldierSim, sq: SquadSim) -> void:
 	if not s.stats_cached and sq != null and not sq.unit_def.is_empty():
 		s.cache_from_def(sq.unit_def)
@@ -258,7 +254,7 @@ func resolve_melee_attack(world: Variant, attacker: SoldierSim, atk_sq: SquadSim
 		def_sq.shock_penalty = minf(42.0, def_sq.shock_penalty + 1.1)
 
 	var mid_pos: Vector2 = attacker.pos.lerp(defender.pos, 0.65)
-	var is_pike_or_lance: bool = attacker.mounted or atk_anti_cav >= 1.65
+	var is_pike_or_lance: bool = attacker.mounted or atk_anti_cav >= SquadSim.PIKE_BRACE_MIN_REACH
 	var hit_style: String = "cleave" if (atk_sq.is_hero_squad and not atk_is_ranged) else ("thrust" if is_pike_or_lance else "slash")
 	world.push_event(world.recent_melee_hits, {
 		"pos": Vector3(mid_pos.x, terrain.get_height(mid_pos.x, mid_pos.y) + (1.35 if attacker.mounted else 1.05), mid_pos.y),
@@ -400,7 +396,9 @@ func try_launch_projectile(
 	p.launch_y = shooter_y
 
 	if is_thrown:
-		var weapon_kind: String = sq.get_thrown_weapon_kind()
+		var weapon_kind: String = shooter.cached_thrown_kind
+		if weapon_kind.is_empty():
+			weapon_kind = sq.get_thrown_weapon_kind()
 		if weapon_kind != "throwing_axe" and weapon_kind != "javelin":
 			weapon_kind = "javelin"
 		p.damage = shooter.cached_thrown_damage * elev_mult

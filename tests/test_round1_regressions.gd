@@ -630,12 +630,12 @@ func _test_view09_and_view02_result_modal_and_mouse_drags() -> void:
 	bv._process(0.016)
 	var result_opened: bool = bv.hud.is_result_modal_open()
 
-	var mute_before: bool = AudioServer.is_bus_mute(0)
+	var mute_before: bool = bv.audio_view.is_muted()
 	var k_m: InputEventKey = InputEventKey.new()
 	k_m.physical_keycode = KEY_M
 	k_m.pressed = true
 	bv._unhandled_input(k_m)
-	var mute_toggled: bool = AudioServer.is_bus_mute(0) != mute_before
+	var mute_toggled: bool = (bv.audio_view.is_muted() != mute_before) and (not AudioServer.is_bus_mute(0))
 	bv._unhandled_input(k_m) # restore mute state
 
 	var k_b: InputEventKey = InputEventKey.new()
