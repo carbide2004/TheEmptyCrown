@@ -1,9 +1,9 @@
 class_name CampaignBattleGroupModal
 extends Control
-## Encounter & Pre-Battle Free Squad Grouping modal for Calardia Campaign.
-## Lets players freely organize their warband into up to MAX_BATTLE_SQUADS (6) tactical squads
-## (create, split, merge, resize, reorder, pick starting formation, designate commander, keep reserves)
-## before entering the 3D tactical battlefield or auto-resolving.
+## Mount & Blade II: Bannerlord-inspired Encounter Card & Pre-Battle Free Squad Grouping Workbench.
+## Compact mode: Symmetric Left-vs-Right Versus Encounter Card with Duel Power-Balance Bar,
+## Hero Commander Roster Strip, and crisp Action Footer.
+## Expanded mode: Full-screen 2-column tactical squad workbench (Troop Pool | Tactical Squads 1..6).
 
 signal fight_requested(bandit_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
 signal auto_resolve_requested(bandit_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
@@ -34,34 +34,43 @@ var _commander_hero_id: String = ""
 var _max_squads: int = 6
 var _max_heroes: int = 3
 
-var _lbl_title: Label
-var _lbl_ally_intel: Label
-var _lbl_enemy_intel: Label
-var _lbl_terrain_intel: Label
-var _lbl_heroes_header: Label
-var _heroes_hbox: HBoxContainer
-var _lbl_deploy_summary: Label
-var _lbl_groups_header: Label
-var _pool_vbox: VBoxContainer
-var _groups_vbox: VBoxContainer
-var _btn_retreat: Button
-var _btn_rearguard: Button
-var _btn_fight: Button
-var _btn_auto: Button
+var _backdrop: ColorRect
 var _modal_panel: PanelContainer
-var _detail_box: VBoxContainer
-var _btn_toggle_detail: Button
-var _detail_open: bool = false
+var _lbl_title: Label
+var _lbl_terrain_intel: Label
+var _our_accent_bar: ColorRect
+var _our_icon: UIIcon
+var _lbl_our_name: Label
+var _lbl_ally_intel: Label
+var _enemy_accent_bar: ColorRect
+var _enemy_icon: UIIcon
+var _lbl_enemy_name: Label
+var _lbl_enemy_intel: Label
 var _odds_ours: ColorRect
 var _odds_theirs: ColorRect
 var _lbl_odds_ours: Label
 var _lbl_odds_theirs: Label
 var _lbl_odds_verdict: Label
-var _lbl_retreat_info: Label
+var _lbl_odds_ratio: Label
+var _side_choice_panel: PanelContainer
 var _side_choice_box: HBoxContainer
 var _btn_side_a: Button
 var _btn_side_b: Button
 var _lbl_side_note: Label
+var _lbl_heroes_header: Label
+var _heroes_hbox: HBoxContainer
+var _lbl_deploy_summary: Label
+var _detail_box: VBoxContainer
+var _lbl_groups_header: Label
+var _pool_vbox: VBoxContainer
+var _groups_vbox: VBoxContainer
+var _lbl_retreat_info: Label
+var _btn_retreat: Button
+var _btn_rearguard: Button
+var _btn_toggle_detail: Button
+var _btn_auto: Button
+var _btn_fight: Button
+var _detail_open: bool = false
 var _join_blocked_reason: String = ""
 
 
@@ -118,8 +127,17 @@ func _set_detail_open(open: bool) -> void:
 		_detail_box.visible = open
 	if _btn_toggle_detail != null:
 		_btn_toggle_detail.text = "收起编组" if open else "调整编组…"
+	if _backdrop != null:
+		_backdrop.color = Color(0.03, 0.025, 0.02, 0.76) if open else Color(0.03, 0.025, 0.02, 0.64)
 	if _modal_panel != null:
-		_modal_panel.custom_minimum_size = Vector2(1240.0, 720.0) if open else Vector2(980.0, 0.0)
+		var vp: Vector2 = get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280.0, 720.0)
+		if open:
+			_modal_panel.custom_minimum_size = Vector2(
+				minf(1340.0, maxf(960.0, vp.x - 40.0)),
+				minf(780.0, maxf(580.0, vp.y - 36.0))
+			)
+		else:
+			_modal_panel.custom_minimum_size = Vector2(minf(980.0, maxf(820.0, vp.x - 48.0)), 0.0)
 		_modal_panel.reset_size()
 
 
@@ -132,11 +150,40 @@ func refresh_retreat_state() -> void:
 		_refresh_retreat_state()
 
 
+func _make_flat_card_style(bg: Color = Color(0.115, 0.098, 0.080, 0.86), border: Color = Color(0.45, 0.37, 0.27, 0.42), pad_x: float = 12.0, pad_y: float = 9.0) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(4)
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_y
+	sb.content_margin_bottom = pad_y
+	return sb
+
+
+func _make_flat_row_style(bg: Color = Color(0.155, 0.132, 0.106, 0.76), selected: bool = false, pad_x: float = 9.0, pad_y: float = 5.0) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = UITheme.GOLD if selected else Color(0.46, 0.38, 0.27, 0.28)
+	sb.border_width_left = 3 if selected else 0
+	sb.border_width_bottom = 1
+	sb.border_width_top = 1 if selected else 0
+	sb.border_width_right = 1 if selected else 0
+	sb.set_corner_radius_all(3)
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_y
+	sb.content_margin_bottom = pad_y
+	return sb
+
+
 func _build_ui() -> void:
-	var backdrop: ColorRect = ColorRect.new()
-	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	backdrop.color = Color(0.04, 0.03, 0.03, 0.76)
-	add_child(backdrop)
+	_backdrop = ColorRect.new()
+	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_backdrop.color = Color(0.03, 0.025, 0.02, 0.64)
+	add_child(_backdrop)
 
 	var center: CenterContainer = CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -145,70 +192,170 @@ func _build_ui() -> void:
 	var modal: PanelContainer = PanelContainer.new()
 	_modal_panel = modal
 	modal.custom_minimum_size = Vector2(980.0, 0.0)
-	modal.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 3, 6, 16.0, 14.0))
+	modal.add_theme_stylebox_override("panel", UITheme.make_drawer_style(Color(0.075, 0.064, 0.052, 0.96), UITheme.GOLD, 18.0, 14.0))
 	center.add_child(modal)
 
 	var main_vb: VBoxContainer = VBoxContainer.new()
 	main_vb.add_theme_constant_override("separation", 9)
 	modal.add_child(main_vb)
 
-	_lbl_title = UITheme.make_label("遭遇敌军 · 战前自由编组", 22, UITheme.GOLD)
-	_lbl_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	main_vb.add_child(_lbl_title)
+	# --- Top Header Row: Title + Compact Terrain/Biome Pill ---
+	var head_hb: HBoxContainer = HBoxContainer.new()
+	head_hb.add_theme_constant_override("separation", 12)
+	main_vb.add_child(head_hb)
 
-	# Headline: deployed strength comparison bar (the one number that decides fight / flee)
-	var odds_vb: VBoxContainer = VBoxContainer.new()
-	odds_vb.add_theme_constant_override("separation", 4)
-	main_vb.add_child(odds_vb)
-	var odds_lbls: HBoxContainer = HBoxContainer.new()
-	odds_vb.add_child(odds_lbls)
-	_lbl_odds_ours = UITheme.make_label("", 17, UITheme.ACCENT_GOOD)
-	_lbl_odds_ours.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	odds_lbls.add_child(_lbl_odds_ours)
-	_lbl_odds_verdict = UITheme.make_label("", 20, UITheme.GOLD)
+	_lbl_title = UITheme.make_label("遭遇敌军", 21, UITheme.GOLD)
+	_lbl_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head_hb.add_child(_lbl_title)
+
+	var terrain_pill: PanelContainer = PanelContainer.new()
+	terrain_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	terrain_pill.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.10, 0.088, 0.072, 0.90), UITheme.BORDER_MUTED, 10.0, 4.0))
+	head_hb.add_child(terrain_pill)
+
+	var terrain_hb: HBoxContainer = HBoxContainer.new()
+	terrain_hb.add_theme_constant_override("separation", 6)
+	terrain_pill.add_child(terrain_hb)
+	terrain_hb.add_child(UIIcon.create("map", 14.0, UITheme.ACCENT_GOOD))
+	_lbl_terrain_intel = UITheme.make_label("", 12, Color(0.80, 0.88, 0.78))
+	terrain_hb.add_child(_lbl_terrain_intel)
+
+	main_vb.add_child(UITheme.make_divider(520.0, 12.0))
+
+	# --- Symmetric Left vs Right Banner Confrontation Row ---
+	var versus_hb: HBoxContainer = HBoxContainer.new()
+	versus_hb.add_theme_constant_override("separation", 12)
+	main_vb.add_child(versus_hb)
+
+	# Left Card: Our Force
+	var our_card: PanelContainer = PanelContainer.new()
+	our_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	our_card.size_flags_stretch_ratio = 1.15
+	our_card.add_theme_stylebox_override("panel", _make_flat_card_style(Color(0.108, 0.095, 0.078, 0.90), Color(0.42, 0.50, 0.36, 0.50), 12.0, 9.0))
+	versus_hb.add_child(our_card)
+
+	var our_vb: VBoxContainer = VBoxContainer.new()
+	our_vb.add_theme_constant_override("separation", 4)
+	our_card.add_child(our_vb)
+
+	_our_accent_bar = ColorRect.new()
+	_our_accent_bar.custom_minimum_size = Vector2(0.0, 3.0)
+	_our_accent_bar.color = UITheme.ACCENT_GOOD
+	our_vb.add_child(_our_accent_bar)
+
+	var our_title_hb: HBoxContainer = HBoxContainer.new()
+	our_title_hb.add_theme_constant_override("separation", 6)
+	our_vb.add_child(our_title_hb)
+	_our_icon = UIIcon.create("party", 15.0, UITheme.ACCENT_GOOD)
+	our_title_hb.add_child(_our_icon)
+	_lbl_our_name = UITheme.make_label("我方战团", 15, UITheme.GOLD)
+	_lbl_our_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lbl_our_name.clip_text = true
+	our_title_hb.add_child(_lbl_our_name)
+
+	_lbl_odds_ours = UITheme.make_label("", 15, UITheme.ACCENT_GOOD)
+	our_vb.add_child(_lbl_odds_ours)
+
+	_lbl_deploy_summary = UITheme.make_label("", 12, UITheme.GOLD)
+	_lbl_deploy_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	our_vb.add_child(_lbl_deploy_summary)
+
+	_lbl_ally_intel = UITheme.make_label("", 11, Color(0.58, 0.92, 0.86))
+	_lbl_ally_intel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lbl_ally_intel.visible = false
+	our_vb.add_child(_lbl_ally_intel)
+
+	# Center Duel Power-Balance Column
+	var duel_vb: VBoxContainer = VBoxContainer.new()
+	duel_vb.custom_minimum_size = Vector2(196.0, 0.0)
+	duel_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	duel_vb.add_theme_constant_override("separation", 7)
+	versus_hb.add_child(duel_vb)
+
+	var verdict_pill: PanelContainer = PanelContainer.new()
+	verdict_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	verdict_pill.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.11, 0.095, 0.075, 0.94), UITheme.GOLD.darkened(0.18), 14.0, 4.0))
+	duel_vb.add_child(verdict_pill)
+
+	_lbl_odds_verdict = UITheme.make_label("势均力敌", 17, UITheme.GOLD)
 	_lbl_odds_verdict.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_lbl_odds_verdict.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	odds_lbls.add_child(_lbl_odds_verdict)
-	_lbl_odds_theirs = UITheme.make_label("", 17, UITheme.ACCENT_BAD)
-	_lbl_odds_theirs.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_lbl_odds_theirs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	odds_lbls.add_child(_lbl_odds_theirs)
+	verdict_pill.add_child(_lbl_odds_verdict)
+
+	var bar_frame: PanelContainer = PanelContainer.new()
+	bar_frame.add_theme_stylebox_override("panel", UITheme.make_bar_bg())
+	duel_vb.add_child(bar_frame)
+
 	var bar: HBoxContainer = HBoxContainer.new()
-	bar.custom_minimum_size = Vector2(0.0, 14.0)
-	bar.add_theme_constant_override("separation", 2)
-	odds_vb.add_child(bar)
+	bar.custom_minimum_size = Vector2(180.0, 14.0)
+	bar.add_theme_constant_override("separation", 0)
+	bar_frame.add_child(bar)
+
 	_odds_ours = ColorRect.new()
-	_odds_ours.color = Color(0.46, 0.60, 0.34)
+	_odds_ours.color = Color(0.46, 0.62, 0.36)
 	_odds_ours.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_child(_odds_ours)
+
+	var mid_mark: ColorRect = ColorRect.new()
+	mid_mark.custom_minimum_size = Vector2(2.0, 14.0)
+	mid_mark.color = UITheme.GOLD
+	bar.add_child(mid_mark)
+
 	_odds_theirs = ColorRect.new()
-	_odds_theirs.color = Color(0.66, 0.28, 0.22)
+	_odds_theirs.color = Color(0.68, 0.28, 0.22)
 	_odds_theirs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_child(_odds_theirs)
 
-	# Enemy & Local Battlefield Terrain Intel Strip
-	var intel_panel: PanelContainer = PanelContainer.new()
-	intel_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 1, 5, 12.0, 8.0))
-	main_vb.add_child(intel_panel)
+	_lbl_odds_ratio = UITheme.make_label("战力对比", 11, UITheme.TEXT_DIM)
+	_lbl_odds_ratio.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	duel_vb.add_child(_lbl_odds_ratio)
 
-	var intel_vb: VBoxContainer = VBoxContainer.new()
-	intel_vb.add_theme_constant_override("separation", 4)
-	intel_panel.add_child(intel_vb)
+	# Right Card: Enemy Force
+	var enemy_card: PanelContainer = PanelContainer.new()
+	enemy_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	enemy_card.size_flags_stretch_ratio = 1.15
+	enemy_card.add_theme_stylebox_override("panel", _make_flat_card_style(Color(0.118, 0.092, 0.080, 0.90), Color(0.58, 0.30, 0.26, 0.50), 12.0, 9.0))
+	versus_hb.add_child(enemy_card)
 
-	_lbl_ally_intel = UITheme.make_label("", 13, Color(0.56, 0.94, 0.88))
-	_lbl_ally_intel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_lbl_ally_intel.visible = false
-	intel_vb.add_child(_lbl_ally_intel)
+	var enemy_vb: VBoxContainer = VBoxContainer.new()
+	enemy_vb.add_theme_constant_override("separation", 4)
+	enemy_card.add_child(enemy_vb)
 
-	_lbl_enemy_intel = UITheme.make_label("", 13, Color(0.96, 0.78, 0.70))
+	_enemy_accent_bar = ColorRect.new()
+	_enemy_accent_bar.custom_minimum_size = Vector2(0.0, 3.0)
+	_enemy_accent_bar.color = UITheme.ACCENT_BAD
+	enemy_vb.add_child(_enemy_accent_bar)
+
+	var enemy_title_hb: HBoxContainer = HBoxContainer.new()
+	enemy_title_hb.add_theme_constant_override("separation", 6)
+	enemy_vb.add_child(enemy_title_hb)
+	_lbl_enemy_name = UITheme.make_label("敌军", 15, Color(0.96, 0.78, 0.68))
+	_lbl_enemy_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_lbl_enemy_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lbl_enemy_name.clip_text = true
+	enemy_title_hb.add_child(_lbl_enemy_name)
+	_enemy_icon = UIIcon.create("troops", 15.0, UITheme.ACCENT_BAD)
+	enemy_title_hb.add_child(_enemy_icon)
+
+	_lbl_odds_theirs = UITheme.make_label("", 15, UITheme.ACCENT_BAD)
+	_lbl_odds_theirs.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	enemy_vb.add_child(_lbl_odds_theirs)
+
+	_lbl_enemy_intel = UITheme.make_label("", 12, Color(0.95, 0.80, 0.72))
 	_lbl_enemy_intel.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	intel_vb.add_child(_lbl_enemy_intel)
+	enemy_vb.add_child(_lbl_enemy_intel)
 
-	# Kingdom battles between two realms the player is neutral to: pick a side (attacking the other costs relation)
+	# --- Join-Battle Side Choice Strip (centered cleanly when neutral realm battle) ---
+	_side_choice_panel = PanelContainer.new()
+	_side_choice_panel.visible = false
+	_side_choice_panel.add_theme_stylebox_override("panel", _make_flat_card_style(Color(0.13, 0.105, 0.075, 0.90), UITheme.GOLD.darkened(0.20), 12.0, 7.0))
+	main_vb.add_child(_side_choice_panel)
+
 	_side_choice_box = HBoxContainer.new()
-	_side_choice_box.add_theme_constant_override("separation", 8)
+	_side_choice_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_side_choice_box.add_theme_constant_override("separation", 10)
 	_side_choice_box.visible = false
-	intel_vb.add_child(_side_choice_box)
+	_side_choice_panel.add_child(_side_choice_box)
+
 	_lbl_side_note = UITheme.make_label("选择助战一方：", 13, UITheme.GOLD)
 	_side_choice_box.add_child(_lbl_side_note)
 	_btn_side_a = UITheme.make_button("助 A 方", Vector2(200.0, 30.0), 13)
@@ -228,55 +375,44 @@ func _build_ui() -> void:
 	)
 	_side_choice_box.add_child(_btn_side_b)
 
-	_lbl_terrain_intel = UITheme.make_label("", 12, Color(0.76, 0.88, 0.80))
-	intel_vb.add_child(_lbl_terrain_intel)
-
-	# Deployment summary + toggle; the full grouping editor is optional and collapsed by default
-	var sum_hb: HBoxContainer = HBoxContainer.new()
-	sum_hb.add_theme_constant_override("separation", 10)
-	main_vb.add_child(sum_hb)
-	_lbl_deploy_summary = UITheme.make_label("", 14, UITheme.GOLD)
-	_lbl_deploy_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sum_hb.add_child(_lbl_deploy_summary)
-	_btn_toggle_detail = UITheme.make_button("调整编组…", Vector2(128.0, 32.0), 13)
-	_btn_toggle_detail.pressed.connect(func() -> void: _set_detail_open(not _detail_open))
-	sum_hb.add_child(_btn_toggle_detail)
-
-	_detail_box = VBoxContainer.new()
-	_detail_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_detail_box.add_theme_constant_override("separation", 9)
-	_detail_box.visible = false
-	main_vb.add_child(_detail_box)
-
-	# Romance Hero Deployment Strip (max 3 heroes, choose 1 as Battle Commander)
+	# --- Hero Commander Roster Strip (visible in both compact & expanded modes) ---
 	var hero_panel: PanelContainer = PanelContainer.new()
-	hero_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.14, 0.12, 0.09, 0.94), UITheme.GOLD, 1, 5, 10.0, 7.0))
-	_detail_box.add_child(hero_panel)
+	hero_panel.add_theme_stylebox_override("panel", _make_flat_card_style(Color(0.105, 0.090, 0.074, 0.86), UITheme.GOLD.darkened(0.32), 10.0, 7.0))
+	main_vb.add_child(hero_panel)
 
 	var hero_vb: VBoxContainer = VBoxContainer.new()
 	hero_vb.add_theme_constant_override("separation", 5)
 	hero_panel.add_child(hero_vb)
 
-	_lbl_heroes_header = UITheme.make_label("★ 演义英雄出战位（最多 %d 人，不占常规编组上限 · 从出战英雄中指定主帅）" % _max_heroes, 13, UITheme.GOLD)
+	_lbl_heroes_header = UITheme.make_label("★ 演义英雄出战位（最多 %d 人 · 指定主帅）" % _max_heroes, 12, UITheme.GOLD)
 	hero_vb.add_child(_lbl_heroes_header)
 
 	var heroes_scroll: ScrollContainer = ScrollContainer.new()
 	heroes_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	heroes_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	heroes_scroll.custom_minimum_size = Vector2(0.0, 72.0)
+	heroes_scroll.custom_minimum_size = Vector2(0.0, 64.0)
 	hero_vb.add_child(heroes_scroll)
 
 	_heroes_hbox = HBoxContainer.new()
 	_heroes_hbox.add_theme_constant_override("separation", 8)
 	heroes_scroll.add_child(_heroes_hbox)
 
-	# Quick toolbar
+	# --- Expanded Grouping Workbench (2-column split, hidden in compact mode) ---
+	_detail_box = VBoxContainer.new()
+	_detail_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_detail_box.add_theme_constant_override("separation", 7)
+	_detail_box.visible = false
+	main_vb.add_child(_detail_box)
+
 	var tool_hb: HBoxContainer = HBoxContainer.new()
-	tool_hb.add_theme_constant_override("separation", 10)
-	tool_hb.alignment = BoxContainer.ALIGNMENT_END
+	tool_hb.add_theme_constant_override("separation", 8)
 	_detail_box.add_child(tool_hb)
 
-	var btn_role_mix: Button = UITheme.make_button("按兵种混编", Vector2(118.0, 32.0), 12)
+	var tool_hint: Label = UITheme.make_label("战前自由编组 · 未编入士兵留守预备", 12, UITheme.TEXT_DIM)
+	tool_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tool_hb.add_child(tool_hint)
+
+	var btn_role_mix: Button = UITheme.make_button("按兵种混编", Vector2(110.0, 30.0), 12)
 	btn_role_mix.tooltip_text = "按步兵 / 远程 / 骑兵 / 弓骑自动合并不同种类兵种为多兵种混编方阵"
 	btn_role_mix.pressed.connect(func() -> void:
 		if _campaign != null and _campaign.player != null:
@@ -286,7 +422,7 @@ func _build_ui() -> void:
 	)
 	tool_hb.add_child(btn_role_mix)
 
-	var btn_smart: Button = UITheme.make_button("智能自动编组", Vector2(128.0, 32.0), 12)
+	var btn_smart: Button = UITheme.make_button("智能自动编组", Vector2(118.0, 30.0), 12)
 	btn_smart.pressed.connect(func() -> void:
 		if _campaign != null and _campaign.player != null:
 			_groups = _campaign.player.build_default_battle_groups(_campaign.registry, _max_squads)
@@ -295,7 +431,7 @@ func _build_ui() -> void:
 	)
 	tool_hb.add_child(btn_smart)
 
-	var btn_clear: Button = UITheme.make_button("清空编组", Vector2(92.0, 32.0), 12)
+	var btn_clear: Button = UITheme.make_button("清空编组", Vector2(88.0, 30.0), 12)
 	btn_clear.pressed.connect(func() -> void:
 		_groups.clear()
 		_selected_group_idx = -1
@@ -303,62 +439,70 @@ func _build_ui() -> void:
 	)
 	tool_hb.add_child(btn_clear)
 
-	_detail_box.add_child(HSeparator.new())
-
-	# Split body: Left = Warband Ready Pool, Right = Configured Tactical Squads (up to cap)
 	var cols: HBoxContainer = HBoxContainer.new()
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	cols.add_theme_constant_override("separation", 14)
+	cols.add_theme_constant_override("separation", 12)
 	_detail_box.add_child(cols)
 
-	# Left column
+	# Left Column: Available Troop Pool
+	var left_panel: PanelContainer = PanelContainer.new()
+	left_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_panel.size_flags_stretch_ratio = 1.0
+	left_panel.add_theme_stylebox_override("panel", _make_flat_card_style(Color(0.098, 0.084, 0.070, 0.86), Color(0.42, 0.35, 0.25, 0.36), 10.0, 8.0))
+	cols.add_child(left_panel)
+
 	var left_vb: VBoxContainer = VBoxContainer.new()
-	left_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_vb.size_flags_stretch_ratio = 1.0
 	left_vb.add_theme_constant_override("separation", 6)
-	cols.add_child(left_vb)
-	left_vb.add_child(UITheme.make_label("我方可用兵力池（未编入的士兵留守预备，不参战）", 14, UITheme.TEXT_MAIN))
+	left_panel.add_child(left_vb)
+	left_vb.add_child(UITheme.make_label("我方可用兵力池（未编入士兵留守预备）", 13, UITheme.TEXT_MAIN))
 
 	var pool_scroll: ScrollContainer = ScrollContainer.new()
+	pool_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	pool_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left_vb.add_child(pool_scroll)
 	_pool_vbox = VBoxContainer.new()
 	_pool_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_pool_vbox.add_theme_constant_override("separation", 6)
+	_pool_vbox.add_theme_constant_override("separation", 4)
 	pool_scroll.add_child(_pool_vbox)
 
-	cols.add_child(VSeparator.new())
+	# Right Column: Tactical Squad Slots 1..6
+	var right_panel: PanelContainer = PanelContainer.new()
+	right_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_panel.size_flags_stretch_ratio = 1.45
+	right_panel.add_theme_stylebox_override("panel", _make_flat_card_style(Color(0.098, 0.084, 0.070, 0.86), Color(0.48, 0.39, 0.27, 0.42), 10.0, 8.0))
+	cols.add_child(right_panel)
 
-	# Right column
 	var right_vb: VBoxContainer = VBoxContainer.new()
-	right_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_vb.size_flags_stretch_ratio = 1.45
 	right_vb.add_theme_constant_override("separation", 6)
-	cols.add_child(right_vb)
-	_lbl_groups_header = UITheme.make_label("出战战术编组（可自由拆分/调整人数/阵型 · 组上限 %d 队）" % _max_squads, 14, UITheme.GOLD)
+	right_panel.add_child(right_vb)
+	_lbl_groups_header = UITheme.make_label("出战战术编组（上限 %d 队）" % _max_squads, 13, UITheme.GOLD)
 	right_vb.add_child(_lbl_groups_header)
 
 	var grp_scroll: ScrollContainer = ScrollContainer.new()
+	grp_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	grp_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_vb.add_child(grp_scroll)
 	_groups_vbox = VBoxContainer.new()
 	_groups_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_groups_vbox.add_theme_constant_override("separation", 6)
+	_groups_vbox.add_theme_constant_override("separation", 4)
 	grp_scroll.add_child(_groups_vbox)
 
-	main_vb.add_child(HSeparator.new())
+	# --- Retreat Info & Action Footer ---
+	var foot_sep: ColorRect = ColorRect.new()
+	foot_sep.custom_minimum_size = Vector2(0.0, 1.0)
+	foot_sep.color = Color(0.62, 0.50, 0.32, 0.35)
+	main_vb.add_child(foot_sep)
 
-	_lbl_retreat_info = UITheme.make_label("", 13, UITheme.TEXT_DIM)
+	_lbl_retreat_info = UITheme.make_label("", 12, UITheme.TEXT_DIM)
 	_lbl_retreat_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	main_vb.add_child(_lbl_retreat_info)
 
-	# Footer action buttons
 	var footer: HBoxContainer = HBoxContainer.new()
 	footer.alignment = BoxContainer.ALIGNMENT_CENTER
-	footer.add_theme_constant_override("separation", 18)
+	footer.add_theme_constant_override("separation", 12)
 	main_vb.add_child(footer)
 
-	_btn_retreat = UITheme.make_button("尝试撤退脱离", Vector2(165.0, 44.0), 14)
+	_btn_retreat = UITheme.make_button("尝试撤退脱离", Vector2(150.0, 42.0), 13)
 	_btn_retreat.pressed.connect(func() -> void:
 		if _overworld_battle != null:
 			visible = false
@@ -370,7 +514,7 @@ func _build_ui() -> void:
 	)
 	footer.add_child(_btn_retreat)
 
-	_btn_rearguard = UITheme.make_button("留下断后撤离", Vector2(190.0, 44.0), 14)
+	_btn_rearguard = UITheme.make_button("留下断后撤离", Vector2(174.0, 42.0), 13)
 	_btn_rearguard.add_theme_color_override("font_color", Color(0.98, 0.62, 0.48))
 	_btn_rearguard.visible = false
 	_btn_rearguard.pressed.connect(func() -> void:
@@ -379,7 +523,11 @@ func _build_ui() -> void:
 	)
 	footer.add_child(_btn_rearguard)
 
-	_btn_auto = UITheme.make_button("坐镇指挥 · 自动结算", Vector2(205.0, 44.0), 14)
+	_btn_toggle_detail = UITheme.make_button("调整编组…", Vector2(124.0, 42.0), 13)
+	_btn_toggle_detail.pressed.connect(func() -> void: _set_detail_open(not _detail_open))
+	footer.add_child(_btn_toggle_detail)
+
+	_btn_auto = UITheme.make_button("坐镇指挥 · 自动结算", Vector2(188.0, 42.0), 13)
 	_btn_auto.pressed.connect(func() -> void:
 		if not _groups.is_empty() or not _deployed_hero_ids.is_empty():
 			if _overworld_battle != null:
@@ -391,7 +539,7 @@ func _build_ui() -> void:
 	)
 	footer.add_child(_btn_auto)
 
-	_btn_fight = UITheme.make_button("亲自指挥 · 进入 3D 战场！", Vector2(265.0, 46.0), 16)
+	_btn_fight = UITheme.make_button("亲自指挥 · 进入 3D 战场！", Vector2(252.0, 44.0), 15)
 	UITheme.apply_button_plaque(_btn_fight, Color(0.56, 0.36, 0.14, 1.0))
 	_btn_fight.add_theme_color_override("font_color", UITheme.GOLD)
 	_btn_fight.pressed.connect(func() -> void:
@@ -404,6 +552,15 @@ func _build_ui() -> void:
 				fight_requested.emit(_bandit.id, _groups.duplicate(true), _deployed_hero_ids.duplicate(), _commander_hero_id)
 	)
 	footer.add_child(_btn_fight)
+
+
+func _faction_color(fid: String, fallback: Color) -> Color:
+	if _campaign == null or fid.is_empty():
+		return fallback
+	var fdef: Dictionary = _campaign.registry.get_faction(fid)
+	if fdef.is_empty():
+		return fallback
+	return Color.from_string(String(fdef.get("primary_color", "")), fallback)
 
 
 func _refresh() -> void:
@@ -423,12 +580,25 @@ func _refresh() -> void:
 	_deployed_hero_ids = (h_val["hero_ids"] as Array[String]).duplicate()
 	_commander_hero_id = String(h_val.get("commander_id", ""))
 
+	var our_col: Color = _faction_color(_campaign.diplomacy.player_liege if not _campaign.diplomacy.player_liege.is_empty() else p.faction_id, Color(0.46, 0.62, 0.36))
+	if not p.color_hex.is_empty():
+		var norm_hex: String = BattleSetup.normalize_color_hex(p.color_hex)
+		if not norm_hex.is_empty():
+			our_col = Color.from_string(norm_hex, our_col)
+	var enemy_col: Color = Color(0.72, 0.30, 0.24)
+	if BattleSetup.color_perceptual_distance(our_col, enemy_col) < BattleSetup.COLOR_CONTRAST_THRESHOLD:
+		enemy_col = Color(0.82, 0.56, 0.20) if our_col.r > our_col.b else Color(0.78, 0.28, 0.24)
+	_our_accent_bar.color = our_col
+	_our_icon.tint = our_col.lightened(0.25)
+	_lbl_our_name.text = p.name_zh
+
 	var deployed_str: float = _compute_groups_strength(_groups, reg) + _compute_heroes_strength(_deployed_hero_ids, p)
 	var defense: CampaignSettlement = null
 	if _bandit != null:
 		defense = _campaign.village_raids.defense_village(_campaign, _bandit.id)
+
 	if _overworld_battle != null:
-		_lbl_title.text = "驰援助战：%s" % _overworld_battle.label_zh
+		_lbl_title.text = "加入会战 · %s" % _overworld_battle.label_zh
 		_btn_retreat.text = "放弃介入"
 		_btn_auto.text = "坐镇助战 · 自动结算"
 		_btn_fight.text = "亲自率军助战 · 进入 3D 战场！"
@@ -440,37 +610,40 @@ func _refresh() -> void:
 		if my_side.is_empty() and (_campaign.join_side_override == "a" or _campaign.join_side_override == "b"):
 			my_side = _campaign.join_side_override
 		_side_choice_box.visible = needs_choice
+		_side_choice_panel.visible = needs_choice
 		if needs_choice:
 			_btn_side_a.text = "助 %s" % String(j_info.get("label_a", "A 方")).left(16)
 			_btn_side_b.text = "助 %s" % String(j_info.get("label_b", "B 方")).left(16)
 			_btn_side_a.button_pressed = my_side == "a"
 			_btn_side_b.button_pressed = my_side == "b"
-			_lbl_side_note.text = "两国交战，与你无涉——选择助战一方（攻击另一方将损害关系）：" if my_side.is_empty() else "已选择阵营："
+			_lbl_side_note.text = "两国交战，选择助战一方（攻击另一方将损害关系）：" if my_side.is_empty() else "已选择助战阵营："
 			if my_side.is_empty():
 				_join_blocked_reason = "请先选择助战一方"
 		var my_ids: Array[String] = _overworld_battle.side_b_ids if my_side == "b" else _overworld_battle.side_a_ids
 		var foe_ids: Array[String] = _overworld_battle.side_a_ids if my_side == "b" else _overworld_battle.side_b_ids
 		var ally_parts: PackedStringArray = PackedStringArray()
 		var ally_str: float = 0.0
-		for aid in my_ids:
+		for aid: String in my_ids:
 			var ap: CampaignParty = _campaign.get_ai_party(aid)
 			if ap == null or not ap.is_active_on_map():
 				continue
 			ally_str += ap.get_combat_strength(reg, _campaign.hero_rules)
 			var a_n: int = ap.get_ready_troops() + ap.get_living_heroes().size()
-			ally_parts.append("%s（可战 %d 人）" % [ap.name_zh, a_n])
+			ally_parts.append("%s（%d 人）" % [ap.name_zh, a_n])
 		_lbl_ally_intel.visible = true
-		_lbl_ally_intel.text = "友军助战力量：%s   |   友军战力 %.0f（将由友军 AI 自主协同作战）" % [
-			"、".join(ally_parts), ally_str
-		]
+		_lbl_ally_intel.text = "友军协同：%s（战力 %.0f）" % ["、".join(ally_parts), ally_str]
 		if _campaign.armies.contains_members(my_ids) or _campaign.armies.contains_members(foe_ids):
-			_lbl_ally_intel.text += " · 军团超额编组留作后备"
+			_lbl_ally_intel.text += " · 军团超额留作后备"
 
 		var e_parts_j: PackedStringArray = PackedStringArray()
 		var e_str_j: float = 0.0
+		var e_total_j: int = 0
+		var first_foe_fid: String = ""
 		var neutral_foes: PackedStringArray = PackedStringArray()
-		for bid in foe_ids:
+		for bid: String in foe_ids:
 			var ep: CampaignParty = _campaign.get_ai_party(bid)
+			if ep != null and first_foe_fid.is_empty():
+				first_foe_fid = ep.faction_id
 			if ep != null and not _campaign.is_party_hostile_to_player(ep):
 				var fz: String = String(_campaign.registry.get_faction(ep.faction_id).get("name_zh", ep.faction_id))
 				if not neutral_foes.has(fz):
@@ -479,9 +652,12 @@ func _refresh() -> void:
 				continue
 			e_str_j += ep.get_combat_strength(reg, _campaign.hero_rules)
 			var e_n: int = ep.get_ready_troops() + ep.get_living_heroes().size()
+			e_total_j += e_n
 			e_parts_j.append("%s（%d 人）" % [ep.name_zh, e_n])
+		enemy_col = _faction_color(first_foe_fid, enemy_col)
+		_lbl_enemy_name.text = "敌对联军（%d 人）" % e_total_j
 		var combined_str: float = deployed_str + ally_str
-		_set_odds(combined_str, e_str_j, "我方 %.0f + 友军 %.0f" % [deployed_str, ally_str])
+		_set_odds(combined_str, e_str_j, "我方 %.0f + 友军 %.0f" % [deployed_str, ally_str], our_col, enemy_col)
 		_lbl_enemy_intel.text = "敌军：%s" % "、".join(e_parts_j)
 		if not neutral_foes.is_empty():
 			_lbl_enemy_intel.text += "\n⚠ 与%s并无战事：参战将使关系 -%d" % ["、".join(neutral_foes), int(_campaign.diplomacy.cfg("player_hostility").get("attack_neutral_relation_penalty", 25))]
@@ -494,18 +670,21 @@ func _refresh() -> void:
 		var preview: Dictionary = _campaign.sieges.get_assault_preview(_campaign, _siege_id)
 		_join_blocked_reason = "" if bool(preview.get("ok", false)) else String(preview.get("reason_zh", "无法发起总攻"))
 		_side_choice_box.visible = false
+		_side_choice_panel.visible = false
 		var ally_count: int = int(preview.get("ally_count", 0))
 		var ally_strength: float = float(preview.get("ally_strength", 0.0))
 		_lbl_ally_intel.visible = ally_count > 0
 		_lbl_ally_intel.text = "友军 %d 人已到营，可协同攻城；超额编组留作后备。" % ally_count
-		_lbl_title.text = "总攻 · %s" % String(preview.get("settlement_name_zh", "围城据点"))
+		var s_name_zh: String = String(preview.get("settlement_name_zh", "围城据点"))
+		_lbl_title.text = "攻城总攻 · %s" % s_name_zh
+		_lbl_enemy_name.text = "%s 守军" % s_name_zh
 		_btn_retreat.text = "返回围城营地"
 		_btn_retreat.disabled = false
 		_btn_rearguard.visible = false
 		_btn_auto.text = "坐镇攻城 · 自动结算"
 		_btn_fight.text = "亲自率军 · 登城！"
 		var ally_label: String = " + 友军 %.0f" % ally_strength if ally_count > 0 else ""
-		_set_odds(deployed_str + ally_strength, float(preview.get("defender_strength", 0.0)), "我方出战 %.0f%s" % [deployed_str, ally_label])
+		_set_odds(deployed_str + ally_strength, float(preview.get("defender_strength", 0.0)), "我方出战 %.0f%s" % [deployed_str, ally_label], our_col, enemy_col)
 		_lbl_enemy_intel.text = String(preview.get("defender_intel_zh", ""))
 		if int(preview.get("reserve_count", 0)) > 0:
 			_lbl_enemy_intel.text += "   ·   部分守军留作后备"
@@ -515,54 +694,58 @@ func _refresh() -> void:
 	else:
 		_join_blocked_reason = ""
 		_side_choice_box.visible = false
+		_side_choice_panel.visible = false
 		_lbl_ally_intel.visible = false
 		var escort: Array[CampaignParty] = _campaign.armies.nearby_lords(_campaign, p, p.pos)
 		if not escort.is_empty():
 			_lbl_ally_intel.visible = true
-			_lbl_ally_intel.text = "军团：%d 支领主部队在场，将协同作战，超额编组留作后备。" % escort.size()
+			_lbl_ally_intel.text = "军团：%d 支领主部队在场协同作战，超额编组留作后备。" % escort.size()
 		_btn_auto.text = "坐镇指挥 · 自动结算"
 		_btn_fight.text = "亲自指挥 · 进入 3D 战场！"
 
 		var boss_list: Array[CampaignHero] = _bandit.get_living_heroes()
 		var enemy_total_n: int = _bandit.get_total_troops() + boss_list.size()
-		_lbl_title.text = "遭遇 %s（%d 人）" % [_bandit.name_zh, enemy_total_n]
+		enemy_col = _faction_color(_bandit.faction_id, enemy_col)
+		_lbl_title.text = "遭遇敌军 · %s（%d 人）" % [_bandit.name_zh, enemy_total_n]
+		_lbl_enemy_name.text = "%s（%d 人）" % [_bandit.name_zh, enemy_total_n]
 
-		# Enemy breakdown & deployed combat strength comparison
 		var e_parts: PackedStringArray = PackedStringArray()
-		for bh in boss_list:
+		for bh: CampaignHero in boss_list:
 			e_parts.append("★%s(Lv.%d)" % [bh.name_zh, bh.level])
-		for st in _bandit.troops:
+		for st: Dictionary in _bandit.troops:
 			var udef: Dictionary = reg.get_unit(String(st.get("unit_id", "")))
 			e_parts.append("%s ×%d" % [String(udef.get("name_zh", st["unit_id"])), int(st.get("count", 0))])
 		var e_str: float = _bandit.get_combat_strength(reg, _campaign.hero_rules)
-		_set_odds(deployed_str, e_str, "我方出战 %.0f" % deployed_str)
+		_set_odds(deployed_str, e_str, "我方出战 %.0f" % deployed_str, our_col, enemy_col)
 		_refresh_retreat_state()
 		var pris_n: int = _bandit.get_total_prisoners()
-		var pris_tag: String = ("   |   押解俘虏 %d 人（战胜可解救！）" % pris_n) if pris_n > 0 else ""
+		var pris_tag: String = ("  |  押俘 %d 人（战胜可解救）" % pris_n) if pris_n > 0 else ""
 		var cargo_preview: String = _campaign.format_party_inventory_preview(_bandit, 3)
-		var cargo_tag: String = ("   |   携带物资：%s" % cargo_preview) if not cargo_preview.is_empty() else ""
-		_lbl_enemy_intel.text = "敌军构成：%s%s%s" % ["、".join(e_parts), pris_tag, cargo_tag]
+		var cargo_tag: String = ("  |  携带：%s" % cargo_preview) if not cargo_preview.is_empty() else ""
+		_lbl_enemy_intel.text = "构成：%s%s%s" % ["、".join(e_parts), pris_tag, cargo_tag]
 		if _bandit.kind == "lord" or _bandit.kind == "caravan":
 			var fdef_e: Dictionary = reg.get_faction(_bandit.faction_id)
 			var stance: String = "敌对" if _campaign.is_party_hostile_to_player(_bandit) else "中立"
-			_lbl_title.text = "遭遇 %s · %s（%d 人）" % [String(fdef_e.get("name_zh", _bandit.faction_id)), _bandit.name_zh, enemy_total_n]
+			var fn_e: String = String(fdef_e.get("name_zh", _bandit.faction_id))
+			_lbl_title.text = "遭遇 %s · %s（%d 人）" % [fn_e, _bandit.name_zh, enemy_total_n]
+			_lbl_enemy_name.text = "%s · %s（%d 人）" % [fn_e, _bandit.name_zh, enemy_total_n]
 			if stance == "中立":
-				_lbl_enemy_intel.text += "\n⚠ 强行攻击中立方：%s关系 -%d，可能被视为敌人。可选择撤离以避免冲突。" % [
-					String(fdef_e.get("name_zh", "")), int(_campaign.diplomacy.cfg("player_hostility").get("attack_neutral_relation_penalty", 25))
+				_lbl_enemy_intel.text += "\n⚠ 强行攻击中立方：%s关系 -%d，可能被视为敌人。" % [
+					fn_e, int(_campaign.diplomacy.cfg("player_hostility").get("attack_neutral_relation_penalty", 25))
 				]
 			elif _bandit.kind == "lord" and _campaign.diplomacy.has_fief_rights():
 				_lbl_enemy_intel.text += "\n★ 击败领主有机会将其俘虏（索取赎金或释放换取好感）"
 		elif _bandit.kind == "militia":
-			_lbl_title.text = "劫掠村庄：%s（%d 人）" % [_bandit.name_zh, enemy_total_n]
+			_lbl_title.text = "劫掠村庄 · %s（%d 人）" % [_bandit.name_zh, enemy_total_n]
 			_btn_retreat.text = "放弃劫掠"
 
 		if defense != null:
-			_lbl_title.text = "驰援 %s：击退 %s" % [defense.name_zh, _bandit.name_zh]
+			_lbl_title.text = "驰援 %s · 击退 %s" % [defense.name_zh, _bandit.name_zh]
 			_lbl_ally_intel.visible = true
 			var militia: CampaignParty = _campaign.build_village_militia(defense)
 			var militia_strength: float = militia.get_combat_strength(reg, _campaign.hero_rules)
-			_lbl_ally_intel.text = "%d 名民兵并肩作战。击溃劫掠者，守住村心。" % militia.get_ready_troops()
-			_set_odds(deployed_str + militia_strength, e_str, "我方出战 %.0f + 民兵 %.0f" % [deployed_str, militia_strength])
+			_lbl_ally_intel.text = "%d 名民兵并肩作战，守住村心。" % militia.get_ready_troops()
+			_set_odds(deployed_str + militia_strength, e_str, "我方 %.0f + 民兵 %.0f" % [deployed_str, militia_strength], our_col, enemy_col)
 			_btn_auto.text = "坐镇守村 · 自动结算"
 			_btn_fight.text = "亲自驰援 · 守住村庄！"
 			_lbl_retreat_info.visible = true
@@ -571,12 +754,14 @@ func _refresh() -> void:
 			_btn_retreat.disabled = false
 			_btn_rearguard.visible = false
 
+	_enemy_accent_bar.color = enemy_col
+	_enemy_icon.tint = enemy_col.lightened(0.25)
+
 	if _lbl_groups_header != null:
 		var hk_start: int = _deployed_hero_ids.size() + 1
 		var hk_end: int = _deployed_hero_ids.size() + _max_squads
-		_lbl_groups_header.text = "常规部曲编组（[%d]~[%d] · 上限 %d 队 · 点选编组可从左侧「+并入」自由混编）" % [hk_start, hk_end, _max_squads]
+		_lbl_groups_header.text = "出战战术编组（[%d]~[%d] · 上限 %d 队 · 点选编组后从左侧「+并入」混编）" % [hk_start, hk_end, _max_squads]
 
-	# Populate Hero Deployment Strip
 	if _lbl_heroes_header != null:
 		var ai_info: Dictionary = _campaign.get_commander_ai_takeover_info(_commander_hero_id, true)
 		var ai_summary: String = String(ai_info.get("summary_zh", ""))
@@ -584,13 +769,13 @@ func _refresh() -> void:
 			_deployed_hero_ids.size(), _max_heroes, maxi(1, _deployed_hero_ids.size()), ai_summary
 		]
 	if _heroes_hbox != null:
-		for ch in _heroes_hbox.get_children():
+		for ch: Node in _heroes_hbox.get_children():
 			ch.queue_free()
 		var living_h: Array[CampaignHero] = p.get_living_heroes()
 		if living_h.is_empty():
 			_heroes_hbox.add_child(UITheme.make_label("当前无可用英雄。", 12, UITheme.TEXT_DIM))
 		else:
-			for h in living_h:
+			for h: CampaignHero in living_h:
 				_add_hero_deploy_card(h)
 
 	if defense != null:
@@ -599,18 +784,18 @@ func _refresh() -> void:
 	elif _siege_id.is_empty():
 		var feat: Dictionary = _campaign.get_encounter_terrain_preview(_overworld_battle.pos if _overworld_battle != null else null)
 		var biome_zh: String = _biome_label_zh(String(feat.get("biome", "temperate")))
-		_lbl_terrain_intel.text = "当地战场环境：%s   ·   起伏 %.0f%%   ·   林木 %.0f%%   ·   %s" % [
+		_lbl_terrain_intel.text = "%s · 起伏 %.0f%% · 林木 %.0f%% · %s" % [
 			biome_zh,
 			float(feat.get("ruggedness", 0.5)) * 100.0,
 			float(feat.get("forest_density", 0.4)) * 100.0,
-			"临近河谷渡口" if bool(feat.get("has_river", false)) else "开阔地形",
+			"河谷渡口" if bool(feat.get("has_river", false)) else "开阔地形",
 		]
 
-	# Compute assigned counts per unit_id (across both single-unit and mixed squads)
+	# Compute assigned counts per unit_id
 	var assigned: Dictionary = {}
 	var deployed_total: int = 0
-	for g in _groups:
-		for m in CampaignParty.get_group_members(g):
+	for g: Dictionary in _groups:
+		for m: Dictionary in CampaignParty.get_group_members(g):
 			var m_uid: String = String(m["unit_id"])
 			var m_cnt: int = int(m["count"])
 			assigned[m_uid] = int(assigned.get(m_uid, 0)) + m_cnt
@@ -618,7 +803,7 @@ func _refresh() -> void:
 
 	var total_ready: int = p.get_ready_troops()
 	var reserve_n: int = maxi(0, total_ready - deployed_total)
-	var reserve_txt: String = ("   ·   ⚠ 留守 %d 人不参战" % reserve_n) if reserve_n > 0 else "   ·   全员上阵"
+	var reserve_txt: String = (" · ⚠留守 %d人" % reserve_n) if reserve_n > 0 else " · 全员上阵"
 	_lbl_deploy_summary.text = "出战：英雄 %d 名 · %d 队 %d 人%s" % [
 		_deployed_hero_ids.size(), _groups.size(), deployed_total, reserve_txt
 	]
@@ -628,14 +813,14 @@ func _refresh() -> void:
 	_btn_fight.disabled = not can_start
 	_btn_auto.disabled = not can_start
 
-	for ch in _pool_vbox.get_children():
+	for ch: Node in _pool_vbox.get_children():
 		ch.queue_free()
-	for ch in _groups_vbox.get_children():
+	for ch: Node in _groups_vbox.get_children():
 		ch.queue_free()
 
 	# Populate Left Pool
 	var has_any_ready: bool = false
-	for st in p.troops:
+	for st: Dictionary in p.troops:
 		var uid: String = String(st.get("unit_id", ""))
 		var ready: int = maxi(0, int(st.get("count", 0)) - int(st.get("wounded", 0)))
 		if ready <= 0:
@@ -646,23 +831,27 @@ func _refresh() -> void:
 		_add_pool_row(uid, ready, free_n, int(st.get("wounded", 0)))
 
 	if not has_any_ready:
-		_pool_vbox.add_child(UITheme.make_label("⚠ 战团目前没有健康可战的士兵！请尝试撤退并前往城镇休养。", 13, Color(0.98, 0.48, 0.36)))
+		_pool_vbox.add_child(UITheme.make_label("⚠ 战团目前没有健康可战的士兵！请尝试撤退并前往城镇休养。", 12, Color(0.98, 0.48, 0.36)))
 
 	# Populate Right Configured Squads
 	if _groups.is_empty():
-		_groups_vbox.add_child(UITheme.make_label("尚未配置出战编组：请从左侧点击「+新建组」、或点击上方「按兵种混编」/「智能自动编组」。", 13, UITheme.TEXT_DIM))
+		_groups_vbox.add_child(UITheme.make_label("尚未配置出战编组：请从左侧点击「+新建组」、或点击上方「按兵种混编」/「智能自动编组」。", 12, UITheme.TEXT_DIM))
 	else:
-		for i in range(_groups.size()):
+		for i: int in range(_groups.size()):
 			var g: Dictionary = _groups[i]
 			_add_group_row(i, g, assigned)
 
 
-func _set_odds(ours: float, theirs: float, ours_label: String) -> void:
+func _set_odds(ours: float, theirs: float, ours_label: String, our_col: Color = Color(0.46, 0.62, 0.36), enemy_col: Color = Color(0.68, 0.28, 0.22)) -> void:
 	var total: float = maxf(1.0, ours + theirs)
-	_odds_ours.size_flags_stretch_ratio = maxf(0.02, ours / total)
-	_odds_theirs.size_flags_stretch_ratio = maxf(0.02, theirs / total)
+	_odds_ours.size_flags_stretch_ratio = maxf(0.04, ours / total)
+	_odds_theirs.size_flags_stretch_ratio = maxf(0.04, theirs / total)
+	_odds_ours.color = our_col.lightened(0.08)
+	_odds_theirs.color = enemy_col.lightened(0.08)
 	_lbl_odds_ours.text = ours_label
-	_lbl_odds_theirs.text = "敌军 %.0f" % theirs
+	_lbl_odds_theirs.text = "敌军战力 %.0f" % theirs
+	var pct_ours: int = int(round((ours / total) * 100.0))
+	_lbl_odds_ratio.text = "战力比  %d%% : %d%%" % [pct_ours, 100 - pct_ours]
 	var verdict: String = "我方占优"
 	var col: Color = UITheme.ACCENT_GOOD
 	if ours < theirs * 0.85:
@@ -707,7 +896,7 @@ func _add_pool_row(uid: String, ready: int, free_n: int, wounded: int) -> void:
 	var udef: Dictionary = _campaign.registry.get_unit(uid)
 	var role_zh: String = String(UITheme.ROLE_LABELS_ZH.get(String(udef.get("role", "")), "步兵"))
 	var row: PanelContainer = PanelContainer.new()
-	row.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_ROW, UITheme.BORDER_MUTED, 1, 4, 8.0, 6.0))
+	row.add_theme_stylebox_override("panel", _make_flat_row_style())
 	_pool_vbox.add_child(row)
 
 	var hb: HBoxContainer = HBoxContainer.new()
@@ -715,7 +904,7 @@ func _add_pool_row(uid: String, ready: int, free_n: int, wounded: int) -> void:
 	row.add_child(hb)
 
 	var thumb: TextureRect = TextureRect.new()
-	thumb.custom_minimum_size = Vector2(36.0, 36.0)
+	thumb.custom_minimum_size = Vector2(34.0, 34.0)
 	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	if _unit_textures.has(uid):
@@ -724,15 +913,16 @@ func _add_pool_row(uid: String, ready: int, free_n: int, wounded: int) -> void:
 
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 1)
 	hb.add_child(vb)
-	vb.add_child(UITheme.make_label("T%d %s [%s]" % [int(udef.get("tier", 1)), String(udef.get("name_zh", uid)), role_zh], 13, UITheme.TEXT_MAIN))
+	vb.add_child(UITheme.make_label("T%d %s [%s]" % [int(udef.get("tier", 1)), String(udef.get("name_zh", uid)), role_zh], 12, UITheme.TEXT_MAIN))
 	vb.add_child(UITheme.make_label(
 		"未分配 %d / 可战 %d%s" % [free_n, ready, ("（伤 %d）" % wounded) if wounded > 0 else ""],
 		11, Color(0.62, 0.92, 0.60) if free_n > 0 else UITheme.TEXT_DIM
 	))
 
 	var at_cap: bool = _groups.size() >= _max_squads
-	var btn_new: Button = UITheme.make_button("+新建组", Vector2(72.0, 30.0), 12)
+	var btn_new: Button = UITheme.make_button("+新建组", Vector2(68.0, 28.0), 11)
 	btn_new.disabled = (free_n <= 0 or at_cap)
 	btn_new.pressed.connect(func() -> void:
 		_add_new_squad(uid, free_n)
@@ -740,19 +930,18 @@ func _add_pool_row(uid: String, ready: int, free_n: int, wounded: int) -> void:
 	hb.add_child(btn_new)
 
 	if free_n >= 2:
-		var btn_half: Button = UITheme.make_button("+拆半", Vector2(54.0, 30.0), 12)
+		var btn_half: Button = UITheme.make_button("+拆半", Vector2(52.0, 28.0), 11)
 		btn_half.disabled = at_cap
 		btn_half.pressed.connect(func() -> void:
 			_add_new_squad(uid, maxi(1, free_n / 2))
 		)
 		hb.add_child(btn_half)
 
-	# Allow merging free troops into the currently selected squad (supports free multi-unit mixing!)
 	if not _groups.is_empty() and free_n > 0:
 		var tgt_idx: int = clampi(_selected_group_idx, 0, _groups.size() - 1)
 		var tgt_hk: int = _deployed_hero_ids.size() + tgt_idx + 1
 		var hk_tag: String = "[%d]" % tgt_hk if tgt_hk <= 9 else "#%d" % tgt_hk
-		var btn_merge: Button = UITheme.make_button("+并入%s" % hk_tag, Vector2(72.0, 30.0), 11)
+		var btn_merge: Button = UITheme.make_button("+并入%s" % hk_tag, Vector2(68.0, 28.0), 11)
 		btn_merge.tooltip_text = "将剩余 %d 名 %s 并入当前选中的 %s 队（支持不同兵种自由混编）" % [
 			free_n, String(udef.get("name_zh", uid)), hk_tag
 		]
@@ -773,9 +962,8 @@ func _add_group_row(idx: int, g: Dictionary, assigned: Dictionary) -> void:
 	var is_sel: bool = (idx == _selected_group_idx)
 
 	var row: PanelContainer = PanelContainer.new()
-	var border_col: Color = UITheme.GOLD if is_sel else UITheme.BORDER_MUTED
-	var bg_col: Color = UITheme.BG_ROW.lerp(Color(0.26, 0.22, 0.14, 0.96), 0.22) if is_sel else UITheme.BG_ROW
-	row.add_theme_stylebox_override("panel", UITheme.make_panel_style(bg_col, border_col, 2 if is_sel else 1, 5, 8.0, 6.0))
+	var bg_col: Color = Color(0.21, 0.175, 0.125, 0.90) if is_sel else Color(0.15, 0.128, 0.104, 0.78)
+	row.add_theme_stylebox_override("panel", _make_flat_row_style(bg_col, is_sel, 9.0, 5.0))
 	row.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton:
 			var mb: InputEventMouseButton = ev as InputEventMouseButton
@@ -786,7 +974,7 @@ func _add_group_row(idx: int, g: Dictionary, assigned: Dictionary) -> void:
 	_groups_vbox.add_child(row)
 
 	var outer_vb: VBoxContainer = VBoxContainer.new()
-	outer_vb.add_theme_constant_override("separation", 5)
+	outer_vb.add_theme_constant_override("separation", 4)
 	row.add_child(outer_vb)
 
 	var hb: HBoxContainer = HBoxContainer.new()
@@ -795,7 +983,7 @@ func _add_group_row(idx: int, g: Dictionary, assigned: Dictionary) -> void:
 
 	var hk_num: int = _deployed_hero_ids.size() + idx + 1
 	var hk_text: String = ("[%d]" % hk_num) if hk_num <= 9 else ("#%d" % hk_num)
-	var btn_sel: Button = UITheme.make_button(hk_text, Vector2(36.0, 28.0), 12)
+	var btn_sel: Button = UITheme.make_button(hk_text, Vector2(36.0, 26.0), 12)
 	btn_sel.add_theme_color_override("font_color", UITheme.GOLD if is_sel else (UITheme.TEXT_MAIN if hk_num <= 9 else UITheme.TEXT_DIM))
 	btn_sel.tooltip_text = "点选为并入目标编组（左侧点「+并入%s」即可把其他兵种混编入本队）" % hk_text
 	btn_sel.pressed.connect(func() -> void:
@@ -805,7 +993,7 @@ func _add_group_row(idx: int, g: Dictionary, assigned: Dictionary) -> void:
 	hb.add_child(btn_sel)
 
 	var thumb: TextureRect = TextureRect.new()
-	thumb.custom_minimum_size = Vector2(36.0, 36.0)
+	thumb.custom_minimum_size = Vector2(34.0, 34.0)
 	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	if _unit_textures.has(uid):
@@ -822,38 +1010,37 @@ func _add_group_row(idx: int, g: Dictionary, assigned: Dictionary) -> void:
 	if not is_mixed:
 		var ready_u: int = _campaign.player.get_ready_count_for(uid)
 		var free_for_unit: int = maxi(0, ready_u - int(assigned.get(uid, 0)))
-		var btn_m5: Button = UITheme.make_button("-5", Vector2(30.0, 28.0), 11)
+		var btn_m5: Button = UITheme.make_button("-5", Vector2(30.0, 26.0), 11)
 		btn_m5.disabled = (cnt <= 1)
 		btn_m5.pressed.connect(func() -> void: _adjust_member_count(idx, uid, -5))
 		hb.add_child(btn_m5)
 
-		var btn_m1: Button = UITheme.make_button("-", Vector2(26.0, 28.0), 12)
+		var btn_m1: Button = UITheme.make_button("-", Vector2(26.0, 26.0), 12)
 		btn_m1.disabled = (cnt <= 1)
 		btn_m1.pressed.connect(func() -> void: _adjust_member_count(idx, uid, -1))
 		hb.add_child(btn_m1)
 
-		var cnt_lbl: Label = UITheme.make_label("%d人" % cnt, 13, UITheme.TEXT_MAIN)
-		cnt_lbl.custom_minimum_size = Vector2(44.0, 0.0)
+		var cnt_lbl: Label = UITheme.make_label("%d人" % cnt, 12, UITheme.TEXT_MAIN)
+		cnt_lbl.custom_minimum_size = Vector2(42.0, 0.0)
 		cnt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		hb.add_child(cnt_lbl)
 
-		var btn_p1: Button = UITheme.make_button("+", Vector2(26.0, 28.0), 12)
+		var btn_p1: Button = UITheme.make_button("+", Vector2(26.0, 26.0), 12)
 		btn_p1.disabled = (free_for_unit <= 0)
 		btn_p1.pressed.connect(func() -> void: _adjust_member_count(idx, uid, 1))
 		hb.add_child(btn_p1)
 
-		var btn_p5: Button = UITheme.make_button("+5", Vector2(30.0, 28.0), 11)
+		var btn_p5: Button = UITheme.make_button("+5", Vector2(30.0, 26.0), 11)
 		btn_p5.disabled = (free_for_unit <= 0)
 		btn_p5.pressed.connect(func() -> void: _adjust_member_count(idx, uid, 5))
 		hb.add_child(btn_p5)
 
-	# Formation OptionButton
 	var opt_form: OptionButton = OptionButton.new()
-	opt_form.custom_minimum_size = Vector2(72.0, 28.0)
+	opt_form.custom_minimum_size = Vector2(72.0, 26.0)
 	opt_form.focus_mode = Control.FOCUS_NONE
 	opt_form.add_theme_font_size_override("font_size", 12)
 	var sel_idx: int = 0
-	for fi in range(FORMATION_OPTS.size()):
+	for fi: int in range(FORMATION_OPTS.size()):
 		opt_form.add_item(String(FORMATION_OPTS[fi][1]))
 		if String(FORMATION_OPTS[fi][0]) == form_id:
 			sel_idx = fi
@@ -864,23 +1051,20 @@ func _add_group_row(idx: int, g: Dictionary, assigned: Dictionary) -> void:
 	)
 	hb.add_child(opt_form)
 
-	# Merge into previous squad button (lets player combine adjacent infantry squads in 1 click!)
 	if idx > 0:
-		var btn_merge_up: Button = UITheme.make_button("并↑", Vector2(36.0, 28.0), 11)
+		var btn_merge_up: Button = UITheme.make_button("并↑", Vector2(36.0, 26.0), 11)
 		btn_merge_up.tooltip_text = "将本组合并入上一组，组成多兵种混编方阵"
 		btn_merge_up.add_theme_color_override("font_color", Color(0.76, 0.92, 0.72))
 		btn_merge_up.pressed.connect(func() -> void: _merge_group_into(idx - 1, idx))
 		hb.add_child(btn_merge_up)
 
-	# Split button: extracts last member on mixed squad, or 50/50 split on single-unit squad
-	var btn_split: Button = UITheme.make_button("拆出" if is_mixed else "拆分", Vector2(44.0, 28.0), 11)
+	var btn_split: Button = UITheme.make_button("拆出" if is_mixed else "拆分", Vector2(44.0, 26.0), 11)
 	btn_split.tooltip_text = "将最后一种兵种拆出为独立编组" if is_mixed else "将本组人数对半拆分为两队"
 	btn_split.disabled = ((not is_mixed and cnt < 2) or _groups.size() >= _max_squads)
 	btn_split.pressed.connect(func() -> void: _split_group(idx))
 	hb.add_child(btn_split)
 
-	# Reorder up/down
-	var btn_up: Button = UITheme.make_button("↑", Vector2(24.0, 28.0), 11)
+	var btn_up: Button = UITheme.make_button("↑", Vector2(24.0, 26.0), 11)
 	btn_up.disabled = (idx == 0)
 	btn_up.pressed.connect(func() -> void:
 		if idx > 0:
@@ -895,7 +1079,7 @@ func _add_group_row(idx: int, g: Dictionary, assigned: Dictionary) -> void:
 	)
 	hb.add_child(btn_up)
 
-	var btn_dn: Button = UITheme.make_button("↓", Vector2(24.0, 28.0), 11)
+	var btn_dn: Button = UITheme.make_button("↓", Vector2(24.0, 26.0), 11)
 	btn_dn.disabled = (idx >= _groups.size() - 1)
 	btn_dn.pressed.connect(func() -> void:
 		if idx < _groups.size() - 1:
@@ -910,19 +1094,18 @@ func _add_group_row(idx: int, g: Dictionary, assigned: Dictionary) -> void:
 	)
 	hb.add_child(btn_dn)
 
-	var btn_del: Button = UITheme.make_button("×", Vector2(26.0, 28.0), 12)
+	var btn_del: Button = UITheme.make_button("×", Vector2(26.0, 26.0), 12)
 	btn_del.pressed.connect(func() -> void:
 		_groups.remove_at(idx)
 		_refresh()
 	)
 	hb.add_child(btn_del)
 
-	# Mixed-squad member breakdown sub-rows (individual +/-/remove per troop type)
 	if is_mixed:
 		var sub_box: VBoxContainer = VBoxContainer.new()
 		sub_box.add_theme_constant_override("separation", 3)
 		outer_vb.add_child(sub_box)
-		for m in members:
+		for m: Dictionary in members:
 			var m_uid: String = String(m["unit_id"])
 			var m_cnt: int = int(m["count"])
 			var m_def: Dictionary = _campaign.registry.get_unit(m_uid)
@@ -939,7 +1122,7 @@ func _add_group_row(idx: int, g: Dictionary, assigned: Dictionary) -> void:
 			sub_hb.add_child(indent)
 
 			var m_thumb: TextureRect = TextureRect.new()
-			m_thumb.custom_minimum_size = Vector2(24.0, 24.0)
+			m_thumb.custom_minimum_size = Vector2(22.0, 22.0)
 			m_thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			m_thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			if _unit_textures.has(m_uid):
@@ -962,7 +1145,7 @@ func _add_group_row(idx: int, g: Dictionary, assigned: Dictionary) -> void:
 			sub_hb.add_child(bm1)
 
 			var mc_lbl: Label = UITheme.make_label("%d人" % m_cnt, 12, UITheme.TEXT_MAIN)
-			mc_lbl.custom_minimum_size = Vector2(40.0, 0.0)
+			mc_lbl.custom_minimum_size = Vector2(38.0, 0.0)
 			mc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			sub_hb.add_child(mc_lbl)
 
@@ -1002,7 +1185,7 @@ func _add_unit_to_group(idx: int, uid: String, add_count: int) -> void:
 	var g: Dictionary = _groups[idx]
 	var members: Array[Dictionary] = CampaignParty.get_group_members(g)
 	var found: bool = false
-	for mi in range(members.size()):
+	for mi: int in range(members.size()):
 		if String(members[mi]["unit_id"]) == uid:
 			members[mi]["count"] = int(members[mi]["count"]) + add_count
 			found = true
@@ -1021,11 +1204,11 @@ func _merge_group_into(dst_idx: int, src_idx: int) -> void:
 	var dst_g: Dictionary = _groups[dst_idx]
 	var src_g: Dictionary = _groups[src_idx]
 	var members: Array[Dictionary] = CampaignParty.get_group_members(dst_g)
-	for sm in CampaignParty.get_group_members(src_g):
+	for sm: Dictionary in CampaignParty.get_group_members(src_g):
 		var s_uid: String = String(sm["unit_id"])
 		var s_cnt: int = int(sm["count"])
 		var found: bool = false
-		for mi in range(members.size()):
+		for mi: int in range(members.size()):
 			if String(members[mi]["unit_id"]) == s_uid:
 				members[mi]["count"] = int(members[mi]["count"]) + s_cnt
 				found = true
@@ -1045,7 +1228,7 @@ func _remove_member_from_group(idx: int, m_uid: String) -> void:
 	var g: Dictionary = _groups[idx]
 	var members: Array[Dictionary] = CampaignParty.get_group_members(g)
 	var next_m: Array[Dictionary] = []
-	for m in members:
+	for m: Dictionary in members:
 		if String(m["unit_id"]) != m_uid:
 			next_m.append(m)
 	if next_m.is_empty():
@@ -1062,7 +1245,7 @@ func _adjust_member_count(idx: int, m_uid: String, delta: int) -> void:
 	var g: Dictionary = _groups[idx]
 	var members: Array[Dictionary] = CampaignParty.get_group_members(g)
 	var target_mi: int = -1
-	for mi in range(members.size()):
+	for mi: int in range(members.size()):
 		if String(members[mi]["unit_id"]) == m_uid:
 			target_mi = mi
 			break
@@ -1072,8 +1255,8 @@ func _adjust_member_count(idx: int, m_uid: String, delta: int) -> void:
 	if delta > 0:
 		var total_ready: int = _campaign.player.get_ready_count_for(m_uid)
 		var total_used: int = 0
-		for og in _groups:
-			for om in CampaignParty.get_group_members(og):
+		for og: Dictionary in _groups:
+			for om: Dictionary in CampaignParty.get_group_members(og):
 				if String(om["unit_id"]) == m_uid:
 					total_used += int(om["count"])
 		var free_n: int = maxi(0, total_ready - total_used)
@@ -1089,7 +1272,7 @@ func _write_members_to_group(g: Dictionary, members: Array[Dictionary]) -> void:
 	var dom_uid: String = ""
 	var dom_cnt: int = -1
 	var dom_tier: int = -1
-	for m in members:
+	for m: Dictionary in members:
 		var mu: String = String(m["unit_id"])
 		var mc: int = int(m["count"])
 		total_c += mc
@@ -1147,9 +1330,10 @@ func _add_hero_deploy_card(h: CampaignHero) -> void:
 	var is_dep: bool = dep_idx >= 0
 	var is_cmd: bool = (is_dep and h.id == _commander_hero_id)
 	var card: PanelContainer = PanelContainer.new()
-	card.custom_minimum_size = Vector2(280.0, 62.0)
-	var border_c: Color = UITheme.GOLD if is_cmd else (Color(0.54, 0.84, 0.56) if is_dep else UITheme.BORDER_MUTED)
-	card.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_ROW, border_c, 2 if is_cmd else 1, 5, 8.0, 5.0))
+	card.custom_minimum_size = Vector2(276.0, 56.0)
+	var border_c: Color = UITheme.GOLD if is_cmd else (Color(0.50, 0.78, 0.52, 0.75) if is_dep else Color(0.42, 0.35, 0.26, 0.45))
+	var bg_c: Color = Color(0.19, 0.16, 0.115, 0.90) if is_cmd else Color(0.145, 0.125, 0.100, 0.84)
+	card.add_theme_stylebox_override("panel", _make_flat_card_style(bg_c, border_c, 8.0, 4.0))
 	_heroes_hbox.add_child(card)
 
 	var hb: HBoxContainer = HBoxContainer.new()
@@ -1157,7 +1341,7 @@ func _add_hero_deploy_card(h: CampaignHero) -> void:
 	card.add_child(hb)
 
 	var thumb: TextureRect = TextureRect.new()
-	thumb.custom_minimum_size = Vector2(36.0, 36.0)
+	thumb.custom_minimum_size = Vector2(34.0, 34.0)
 	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	if _unit_textures.has(h.sprite_unit_id):
@@ -1166,12 +1350,18 @@ func _add_hero_deploy_card(h: CampaignHero) -> void:
 
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_theme_constant_override("separation", 1)
 	hb.add_child(vb)
 
+	var title_hb: HBoxContainer = HBoxContainer.new()
+	title_hb.add_theme_constant_override("separation", 4)
+	vb.add_child(title_hb)
+	if is_cmd:
+		title_hb.add_child(UIIcon.create("crown", 13.0, UITheme.GOLD))
 	var hk_tag: String = ("[%d] " % (dep_idx + 1)) if is_dep else ""
-	var cmd_tag: String = " ★主帅" if is_cmd else ""
-	vb.add_child(UITheme.make_label("%s%s Lv.%d%s" % [hk_tag, h.name_zh, h.level, cmd_tag], 12, UITheme.GOLD if is_cmd else UITheme.TEXT_MAIN))
+	title_hb.add_child(UITheme.make_label("%s%s Lv.%d" % [hk_tag, h.name_zh, h.level], 12, UITheme.GOLD if is_cmd else UITheme.TEXT_MAIN))
+
 	var status_col: Color = Color(0.58, 0.92, 0.58) if h.resilient else Color(0.98, 0.44, 0.36)
 	var status_txt: String = h.get_status_label_zh()
 	if not h.resilient and not h.is_player:
@@ -1179,11 +1369,12 @@ func _add_hero_deploy_card(h: CampaignHero) -> void:
 	vb.add_child(UITheme.make_label("%s · 战术 Lv.%d · %s" % ["骑乘" if h.mounted else "步战", h.get_skill("tactics"), status_txt], 10, status_col))
 
 	var btn_vb: VBoxContainer = VBoxContainer.new()
-	btn_vb.add_theme_constant_override("separation", 3)
+	btn_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_vb.add_theme_constant_override("separation", 2)
 	hb.add_child(btn_vb)
 
 	var hid_cap: String = h.id
-	var btn_toggle: Button = UITheme.make_button("出战中" if is_dep else "+出战", Vector2(62.0, 24.0), 11)
+	var btn_toggle: Button = UITheme.make_button("出战中" if is_dep else "+出战", Vector2(58.0, 22.0), 10)
 	btn_toggle.disabled = (not is_dep and _deployed_hero_ids.size() >= _max_heroes)
 	if is_dep:
 		btn_toggle.add_theme_color_override("font_color", Color(0.62, 0.96, 0.62))
@@ -1201,7 +1392,7 @@ func _add_hero_deploy_card(h: CampaignHero) -> void:
 	btn_vb.add_child(btn_toggle)
 
 	if is_dep:
-		var btn_cmd: Button = UITheme.make_button("★主帅" if is_cmd else "设主帅", Vector2(62.0, 22.0), 10)
+		var btn_cmd: Button = UITheme.make_button("★主帅" if is_cmd else "设主帅", Vector2(58.0, 20.0), 10)
 		if is_cmd:
 			btn_cmd.add_theme_color_override("font_color", UITheme.GOLD)
 		btn_cmd.pressed.connect(func() -> void:
@@ -1213,7 +1404,7 @@ func _add_hero_deploy_card(h: CampaignHero) -> void:
 
 func _compute_heroes_strength(hero_ids: Array[String], p: CampaignParty) -> float:
 	var total: float = 0.0
-	for hid in hero_ids:
+	for hid: String in hero_ids:
 		var h: CampaignHero = p.get_hero(hid)
 		if h != null and h.alive:
 			total += h.get_combat_strength(_campaign.hero_rules)
@@ -1222,8 +1413,8 @@ func _compute_heroes_strength(hero_ids: Array[String], p: CampaignParty) -> floa
 
 func _compute_groups_strength(groups: Array[Dictionary], reg: DataRegistry) -> float:
 	var total: float = 0.0
-	for g in groups:
-		for m in CampaignParty.get_group_members(g):
+	for g: Dictionary in groups:
+		for m: Dictionary in CampaignParty.get_group_members(g):
 			var cnt: int = int(m.get("count", 0))
 			if cnt <= 0:
 				continue
@@ -1233,14 +1424,14 @@ func _compute_groups_strength(groups: Array[Dictionary], reg: DataRegistry) -> f
 
 
 func _find_first_group_of_unit(uid: String) -> int:
-	for i in range(_groups.size()):
+	for i: int in range(_groups.size()):
 		if String(_groups[i]["unit_id"]) == uid:
 			return i
 	return -1
 
 
 func _biome_label_zh(biome: String) -> String:
-	for spec in UITheme.BIOME_SPECS:
+	for spec: Array in UITheme.BIOME_SPECS:
 		if String(spec[0]) == biome:
 			return String(spec[1])
 	return "温带草原"

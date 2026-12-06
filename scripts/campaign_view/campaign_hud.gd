@@ -112,6 +112,8 @@ var _log_panel: PanelContainer
 var _log_expanded: bool = false
 var _last_log_sig: String = ""
 var _last_campaign: CampaignWorld = null
+var _last_can_up: bool = false
+var _last_has_h_pts: bool = false
 
 # Post-battle Debrief Modal
 var _debrief_backdrop: ColorRect
@@ -191,6 +193,63 @@ func is_save_confirm_open() -> bool:
 func open_encyclopedia(entry_key: String = "") -> void:
 	if _last_campaign != null:
 		encyclopedia_modal.open_modal(_last_campaign, entry_key)
+
+
+func _close_other_management_screens(keep: String) -> void:
+	if encyclopedia_modal != null and encyclopedia_modal.visible and keep != CampaignTopNav.TAB_ENCYCLOPEDIA:
+		encyclopedia_modal.close_modal()
+	if party_modal != null and party_modal.visible and keep != CampaignTopNav.TAB_PARTY:
+		party_modal.visible = false
+	if character_modal != null and character_modal.visible and keep != CampaignTopNav.TAB_CHARACTER:
+		character_modal.visible = false
+	if kingdom_modal != null and kingdom_modal.visible and keep != CampaignTopNav.TAB_KINGDOM and keep != CampaignTopNav.TAB_JOURNAL:
+		kingdom_modal.visible = false
+	if settlement_modal != null and settlement_modal.visible:
+		settlement_modal.visible = false
+	if lord_dialogue_modal != null and lord_dialogue_modal.visible:
+		lord_dialogue_modal.visible = false
+
+
+func _switch_management_screen(target_tab: String) -> void:
+	match target_tab:
+		CampaignTopNav.TAB_CHARACTER:
+			if character_modal != null and character_modal.visible and (encyclopedia_modal == null or not encyclopedia_modal.visible):
+				return
+			_close_other_management_screens(CampaignTopNav.TAB_CHARACTER)
+			character_modal_requested.emit("")
+		CampaignTopNav.TAB_PARTY:
+			if party_modal != null and party_modal.visible and (encyclopedia_modal == null or not encyclopedia_modal.visible):
+				return
+			_close_other_management_screens(CampaignTopNav.TAB_PARTY)
+			party_modal_requested.emit()
+		CampaignTopNav.TAB_KINGDOM:
+			if kingdom_modal != null and kingdom_modal.visible and (encyclopedia_modal == null or not encyclopedia_modal.visible) and kingdom_modal.current_tab() != CampaignKingdomModal.TAB_JOURNAL:
+				return
+			_close_other_management_screens(CampaignTopNav.TAB_KINGDOM)
+			kingdom_modal_requested.emit(CampaignKingdomModal.TAB_REALM)
+		CampaignTopNav.TAB_JOURNAL:
+			if kingdom_modal != null and kingdom_modal.visible and (encyclopedia_modal == null or not encyclopedia_modal.visible) and kingdom_modal.current_tab() == CampaignKingdomModal.TAB_JOURNAL:
+				return
+			_close_other_management_screens(CampaignTopNav.TAB_JOURNAL)
+			kingdom_modal_requested.emit(CampaignKingdomModal.TAB_JOURNAL)
+		CampaignTopNav.TAB_ENCYCLOPEDIA:
+			if encyclopedia_modal != null and encyclopedia_modal.visible:
+				return
+			_close_other_management_screens(CampaignTopNav.TAB_ENCYCLOPEDIA)
+			open_encyclopedia("")
+	_sync_top_nav_badges()
+	modal_state_changed.emit()
+
+
+func _sync_top_nav_badges() -> void:
+	if party_modal != null:
+		party_modal.set_nav_badges(_last_can_up, _last_has_h_pts)
+	if character_modal != null:
+		character_modal.set_nav_badges(_last_can_up, _last_has_h_pts)
+	if kingdom_modal != null:
+		kingdom_modal.set_nav_badges(_last_can_up, _last_has_h_pts)
+	if encyclopedia_modal != null:
+		encyclopedia_modal.set_nav_badges(_last_can_up, _last_has_h_pts)
 
 
 func is_any_modal_open() -> bool:
@@ -418,6 +477,9 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 
 	var can_up: bool = p.has_any_upgradable_troops(campaign.registry, campaign.rules, mods)
 	var has_h_pts: bool = p.has_any_hero_progression_pending(campaign.skill_data)
+	_last_can_up = can_up
+	_last_has_h_pts = has_h_pts
+	_sync_top_nav_badges()
 	if _party_notif_dot != null:
 		_party_notif_dot.visible = can_up
 	if _char_notif_dot != null:
@@ -666,6 +728,7 @@ func _build_ui() -> void:
 	party_modal.closed.connect(func() -> void: modal_state_changed.emit())
 	party_modal.open_character_requested.connect(func(hid: String) -> void: character_modal_requested.emit(hid))
 	party_modal.encyclopedia_requested.connect(open_encyclopedia)
+	party_modal.screen_switch_requested.connect(_switch_management_screen)
 	_root.add_child(party_modal)
 
 	character_modal = CampaignCharacterModal.new()
@@ -673,6 +736,7 @@ func _build_ui() -> void:
 	character_modal.character_changed.connect(func() -> void: modal_state_changed.emit())
 	character_modal.closed.connect(func() -> void: modal_state_changed.emit())
 	character_modal.open_party_requested.connect(func() -> void: party_modal_requested.emit())
+	character_modal.screen_switch_requested.connect(_switch_management_screen)
 	_root.add_child(character_modal)
 
 	kingdom_modal = CampaignKingdomModal.new()
@@ -680,6 +744,7 @@ func _build_ui() -> void:
 	kingdom_modal.state_changed.connect(func() -> void: modal_state_changed.emit())
 	kingdom_modal.closed.connect(func() -> void: modal_state_changed.emit())
 	kingdom_modal.encyclopedia_requested.connect(open_encyclopedia)
+	kingdom_modal.screen_switch_requested.connect(_switch_management_screen)
 	_root.add_child(kingdom_modal)
 	lord_dialogue_modal = CampaignLordDialogueModal.new()
 	lord_dialogue_modal.name = "CampaignLordDialogueModal"
@@ -749,6 +814,7 @@ func _build_ui() -> void:
 	encyclopedia_modal = CampaignEncyclopediaModal.new()
 	encyclopedia_modal.name = "Encyclopedia"
 	encyclopedia_modal.visibility_changed.connect(func() -> void: modal_state_changed.emit())
+	encyclopedia_modal.screen_switch_requested.connect(_switch_management_screen)
 	encyclopedia_layer.add_child(encyclopedia_modal)
 
 

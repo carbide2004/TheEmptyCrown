@@ -1,11 +1,12 @@
 class_name CampaignKingdomModal
 extends Control
-## Kingdom overview (K) & quest journal (J): six-realm war map, the player's standing ladder
-## (free -> mercenary -> vassal), captive lords (ransom / release), war chronicle, active quests & main story.
+## Unified Kingdom overview (K: Realm / Army / Crown) & Quest Journal (J) modal
+## sharing the Bannerlord CampaignTopNav shell.
 
 signal closed()
 signal state_changed()
 signal encyclopedia_requested(entry_key: String)
+signal screen_switch_requested(tab_id: String)
 
 const TAB_REALM: String = "realm"
 const TAB_JOURNAL: String = "journal"
@@ -17,8 +18,9 @@ var _campaign: CampaignWorld = null
 var _tab: String = TAB_REALM
 
 var _modal_panel: PanelContainer
+var _top_nav: CampaignTopNav
+var _subtab_bar: HBoxContainer
 var _btn_tab_realm: Button
-var _btn_tab_journal: Button
 var _btn_tab_army: Button
 var _btn_tab_crown: Button
 var _lbl_feedback: Label
@@ -35,7 +37,11 @@ func _ready() -> void:
 func open_modal(campaign: CampaignWorld, tab: String = TAB_REALM) -> void:
 	_campaign = campaign
 	_tab = tab
-	_lbl_feedback.text = ""
+	_set_feedback("")
+	if _modal_panel != null and is_inside_tree():
+		var vp: Vector2 = get_viewport().get_visible_rect().size
+		_modal_panel.custom_minimum_size = CampaignTopNav.compute_shell_size(vp)
+		_modal_panel.reset_size()
 	_refresh()
 	visible = true
 
@@ -49,59 +55,92 @@ func close_modal() -> void:
 	closed.emit()
 
 
+func set_nav_badges(party_badge: bool, char_badge: bool) -> void:
+	if _top_nav == null:
+		return
+	_top_nav.set_badge(CampaignTopNav.TAB_PARTY, party_badge, Color(0.36, 0.88, 0.50, 1.0))
+	_top_nav.set_badge(CampaignTopNav.TAB_CHARACTER, char_badge, UITheme.GOLD.lightened(0.18))
+
+
+func _set_feedback(text: String) -> void:
+	if _lbl_feedback == null:
+		return
+	_lbl_feedback.text = text
+	_lbl_feedback.visible = not text.is_empty()
+
+
 func _build_ui() -> void:
 	var backdrop: ColorRect = ColorRect.new()
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	backdrop.color = Color(0.04, 0.03, 0.03, 0.72)
+	backdrop.color = Color(0.035, 0.028, 0.022, 0.78)
 	add_child(backdrop)
+
 	var center: CenterContainer = CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
+
 	_modal_panel = PanelContainer.new()
-	_modal_panel.custom_minimum_size = Vector2(1180.0, 700.0)
-	_modal_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 3, 6, 14.0, 12.0))
+	_modal_panel.custom_minimum_size = Vector2(1380.0, 800.0)
+	_modal_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 2, 6, 0.0, 0.0))
 	center.add_child(_modal_panel)
 
-	var main_vb: VBoxContainer = VBoxContainer.new()
-	main_vb.add_theme_constant_override("separation", 8)
-	_modal_panel.add_child(main_vb)
+	var shell_vb: VBoxContainer = VBoxContainer.new()
+	shell_vb.add_theme_constant_override("separation", 0)
+	_modal_panel.add_child(shell_vb)
 
-	var header: HBoxContainer = HBoxContainer.new()
-	header.add_theme_constant_override("separation", 8)
-	main_vb.add_child(header)
-	var title: Label = UITheme.make_label("王国局势与任务日志", 22, UITheme.GOLD)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(title)
-	_btn_tab_realm = UITheme.make_button("王国局势 (K)", Vector2(132.0, 34.0), 13)
+	# Unified Bannerlord Top Navigation Ribbon
+	_top_nav = CampaignTopNav.new()
+	_top_nav.set_active_tab(CampaignTopNav.TAB_KINGDOM)
+	_top_nav.tab_selected.connect(func(tid: String) -> void: screen_switch_requested.emit(tid))
+	_top_nav.close_requested.connect(close_modal)
+	shell_vb.add_child(_top_nav)
+
+	var body_pad: MarginContainer = MarginContainer.new()
+	body_pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body_pad.add_theme_constant_override("margin_left", 18)
+	body_pad.add_theme_constant_override("margin_right", 18)
+	body_pad.add_theme_constant_override("margin_top", 10)
+	body_pad.add_theme_constant_override("margin_bottom", 14)
+	shell_vb.add_child(body_pad)
+
+	var main_vb: VBoxContainer = VBoxContainer.new()
+	main_vb.add_theme_constant_override("separation", 9)
+	body_pad.add_child(main_vb)
+
+	# Slim Kingdom Sub-Tab Bar (hidden automatically in Journal mode)
+	_subtab_bar = HBoxContainer.new()
+	_subtab_bar.add_theme_constant_override("separation", 8)
+	main_vb.add_child(_subtab_bar)
+
+	_btn_tab_realm = UITheme.make_button("六国局势", Vector2(116.0, 31.0), 13)
 	_btn_tab_realm.pressed.connect(func() -> void:
 		_tab = TAB_REALM
 		_refresh()
 	)
-	header.add_child(_btn_tab_realm)
-	_btn_tab_army = UITheme.make_button("军团", Vector2(102.0, 34.0), 13)
+	_subtab_bar.add_child(_btn_tab_realm)
+
+	_btn_tab_army = UITheme.make_button("联军军团", Vector2(116.0, 31.0), 13)
 	_btn_tab_army.pressed.connect(func() -> void:
 		_tab = TAB_ARMY
 		_refresh()
 	)
-	header.add_child(_btn_tab_army)
-	_btn_tab_journal = UITheme.make_button("任务日志 (J)", Vector2(132.0, 34.0), 13)
-	_btn_tab_journal.pressed.connect(func() -> void:
-		_tab = TAB_JOURNAL
-		_refresh()
-	)
-	header.add_child(_btn_tab_journal)
-	_btn_tab_crown = UITheme.make_button("王冠", Vector2(108.0, 34.0), 13)
+	_subtab_bar.add_child(_btn_tab_army)
+
+	_btn_tab_crown = UITheme.make_button("空冕王冠", Vector2(116.0, 31.0), 13)
 	_btn_tab_crown.pressed.connect(func() -> void:
 		_tab = TAB_CROWN
-		_lbl_feedback.text = ""
+		_set_feedback("")
 		_refresh()
 	)
-	header.add_child(_btn_tab_crown)
-	var btn_close: Button = UITheme.make_button("关闭 (Esc)", Vector2(110.0, 34.0), 13)
-	btn_close.pressed.connect(close_modal)
-	header.add_child(btn_close)
+	_subtab_bar.add_child(_btn_tab_crown)
 
-	_lbl_feedback = UITheme.make_label("", 13, UITheme.GOLD)
+	var sub_sp: Control = Control.new()
+	sub_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sub_sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_subtab_bar.add_child(sub_sp)
+
+	_lbl_feedback = UITheme.make_label("", 12, Color(0.98, 0.86, 0.42))
+	_lbl_feedback.visible = false
 	main_vb.add_child(_lbl_feedback)
 
 	var scroll: ScrollContainer = ScrollContainer.new()
@@ -110,47 +149,58 @@ func _build_ui() -> void:
 	main_vb.add_child(scroll)
 	_body = VBoxContainer.new()
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_body.add_theme_constant_override("separation", 10)
+	_body.add_theme_constant_override("separation", 11)
 	scroll.add_child(_body)
 
 
-func _style_tab(btn: Button, active: bool) -> void:
+func _style_subtab(btn: Button, active: bool) -> void:
 	if active:
-		btn.add_theme_color_override("font_color", UITheme.GOLD)
-		UITheme.apply_button_tint(btn, Color(0.28, 0.22, 0.14, 0.96), UITheme.GOLD, 2, 8.0, 4.0)
+		btn.add_theme_color_override("font_color", Color(1.0, 0.94, 0.76))
+		btn.add_theme_stylebox_override("normal", UITheme.make_pill_style(Color(0.28, 0.21, 0.12, 0.94), UITheme.GOLD, 12.0, 4.0))
 	else:
 		btn.add_theme_color_override("font_color", UITheme.TEXT_MAIN)
-		UITheme.apply_button_tint(btn, Color(0.20, 0.165, 0.125, 0.96), UITheme.BORDER_MUTED, 1, 8.0, 4.0)
+		btn.add_theme_stylebox_override("normal", UITheme.make_pill_style(Color(0.115, 0.098, 0.080, 0.78), Color(0.36, 0.30, 0.22, 0.60), 12.0, 4.0))
 
 
 func _refresh() -> void:
 	if _campaign == null:
 		return
-	_style_tab(_btn_tab_realm, _tab == TAB_REALM)
-	_style_tab(_btn_tab_journal, _tab == TAB_JOURNAL)
-	_style_tab(_btn_tab_army, _tab == TAB_ARMY)
-	_style_tab(_btn_tab_crown, _tab == TAB_CROWN)
+	var is_journal: bool = (_tab == TAB_JOURNAL)
+	if _top_nav != null:
+		_top_nav.set_active_tab(CampaignTopNav.TAB_JOURNAL if is_journal else CampaignTopNav.TAB_KINGDOM)
+	if _subtab_bar != null:
+		_subtab_bar.visible = not is_journal
+	_style_subtab(_btn_tab_realm, _tab == TAB_REALM)
+	_style_subtab(_btn_tab_army, _tab == TAB_ARMY)
+	_style_subtab(_btn_tab_crown, _tab == TAB_CROWN)
 	_btn_tab_crown.visible = not _campaign.is_tutorial_campaign
+
 	for ch in _body.get_children():
 		_body.remove_child(ch)
 		ch.queue_free()
+
 	match _tab:
 		TAB_JOURNAL: _build_journal()
 		TAB_ARMY: _build_army()
 		TAB_CROWN: CampaignCrownPanel.build(_body, _campaign, _after_crown)
 		_: _build_realm()
+
 	if is_inside_tree():
 		var vp: Vector2 = get_viewport().get_visible_rect().size
-		var compact: bool = _tab == TAB_CROWN and _campaign.diplomacy.player_status != "king"
-		_modal_panel.custom_minimum_size = Vector2(860.0, 275.0) if compact else Vector2(
-			minf(1180.0, maxf(860.0, vp.x - 36.0)), minf(700.0, maxf(540.0, vp.y - 36.0)))
-		_modal_panel.reset_size()
+		_modal_panel.custom_minimum_size = CampaignTopNav.compute_shell_size(vp)
+
+	if _campaign.player != null:
+		var mods: Dictionary = _campaign.get_player_modifiers()
+		var can_up: bool = _campaign.player.has_any_upgradable_troops(_campaign.registry, _campaign.rules, mods)
+		var has_h_pts: bool = _campaign.player.has_any_hero_progression_pending(_campaign.skill_data)
+		set_nav_badges(can_up, has_h_pts)
 
 
-func _card(border: Color = UITheme.BORDER_MUTED) -> VBoxContainer:
+func _card(border: Color = Color(0.36, 0.30, 0.22, 0.68), parent: Container = null) -> VBoxContainer:
+	var target: Container = parent if parent != null else _body
 	var card: PanelContainer = PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_PANEL, border, 1, 5, 14.0, 10.0))
-	_body.add_child(card)
+	card.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.122, 0.102, 0.082, 0.92), border, 14.0, 10.0))
+	target.add_child(card)
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
 	card.add_child(vb)
@@ -159,6 +209,13 @@ func _card(border: Color = UITheme.BORDER_MUTED) -> VBoxContainer:
 
 func _wrap_label(text: String, size: int, color: Color) -> Label:
 	var l: Label = UITheme.make_label(text, size, color)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return l
+
+
+func _wrap_ink_label(text: String, size: int, color: Color = UITheme.TEXT_INK) -> Label:
+	var l: Label = UITheme.make_ink_label(text, size, color)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return l
@@ -175,7 +232,7 @@ func _build_realm() -> void:
 
 	# Standing
 	var st: VBoxContainer = _card(UITheme.GOLD)
-	st.add_child(UITheme.make_label("你的身份：%s" % dip.get_status_label_zh(cw.registry), 17, UITheme.GOLD))
+	st.add_child(UITheme.make_label("你的身份：%s" % dip.get_status_label_zh(cw.registry), 16, UITheme.GOLD))
 	var lines: PackedStringArray = PackedStringArray()
 	if dip.player_status == "free":
 		var mc: Dictionary = dip.rank_cfg("mercenary")
@@ -214,23 +271,23 @@ func _build_realm() -> void:
 			var fz: String = String(cw.registry.get_faction(String(c.get("faction_id", ""))).get("name_zh", ""))
 			row.add_child(_wrap_label("%s（%s · Lv.%d）— 第 %d 天被俘" % [String(c.get("name_zh", "")), fz, int(c.get("level", 1)), int(c.get("day", 0))], 13, UITheme.TEXT_MAIN))
 			var idx: int = i
-			var b_r: Button = UITheme.make_button("索取赎金 +%d" % cw.get_captive_ransom(i), Vector2(150.0, 30.0), 12)
+			var b_r: Button = UITheme.make_button("索取赎金 +%d" % cw.get_captive_ransom(i), Vector2(148.0, 29.0), 12)
 			b_r.add_theme_color_override("font_color", UITheme.GOLD)
 			b_r.tooltip_text = "家族付钱赎人；关系 -%d" % int(dip.cfg("player_hostility").get("ransom_lord_relation_penalty", 4))
 			b_r.pressed.connect(func() -> void: _after(cw.ransom_captive_lord(idx), "赎金已入账。"))
 			row.add_child(b_r)
-			var b_f: Button = UITheme.make_button("以礼释放", Vector2(110.0, 30.0), 12)
+			var b_f: Button = UITheme.make_button("以礼释放", Vector2(106.0, 29.0), 12)
 			b_f.tooltip_text = "关系 +%d、声望 +3" % int(dip.cfg("player_hostility").get("release_lord_relation_gain", 12))
 			b_f.pressed.connect(func() -> void: _after(cw.release_captive_lord(idx), "领主已获释。"))
 			row.add_child(b_f)
 
 	# Kingdom table
 	var kv: VBoxContainer = _card()
-	kv.add_child(UITheme.make_label("王国版图", 16, UITheme.GOLD))
+	kv.add_child(UITheme.make_label("王国版图", 15, UITheme.GOLD))
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = 5
-	grid.add_theme_constant_override("h_separation", 18)
-	grid.add_theme_constant_override("v_separation", 6)
+	grid.add_theme_constant_override("h_separation", 20)
+	grid.add_theme_constant_override("v_separation", 7)
 	kv.add_child(grid)
 	for hdr in ["王国", "城池（城镇 / 城堡）", "对你", "战力（领主在野）", "战事与停战"]:
 		var heading: Label = UITheme.make_label(hdr, 12, UITheme.TEXT_DIM)
@@ -241,6 +298,7 @@ func _build_realm() -> void:
 		var col: Color = Color.from_string(String(row_d.get("color", "#888888")), Color.GRAY).lightened(0.25)
 		var name_tag: String = " · 灭亡" if extinct else (" ★" if bool(row_d["is_liege"]) else "")
 		var kingdom_cell: HBoxContainer = HBoxContainer.new()
+		kingdom_cell.add_theme_constant_override("separation", 8)
 		kingdom_cell.add_child(UITheme.make_label("■ %s%s" % [String(row_d["name_zh"]), name_tag], 14, EXTINCT_TINT if extinct else col))
 		var faction_id: String = String(row_d["faction_id"])
 		_add_encyclopedia_button(kingdom_cell, "KingdomEncyclopedia_" + faction_id, "kingdom:" + faction_id)
@@ -267,12 +325,12 @@ func _build_realm() -> void:
 		if not truces.is_empty():
 			war_text += " · " + "、".join(truces)
 		var wl: Label = _wrap_label(war_text, 13, Color(0.98, 0.70, 0.52) if not wars.is_empty() else UITheme.TEXT_DIM)
-		wl.custom_minimum_size.x = 320.0
+		wl.custom_minimum_size.x = 340.0
 		grid.add_child(wl)
 
 	# War chronicle
 	var lv: VBoxContainer = _card()
-	lv.add_child(UITheme.make_label("战争纪事", 16, UITheme.GOLD))
+	lv.add_child(UITheme.make_label("战争纪事", 15, UITheme.GOLD))
 	if dip.war_log.is_empty():
 		lv.add_child(UITheme.make_label("六国暂且相安无事……", 12, UITheme.TEXT_DIM))
 	var shown: int = 0
@@ -287,7 +345,7 @@ func _build_realm() -> void:
 
 
 # ---------------------------------------------------------------------------
-# Journal tab
+# Army tab
 # ---------------------------------------------------------------------------
 
 func _build_army() -> void:
@@ -299,27 +357,27 @@ func _build_army() -> void:
 	var summary: VBoxContainer = _card(UITheme.GOLD)
 	var headline: HBoxContainer = HBoxContainer.new()
 	summary.add_child(headline)
-	var title: Label = UITheme.make_label("%s　 ·　影响力 %d" % ["你的军团" if not army.is_empty() else "召集军团", armies.influence], 20, UITheme.GOLD)
+	var title: Label = UITheme.make_label("%s  ·  影响力 %d" % ["你的军团" if not army.is_empty() else "召集军团", armies.influence], 18, UITheme.GOLD)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	headline.add_child(title)
 	if not army.is_empty():
-		var disband: Button = UITheme.make_button("解散军团", Vector2(115, 32), 13)
+		var disband: Button = UITheme.make_button("解散军团", Vector2(112.0, 30.0), 13)
 		disband.pressed.connect(func() -> void: _army_result(armies.disband_player(cw)))
 		headline.add_child(disband)
-	summary.add_child(_wrap_label("同行领主 %d/%d　·　每日消耗 %d　·　周发放 +%d，随战功增长" % [members.size(), int(cfg["player_max_lords"]), armies.daily_cost(cw), int(cfg["weekly_influence"])], 14, UITheme.TEXT_MAIN))
+	summary.add_child(_wrap_label("同行领主 %d/%d  ·  每日消耗 %d  ·  周发放 +%d，随战功增长" % [members.size(), int(cfg["player_max_lords"]), armies.daily_cost(cw), int(cfg["weekly_influence"])], 13, UITheme.TEXT_MAIN))
 	if not army.is_empty():
-		summary.add_child(_wrap_label("已到场的领主以自己的编队助战；超出上限的队伍留在后备。", 13, UITheme.TEXT_DIM))
+		summary.add_child(_wrap_label("已到场的领主以自己的编队助战；超出上限的队伍留在后备。", 12, UITheme.TEXT_DIM))
 	var rank: Dictionary = armies.rank_check(cw)
 	if not bool(rank["ok"]):
-		summary.add_child(_wrap_label(String(rank["reason_zh"]), 14, Color(0.95, 0.63, 0.49)))
+		summary.add_child(_wrap_label(String(rank["reason_zh"]), 13, Color(0.95, 0.63, 0.49)))
 		return
 	if not members.is_empty():
-		_body.add_child(UITheme.make_label("军团编制", 16, UITheme.GOLD))
+		_body.add_child(UITheme.make_label("军团编制", 15, UITheme.GOLD))
 		for id: String in members:
 			var lord: CampaignParty = cw.get_lord(id)
 			if lord != null:
 				_build_army_row(cw, lord, true)
-	_body.add_child(UITheme.make_label("可召集的同国领主", 16, UITheme.GOLD))
+	_body.add_child(UITheme.make_label("可召集的同国领主", 15, UITheme.GOLD))
 	var candidates: Array[CampaignParty] = []
 	for lord in cw.lords:
 		if lord.faction_id == cw.diplomacy.player_liege and not members.has(lord.id):
@@ -334,16 +392,18 @@ func _build_army() -> void:
 func _build_army_row(cw: CampaignWorld, lord: CampaignParty, member: bool) -> void:
 	var check: Dictionary = cw.armies.invite_check(cw, lord)
 	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
 	_card().add_child(row)
 	var detail: VBoxContainer = VBoxContainer.new()
 	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	detail.add_theme_constant_override("separation", 2)
 	row.add_child(detail)
-	detail.add_child(UITheme.make_label(lord.name_zh.trim_suffix("的部队"), 15, UITheme.TEXT_MAIN))
+	detail.add_child(UITheme.make_label(lord.name_zh.trim_suffix("的部队"), 14, UITheme.TEXT_MAIN))
 	var status: String = "已会合" if float(check["distance"]) <= float(cw.rules["ai_battle_join_radius"]) else "正赶来会合"
 	if not member:
 		status = "响应 %d%%" % roundi(float(check["chance"]) * 100.0) if bool(check["ok"]) else String(check["reason_zh"])
-	detail.add_child(UITheme.make_label("可战 %d　·　关系 %+d　·　距离 %.0f　·　%s" % [lord.get_ready_troops(), int(check["relation"]), float(check["distance"]), status], 13, UITheme.TEXT_DIM))
-	var action: Button = UITheme.make_button("解召" if member else "召集 · %d 影响力" % int(check["cost"]), Vector2(134, 34), 13)
+	detail.add_child(UITheme.make_label("可战 %d  ·  关系 %+d  ·  距离 %.0f  ·  %s" % [lord.get_ready_troops(), int(check["relation"]), float(check["distance"]), status], 12, UITheme.TEXT_DIM))
+	var action: Button = UITheme.make_button("解召" if member else "召集 · %d 影响力" % int(check["cost"]), Vector2(134.0, 32.0), 12)
 	action.disabled = not member and not bool(check["ok"])
 	action.pressed.connect(func() -> void:
 		_army_result(cw.armies.dismiss_member(cw, lord.id) if member else cw.armies.invite(cw, lord.id))
@@ -354,7 +414,7 @@ func _build_army_row(cw: CampaignWorld, lord: CampaignParty, member: bool) -> vo
 
 
 func _add_encyclopedia_button(row: HBoxContainer, node_name: String, key: String) -> void:
-	var encyclopedia: Button = UITheme.make_button("百科", Vector2(52.0, 25.0), 12)
+	var encyclopedia: Button = UITheme.make_button("百科", Vector2(52.0, 25.0), 11)
 	encyclopedia.name = node_name
 	encyclopedia.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	encyclopedia.pressed.connect(func() -> void: encyclopedia_requested.emit(key))
@@ -365,34 +425,88 @@ func _army_result(result: Dictionary) -> void:
 	_after({"ok": bool(result["ok"]), "reason": String(result.get("reason_zh", ""))}, String(result.get("text_zh", "")))
 
 
+# ---------------------------------------------------------------------------
+# Journal tab (Dedicated parchment & iron 2-column Quest & Chronicle view)
+# ---------------------------------------------------------------------------
+
 func _build_journal() -> void:
 	var cw: CampaignWorld = _campaign
 	var qs: CampaignQuests = cw.quests
 	var day: int = cw.get_current_day()
 
-	var mv: VBoxContainer = _card(UITheme.GOLD)
-	mv.add_child(UITheme.make_label("主线 · %s" % String(qs.main_cfg().get("title_zh", "")), 17, UITheme.GOLD))
+	var cols: HBoxContainer = HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 16)
+	cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_body.add_child(cols)
+
+	# Left Column: Parchment Main Story Chronicle + Active Mercenary Bounty
+	var left_vb: VBoxContainer = VBoxContainer.new()
+	left_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_vb.size_flags_stretch_ratio = 1.05
+	left_vb.add_theme_constant_override("separation", 12)
+	cols.add_child(left_vb)
+
+	var parchment: PanelContainer = PanelContainer.new()
+	parchment.add_theme_stylebox_override("panel", UITheme.make_parchment_style(18.0, 16.0, Color(0.52, 0.37, 0.20, 0.96), 2))
+	left_vb.add_child(parchment)
+	var mv: VBoxContainer = VBoxContainer.new()
+	mv.add_theme_constant_override("separation", 7)
+	parchment.add_child(mv)
+
+	mv.add_child(UITheme.make_ink_label("主线篇章 · %s" % String(qs.main_cfg().get("title_zh", "")), 17, Color(0.32, 0.14, 0.08)))
+	mv.add_child(HSeparator.new())
 	var stages: Array = qs.main_stages()
 	for i in range(stages.size()):
 		var stg: Dictionary = stages[i] as Dictionary
 		var done: bool = i < qs.main_stage
 		var cur: bool = i == qs.main_stage
 		if i > qs.main_stage:
-			mv.add_child(UITheme.make_label("○ ？？？", 12, UITheme.TEXT_DIM))
+			mv.add_child(UITheme.make_ink_label("○ ？？？", 12, UITheme.TEXT_INK_DIM))
 			break
 		var txt: String = "%s %s — %s" % ["✔" if done else "▶", String(stg.get("title_zh", "")), qs.stage_goal_zh(stg)]
-		mv.add_child(_wrap_label(txt, 13, UITheme.GOLD if cur else UITheme.TEXT_DIM))
+		mv.add_child(_wrap_ink_label(txt, 13, Color(0.45, 0.18, 0.08) if cur else UITheme.TEXT_INK_DIM))
 	if qs.is_main_done():
-		mv.add_child(_wrap_label("主线已完成：你是护冕公。沙盘仍在继续。", 13, UITheme.GOLD))
+		mv.add_child(_wrap_ink_label("★ 主线已完成：你是护冕公。沙盘仍在继续。", 13, Color(0.42, 0.20, 0.07)))
 
-	var av: VBoxContainer = _card()
-	av.add_child(UITheme.make_label("进行中的委托（%d/%d）" % [qs.active.size(), int(qs.rules().get("max_active", 3))], 16, UITheme.GOLD))
+	# Active Tavern Mercenary Bounty Card
+	var b_done: bool = (not cw.active_bounty.is_empty()) and int(cw.active_bounty.get("progress", 0)) >= int(cw.active_bounty.get("required", 1))
+	var bv: VBoxContainer = _card(UITheme.GOLD if b_done else Color(0.38, 0.31, 0.22, 0.72), left_vb)
+	bv.add_child(UITheme.make_label("酒馆悬赏令", 15, UITheme.GOLD))
+	if cw.active_bounty.is_empty():
+		bv.add_child(_wrap_label("尚未接取佣兵悬赏（前往六国城镇酒馆可接取剿匪悬赏）。", 12, UITheme.TEXT_DIM))
+	else:
+		var ab: Dictionary = cw.active_bounty
+		var prog: int = int(ab.get("progress", 0))
+		var req: int = int(ab.get("required", 2))
+		bv.add_child(_wrap_label(
+			"发布城镇：%s  ·  目标：%s（%d / %d）\n赏金：%d 第纳尔 + %d 声望%s" % [
+				String(ab.get("issuer_name_zh", "")),
+				String(ab.get("target_label_zh", "盗匪")),
+				prog, req,
+				int(ab.get("reward_gold", 0)), int(ab.get("reward_renown", 0)),
+				"\n★ 已达成！请返回发布城镇领取赏金！" if b_done else "",
+			],
+			13, Color(0.98, 0.88, 0.42) if b_done else UITheme.TEXT_MAIN
+		))
+
+	# Right Column: Active Commissions + Completed History & Chronicle
+	var right_vb: VBoxContainer = VBoxContainer.new()
+	right_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_vb.size_flags_stretch_ratio = 1.25
+	right_vb.add_theme_constant_override("separation", 12)
+	cols.add_child(right_vb)
+
+	var av: VBoxContainer = _card(UITheme.GOLD, right_vb)
+	av.add_child(UITheme.make_label("进行中的委托（%d/%d）" % [qs.active.size(), int(qs.rules().get("max_active", 3))], 15, UITheme.GOLD))
 	if qs.active.is_empty():
 		av.add_child(_wrap_label("暂无委托。城镇名士、村长与王国领主会在「王廷 · 委托」中发布委托（约每 %d 天刷新）。" % int(qs.rules().get("offer_refresh_days", 5)), 12, UITheme.TEXT_DIM))
 	for q in qs.active:
+		var q_panel: PanelContainer = PanelContainer.new()
+		q_panel.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.145, 0.122, 0.098, 0.90), Color(0.36, 0.30, 0.22, 0.62), 10.0, 7.0))
+		av.add_child(q_panel)
 		var row: HBoxContainer = HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		av.add_child(row)
+		row.add_theme_constant_override("separation", 10)
+		q_panel.add_child(row)
 		var where: String = CampaignQuests._settlement_name(cw, String(q.get("target_settlement_id", "")))
 		var prog: String = ""
 		if String(q.get("type", "")).begins_with("war_"):
@@ -403,14 +517,17 @@ func _build_journal() -> void:
 			left, int(q.get("reward_gold", 0)), prog,
 		], 13, Color(0.98, 0.62, 0.48) if left <= 2 else UITheme.TEXT_MAIN))
 		var qid: String = String(q.get("id", ""))
-		var b_ab: Button = UITheme.make_button("放弃", Vector2(80.0, 30.0), 12)
+		var b_ab: Button = UITheme.make_button("放弃", Vector2(72.0, 28.0), 12)
 		b_ab.tooltip_text = "放弃委托不扣关系（超期失败会扣）"
+		b_ab.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b_ab.pressed.connect(func() -> void: _after(qs.abandon(cw, qid, cw.get_current_day()), "已放弃委托。"))
 		row.add_child(b_ab)
 
-	if not qs.history.is_empty():
-		var hv: VBoxContainer = _card()
-		hv.add_child(UITheme.make_label("已结束（完成 %d 项）" % qs.completed_count, 14, UITheme.TEXT_DIM))
+	var hv: VBoxContainer = _card(Color(0.36, 0.30, 0.22, 0.68), right_vb)
+	hv.add_child(UITheme.make_label("任务纪事与过往记录（已完成 %d 项）" % qs.completed_count, 14, UITheme.GOLD))
+	if qs.history.is_empty():
+		hv.add_child(UITheme.make_label("尚无已结束的委托记录。", 12, UITheme.TEXT_DIM))
+	else:
 		var n: int = 0
 		for i in range(qs.history.size() - 1, -1, -1):
 			var h: Dictionary = qs.history[i]
@@ -419,7 +536,7 @@ func _build_journal() -> void:
 			hv.add_child(UITheme.make_label("第 %d 天 · %s · %s" % [int(h.get("day", 0)), tag, String(h.get("title_zh", ""))], 12,
 				Color(0.62, 0.92, 0.66) if res == "done" else UITheme.TEXT_DIM))
 			n += 1
-			if n >= 8:
+			if n >= 10:
 				break
 
 
@@ -427,10 +544,10 @@ func _after_crown(result: Dictionary) -> void:
 	if bool(result.get("ok", false)):
 		_after(result, String(result.get("message_zh", "")))
 	else:
-		_lbl_feedback.text = String(result.get("reason_zh", ""))
+		_set_feedback(String(result.get("reason_zh", "")))
 
 
 func _after(res: Dictionary, ok_text: String) -> void:
-	_lbl_feedback.text = ok_text if bool(res.get("ok", false)) else String(res.get("reason_zh", res.get("reason", "")))
+	_set_feedback(ok_text if bool(res.get("ok", false)) else String(res.get("reason_zh", res.get("reason", ""))))
 	state_changed.emit()
 	_refresh()

@@ -1,25 +1,35 @@
 class_name CampaignPartyModal
 extends Control
-## Mount & Blade-style Party Management, Branching Troop Upgrade Tree, Prisoner Roster,
+## Bannerlord-style Party Management, Branching Troop Upgrade Tree, Prisoner Roster,
 ## and Unified 3-Category Strategic Inventory (Food / Trade Goods / Mounts & Pack Animals) modal.
 
 signal closed()
 signal party_changed()
 signal open_character_requested(hero_id: String)
 signal encyclopedia_requested(entry_key: String)
+signal screen_switch_requested(tab_id: String)
 
 var _campaign: CampaignWorld = null
 var _unit_textures: Dictionary = {}
 var _inv_filter_cat: String = "all" # "all" | "food" | "trade" | "mount"
+var _right_tab: String = "inventory" # "inventory" | "prisoners"
 var _dismiss_armed_hero_id: String = ""
 
 var _modal_panel: PanelContainer
-var _lbl_summary: Label
-var _color_buttons: Dictionary = {}
+var _top_nav: CampaignTopNav
+var _banner_crest: ColorRect
+var _lbl_warband_name: Label
 var _lbl_banner_color: Label
+var _color_buttons: Dictionary = {}
+var _stat_labels: Dictionary = {} # key -> Label
 var _lbl_feedback: Label
+var _hero_scroll: ScrollContainer
 var _heroes_vbox: VBoxContainer
 var _troops_vbox: VBoxContainer
+var _btn_tab_inv: Button
+var _btn_tab_pris: Button
+var _inv_pane: VBoxContainer
+var _pris_pane: VBoxContainer
 var _inv_tabs_hbox: HBoxContainer
 var _supplies_vbox: VBoxContainer
 var _prisoners_vbox: VBoxContainer
@@ -36,10 +46,12 @@ func open_modal(campaign: CampaignWorld, unit_textures: Dictionary) -> void:
 	_campaign = campaign
 	_unit_textures = unit_textures
 	_dismiss_armed_hero_id = ""
-	_lbl_feedback.text = ""
+	_set_feedback("")
 	if _modal_panel != null and is_inside_tree():
 		var vp: Vector2 = get_viewport().get_visible_rect().size
-		_modal_panel.custom_minimum_size = Vector2(minf(1240.0, maxf(880.0, vp.x - 36.0)), minf(710.0, maxf(560.0, vp.y - 36.0)))
+		_modal_panel.custom_minimum_size = CampaignTopNav.compute_shell_size(vp)
+	if _top_nav != null:
+		_top_nav.set_active_tab(CampaignTopNav.TAB_PARTY)
 	_refresh()
 	visible = true
 
@@ -49,10 +61,24 @@ func close_modal() -> void:
 	closed.emit()
 
 
+func set_nav_badges(party_badge: bool, char_badge: bool) -> void:
+	if _top_nav == null:
+		return
+	_top_nav.set_badge(CampaignTopNav.TAB_PARTY, party_badge, Color(0.36, 0.88, 0.50, 1.0))
+	_top_nav.set_badge(CampaignTopNav.TAB_CHARACTER, char_badge, UITheme.GOLD.lightened(0.18))
+
+
+func _set_feedback(text: String) -> void:
+	if _lbl_feedback == null:
+		return
+	_lbl_feedback.text = text
+	_lbl_feedback.visible = not text.is_empty()
+
+
 func _build_ui() -> void:
 	var backdrop: ColorRect = ColorRect.new()
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	backdrop.color = Color(0.04, 0.03, 0.03, 0.72)
+	backdrop.color = Color(0.035, 0.028, 0.022, 0.78)
 	add_child(backdrop)
 
 	var center: CenterContainer = CenterContainer.new()
@@ -61,63 +87,42 @@ func _build_ui() -> void:
 
 	var modal: PanelContainer = PanelContainer.new()
 	_modal_panel = modal
-	modal.custom_minimum_size = Vector2(1240.0, 710.0)
-	modal.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 3, 6, 14.0, 12.0))
+	modal.custom_minimum_size = Vector2(1380.0, 800.0)
+	modal.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 2, 6, 0.0, 0.0))
 	center.add_child(modal)
+
+	var shell_vb: VBoxContainer = VBoxContainer.new()
+	shell_vb.add_theme_constant_override("separation", 0)
+	modal.add_child(shell_vb)
+
+	# Unified Bannerlord Top Navigation Ribbon
+	_top_nav = CampaignTopNav.new()
+	_top_nav.set_active_tab(CampaignTopNav.TAB_PARTY)
+	_top_nav.tab_selected.connect(func(tid: String) -> void: screen_switch_requested.emit(tid))
+	_top_nav.close_requested.connect(close_modal)
+	shell_vb.add_child(_top_nav)
+
+	var body_pad: MarginContainer = MarginContainer.new()
+	body_pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body_pad.add_theme_constant_override("margin_left", 16)
+	body_pad.add_theme_constant_override("margin_right", 16)
+	body_pad.add_theme_constant_override("margin_top", 10)
+	body_pad.add_theme_constant_override("margin_bottom", 12)
+	shell_vb.add_child(body_pad)
 
 	var main_vb: VBoxContainer = VBoxContainer.new()
 	main_vb.add_theme_constant_override("separation", 9)
-	modal.add_child(main_vb)
+	body_pad.add_child(main_vb)
 
-	# Header
-	var header: HBoxContainer = HBoxContainer.new()
-	header.add_theme_constant_override("separation", 8)
-	main_vb.add_child(header)
-	var title: Label = UITheme.make_label("佣兵战团管理 · 兵种进阶与战略行囊", 22, UITheme.GOLD)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(title)
+	# Sleek Bannerlord Warband Identity Bar (Crest + Stat Capsules + Compact 10-Swatch Heraldry Pill)
+	_build_identity_bar(main_vb)
 
-	var btn_char: Button = UITheme.make_button("角色与技能树 (C)", Vector2(148.0, 34.0), 13)
-	btn_char.add_theme_color_override("font_color", UITheme.GOLD)
-	btn_char.pressed.connect(func() -> void:
-		visible = false
-		open_character_requested.emit("")
-	)
-	header.add_child(btn_char)
+	# Compact toast feedback line (hidden when empty)
+	_lbl_feedback = UITheme.make_label("", 12, Color(0.98, 0.84, 0.38))
+	_lbl_feedback.visible = false
+	main_vb.add_child(_lbl_feedback)
 
-	var btn_close: Button = UITheme.make_button("关闭 (P / Esc)", Vector2(130.0, 34.0), 13)
-	btn_close.pressed.connect(close_modal)
-	header.add_child(btn_close)
-
-	_lbl_summary = UITheme.make_label("", 13, UITheme.TEXT_MAIN)
-	main_vb.add_child(_lbl_summary)
-
-	var banner_row: HBoxContainer = HBoxContainer.new()
-	banner_row.add_theme_constant_override("separation", 6)
-	main_vb.add_child(banner_row)
-	banner_row.add_child(UITheme.make_label("战团旗色：", 13, UITheme.GOLD))
-	_color_buttons.clear()
-	for entry: Dictionary in BattleSetup.HERALDRY_PALETTE:
-		var hex_str: String = String(entry["hex"])
-		var name_zh: String = String(entry["name_zh"])
-		var sw_btn: Button = UITheme.make_button("", Vector2(30.0, 24.0), 11)
-		sw_btn.name = "PartyColorSwatch_" + hex_str.substr(1)
-		sw_btn.tooltip_text = "切换战团旗帜色：%s (%s)" % [name_zh, hex_str]
-		var hex_cap: String = hex_str
-		sw_btn.pressed.connect(func() -> void: _on_select_banner_color(hex_cap))
-		banner_row.add_child(sw_btn)
-		_color_buttons[hex_str] = sw_btn
-	_lbl_banner_color = UITheme.make_label("", 12, UITheme.TEXT_MAIN)
-	_lbl_banner_color.custom_minimum_size = Vector2(72.0, 0.0)
-	banner_row.add_child(_lbl_banner_color)
-
-	_lbl_feedback = UITheme.make_label("", 13, Color(0.96, 0.82, 0.36))
-	_lbl_feedback.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	banner_row.add_child(_lbl_feedback)
-
-	main_vb.add_child(HSeparator.new())
-
-	# Two columns: Left = Heroes & Troops/Upgrades, Right = Strategic Inventory (3 Categories) + Prisoners/Bounty
+	# Two columns: Left (Heroes + Troops/Upgrades), Right (2-Tab Strategic Inventory / Prisoners & Bounty)
 	var cols: HBoxContainer = HBoxContainer.new()
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	cols.add_theme_constant_override("separation", 14)
@@ -126,25 +131,41 @@ func _build_ui() -> void:
 	# Left column
 	var left_vb: VBoxContainer = VBoxContainer.new()
 	left_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_vb.size_flags_stretch_ratio = 1.65
-	left_vb.add_theme_constant_override("separation", 6)
+	left_vb.size_flags_stretch_ratio = 1.55
+	left_vb.add_theme_constant_override("separation", 7)
 	cols.add_child(left_vb)
 
-	left_vb.add_child(UITheme.make_label("★ 演义英雄 · 主角与酒馆同伴（点「技能树」分配属性/专注/专精与战团职务）", 14, UITheme.GOLD))
-	var hero_scroll: ScrollContainer = ScrollContainer.new()
-	hero_scroll.custom_minimum_size = Vector2(0.0, 165.0)
-	left_vb.add_child(hero_scroll)
+	var hero_hdr: HBoxContainer = HBoxContainer.new()
+	hero_hdr.add_theme_constant_override("separation", 8)
+	left_vb.add_child(hero_hdr)
+	var lbl_h_title: Label = UITheme.make_label("演义英雄", 14, UITheme.GOLD)
+	lbl_h_title.tooltip_text = "主角与酒馆同伴不占战团人数上限，可点击「技能树」分配属性、专注、专精与战团职务"
+	hero_hdr.add_child(lbl_h_title)
+	var lbl_h_hint: Label = UITheme.make_label("主角与酒馆同伴 · 点击「技能树」加点与任命职务", 11, UITheme.TEXT_DIM)
+	lbl_h_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hero_hdr.add_child(lbl_h_hint)
+
+	_hero_scroll = ScrollContainer.new()
+	_hero_scroll.custom_minimum_size = Vector2(0.0, 128.0)
+	_hero_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left_vb.add_child(_hero_scroll)
 	_heroes_vbox = VBoxContainer.new()
 	_heroes_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_heroes_vbox.add_theme_constant_override("separation", 6)
-	hero_scroll.add_child(_heroes_vbox)
+	_heroes_vbox.add_theme_constant_override("separation", 5)
+	_hero_scroll.add_child(_heroes_vbox)
 
-	left_vb.add_child(HSeparator.new())
-	left_vb.add_child(UITheme.make_label("常规部曲与分支进阶（点击 +1 · Shift+点击 +5 · Ctrl+点击 全部 · 骑兵不限战马但费饷更高）", 14, UITheme.GOLD))
+	var troop_hdr: HBoxContainer = HBoxContainer.new()
+	troop_hdr.add_theme_constant_override("separation", 8)
+	left_vb.add_child(troop_hdr)
+	var lbl_t_title: Label = UITheme.make_label("常规部曲与分支进阶", 14, UITheme.GOLD)
+	lbl_t_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	troop_hdr.add_child(lbl_t_title)
+	troop_hdr.add_child(UITheme.make_label("点击 +1 · Shift +5 · Ctrl 全升", 11, UITheme.TEXT_DIM))
+
 	var troop_scroll: ScrollContainer = ScrollContainer.new()
 	troop_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	troop_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	left_vb.add_child(troop_scroll)
-
 	_troops_vbox = VBoxContainer.new()
 	_troops_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_troops_vbox.add_theme_constant_override("separation", 6)
@@ -152,37 +173,198 @@ func _build_ui() -> void:
 
 	cols.add_child(VSeparator.new())
 
-	# Right column
+	# Right column: Clean 2-tab switcher giving FULL height to either Inventory or Prisoners & Bounty
 	var right_vb: VBoxContainer = VBoxContainer.new()
 	right_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_vb.size_flags_stretch_ratio = 1.15
-	right_vb.add_theme_constant_override("separation", 7)
+	right_vb.add_theme_constant_override("separation", 8)
 	cols.add_child(right_vb)
 
-	right_vb.add_child(UITheme.make_label("战略行囊 · 军粮 / 特产 / 坐骑与负重", 14, UITheme.GOLD))
+	var tab_bar: HBoxContainer = HBoxContainer.new()
+	tab_bar.add_theme_constant_override("separation", 6)
+	right_vb.add_child(tab_bar)
+
+	_btn_tab_inv = UITheme.make_icon_button("food", "战略行囊", Vector2(124.0, 32.0), 13, 14.0, UITheme.GOLD)
+	_btn_tab_inv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_tab_inv.pressed.connect(func() -> void:
+		_right_tab = "inventory"
+		_refresh_right_tab_state()
+	)
+	tab_bar.add_child(_btn_tab_inv)
+
+	_btn_tab_pris = UITheme.make_icon_button("troops", "押解俘虏与悬赏", Vector2(146.0, 32.0), 13, 14.0, UITheme.GOLD)
+	_btn_tab_pris.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_tab_pris.pressed.connect(func() -> void:
+		_right_tab = "prisoners"
+		_refresh_right_tab_state()
+	)
+	tab_bar.add_child(_btn_tab_pris)
+
+	# Tab 1 Pane: Strategic Inventory
+	_inv_pane = VBoxContainer.new()
+	_inv_pane.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_inv_pane.add_theme_constant_override("separation", 7)
+	right_vb.add_child(_inv_pane)
+
 	_inv_tabs_hbox = HBoxContainer.new()
 	_inv_tabs_hbox.add_theme_constant_override("separation", 6)
-	right_vb.add_child(_inv_tabs_hbox)
+	_inv_pane.add_child(_inv_tabs_hbox)
 
 	var sup_scroll: ScrollContainer = ScrollContainer.new()
 	sup_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sup_scroll.size_flags_stretch_ratio = 1.55
-	right_vb.add_child(sup_scroll)
+	sup_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_inv_pane.add_child(sup_scroll)
 	_supplies_vbox = VBoxContainer.new()
 	_supplies_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_supplies_vbox.add_theme_constant_override("separation", 5)
 	sup_scroll.add_child(_supplies_vbox)
 
-	right_vb.add_child(HSeparator.new())
-	right_vb.add_child(UITheme.make_label("押解俘虏与佣兵悬赏", 14, UITheme.GOLD))
+	# Tab 2 Pane: Prisoners & Bounty
+	_pris_pane = VBoxContainer.new()
+	_pris_pane.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_pris_pane.add_theme_constant_override("separation", 6)
+	_pris_pane.visible = false
+	right_vb.add_child(_pris_pane)
+
 	var pris_scroll: ScrollContainer = ScrollContainer.new()
 	pris_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	pris_scroll.size_flags_stretch_ratio = 0.85
-	right_vb.add_child(pris_scroll)
+	pris_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_pris_pane.add_child(pris_scroll)
 	_prisoners_vbox = VBoxContainer.new()
 	_prisoners_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_prisoners_vbox.add_theme_constant_override("separation", 4)
+	_prisoners_vbox.add_theme_constant_override("separation", 6)
 	pris_scroll.add_child(_prisoners_vbox)
+
+
+func _build_identity_bar(parent: VBoxContainer) -> void:
+	var bar: PanelContainer = PanelContainer.new()
+	bar.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.115, 0.096, 0.078, 0.92), Color(0.38, 0.31, 0.22, 0.70), 12.0, 7.0))
+	parent.add_child(bar)
+
+	var hb: HBoxContainer = HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	bar.add_child(hb)
+
+	# Left: Heraldic Banner Crest + Warband Name
+	var crest_frame: PanelContainer = PanelContainer.new()
+	crest_frame.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.06, 0.05, 0.04, 0.95), UITheme.GOLD, 2.0, 2.0))
+	hb.add_child(crest_frame)
+	_banner_crest = ColorRect.new()
+	_banner_crest.custom_minimum_size = Vector2(20.0, 24.0)
+	_banner_crest.color = UITheme.GOLD
+	crest_frame.add_child(_banner_crest)
+
+	var name_vb: VBoxContainer = VBoxContainer.new()
+	name_vb.add_theme_constant_override("separation", 0)
+	hb.add_child(name_vb)
+	_lbl_warband_name = UITheme.make_label("", 15, UITheme.GOLD)
+	name_vb.add_child(_lbl_warband_name)
+	_lbl_banner_color = UITheme.make_label("", 10, UITheme.TEXT_DIM)
+	name_vb.add_child(_lbl_banner_color)
+
+	hb.add_child(VSeparator.new())
+
+	# Center: Compact Icon Stat Capsules
+	var stats_hb: HBoxContainer = HBoxContainer.new()
+	stats_hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stats_hb.add_theme_constant_override("separation", 6)
+	hb.add_child(stats_hb)
+
+	var capsule_specs: Array[Array] = [
+		["gold", "gold", Color(0.95, 0.78, 0.34)],
+		["troops", "troops", UITheme.TEXT_MAIN],
+		["weight", "weight", UITheme.TEXT_MAIN],
+		["morale", "morale", Color(0.76, 0.88, 0.62)],
+		["renown", "crown", UITheme.GOLD],
+		["wage", "save", UITheme.TEXT_DIM],
+		["speed", "fast", Color(0.76, 0.86, 0.94)],
+	]
+	_stat_labels.clear()
+	for spec: Array in capsule_specs:
+		var sid: String = String(spec[0])
+		var icon_id: String = String(spec[1])
+		var tint: Color = spec[2] as Color
+		var cap: PanelContainer = PanelContainer.new()
+		cap.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.08, 0.068, 0.055, 0.88), Color(0.32, 0.27, 0.20, 0.65), 7.0, 3.0))
+		stats_hb.add_child(cap)
+		var chb: HBoxContainer = HBoxContainer.new()
+		chb.add_theme_constant_override("separation", 4)
+		cap.add_child(chb)
+		chb.add_child(UIIcon.create(icon_id, 13.0, tint))
+		var lbl: Label = UITheme.make_label("—", 12, UITheme.TEXT_MAIN)
+		chb.add_child(lbl)
+		_stat_labels[sid] = lbl
+
+	# Right: Sleek 10-Swatch Heraldry Gem Pill (always visible & 1-click accessible for test_player_colors)
+	var swatch_pill: PanelContainer = PanelContainer.new()
+	swatch_pill.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.08, 0.068, 0.055, 0.90), Color(0.42, 0.34, 0.23, 0.72), 7.0, 4.0))
+	hb.add_child(swatch_pill)
+
+	var sw_hb: HBoxContainer = HBoxContainer.new()
+	sw_hb.add_theme_constant_override("separation", 4)
+	swatch_pill.add_child(sw_hb)
+	var sw_lbl: Label = UITheme.make_label("旗色", 11, UITheme.TEXT_DIM)
+	sw_hb.add_child(sw_lbl)
+
+	_color_buttons.clear()
+	for entry: Dictionary in BattleSetup.HERALDRY_PALETTE:
+		var hex_str: String = String(entry["hex"])
+		var name_zh: String = String(entry["name_zh"])
+		var sw_btn: Button = UITheme.make_button("", Vector2(22.0, 20.0), 10)
+		sw_btn.name = "PartyColorSwatch_" + hex_str.substr(1)
+		sw_btn.tooltip_text = "切换战团旗帜色：%s (%s)" % [name_zh, hex_str]
+		var hex_cap: String = hex_str
+		sw_btn.pressed.connect(func() -> void: _on_select_banner_color(hex_cap))
+		sw_hb.add_child(sw_btn)
+		_color_buttons[hex_str] = sw_btn
+
+
+func _style_right_tab(btn: Button, active: bool) -> void:
+	if btn == null:
+		return
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	if active:
+		sb.bg_color = Color(0.27, 0.21, 0.12, 0.92)
+		sb.border_color = UITheme.GOLD
+		sb.border_width_bottom = 2
+		sb.border_width_top = 1
+		sb.border_width_left = 1
+		sb.border_width_right = 1
+	else:
+		sb.bg_color = Color(0.115, 0.098, 0.080, 0.72)
+		sb.border_color = Color(0.36, 0.30, 0.22, 0.60)
+		sb.set_border_width_all(1)
+	sb.set_corner_radius_all(4)
+	sb.content_margin_left = 8.0
+	sb.content_margin_right = 8.0
+	sb.content_margin_top = 4.0
+	sb.content_margin_bottom = 4.0
+	btn.add_theme_stylebox_override("normal", sb)
+	if btn.has_meta("ui_label"):
+		var lbl: Label = btn.get_meta("ui_label") as Label
+		if lbl != null:
+			lbl.add_theme_color_override("font_color", Color(1.0, 0.94, 0.76) if active else UITheme.TEXT_MAIN)
+
+
+func _refresh_right_tab_state() -> void:
+	var is_inv: bool = (_right_tab == "inventory")
+	if _inv_pane != null:
+		_inv_pane.visible = is_inv
+	if _pris_pane != null:
+		_pris_pane.visible = not is_inv
+	_style_right_tab(_btn_tab_inv, is_inv)
+	_style_right_tab(_btn_tab_pris, not is_inv)
+
+
+func _set_capsule(key: String, text: String, tip: String, col: Color = UITheme.TEXT_MAIN) -> void:
+	if not _stat_labels.has(key):
+		return
+	var lbl: Label = _stat_labels[key] as Label
+	lbl.text = text
+	lbl.add_theme_color_override("font_color", col)
+	var parent_cap: Control = lbl.get_parent().get_parent() as Control
+	if parent_cap != null:
+		parent_cap.tooltip_text = tip
 
 
 func _refresh() -> void:
@@ -195,20 +377,49 @@ func _refresh() -> void:
 	var cat: ItemCatalog = _campaign.item_catalog
 	var used_w: float = p.get_inventory_weight(cat)
 	var max_w: float = p.get_carry_capacity(cat, mods)
+	var over_w: bool = used_w > max_w + 0.01
 	var feat: Dictionary = _campaign.terrain.get_terrain_features(p.pos.x, p.pos.y)
 	var spd: float = p.get_map_speed(reg, float(feat["move_speed_mult"]), cat, mods, feat)
+	var total_t: int = p.get_total_troops()
+	var lim_t: int = p.get_party_limit(rules, mods)
+	var wnd_t: int = p.get_wounded_troops()
+	var wage: int = p.get_weekly_wage(reg, rules, mods)
 
-	_lbl_summary.text = (
-		"战团：%s  |  兵力：%d/%d（伤%d）  |  第纳尔：%d  |  周薪：%d  |  负重：%.0f/%.0f%s  |  行军：%.1f  |  声望：%d  |  士气：%.0f"
-	) % [
-		p.name_zh,
-		p.get_total_troops(), p.get_party_limit(rules, mods), p.get_wounded_troops(),
-		p.gold, p.get_weekly_wage(reg, rules, mods),
-		used_w, max_w, " [超重!]" if used_w > max_w + 0.01 else "",
-		spd, p.renown, p.morale,
-	]
+	_lbl_warband_name.text = p.name_zh
+	_set_capsule("gold", "%d" % p.gold, "第纳尔（金币）：%d" % p.gold, Color(0.98, 0.86, 0.48))
+	_set_capsule(
+		"troops",
+		"%d/%d%s" % [total_t, lim_t, (" (伤%d)" % wnd_t) if wnd_t > 0 else ""],
+		"战团兵力：%d / %d（伤兵 %d）" % [total_t, lim_t, wnd_t],
+		Color(0.98, 0.78, 0.42) if wnd_t > 0 else UITheme.TEXT_MAIN
+	)
+	_set_capsule(
+		"weight",
+		"%.0f/%.0f" % [used_w, max_w],
+		"行囊负重：%.0f / %.0f%s" % [used_w, max_w, "\n⚠ 已超重，拖慢行军速度！" if over_w else ""],
+		Color(0.98, 0.46, 0.38) if over_w else UITheme.TEXT_MAIN
+	)
+	_set_capsule(
+		"morale",
+		"%.0f" % p.morale,
+		"战团士气：%.0f" % p.morale,
+		Color(0.98, 0.46, 0.38) if p.morale < 30.0 else (Color(0.98, 0.74, 0.36) if p.morale < 50.0 else UITheme.TEXT_MAIN)
+	)
+	_set_capsule("renown", "%d" % p.renown, "战团声望：%d" % p.renown, UITheme.GOLD)
+	_set_capsule("wage", "周薪%d" % wage, "战团常规周薪：%d 第纳尔" % wage, Color(0.98, 0.46, 0.38) if wage > p.gold else UITheme.TEXT_DIM)
+	_set_capsule("speed", "%.1f" % spd, "当前大地图行军速度：%.1f" % spd, UITheme.TEXT_MAIN)
 
 	_refresh_banner_color_row()
+
+	var pris_cnt: int = p.get_total_prisoners()
+	var bounty_done: bool = (not _campaign.active_bounty.is_empty()) and int(_campaign.active_bounty.get("progress", 0)) >= int(_campaign.active_bounty.get("required", 1))
+	var pris_tab_txt: String = "俘虏与悬赏"
+	if pris_cnt > 0:
+		pris_tab_txt += " (%d)" % pris_cnt
+	if bounty_done:
+		pris_tab_txt += " ★"
+	UITheme.set_icon_button_state(_btn_tab_pris, pris_tab_txt, "troops")
+	_refresh_right_tab_state()
 
 	for ch in _heroes_vbox.get_children():
 		_heroes_vbox.remove_child(ch)
@@ -226,8 +437,10 @@ func _refresh() -> void:
 		_prisoners_vbox.remove_child(ch)
 		ch.queue_free()
 
-	# Hero rows
+	# Hero rows (adaptive scroll height so early-game single-hero warbands have extra room for troops)
 	var living_heroes: Array[CampaignHero] = p.get_living_heroes()
+	if _hero_scroll != null:
+		_hero_scroll.custom_minimum_size = Vector2(0.0, clampf(float(maxi(1, living_heroes.size())) * 62.0 + 12.0, 74.0, 162.0))
 	if living_heroes.is_empty():
 		_heroes_vbox.add_child(UITheme.make_label("暂无英雄在队。", 13, UITheme.TEXT_DIM))
 	else:
@@ -241,7 +454,7 @@ func _refresh() -> void:
 		for st in p.troops:
 			_add_troop_row(st, mods)
 
-	# Inventory Category Tabs
+	# Inventory Category Filter Pills
 	var tab_specs: Array[Array] = [
 		["all", "全部"],
 		["food", "军粮"],
@@ -251,10 +464,12 @@ func _refresh() -> void:
 	for ts in tab_specs:
 		var tid: String = String(ts[0])
 		var active: bool = (_inv_filter_cat == tid)
-		var btn_t: Button = UITheme.make_button(String(ts[1]), Vector2(74.0, 26.0), 12)
+		var btn_t: Button = UITheme.make_button(String(ts[1]), Vector2(68.0, 26.0), 12)
 		if active:
 			btn_t.add_theme_color_override("font_color", UITheme.GOLD)
-			btn_t.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color(0.28, 0.22, 0.14, 0.96), UITheme.GOLD, 2, 4, 6.0, 3.0))
+			btn_t.add_theme_stylebox_override("normal", UITheme.make_pill_style(Color(0.28, 0.22, 0.13, 0.96), UITheme.GOLD, 8.0, 3.0))
+		else:
+			btn_t.add_theme_stylebox_override("normal", UITheme.make_pill_style(Color(0.12, 0.10, 0.08, 0.80), Color(0.34, 0.28, 0.21, 0.65), 8.0, 3.0))
 		btn_t.pressed.connect(func() -> void:
 			_inv_filter_cat = tid
 			_refresh()
@@ -263,6 +478,10 @@ func _refresh() -> void:
 
 	_populate_inventory_panel(p, reg, rules, cat, mods)
 	_populate_prisoners_and_bounty(p, reg, rules, mods)
+
+	var can_up: bool = p.has_any_upgradable_troops(reg, rules, mods)
+	var has_h_pts: bool = p.has_any_hero_progression_pending(_campaign.skill_data)
+	set_nav_badges(can_up, has_h_pts)
 
 
 func _populate_inventory_panel(
@@ -282,7 +501,7 @@ func _populate_inventory_panel(
 	var mnt: Dictionary = p.get_mount_summary(reg, cat)
 
 	var info_card: PanelContainer = PanelContainer.new()
-	info_card.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_PANEL, Color(0.95, 0.44, 0.36) if over_w else UITheme.BORDER_MUTED, 1, 4, 8.0, 6.0))
+	info_card.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.12, 0.10, 0.082, 0.92), Color(0.95, 0.44, 0.36) if over_w else Color(0.38, 0.32, 0.23, 0.72), 10.0, 7.0))
 	_supplies_vbox.add_child(info_card)
 	var ivb: VBoxContainer = VBoxContainer.new()
 	ivb.add_theme_constant_override("separation", 3)
@@ -318,7 +537,7 @@ func _populate_inventory_panel(
 		shown += 1
 
 		var row: PanelContainer = PanelContainer.new()
-		row.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_ROW, UITheme.BORDER_MUTED, 1, 4, 8.0, 4.0))
+		row.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.145, 0.122, 0.098, 0.88), Color(0.32, 0.27, 0.20, 0.55), 9.0, 5.0))
 		_supplies_vbox.add_child(row)
 
 		var hb: HBoxContainer = HBoxContainer.new()
@@ -358,21 +577,32 @@ func _populate_inventory_panel(
 
 
 func _populate_prisoners_and_bounty(p: CampaignParty, reg: DataRegistry, rules: Dictionary, mods: Dictionary) -> void:
+	var pris_card: PanelContainer = PanelContainer.new()
+	pris_card.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.12, 0.10, 0.082, 0.90), Color(0.38, 0.31, 0.22, 0.68), 10.0, 8.0))
+	_prisoners_vbox.add_child(pris_card)
+	var pvb: VBoxContainer = VBoxContainer.new()
+	pvb.add_theme_constant_override("separation", 5)
+	pris_card.add_child(pvb)
+
 	if p.prisoners.is_empty():
-		_prisoners_vbox.add_child(UITheme.make_label("暂无俘虏（战胜盗匪后有概率俘获，可至城镇赎卖）。", 12, UITheme.TEXT_DIM))
+		pvb.add_child(UITheme.make_label("押解俘虏：0 / %d" % p.get_prisoner_limit(rules, mods), 13, UITheme.GOLD))
+		pvb.add_child(UITheme.make_label("暂无俘虏（战胜敌军或盗匪后有概率俘获，可招降或至城镇赎卖）。", 12, UITheme.TEXT_DIM))
 	else:
 		var total_val: int = p.get_total_prisoner_ransom(reg, rules, mods)
-		_prisoners_vbox.add_child(UITheme.make_label("押解俘虏：%d / %d（总赎金估价 +%d 金）" % [
+		pvb.add_child(UITheme.make_label("押解俘虏：%d / %d（总赎金估价 +%d 金）" % [
 			p.get_total_prisoners(), p.get_prisoner_limit(rules, mods), total_val
-		], 12, UITheme.GOLD))
+		], 13, UITheme.GOLD))
 		for pr in p.prisoners:
 			var uid: String = String(pr.get("unit_id", ""))
 			var cnt: int = int(pr.get("count", 0))
 			var udef: Dictionary = reg.get_unit(uid)
+			var pr_row: PanelContainer = PanelContainer.new()
+			pr_row.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.15, 0.125, 0.10, 0.88), Color(0.32, 0.27, 0.20, 0.55), 8.0, 4.0))
+			pvb.add_child(pr_row)
 			var phb: HBoxContainer = HBoxContainer.new()
 			phb.add_theme_constant_override("separation", 6)
-			_prisoners_vbox.add_child(phb)
-			var plbl: Label = UITheme.make_label("  · %s ×%d" % [String(udef.get("name_zh", uid)), cnt], 12, UITheme.TEXT_MAIN)
+			pr_row.add_child(phb)
+			var plbl: Label = UITheme.make_label("%s ×%d" % [String(udef.get("name_zh", uid)), cnt], 12, UITheme.TEXT_MAIN)
 			plbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			phb.add_child(plbl)
 			var btn_rec: Button = UITheme.make_button("招降", Vector2(56.0, 24.0), 11)
@@ -388,41 +618,50 @@ func _populate_prisoners_and_bounty(p: CampaignParty, reg: DataRegistry, rules: 
 					req = mini(5, cnt_cap)
 				var res: Dictionary = _campaign.recruit_prisoner_troop(uid_cap, req)
 				if bool(res.get("ok", false)):
-					_lbl_feedback.text = "已招降 %d 名 %s 加入战团（士气 -%.0f）。" % [
+					_set_feedback("已招降 %d 名 %s 加入战团（士气 -%.0f）。" % [
 						int(res.get("recruited", 0)), String(udef.get("name_zh", uid_cap)), float(res.get("morale_penalty", 0.0))
-					]
+					])
 				else:
-					_lbl_feedback.text = String(res.get("reason", "招降失败"))
+					_set_feedback(String(res.get("reason", "招降失败")))
 				party_changed.emit()
 				_refresh()
 			)
 			phb.add_child(btn_rec)
 
-	_prisoners_vbox.add_child(HSeparator.new())
-	_prisoners_vbox.add_child(UITheme.make_label("当前佣兵悬赏令：", 13, UITheme.GOLD))
+	var bounty_card: PanelContainer = PanelContainer.new()
+	var b_done: bool = (not _campaign.active_bounty.is_empty()) and int(_campaign.active_bounty.get("progress", 0)) >= int(_campaign.active_bounty.get("required", 1))
+	bounty_card.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.12, 0.10, 0.082, 0.90), UITheme.GOLD if b_done else Color(0.38, 0.31, 0.22, 0.68), 10.0, 8.0))
+	_prisoners_vbox.add_child(bounty_card)
+	var bvb: VBoxContainer = VBoxContainer.new()
+	bvb.add_theme_constant_override("separation", 4)
+	bounty_card.add_child(bvb)
+
+	bvb.add_child(UITheme.make_label("当前佣兵悬赏令", 13, UITheme.GOLD))
 	if _campaign.active_bounty.is_empty():
-		_prisoners_vbox.add_child(UITheme.make_label("  尚未接取悬赏（可前往六国任意城镇酒馆接取）", 12, UITheme.TEXT_DIM))
+		bvb.add_child(UITheme.make_label("尚未接取悬赏（可前往六国任意城镇酒馆接取）。", 12, UITheme.TEXT_DIM))
 	else:
 		var b: Dictionary = _campaign.active_bounty
-		var done: bool = int(b.get("progress", 0)) >= int(b.get("required", 1))
-		_prisoners_vbox.add_child(UITheme.make_label(
-			"  发布城镇：%s  ·  目标：%s（%d / %d）\n  悬赏：%d 第纳尔 + %d 声望%s" % [
+		var lbl_b: Label = UITheme.make_label(
+			"发布城镇：%s  ·  目标：%s（%d / %d）\n悬赏：%d 第纳尔 + %d 声望%s" % [
 				String(b.get("issuer_name_zh", "")),
 				String(b.get("target_label_zh", "盗匪")),
 				int(b.get("progress", 0)), int(b.get("required", 2)),
 				int(b.get("reward_gold", 0)), int(b.get("reward_renown", 0)),
-				"\n  ★ 已达成！请返回城镇领取赏金！" if done else "",
+				"\n★ 已达成！请返回城镇领取赏金！" if b_done else "",
 			],
-			12, Color(0.98, 0.88, 0.42) if done else UITheme.TEXT_MAIN
-		))
+			12, Color(0.98, 0.88, 0.42) if b_done else UITheme.TEXT_MAIN
+		)
+		lbl_b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		bvb.add_child(lbl_b)
 
 
 func _add_hero_row(h: CampaignHero) -> void:
 	var hr: Dictionary = _campaign.hero_rules
 	var pending: bool = h.has_unspent_points(_campaign.skill_data)
 	var row: PanelContainer = PanelContainer.new()
-	var border_c: Color = UITheme.GOLD if h.is_player else (Color(0.54, 0.94, 0.56) if pending else UITheme.BORDER_MUTED)
-	row.add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.15, 0.13, 0.10, 0.96), border_c, 2 if (h.is_player or pending) else 1, 5, 8.0, 5.0))
+	var border_c: Color = UITheme.GOLD if h.is_player else (Color(0.50, 0.90, 0.54) if pending else Color(0.34, 0.28, 0.21, 0.60))
+	var bg_c: Color = Color(0.155, 0.130, 0.098, 0.94) if h.is_player else Color(0.135, 0.115, 0.092, 0.90)
+	row.add_theme_stylebox_override("panel", UITheme.make_pill_style(bg_c, border_c, 9.0, 5.0))
 	_heroes_vbox.add_child(row)
 
 	var top_hb: HBoxContainer = HBoxContainer.new()
@@ -430,7 +669,7 @@ func _add_hero_row(h: CampaignHero) -> void:
 	row.add_child(top_hb)
 
 	var thumb: TextureRect = TextureRect.new()
-	thumb.custom_minimum_size = Vector2(38.0, 38.0)
+	thumb.custom_minimum_size = Vector2(36.0, 36.0)
 	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	if _unit_textures.has(h.sprite_unit_id):
@@ -467,11 +706,11 @@ func _add_hero_row(h: CampaignHero) -> void:
 			h.get_computed_max_hp(hr), h.get_computed_armor(hr), h.get_computed_attack(hr),
 			h.get_top_skills_summary(_campaign.skill_data, 3), h.total_kills, wage_s,
 		],
-		12, Color(0.78, 0.74, 0.66)
+		11, Color(0.76, 0.72, 0.64)
 	))
 
 	var hid_cap: String = h.id
-	var btn_sk: Button = UITheme.make_button("技能加点!" if pending else "技能树", Vector2(76.0, 28.0), 11)
+	var btn_sk: Button = UITheme.make_button("技能加点!" if pending else "技能树", Vector2(74.0, 27.0), 11)
 	if pending:
 		btn_sk.add_theme_color_override("font_color", Color(0.58, 0.96, 0.56))
 	btn_sk.pressed.connect(func() -> void:
@@ -483,19 +722,19 @@ func _add_hero_row(h: CampaignHero) -> void:
 
 	if not h.is_player:
 		var is_armed: bool = (_dismiss_armed_hero_id == hid_cap)
-		var btn_dis: Button = UITheme.make_button("确认离队?" if is_armed else "离队", Vector2(72.0 if is_armed else 48.0, 28.0), 11)
+		var btn_dis: Button = UITheme.make_button("确认离队?" if is_armed else "离队", Vector2(72.0 if is_armed else 46.0, 27.0), 11)
 		if is_armed:
 			btn_dis.add_theme_color_override("font_color", Color(0.98, 0.44, 0.38))
 		btn_dis.tooltip_text = "再次点击确认遣散该同伴（将返回其常驻城镇酒馆，需重新雇佣）" if is_armed else "遣散同伴返回酒馆（需二次点击确认）"
 		btn_dis.pressed.connect(func() -> void:
 			if _dismiss_armed_hero_id != hid_cap:
 				_dismiss_armed_hero_id = hid_cap
-				_lbl_feedback.text = "再次点击「确认离队?」将遣散 %s 返回其常驻城镇酒馆。" % h.name_zh
+				_set_feedback("再次点击「确认离队?」将遣散 %s 返回其常驻城镇酒馆。" % h.name_zh)
 				_refresh()
 				return
 			_dismiss_armed_hero_id = ""
 			var res: Dictionary = _campaign.dismiss_companion(hid_cap)
-			_lbl_feedback.text = ("已辞别同伴 %s。" % String(res.get("hero_name_zh", ""))) if bool(res.get("ok", false)) else String(res.get("reason", ""))
+			_set_feedback(("已辞别同伴 %s。" % String(res.get("hero_name_zh", ""))) if bool(res.get("ok", false)) else String(res.get("reason", "")))
 			party_changed.emit()
 			_refresh()
 		)
@@ -518,9 +757,13 @@ func _add_troop_row(st: Dictionary, mods: Dictionary) -> void:
 	var eff_wage: int = CampaignParty.get_unit_weekly_wage(udef, rules)
 	var fdef: Dictionary = reg.get_faction(String(udef.get("faction", "aurelia")))
 	var fcol: Color = Color.from_string(String(fdef.get("primary_color", "#9E2A2B")), UITheme.GOLD)
+	var upgrades: Array = udef.get("upgrade_to", []) as Array
+	var can_up: int = p.get_upgradable_count(uid, reg, rules) if not upgrades.is_empty() else 0
 
 	var row: PanelContainer = PanelContainer.new()
-	row.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_ROW, UITheme.BORDER_MUTED, 1, 5, 8.0, 6.0))
+	var row_bg: Color = Color(0.155, 0.132, 0.100, 0.94) if can_up > 0 else Color(0.132, 0.112, 0.090, 0.88)
+	var row_border: Color = UITheme.GOLD if can_up > 0 else Color(0.32, 0.27, 0.20, 0.52)
+	row.add_theme_stylebox_override("panel", UITheme.make_pill_style(row_bg, row_border, 9.0, 6.0))
 	_troops_vbox.add_child(row)
 
 	var outer_vb: VBoxContainer = VBoxContainer.new()
@@ -528,16 +771,16 @@ func _add_troop_row(st: Dictionary, mods: Dictionary) -> void:
 	row.add_child(outer_vb)
 
 	var top_hb: HBoxContainer = HBoxContainer.new()
-	top_hb.add_theme_constant_override("separation", 10)
+	top_hb.add_theme_constant_override("separation", 9)
 	outer_vb.add_child(top_hb)
 
 	var strip: ColorRect = ColorRect.new()
-	strip.custom_minimum_size = Vector2(6.0, 42.0)
+	strip.custom_minimum_size = Vector2(5.0, 40.0)
 	strip.color = fcol
 	top_hb.add_child(strip)
 
 	var thumb: TextureRect = TextureRect.new()
-	thumb.custom_minimum_size = Vector2(42.0, 42.0)
+	thumb.custom_minimum_size = Vector2(40.0, 40.0)
 	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	if _unit_textures.has(uid):
@@ -554,14 +797,13 @@ func _add_troop_row(st: Dictionary, mods: Dictionary) -> void:
 		tier, String(udef.get("name_zh", uid)), role_zh, mnt_tag,
 		ready, cnt, ("（伤 %d）" % wnd) if wnd > 0 else "",
 	]
-	info_vb.add_child(UITheme.make_label(title_str, 14, UITheme.TEXT_MAIN))
+	info_vb.add_child(UITheme.make_label(title_str, 13, UITheme.TEXT_MAIN))
 
 	var thresholds: Dictionary = rules.get("xp_upgrade_thresholds", {}) as Dictionary
 	var xp_req: int = int(thresholds.get(str(tier), 0))
-	var upgrades: Array = udef.get("upgrade_to", []) as Array
-	var xp_text: String = "满阶精锐" if upgrades.is_empty() else ("经验池：%d XP（每晋升 1 人需 %d XP）" % [xp, xp_req])
+	var xp_text: String = "满阶精锐" if upgrades.is_empty() else ("经验 %d（晋升需 %d）" % [xp, xp_req])
 	info_vb.add_child(UITheme.make_label(
-		"生命 %.0f · 护甲 %.0f · 伤害 %.0f · 周薪 %d金/人  |  %s" % [
+		"血%.0f · 甲%.0f · 伤%.0f · 周薪%d金  |  %s" % [
 			float(udef.get("hp", 80.0)), float(udef.get("armor", 8.0)), float(udef.get("attack_damage", 14.0)),
 			eff_wage, xp_text,
 		],
@@ -569,14 +811,15 @@ func _add_troop_row(st: Dictionary, mods: Dictionary) -> void:
 	))
 
 	if not udef.is_empty():
-		var encyclopedia: Button = UITheme.make_button("兵种图鉴", Vector2(82.0, 24.0), 11)
+		var encyclopedia: Button = UITheme.make_button("图鉴", Vector2(56.0, 24.0), 11)
 		encyclopedia.name = "TroopEncyclopedia_" + uid
+		encyclopedia.tooltip_text = "在百科中查看此兵种树与属性详情"
 		encyclopedia.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		encyclopedia.pressed.connect(func() -> void: encyclopedia_requested.emit("unit:" + uid))
 		top_hb.add_child(encyclopedia)
 
-	# Destructive and rarely needed: a quiet flat button that asks for a second click.
-	var btn_dismiss: Button = UITheme.make_button("遣散", Vector2(52.0, 24.0), 11)
+	# Quiet double-click dismiss button
+	var btn_dismiss: Button = UITheme.make_button("遣散", Vector2(48.0, 24.0), 11)
 	btn_dismiss.flat = true
 	btn_dismiss.add_theme_color_override("font_color", UITheme.TEXT_DIM)
 	btn_dismiss.tooltip_text = "遣散 1 名（再次点击确认）"
@@ -588,21 +831,20 @@ func _add_troop_row(st: Dictionary, mods: Dictionary) -> void:
 			btn_dismiss.add_theme_color_override("font_color", UITheme.ACCENT_BAD)
 			return
 		p.remove_troops(uid, 1, false)
-		_lbl_feedback.text = "已遣散 1 名 %s。" % String(udef.get("name_zh", uid))
+		_set_feedback("已遣散 1 名 %s。" % String(udef.get("name_zh", uid)))
 		party_changed.emit()
 		_refresh()
 	)
 	top_hb.add_child(btn_dismiss)
 
 	if not upgrades.is_empty():
-		var can_up: int = p.get_upgradable_count(uid, reg, rules)
 		var up_hb: HBoxContainer = HBoxContainer.new()
 		up_hb.add_theme_constant_override("separation", 8)
 		outer_vb.add_child(up_hb)
 
 		var badge: Label = UITheme.make_label(
-			("⬆ 可进阶 %d 人（Shift×5 / Ctrl全部）：" % can_up) if can_up > 0 else "进阶分支（继续作战或每日操练积累经验）：",
-			12, Color(0.54, 0.94, 0.56) if can_up > 0 else UITheme.TEXT_DIM
+			("⬆ 可进阶 %d 人：" % can_up) if can_up > 0 else "进阶分支：",
+			11, Color(0.54, 0.94, 0.56) if can_up > 0 else UITheme.TEXT_DIM
 		)
 		up_hb.add_child(badge)
 
@@ -612,7 +854,7 @@ func _add_troop_row(st: Dictionary, mods: Dictionary) -> void:
 			var trole: String = String(UITheme.ROLE_LABELS_ZH.get(String(tdef.get("role", "")), ""))
 			var gold_cost: int = p.get_upgrade_gold_cost(uid, reg, rules, target_id, mods)
 			var tlabel: String = "→ %s [%s] (%d金)" % [String(tdef.get("name_zh", target_id)), trole, gold_cost]
-			var btn_up: Button = UITheme.make_button(tlabel, Vector2(205.0, 28.0), 12)
+			var btn_up: Button = UITheme.make_button(tlabel, Vector2(196.0, 26.0), 12)
 			btn_up.tooltip_text = "左键点击：晋升 1 人（%d 第纳尔）\nShift + 点击：晋升 5 人\nCtrl + 点击：全部晋升" % gold_cost
 			btn_up.disabled = (can_up <= 0 or p.gold < gold_cost)
 			if not btn_up.disabled:
@@ -627,11 +869,11 @@ func _add_troop_row(st: Dictionary, mods: Dictionary) -> void:
 				if bool(res.get("ok", false)):
 					var up_n: int = int(res["upgraded"])
 					var prefix: String = "批量晋升" if up_n > 1 else "晋升成功！"
-					_lbl_feedback.text = "%s %d 名士兵进阶为 %s（-%d 第纳尔）。" % [prefix, up_n, String(res["to_name_zh"]), int(res["gold_spent"])]
+					_set_feedback("%s %d 名士兵进阶为 %s（-%d 第纳尔）。" % [prefix, up_n, String(res["to_name_zh"]), int(res["gold_spent"])])
 					party_changed.emit()
 					_refresh()
 				else:
-					_lbl_feedback.text = String(res.get("reason", "晋升失败"))
+					_set_feedback(String(res.get("reason", "晋升失败")))
 			)
 			up_hb.add_child(btn_up)
 
@@ -652,13 +894,15 @@ func _refresh_banner_color_row() -> void:
 	if _campaign == null or _campaign.player == null:
 		return
 	var cur_hex: String = BattleSetup.normalize_color_hex(_campaign.player.color_hex)
+	var col: Color = Color.from_string(cur_hex, UITheme.GOLD)
+	if _banner_crest != null:
+		_banner_crest.color = col
 	for k in _color_buttons.keys():
 		var k_str: String = String(k)
 		var btn: Button = _color_buttons[k] as Button
 		UITheme.style_color_swatch(btn, k_str, k_str == cur_hex)
 	if _lbl_banner_color != null:
-		_lbl_banner_color.text = BattleSetup.get_heraldry_color_name_zh(cur_hex)
-		var col: Color = Color.from_string(cur_hex, UITheme.GOLD)
+		_lbl_banner_color.text = "旗色 · " + BattleSetup.get_heraldry_color_name_zh(cur_hex)
 		_lbl_banner_color.add_theme_color_override("font_color", col.lightened(0.35))
 
 
@@ -669,8 +913,8 @@ func _on_select_banner_color(hex: String) -> void:
 	if bool(res.get("ok", false)):
 		var cname: String = BattleSetup.get_heraldry_color_name_zh(String(res.get("color_hex", hex)))
 		var scope_tag: String = "王国与战团旗帜色" if _campaign.diplomacy.player_status == "king" else "战团旗帜色"
-		_lbl_feedback.text = "已将%s更改为「%s」。" % [scope_tag, cname]
+		_set_feedback("已将%s更改为「%s」。" % [scope_tag, cname])
 		_refresh_banner_color_row()
 		party_changed.emit()
 	else:
-		_lbl_feedback.text = String(res.get("reason_zh", "旗帜色修改失败。"))
+		_set_feedback(String(res.get("reason_zh", "旗帜色修改失败。")))

@@ -3,6 +3,7 @@ extends Control
 ## Campaign-only encyclopedia. Pages are supplied by the read-only encyclopedia model.
 
 signal closed()
+signal screen_switch_requested(tab_id: String)
 
 const PAGE_SIZE: int = 36
 const CHRONICLE_PAGE_SIZE: int = 12
@@ -40,6 +41,8 @@ var _chronicle_kingdom: String = ""
 var _back: Array[Dictionary] = []
 var _forward: Array[Dictionary] = []
 
+var _modal_panel: PanelContainer
+var _top_nav: CampaignTopNav
 var _search: LineEdit
 var _bookmark_button: Button
 var _directory_tools: GridContainer
@@ -101,8 +104,25 @@ func open_modal(world: CampaignWorld, key: String = "") -> void:
 			_open_category("")
 	elif not _open_page(key, false):
 		_refresh()
+	if _modal_panel != null and is_inside_tree():
+		var vp: Vector2 = get_viewport().get_visible_rect().size
+		_modal_panel.custom_minimum_size = CampaignTopNav.compute_shell_size(vp)
+	if _top_nav != null:
+		_top_nav.set_active_tab(CampaignTopNav.TAB_ENCYCLOPEDIA)
+	if world.player != null:
+		var mods: Dictionary = world.get_player_modifiers()
+		var can_up: bool = world.player.has_any_upgradable_troops(world.registry, world.rules, mods)
+		var has_h_pts: bool = world.player.has_any_hero_progression_pending(world.skill_data)
+		set_nav_badges(can_up, has_h_pts)
 	show()
 	set_process_input(true)
+
+
+func set_nav_badges(party_badge: bool, char_badge: bool) -> void:
+	if _top_nav == null:
+		return
+	_top_nav.set_badge(CampaignTopNav.TAB_PARTY, party_badge, Color(0.36, 0.88, 0.50, 1.0))
+	_top_nav.set_badge(CampaignTopNav.TAB_CHARACTER, char_badge, UITheme.GOLD.lightened(0.18))
 
 
 func close_modal() -> void:
@@ -181,38 +201,60 @@ func _input(event: InputEvent) -> void:
 
 
 func _build_ui() -> void:
-	var frame: MarginContainer = MarginContainer.new()
-	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for edge: String in ["left", "right", "top", "bottom"]:
-		frame.add_theme_constant_override("margin_" + edge, 12)
-	add_child(frame)
 	var backdrop: ColorRect = ColorRect.new()
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop.color = Color(0.026, 0.021, 0.014, 0.88)
+	backdrop.color = Color(0.035, 0.028, 0.022, 0.78)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(backdrop)
-	move_child(backdrop, 0)
 
-	var shell: VBoxContainer = _panel(frame, UITheme.GOLD, 13, 10)
-	shell.add_theme_constant_override("separation", 10)
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+
+	_modal_panel = PanelContainer.new()
+	_modal_panel.custom_minimum_size = Vector2(1380.0, 800.0)
+	_modal_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.BG_DARK, UITheme.GOLD, 2, 6, 0.0, 0.0))
+	center.add_child(_modal_panel)
+
+	var shell_vb: VBoxContainer = VBoxContainer.new()
+	shell_vb.add_theme_constant_override("separation", 0)
+	_modal_panel.add_child(shell_vb)
+
+	_top_nav = CampaignTopNav.new()
+	_top_nav.set_active_tab(CampaignTopNav.TAB_ENCYCLOPEDIA)
+	_top_nav.tab_selected.connect(func(tid: String) -> void: screen_switch_requested.emit(tid))
+	_top_nav.close_requested.connect(close_modal)
+	shell_vb.add_child(_top_nav)
+
+	var body_pad: MarginContainer = MarginContainer.new()
+	body_pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body_pad.add_theme_constant_override("margin_left", 14)
+	body_pad.add_theme_constant_override("margin_right", 14)
+	body_pad.add_theme_constant_override("margin_top", 10)
+	body_pad.add_theme_constant_override("margin_bottom", 12)
+	shell_vb.add_child(body_pad)
+
+	var shell: VBoxContainer = VBoxContainer.new()
+	shell.add_theme_constant_override("separation", 9)
+	body_pad.add_child(shell)
+
 	var header: HBoxContainer = HBoxContainer.new()
 	header.add_theme_constant_override("separation", 7)
 	shell.add_child(header)
-	header.add_child(UITheme.make_label("百科", 24, UITheme.GOLD))
-	_prev = _action(header, "‹", Vector2(35, 34), go_back)
+	_prev = _action(header, "‹", Vector2(34, 32), go_back)
 	_prev.tooltip_text = "后退 · Alt + ←"
-	_next = _action(header, "›", Vector2(35, 34), go_forward)
+	_next = _action(header, "›", Vector2(34, 32), go_forward)
 	_next.tooltip_text = "前进 · Alt + →"
 
 	var crumb: HBoxContainer = HBoxContainer.new()
 	crumb.add_theme_constant_override("separation", 5)
 	crumb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(crumb)
-	_action(crumb, "首页", Vector2(57, 32), _open_category.bind(""))
-	_crumb_category = _action(crumb, "", Vector2(68, 32), _open_current_category)
-	_crumb_divider = UITheme.make_label("›", 16, UITheme.TEXT_DIM)
+	_action(crumb, "首页", Vector2(56, 30), _open_category.bind(""))
+	_crumb_category = _action(crumb, "", Vector2(68, 30), _open_current_category)
+	_crumb_divider = UITheme.make_label("›", 15, UITheme.TEXT_DIM)
 	crumb.add_child(_crumb_divider)
-	_crumb_entry = UITheme.make_label("", 15, UITheme.TEXT_MAIN)
+	_crumb_entry = UITheme.make_label("", 14, UITheme.TEXT_MAIN)
 	_crumb_entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_crumb_entry.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	crumb.add_child(_crumb_entry)
@@ -221,15 +263,14 @@ func _build_ui() -> void:
 	_search.name = "EncyclopediaSearch"
 	_search.placeholder_text = "搜索条目、称号或别名"
 	_search.clear_button_enabled = true
-	_search.custom_minimum_size = Vector2(238, 35)
-	_search.add_theme_font_size_override("font_size", 15)
+	_search.custom_minimum_size = Vector2(248, 32)
+	_search.add_theme_font_size_override("font_size", 14)
 	_search.text_changed.connect(_search_changed)
 	_search.text_submitted.connect(_search_submit)
 	header.add_child(_search)
-	_bookmark_button = _action(header, "☆ 收藏", Vector2(86, 34), _toggle_bookmark)
+	_bookmark_button = _action(header, "☆ 收藏", Vector2(86, 32), _toggle_bookmark)
 	_bookmark_button.name = "EncyclopediaBookmarkToggle"
 	_bookmark_button.hide()
-	_action(header, "关闭  Esc", Vector2(92, 34), close_modal)
 	shell.add_child(HSeparator.new())
 
 	var columns: HBoxContainer = HBoxContainer.new()
