@@ -37,7 +37,7 @@ static func get_campaign_steps() -> Array[Dictionary]:
 			"id": "camp_march",
 			"track": "campaign",
 			"title": "2. 沙盘行军与骑砍时间流",
-			"body": "• 鼠标右键点击陆地：命令佣兵团行军（动则时间流逝）\n• 短按鼠标左键：原地停步（停则时间自动暂停）\n• 按住 Space 或点顶部「扎营休整」：原地推进时间恢复伤兵\n• 顶部可随时切换 1.0x / 2.5x 加速或手动暂停",
+			"body": "• 鼠标右键点击陆地：命令佣兵团行军（动则时间流逝）\n• 短按鼠标左键：原地停步（停则时间自动暂停）\n• 按住 Space 或点底部时间盘「扎营」：原地推进时间恢复伤兵\n• 底部时间盘可随时切换 1x / 2.5x 加速或手动暂停",
 			"objective": "鼠标右键点击附近陆地，命令佣兵团迈出第一步",
 			"helper_id": "",
 			"helper_label": "",
@@ -55,8 +55,8 @@ static func get_campaign_steps() -> Array[Dictionary]:
 			"id": "camp_party",
 			"track": "campaign",
 			"title": "4. 战团管理、英雄加点与兵种进阶",
-			"body": "• 按 P 键打开战团管理与行囊，按 C 键打开六属性十二技能树与战团职务：\n  - 英雄通过实战与日常自动习得技能，升级后分配属性点/专注点并挑选专精\n  - 士兵积累经验后可沿分支树进阶（点击+1 / Shift+5 / Ctrl全升）\n  - 留意顶部口粮天数、负重与每周发薪日，避免欠饷或超重减速",
-			"objective": "按 P 键或点击左下角按钮打开「部队与英雄」界面",
+			"body": "• 按 P 键打开战团管理与行囊，按 C 键打开六属性十二技能树与战团职务：\n  - 英雄通过实战与日常自动习得技能，升级后分配属性点/专注点并挑选专精\n  - 士兵积累经验后可沿分支树进阶（点击+1 / Shift+5 / Ctrl全升）\n  - 留意右下角口粮天数，展开后勤抽屉可查看负重与每周发薪日，避免欠饷或超重减速",
+			"objective": "按 P 键或点击左下角「部队 P」打开部队管理界面",
 			"helper_id": "open_party_modal",
 			"helper_label": "打开部队界面 (P)",
 		},
@@ -73,8 +73,8 @@ static func get_campaign_steps() -> Array[Dictionary]:
 			"id": "camp_prebattle_group",
 			"track": "campaign",
 			"title": "6. 战前自由编组并亲自上阵",
-			"body": "• 在战前编组界面可自由配置最多 6 支战术小队：\n  - 上方勾选出战演义英雄（最多 3 人）并指定主帅\n  - 右侧可拆分/合并小队并预设初始阵型（方阵/盾墙/散阵/楔形）\n• 点击底部「亲自指挥作战」进入 3D 战场实战引导！",
-			"objective": "在遭遇界面点击「亲自指挥作战」进入 3D 战场",
+			"body": "• 在战前编组界面可自由配置初始最多 6 支战术小队（高阶战术可扩展至 8 支）：\n  - 上方勾选出战演义英雄（最多 3 人）并指定主帅\n  - 右侧可拆分/合并小队并预设初始阵型（方阵/盾墙/散阵/楔形）\n• 点击底部「亲自指挥 · 进入 3D 战场！」开启实战引导！",
+			"objective": "在遭遇界面点击「亲自指挥 · 进入 3D 战场！」进入 3D 战场",
 			"helper_id": "launch_battle_tutorial",
 			"helper_label": "直接进入3D演练场",
 		},
@@ -325,7 +325,7 @@ func on_return_to_campaign_from_battle(battle_won: bool = true, retreated: bool 
 		collapsed = false
 		awaiting_campaign_debrief = false
 		if retreated:
-			current_sub_hint = "已安全撤回大地图！可先回城休整招兵，或随时点左下角「教程」重温。"
+			current_sub_hint = "已安全撤回大地图！可先回城休整招兵，或随时点右上角「教程」重温。"
 		elif not battle_won:
 			current_sub_hint = "首战失利没关系！残部已在附近重整，可进城休养，或去主菜单单独练习 3D 战场。"
 		else:
@@ -379,7 +379,7 @@ func report_action(action_id: String) -> Dictionary:
 	if track == "campaign" and action_id == "camp_auto_resolved" and cur_id in ["camp_intercept", "camp_prebattle_group"]:
 		completed_steps["camp_prebattle_group"] = true
 		step_index = get_campaign_steps().size() - 1 # camp_debrief
-		current_sub_hint = "你选择了坐镇自动结算！下次遭遇战选「亲自指挥作战」或从主菜单入口均可体验 3D 战场引导。"
+		current_sub_hint = "你选择了坐镇自动结算！下次遭遇战选「亲自指挥 · 进入 3D 战场！」或从主菜单入口均可体验 3D 战场引导。"
 		out["matched"] = true
 		out["completed_step"] = true
 		out["step_id"] = "camp_prebattle_group"

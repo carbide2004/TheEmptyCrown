@@ -1313,7 +1313,7 @@ func _build_callout_banner() -> void:
 	_callout_panel.visible = false
 	_callout_panel.add_theme_stylebox_override("panel", UITheme.make_hud_wing_style(Color(0.105, 0.088, 0.070, 0.96), UITheme.GOLD, 16.0, 7.0))
 	_callout_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_callout_panel.tooltip_text = "点击或按 Esc 关闭"
+	_callout_panel.tooltip_text = "点击关闭"
 	_callout_panel.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
 			dismiss_callout()

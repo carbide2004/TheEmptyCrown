@@ -1048,15 +1048,15 @@ func _rebuild_help_lines() -> void:
 		"• 云梯攻城：选步兵右键云梯架设攀登，夺城头后沿内阶杀入主堡！",
 	])
 	if _is_campaign_mode:
-		lines.append("• 战役撤退：部队脱离接触后，可点顶部「撤退回大地图」保留伤亡撤出战场")
+		lines.append("• 战役撤退：部队脱离接触后，可点右上角「撤退回大地图」保留伤亡撤出战场")
 	else:
 		lines.append("• B 战前整军与战场设置（6国阵营/编队、野战/攻城、5大地貌与地形参数）")
-	lines.append("• WASD/方向键 平移 | 滚轮 缩放 | Q/E 或中键 旋转")
+	lines.append("• WASD/方向键 平移 | 滚轮 缩放 | Q/E 或中键 旋转 | F 聚焦选中部队")
 	lines.append("• 左上角小地图：左键/拖拽快速移镜 | 右键/Shift+右键 下达行军进攻 | N 折叠")
 	if _is_campaign_mode:
-		lines.append("• Space 暂停 | Tab 1x/2x 加速 | M 静音")
+		lines.append("• Space 暂停 | Tab 1x/2x 加速 | X 原地坚守 | M 静音")
 	else:
-		lines.append("• Space 暂停 | Tab 1x/2x 加速 | M 静音 | R 重开")
+		lines.append("• Space 暂停 | Tab 1x/2x 加速 | X 原地坚守 | M 静音 | R 重开")
 	lines.append("• 战术提示：密林挡箭且克骑兵，雪地降速耗体力，轮换休息保持体力充沛！")
 	for line in lines:
 		var lbl: Label = _make_label(line, 12, COLOR_TEXT_MAIN)

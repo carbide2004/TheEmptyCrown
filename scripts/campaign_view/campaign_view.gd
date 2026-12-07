@@ -95,9 +95,9 @@ func _ready() -> void:
 	elif GameSession.tutorial.active and GameSession.tutorial.track == "campaign":
 		hud.show_callout("新手引导已开启！跟随右上角目标一步步熟悉大世界战役操作。", Color(0.66, 0.96, 0.68), 4.0)
 	elif not campaign.welcome_shown:
-		# Shown once per campaign (saved), dismissable with Esc or a click
+		# Shown once per campaign (saved), dismissable by clicking the banner
 		campaign.welcome_shown = true
-		hud.show_callout("欢迎来到《空冕》六国沙盘！右键行军/访城/追击，左键拖拽或 Q/E 旋转地图。（Esc / 点击关闭）", UITheme.GOLD, 8.0)
+		hud.show_callout("欢迎来到《空冕》六国沙盘！右键行军/访城/追击，左键拖拽或 Q/E 旋转地图。（点击关闭 · 按 Esc 打开战役菜单）", UITheme.GOLD, 8.0)
 
 	var init_bgm: String = "crown_triumph" if (hud != null and hud.ending_modal != null and hud.ending_modal.visible) else "campaign_field"
 	_play_bgm_context(init_bgm, 1.5)
@@ -1555,7 +1555,7 @@ func _on_modal_state_changed() -> void:
 func _on_settlement_rest_started(_settlement_id: String) -> void:
 	campaign.time_paused = false
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
-	hud.show_callout("战团正在城镇旅店休养伤员（点击顶部「结束休养」可随时启程）", UITheme.GOLD, 3.0)
+	hud.show_callout("战团正在城镇旅店休养伤员（点击底部「结束城中休养 · 立即启程」可随时启程）", UITheme.GOLD, 3.0)
 
 
 func _on_siege_lift_requested(siege_id: String) -> void:
@@ -1817,7 +1817,7 @@ func _on_tutorial_toggle() -> void:
 	if GameSession.tutorial.active and GameSession.tutorial.track == "campaign":
 		GameSession.tutorial.stop_tutorial(false)
 		hud.sync_tutorial_overlay()
-		hud.show_callout("已关闭战役新手引导（随时可再点左下角「教程」开启）", UITheme.TEXT_MAIN, 2.2)
+		hud.show_callout("已关闭战役新手引导（随时可再点右上角「教程」开启）", UITheme.TEXT_MAIN, 2.2)
 	else:
 		GameSession.tutorial.start_campaign_tutorial()
 		_reset_tutorial_camera_baseline()

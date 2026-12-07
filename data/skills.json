@@ -53,7 +53,7 @@
       "id": "engineer",
       "name_zh": "工程师",
       "skill_id": "engineering",
-      "desc_zh": "负责攻城云梯/器械作业效率与扎营/城镇旅店休养效率（适配后续攻城体系）。"
+      "desc_zh": "负责围城云梯与攻城器械建造速度、据点建设效率与扎营/城镇旅店休养效率。"
     }
   ],
   "attributes": [

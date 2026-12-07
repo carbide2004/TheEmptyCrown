@@ -2296,7 +2296,7 @@ func _on_tutorial_toggle() -> void:
 	if GameSession.tutorial.active and GameSession.tutorial.track == "battle":
 		GameSession.tutorial.stop_tutorial(false)
 		hud.sync_tutorial_overlay()
-		hud.show_callout("已关闭战场新手引导（随时可再点顶部「教程」开启）", UITheme.TEXT_MAIN, 2.2)
+		hud.show_callout("已关闭战场新手引导（随时可再点右上角「教程」开启）", UITheme.TEXT_MAIN, 2.2)
 	else:
 		GameSession.tutorial.start_battle_tutorial(_is_campaign_battle)
 		_reset_tutorial_camera_baseline()
