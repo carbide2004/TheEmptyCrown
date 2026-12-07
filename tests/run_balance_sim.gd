@@ -1,7 +1,7 @@
 extends SceneTree
 ## Automated Headless Balance & Tactical Counter Verification Suite for Calardia.
 ## Run via:
-##   Godot_v4.7.2-stable_win64_console.exe --headless --path "e:\Workplace_Tanhaowen\calardia" --script res://tests/run_balance_sim.gd
+##   Godot_v4.7.2-stable_win64_console.exe --headless --path . --script res://tests/run_balance_sim.gd
 
 const DT: float = 0.05
 const MAX_SIM_TIME: float = 180.0

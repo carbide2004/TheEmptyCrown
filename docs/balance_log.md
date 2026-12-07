@@ -4,7 +4,7 @@
 
 Verified via:
 ```powershell
-& "E:\InfraSoftware\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --path "e:\Workplace_Tanhaowen\calardia" --script res://tests/run_balance_sim.gd
+& "E:\InfraSoftware\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --path . --script res://tests/run_balance_sim.gd
 ```
 
 ### Bugs Identified & Fixed

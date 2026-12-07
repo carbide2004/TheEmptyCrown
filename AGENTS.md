@@ -1,6 +1,6 @@
 # The Empty Crown (《空冕》) Project Rules (AGENTS.md)
 
-The Empty Crown (《空冕》, workspace `calardia`) is a 2.5D medieval tactical & sandbox strategy game combining **Mount & Blade (Warband)** sandbox progression & branching troop trees with **simplified Total War** real-time formation battles.
+The Empty Crown (《空冕》) is a 2.5D medieval tactical & sandbox strategy game combining **Mount & Blade (Warband)** sandbox progression & branching troop trees with **simplified Total War** real-time formation battles.
 
 ## 1. Engine & Environment
 - **Engine**: Godot 4.7.2 Standard (`GDScript`, no .NET/C#).

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Headless Automated Verification Suite for v0.10.3 Outlaws, Crownlands & Free Mercenaries Troop Trees.
-## Run: Godot_v4.7.2-stable_win64_console.exe --headless --path "e:\Workplace_Tanhaowen\calardia" --script res://tests/test_v0103_troop_trees.gd
+## Run: Godot_v4.7.2-stable_win64_console.exe --headless --path . --script res://tests/test_v0103_troop_trees.gd
 
 const DT: float = 0.05
 

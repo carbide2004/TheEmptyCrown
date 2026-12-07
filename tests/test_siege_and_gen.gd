@@ -1,7 +1,7 @@
 extends SceneTree
 ## Headless Automated Verification Suite for Calardia's Procedural Scene Generator
 ## and 4-Ladder Siege Assault (v0.3.0).
-## Run: Godot_v4.7.2-stable_win64_console.exe --headless --path "e:\Workplace_Tanhaowen\calardia" --script res://tests/test_siege_and_gen.gd
+## Run: Godot_v4.7.2-stable_win64_console.exe --headless --path . --script res://tests/test_siege_and_gen.gd
 
 const DT: float = 0.05
 

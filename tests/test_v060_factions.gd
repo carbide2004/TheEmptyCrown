@@ -6,7 +6,7 @@ extends SceneTree
 ## 4. Valgard throwing axes (shield-breaking spinning volleys) & Solari javelins (anti-cav skirmish)
 ## 5. Desert biome (determinism, dune heightfield, sparse oases, sand/heat stamina, water exclusion)
 ## 6. Cross-faction 6-kingdom AI-vs-AI field skirmishes across Desert / Steppe / Snow / Highland
-## Run: Godot_v4.7.2-stable_win64_console.exe --headless --path "e:\Workplace_Tanhaowen\calardia" --script res://tests/test_v060_factions.gd
+## Run: Godot_v4.7.2-stable_win64_console.exe --headless --path . --script res://tests/test_v060_factions.gd
 
 const DT: float = 0.05
 

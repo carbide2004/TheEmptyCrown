@@ -12,7 +12,7 @@ description: >-
 ## Steps
 1. Execute the headless simulation suite using Godot's console binary:
    ```powershell
-   & "E:\InfraSoftware\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --path "e:\Workplace_Tanhaowen\calardia" --script res://tests/run_balance_sim.gd
+   & "E:\InfraSoftware\Godot\Godot_v4.7.2-stable_win64_console.exe" --headless --path . --script res://tests/run_balance_sim.gd
    ```
 2. Verify expected tactical counter invariants:
    - **Cavalry frontal charge into braced Pikemen**: Pikemen win decisively.

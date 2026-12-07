@@ -3,7 +3,7 @@ extends SceneTree
 ## 1. Stamina / Fatigue (drain, armor weight, recovery, combat/speed/charge/morale impact)
 ## 2. Forest & Snow Terrain Effects (determinism, cavalry forest debuff, canopy cover, snow speed/fatigue)
 ## 3. Routing Rally & Shatter (natural rally, pursuit suppression, commander Q-skill rally, shatter caps)
-## Run: Godot_v4.7.2-stable_win64_console.exe --headless --path "e:\Workplace_Tanhaowen\calardia" --script res://tests/test_v040_mechanics.gd
+## Run: Godot_v4.7.2-stable_win64_console.exe --headless --path . --script res://tests/test_v040_mechanics.gd
 
 const DT: float = 0.05
 
