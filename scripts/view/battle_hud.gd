@@ -147,12 +147,14 @@ var _pre_battle_panel: PreBattlePanel
 
 func _ready() -> void:
 	layer = 10
-	_style_form_normal = _make_panel_style(COLOR_BG_PANEL, COLOR_BORDER_MUTED, 1)
-	_style_form_active = _make_panel_style(Color(0.32, 0.25, 0.14, 0.96), COLOR_BORDER_GOLD, 2)
-	_style_card_normal = _make_panel_style(COLOR_BG_PANEL, COLOR_BORDER_MUTED, 1)
-	_style_card_selected = _make_panel_style(Color(0.26, 0.21, 0.13, 0.96), COLOR_BORDER_GOLD, 3)
-	_style_card_routing = _make_panel_style(Color(0.28, 0.14, 0.14, 0.92), Color(0.92, 0.88, 0.82, 0.95), 2)
-	_style_card_dead = _make_panel_style(Color(0.10, 0.09, 0.09, 0.65), COLOR_BORDER_MUTED, 1)
+	_style_form_normal = _make_uniform_box_style(COLOR_BG_PANEL, COLOR_BORDER_MUTED, 1, 10.0, 4.0)
+	_style_form_normal.framed = false
+	_style_form_active = _make_uniform_box_style(Color(0.32, 0.25, 0.14, 0.96), COLOR_BORDER_GOLD, 2, 10.0, 4.0, COLOR_BORDER_GOLD)
+	_style_form_active.framed = false
+	_style_card_normal = _make_uniform_box_style(COLOR_BG_PANEL, COLOR_BORDER_MUTED, 1, 10.0, 7.0)
+	_style_card_selected = _make_uniform_box_style(Color(0.28, 0.22, 0.13, 0.98), COLOR_BORDER_GOLD, 2, 10.0, 7.0, COLOR_BORDER_GOLD.lightened(0.16))
+	_style_card_routing = _make_uniform_box_style(Color(0.28, 0.14, 0.14, 0.94), Color(0.92, 0.88, 0.82, 0.95), 2, 10.0, 7.0, Color(0.92, 0.88, 0.82, 0.90))
+	_style_card_dead = _make_uniform_box_style(Color(0.10, 0.09, 0.09, 0.65), COLOR_BORDER_MUTED, 1, 10.0, 7.0)
 	_style_stamina_fresh = _make_bar_fill_style(BAR_STAMINA)
 	_style_stamina_tired = _make_bar_fill_style(Color(0.72, 0.54, 0.24))
 	_style_stamina_exhausted = _make_bar_fill_style(Color(0.66, 0.24, 0.18))
@@ -1169,7 +1171,7 @@ func _create_squad_card(
 	var panel: PanelContainer = PanelContainer.new()
 	panel.custom_minimum_size = Vector2(card_width, 164.0)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	panel.add_theme_stylebox_override("panel", _make_panel_style(COLOR_BG_PANEL, COLOR_BORDER_MUTED, 1))
+	panel.add_theme_stylebox_override("panel", _style_card_normal)
 	_cards_hbox.add_child(panel)
 
 	var sq_id: int = sq.id
@@ -1484,3 +1486,27 @@ func _make_bar_fill_style(fill_color: Color) -> StyleBox:
 
 func _make_panel_style(bg_color: Color, border_color: Color, border_w: int) -> StyleBox:
 	return UITheme.make_panel_style(bg_color, border_color, border_w)
+
+
+## Uniform-padding PaintedPanelStyle so toggling selected/active state never shifts inner layout or text.
+func _make_uniform_box_style(
+	bg_color: Color,
+	border_color: Color,
+	border_w: int,
+	pad_x: float,
+	pad_y: float,
+	top_trim: Color = Color(0.0, 0.0, 0.0, 0.0)
+) -> PaintedPanelStyle:
+	var sb: PaintedPanelStyle = PaintedPanelStyle.new()
+	sb.bg_color = bg_color
+	sb.border_color = border_color
+	sb.border_width = border_w
+	sb.chamfer = 3.0
+	sb.rivets = false
+	sb.framed = true
+	sb.top_trim_color = top_trim
+	sb.content_margin_left = pad_x
+	sb.content_margin_right = pad_x
+	sb.content_margin_top = pad_y
+	sb.content_margin_bottom = pad_y
+	return sb

@@ -166,20 +166,9 @@ func _draw(to_canvas_item: RID, rect: Rect2) -> void:
 
 	var surf_tex: Texture2D = _parchment_tile_tex if parchment else _wood_surface_tex
 	var span: Vector2 = Vector2(maxf(512.0, fill_rect.size.x), maxf(512.0, fill_rect.size.y))
-	var id_hash: int = int(to_canvas_item.get_id())
-	var hx: float = float((id_hash * 73) & 511)
-	var hy: float = float((id_hash * 151) & 511)
-	var off: Vector2 = Vector2(
-		fposmod(fill_rect.position.x * 0.37 + hx, maxf(1.0, 512.0 - minf(fill_rect.size.x, 511.0))),
-		fposmod(fill_rect.position.y * 0.61 + hy, maxf(1.0, 512.0 - minf(fill_rect.size.y, 511.0)))
-	)
-	if fill_rect.size.x >= 512.0:
-		off.x = 0.0
-	if fill_rect.size.y >= 512.0:
-		off.y = 0.0
 	var uvs: PackedVector2Array = PackedVector2Array()
 	for p in pts:
-		uvs.append((p - fill_rect.position + off) / span)
+		uvs.append((p - fill_rect.position) / span)
 	# ui_wood_surface averages ~0.776 luminance, so lift bg_color by 1.28 to preserve exact value & contrast.
 	# ui_parchment averages ~0.82 warm tan, so lift slightly on compact sub-cards to keep dark ink ultra-legible.
 	var lift: float = 1.14 if parchment else 1.28

@@ -924,7 +924,7 @@ static func _sync_token_base_color(party: CampaignParty, token: Dictionary, is_p
 	return true
 
 
-func _sync_player_token(_delta: float) -> void:
+func _sync_player_token(_delta: float, refresh_meta: bool = true) -> void:
 	if _player_token.is_empty():
 		return
 	var p: CampaignParty = campaign.player
@@ -952,10 +952,13 @@ func _sync_player_token(_delta: float) -> void:
 			sp.pixel_size = 3.8 / float(tex.get_height())
 			sp.offset = Vector2(-float(tex.get_width()) * 0.5, 0.0)
 
-	var status_tag: String = " [休养]" if not campaign.resting_settlement_id.is_empty() else (" [扎营]" if campaign.waiting_in_camp else "")
-	var next_p_txt: String = "★ %s (%d)%s" % [p.name_zh, p.get_total_troops(), status_tag]
-	if lbl.text != next_p_txt:
-		lbl.text = next_p_txt
+	if refresh_meta or lbl.text.is_empty():
+		var status_tag: String = " [休养]" if not campaign.resting_settlement_id.is_empty() else (" [扎营]" if campaign.waiting_in_camp else "")
+		var p_terr: float = campaign.terrain.get_move_speed_mult(p.pos.x, p.pos.y)
+		var p_spd: float = p.get_map_speed(campaign.registry, p_terr, campaign.item_catalog, campaign.get_player_modifiers())
+		var next_p_txt: String = "★ %s (%d · 速%.1f)%s" % [p.name_zh, p.get_total_troops(), p_spd, status_tag]
+		if lbl.text != next_p_txt:
+			lbl.text = next_p_txt
 
 
 func _sync_party_token_transform(party: CampaignParty, rec: Dictionary, bob: float, cam_right_xz: Vector2) -> void:
@@ -1025,8 +1028,12 @@ func _sync_bandit_tokens(_delta: float, vision_radius_override: float = -1.0, re
 			else:
 				lbl.modulate = Color(0.96, 0.86, 0.62)
 
+			var b_terr: float = campaign.terrain.get_move_speed_mult(b.pos.x, b.pos.y)
+			var b_spd: float = b.get_map_speed_fast(campaign, b_terr)
+			if campaign.is_tutorial_campaign and b.id == "bandit_tutorial_0":
+				b_spd *= 0.45
 			var p_tag: String = (" [俘%d]" % b.get_total_prisoners()) if b.get_total_prisoners() > 0 else ""
-			var next_txt: String = "%s (%d)%s%s" % [b.name_zh, b.get_total_troops() + b.get_living_heroes().size(), p_tag, state_tag]
+			var next_txt: String = "%s (%d · 速%.1f)%s%s" % [b.name_zh, b.get_total_troops() + b.get_living_heroes().size(), b_spd, p_tag, state_tag]
 			if lbl.text != next_txt:
 				lbl.text = next_txt
 
@@ -1039,7 +1046,7 @@ func _sync_all_overworld_tokens(delta: float) -> void:
 	if refresh_meta:
 		_token_meta_timer = TOKEN_META_REFRESH_INTERVAL
 	var vision_r: float = campaign.get_player_vision_radius()
-	_sync_player_token(delta)
+	_sync_player_token(delta, refresh_meta)
 	_sync_bandit_tokens(delta, vision_r, refresh_meta)
 	_sync_lord_tokens(delta, vision_r, refresh_meta)
 	_sync_caravan_tokens(delta, vision_r, refresh_meta)
@@ -1097,7 +1104,11 @@ func _sync_lord_tokens(_delta: float, vision_radius_override: float = -1.0, refr
 				tag = " [敌]"
 			elif l.ai_state == "replenish":
 				tag = " [补员]"
-			var next_txt: String = "▲ %s (%d)%s" % [l.name_zh, l.get_total_troops() + l.get_living_heroes().size(), tag]
+			var l_terr: float = campaign.terrain.get_move_speed_mult(l.pos.x, l.pos.y)
+			var l_spd: float = l.get_map_speed_fast(campaign, l_terr)
+			if l.ai_state == "patrol":
+				l_spd *= 0.78
+			var next_txt: String = "▲ %s (%d · 速%.1f)%s" % [l.name_zh, l.get_total_troops() + l.get_living_heroes().size(), l_spd, tag]
 			if lbl.text != next_txt:
 				lbl.text = next_txt
 
@@ -1145,7 +1156,11 @@ func _sync_caravan_tokens(_delta: float, vision_radius_override: float = -1.0, r
 				var dst: CampaignSettlement = campaign.get_settlement(c.caravan_dest_id)
 				tag = (" [→%s]" % dst.name_zh) if dst != null else ""
 				lbl.modulate = Color(0.98, 0.90, 0.60)
-			var next_txt: String = "◆ %s (%d)%s" % [c.name_zh, c.get_total_troops(), tag]
+			var c_terr: float = campaign.terrain.get_move_speed_mult(c.pos.x, c.pos.y)
+			var c_spd: float = c.get_map_speed_fast(campaign, c_terr, campaign.item_catalog)
+			if c.ai_state == "flee":
+				c_spd *= 1.08
+			var next_txt: String = "◆ %s (%d · 速%.1f)%s" % [c.name_zh, c.get_total_troops(), c_spd, tag]
 			if lbl.text != next_txt:
 				lbl.text = next_txt
 

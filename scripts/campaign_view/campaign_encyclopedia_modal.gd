@@ -12,9 +12,6 @@ const HISTORY_LIMIT: int = 48
 const RECENT_LIMIT: int = 12
 const SEARCH_DELAY: float = 0.12
 const LINK_COLOR: Color = Color(0.98, 0.81, 0.51)
-const CATEGORY_MARKS: Dictionary = {
-	"hero": "人", "clan": "族", "kingdom": "国", "settlement": "城", "unit": "兵", "concept": "史", "chronicle": "纪", "bookmarks": "☆",
-}
 const FILTER_CONTROLS: Dictionary = {
 	"faction_id": ["势力", "EncyclopediaFilterFaction"],
 	"group": ["类别", "EncyclopediaFilterGroup"],
@@ -484,7 +481,7 @@ func _render_categories() -> void:
 	UITheme.apply_tab_style(home, _category.is_empty(), UITheme.GOLD, 10.0, 5.0)
 	for row in _categories:
 		var id: String = String(row.get("id", ""))
-		var caption: String = "%s  %s" % [String(CATEGORY_MARKS.get(id, "·")), String(row.get("name_zh", id))]
+		var caption: String = String(row.get("name_zh", id))
 		if int(row.get("count", 0)) > 0 or id == "bookmarks":
 			caption += "  %d" % int(row.get("count", 0))
 		var button: Button = _action(_category_list, caption, Vector2(0, 34), _open_category.bind(id))
