@@ -120,6 +120,7 @@ var _last_active_form: String = "__init__"
 
 # Help card, Tutorial guide & Battlefield Minimap
 var _help_panel: PanelContainer
+var _help_lines_vbox: VBoxContainer
 var tutorial_panel: TutorialGuidePanel
 var _minimap: BattleMinimap
 
@@ -1025,6 +1026,18 @@ func _build_help_card() -> void:
 	close_btn.pressed.connect(toggle_help)
 	head.add_child(close_btn)
 
+	_help_lines_vbox = VBoxContainer.new()
+	_help_lines_vbox.add_theme_constant_override("separation", 4)
+	vb.add_child(_help_lines_vbox)
+	_rebuild_help_lines()
+
+
+func _rebuild_help_lines() -> void:
+	if _help_lines_vbox == null:
+		return
+	for ch in _help_lines_vbox.get_children():
+		_help_lines_vbox.remove_child(ch)
+		ch.queue_free()
 	var lines: PackedStringArray = PackedStringArray([
 		"• 左键点击 / 拖拽框选：选中部队 (Shift 多选)",
 		"• 右键地面：移动 | 右键敌军：进攻/冲锋（右键溃逃敌军可追击阻止重整）",
@@ -1033,16 +1046,22 @@ func _build_help_card() -> void:
 		"• 1-9：快选部队/英雄 | F1-F4：横列/盾墙/散兵/楔形",
 		"• G 或顶部按钮：现场随时切换我方 AI 托管接管 / 恢复手动指挥",
 		"• 云梯攻城：选步兵右键云梯架设攀登，夺城头后沿内阶杀入主堡！",
-		"• B 战前整军与战场设置（6国阵营/编队、野战/攻城、5大地貌与地形参数）",
-		"• WASD/方向键 平移 | 滚轮 缩放 | Q/E 或中键 旋转",
-		"• 左上角小地图：左键/拖拽快速移镜 | 右键/Shift+右键 下达行军进攻 | N 折叠",
-		"• Space 暂停 | Tab 1x/2x 加速 | M 静音 | R 重开",
-		"• 战术提示：密林挡箭且克骑兵，雪地降速耗体力，轮换休息保持体力充沛！",
 	])
+	if _is_campaign_mode:
+		lines.append("• 战役撤退：部队脱离接触后，可点顶部「撤退回大地图」保留伤亡撤出战场")
+	else:
+		lines.append("• B 战前整军与战场设置（6国阵营/编队、野战/攻城、5大地貌与地形参数）")
+	lines.append("• WASD/方向键 平移 | 滚轮 缩放 | Q/E 或中键 旋转")
+	lines.append("• 左上角小地图：左键/拖拽快速移镜 | 右键/Shift+右键 下达行军进攻 | N 折叠")
+	if _is_campaign_mode:
+		lines.append("• Space 暂停 | Tab 1x/2x 加速 | M 静音")
+	else:
+		lines.append("• Space 暂停 | Tab 1x/2x 加速 | M 静音 | R 重开")
+	lines.append("• 战术提示：密林挡箭且克骑兵，雪地降速耗体力，轮换休息保持体力充沛！")
 	for line in lines:
 		var lbl: Label = _make_label(line, 12, COLOR_TEXT_MAIN)
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		vb.add_child(lbl)
+		_help_lines_vbox.add_child(lbl)
 
 
 func _build_siege_status_bar() -> void:
@@ -1471,6 +1490,7 @@ func set_campaign_battle_mode(enabled: bool) -> void:
 		_btn_result_campaign.visible = enabled
 	if _btn_result_menu != null:
 		_btn_result_menu.visible = not enabled
+	_rebuild_help_lines()
 
 
 func _add_result_row(c1: String, c2: String, c3: String, c4: String, c5: String, c6: String, is_header: bool) -> void:

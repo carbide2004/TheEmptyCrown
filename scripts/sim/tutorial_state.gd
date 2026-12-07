@@ -404,7 +404,7 @@ func report_action(action_id: String) -> Dictionary:
 	# Special case: losing a battle does NOT falsely claim victory; shows supportive retry hint
 	if track == "battle" and action_id == "battle_defeat":
 		step_index = get_battle_steps().size() - 1
-		current_sub_hint = "本场战斗惜败，没关系！可点「再来一局」继续演练，或返回大地图休整重来。"
+		current_sub_hint = "本场战斗惜败，没关系！点击「返回大地图」结算战果后休整重来。" if awaiting_campaign_debrief else "本场战斗惜败，没关系！可点「再来一局」继续演练，或返回主菜单。"
 		out["matched"] = true
 		out["completed_step"] = false
 		out["step_id"] = "battle_victory"

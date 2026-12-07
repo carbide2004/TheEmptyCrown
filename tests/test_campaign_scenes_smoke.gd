@@ -213,6 +213,15 @@ func _test_scene_load_and_lifecycle() -> void:
 		var bv: BattleView = battle_packed.instantiate() as BattleView
 		root.add_child(bv)
 		_check("BattleView entered campaign battle mode", bv._is_campaign_battle and bv.world != null and bv.world.squads.size() >= 2, "campaign battle init failed")
+		var camp_help_txt: String = ""
+		for ch in bv.hud._help_lines_vbox.get_children():
+			if ch is Label:
+				camp_help_txt += (ch as Label).text + "\n"
+		_check(
+			"Campaign BattleHUD help card hides skirmish-only B/R hints and shows retreat hint",
+			camp_help_txt.find("B 战前整军") == -1 and camp_help_txt.find("R 重开") == -1 and camp_help_txt.find("撤退回大地图") >= 0,
+			"help_txt=%s" % camp_help_txt
+		)
 		var disp_t0: String = String(setup_for_battle.team_display_names.get(0, ""))
 		var disp_t1: String = String(setup_for_battle.team_display_names.get(1, ""))
 		_check(
