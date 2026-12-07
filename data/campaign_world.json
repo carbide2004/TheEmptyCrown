@@ -38,6 +38,10 @@
       "troop_count": 4,
       "troop_wounded": 2
     },
+    "battle_draw": {
+      "loss_mult": 0.5,
+      "morale_penalty": 4.0
+    },
     "ai_lord_capture_prisoners": {
       "min": 3,
       "max": 7,

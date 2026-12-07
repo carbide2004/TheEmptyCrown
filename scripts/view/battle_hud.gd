@@ -583,8 +583,13 @@ func _refresh_siege_bar(world: BattleWorld) -> void:
 		progress = float(siege.wall_capture_progress.max())
 		title = "城墙夺取"
 	var cap_pct: int = roundi(progress * 100.0)
-	_set_siege_label("keep", _lbl_keep_cap, "%s: %d%%" % [title, cap_pct],
-		Color(1.0, 0.78, 0.32) if (siege.capture_contested or cap_pct >= 50) else COLOR_BORDER_GOLD)
+	if world.is_empty_fort_capture_pending():
+		var rem_s: int = ceili(world.get_empty_fort_surrender_remaining())
+		var obj_hint: String = siege.objective_name_zh if siege.can_capture_keep() else ("城墙/%s" % siege.objective_name_zh)
+		_set_siege_label("keep", _lbl_keep_cap, "守军已全灭 — 推进占领%s以结束攻城（%d%% · %ds）" % [obj_hint, cap_pct, rem_s], Color(1.0, 0.86, 0.36))
+	else:
+		_set_siege_label("keep", _lbl_keep_cap, "%s: %d%%" % [title, cap_pct],
+			Color(1.0, 0.78, 0.32) if (siege.capture_contested or cap_pct >= 50) else COLOR_BORDER_GOLD)
 	_bar_keep_cap.value = progress * 100.0
 
 	_lbl_gate.visible = siege.gate_max_hp > 0.0
@@ -720,19 +725,33 @@ func show_result_modal(result: BattleResult, registry: DataRegistry) -> void:
 		_result_title.text = "惨烈平局"
 		_result_title.add_theme_color_override("font_color", COLOR_TEXT_MAIN)
 
-	var t0: Dictionary = result.team_totals.get(0, {}) as Dictionary
+	var t0: Dictionary = result.player_totals if not result.player_totals.is_empty() else (result.team_totals.get(0, {}) as Dictionary)
 	var t1: Dictionary = result.team_totals.get(1, {}) as Dictionary
 	var mins: int = int(result.elapsed_time) / 60
 	var secs: int = int(result.elapsed_time) % 60
+	var xp_label: String = "预估经验" if _is_campaign_mode else "获得经验"
+
+	var extras: PackedStringArray = PackedStringArray()
+	var h_init: int = int(t0.get("hero_initial", 0))
+	if h_init > 0:
+		extras.append("英雄 %d/%d" % [int(t0.get("hero_survivors", 0)), h_init])
+	var a_init: int = int(t0.get("ally_initial", 0))
+	if a_init > 0:
+		extras.append("友军 %d/%d" % [int(t0.get("ally_survivors", 0)), a_init])
+	var res_cnt: int = int(t0.get("reserve_count", 0))
+	if res_cnt > 0:
+		extras.append("未登场预备队 %d" % res_cnt)
+	var extra_suffix: String = ("  [" + " · ".join(extras) + "]") if not extras.is_empty() else ""
 
 	_result_summary.text = (
-		"战斗耗时 %02d:%02d   |   我军生还 %d/%d（阵亡 %d · 溃逃 %d · 击杀 %d · 获得经验 +%d XP）\n"
+		"战斗耗时 %02d:%02d   |   我军生还 %d/%d（阵亡 %d · 溃逃 %d · 击杀 %d · %s +%d XP）%s\n"
 		+ "敌军（%s）生还 %d/%d（阵亡 %d · 溃逃 %d · 击杀 %d）"
 	) % [
 		mins, secs,
 		int(t0.get("survivors", 0)), int(t0.get("initial", 0)),
 		int(t0.get("casualties", 0)), int(t0.get("routed", 0)),
-		int(t0.get("kills", 0)), int(t0.get("xp", 0)),
+		int(t0.get("kills", 0)), xp_label, int(t0.get("xp", 0)),
+		extra_suffix,
 		f1_name,
 		int(t1.get("survivors", 0)), int(t1.get("initial", 0)),
 		int(t1.get("casualties", 0)), int(t1.get("routed", 0)),
@@ -745,12 +764,13 @@ func show_result_modal(result: BattleResult, registry: DataRegistry) -> void:
 		child.queue_free()
 
 	# Header row
-	_add_result_row("我军编制", "生还/初始", "阵亡", "溃逃", "击杀", "经验 XP", true)
+	_add_result_row("我军编制", "生还/初始", "阵亡", "溃逃", "击杀", "预估 XP" if _is_campaign_mode else "经验 XP", true)
 	for sq_res in result.squad_results:
 		if int(sq_res.get("team", 0)) != 0:
 			continue
 		var ally_tag: String = "[友军] " if bool(sq_res.get("is_allied_ai", false)) else ""
-		var prefix: String = ally_tag + ("★ " if bool(sq_res.get("is_commander", false)) else "")
+		var res_tag: String = "[预备队] " if bool(sq_res.get("from_reserve", false)) else ""
+		var prefix: String = ally_tag + res_tag + ("★ " if bool(sq_res.get("is_commander", false)) else "")
 		_add_result_row(
 			prefix + String(sq_res.get("name_zh", "")),
 			"%d / %d" % [int(sq_res.get("survivors", 0)), int(sq_res.get("initial", 0))],

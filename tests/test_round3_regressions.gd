@@ -161,15 +161,20 @@ func _test_cmp07_cmp10_overworld_boss_draw_and_bounty(reg: DataRegistry) -> void
 	_check(bool(ab_res.get("ok", false)) and cw.active_bounty.is_empty(),
 		"UX-06: abandon_bounty() clears active_bounty cleanly")
 
-	# CMP-10: Battle draw (winner_team == -1) is treated as orderly retreat, not defeat
+	# CMP-10 / P1-11: Battle draw (winner_team == -1) settles via dedicated draw branch (neither defeat nor retreat pursuit)
 	var b: CampaignParty = cw.bandits[0]
 	var setup: BattleSetup = cw.prepare_encounter_battle(b.id, cw.player.build_default_battle_groups(reg, 4))
 	_check(setup != null, "CMP-10: Encounter battle setup prepared")
 	var draw_res: BattleResult = BattleResult.new()
 	draw_res.winner_team = -1
 	var debrief: Dictionary = cw.apply_battle_result(draw_res, false)
-	_check(not bool(debrief.get("victory", true)) and bool(debrief.get("retreated", false)),
-		"CMP-10: Draw battle (winner_team == -1) settles as orderly retreat instead of defeat")
+	_check(
+		not bool(debrief.get("victory", true))
+		and bool(debrief.get("draw", false))
+		and not bool(debrief.get("retreated", true))
+		and not bool(debrief.get("still_engaged", true)),
+		"CMP-10: Draw battle (winner_team == -1) settles as mutual draw without retreat pursuit"
+	)
 
 	# CMP-07: Killing bandit boss in surviving band strips 【匪首】 and reverts loot_mult
 	var boss_band: CampaignParty = null

@@ -1,5 +1,5 @@
 extends SceneTree
-## Regression suite verifying v0.18.6 Batch A (P0-1 ~ P0-6), Batch B (P0-7, P1-14 ~ P1-16, P2-5 ~ P2-8), and Batch C (P0-8, P1-1 ~ P1-7, P2-1 ~ P2-4, P2-9) audit fixes.
+## Regression suite verifying v0.18.6 Batch A (P0-1 ~ P0-6), Batch B (P0-7, P1-14 ~ P1-16, P2-5 ~ P2-8), Batch C (P0-8, P1-1 ~ P1-7, P2-1 ~ P2-4, P2-9), and Batch D (P1-8 ~ P1-13, P2-10 ~ P2-13) audit fixes.
 
 var _passed: int = 0
 var _failed: int = 0
@@ -49,6 +49,17 @@ func _run_suite() -> void:
 	_test_p2_3_king_war_peace_relation_laundering(reg)
 	_test_p2_4_total_defeat_bailout_cooldown(reg)
 	_test_p2_9_invalid_siege_load_silent_cooldown(reg)
+
+	_test_p1_8_rallied_enemy_blocks_withdraw(reg)
+	_test_p1_9_reinforcements_respect_battle_size_limit(reg)
+	_test_p1_10_rally_grace_window_and_horn(reg)
+	_test_p1_11_draw_battle_campaign_settlement(reg)
+	_test_p1_12_siege_empty_fort_access_and_surrender(reg)
+	_test_p1_13_trapped_siege_routers_exit_and_free_budget(reg)
+	_test_p2_10_dynamic_ai_takeover_thresholds(reg)
+	_test_p2_11_post_battle_summary_player_totals_and_estimated_xp(reg)
+	_test_p2_12_tutorial_hold_battle_end_allows_player_wipeout(reg)
+	_test_p2_13_mixed_squad_commander_badge_row(reg)
 
 	GameSession.clear_all()
 	print("=== SUMMARY: test_v0186_audit_regressions: %d passed, %d failed ===" % [_passed, _failed])
@@ -1388,3 +1399,398 @@ func _test_p2_9_invalid_siege_load_silent_cooldown(reg: DataRegistry) -> void:
 			loaded.event_log.size(), saved_events_n,
 			loaded.chronicle.get_events("", -1).size(), saved_chron_n,
 		])
+
+
+func _make_flat_battle_setup(seed_val: int) -> BattleSetup:
+	var setup: BattleSetup = BattleSetup.new()
+	setup.terrain_seed = seed_val
+	setup.scene_params = BattleSceneParams.create_field_default(seed_val)
+	setup.scene_params.ruggedness = 0.0
+	setup.scene_params.forest_density = 0.0
+	setup.scene_params.has_river = false
+	setup.team_factions = {0: "aurelia", 1: "greystone"}
+	return setup
+
+
+func _test_p1_8_rallied_enemy_blocks_withdraw(reg: DataRegistry) -> void:
+	var setup: BattleSetup = _make_flat_battle_setup(18681)
+	setup.add_squad(0, "aurelia_sergeant", 10, Vector2(0.0, 4.0), Vector2(0.0, -1.0), true)
+	setup.add_squad(1, "greystone_pikeman", 10, Vector2(0.0, -4.0), Vector2(0.0, 1.0), false)
+	var bw: BattleWorld = BattleWorld.new()
+	bw.initialize(setup, reg, false)
+	var enemy_sq: SquadSim = bw.squads[1]
+	enemy_sq.order = SquadSim.Order.ROUTING
+	enemy_sq.rout_triggered = true
+	enemy_sq.morale = 10.0
+	for s in enemy_sq.soldiers:
+		s.routing = true
+	enemy_sq.refresh_cache()
+	_check(bw.get_withdraw_block_reason(0).is_empty(),
+		"P1-8: Currently routing enemy does not block withdrawal")
+
+	bw._rally_squad(enemy_sq)
+	for s in enemy_sq.soldiers:
+		s.pos = Vector2(0.0, -4.0)
+	enemy_sq.refresh_cache()
+	_check(enemy_sq.rout_triggered and enemy_sq.order != SquadSim.Order.ROUTING
+		and not bw.get_withdraw_block_reason(0).is_empty(),
+		"P1-8: Previously routed enemy that has rallied blocks withdrawal again",
+		"rout_triggered=%s order=%d reason=%s" % [str(enemy_sq.rout_triggered), int(enemy_sq.order), bw.get_withdraw_block_reason(0)])
+
+
+func _test_p1_9_reinforcements_respect_battle_size_limit(reg: DataRegistry) -> void:
+	# Part A: BattleWorld reinforcement spawning never exceeds battle_size_limit and pushes overflow back to queue front
+	var setup: BattleSetup = _make_flat_battle_setup(18682)
+	setup.battle_size_limit = 200
+	setup.add_squad(0, "aurelia_sergeant", 90, Vector2(0.0, 32.0), Vector2(0.0, -1.0), true)
+	setup.add_squad(1, "greystone_sergeant", 110, Vector2(0.0, -32.0), Vector2(0.0, 1.0), true)
+	setup.add_reinforcement_wave(0, [
+		{"team": 0, "unit_id": "aurelia_levy", "count": 60, "facing": Vector2(0.0, -1.0)},
+	])
+	var bw: BattleWorld = BattleWorld.new()
+	bw.initialize(setup, reg, false)
+	bw._wave_cooldown[0] = 0.0
+	# Kill 50 of team 0 so team 0 hits <= 52% threshold while total field = 40 + 110 = 150 (room = 50 < 60 wave!)
+	for i in range(50):
+		bw.squads[0].soldiers[i].alive = false
+	bw.squads[0].refresh_cache()
+	bw._step_reinforcements()
+	var field_after: int = bw.get_team_fighting_count(0) + bw.get_team_fighting_count(1)
+	var rem_pending: int = bw.get_pending_reinforcement_count(0)
+	var res: BattleResult = bw.build_result()
+	var t0_init_total: int = int((res.team_totals[0] as Dictionary).get("initial", 0))
+	_check(field_after <= 200 and bw.get_team_fighting_count(0) == 90 and rem_pending == 10 and t0_init_total == 150,
+		"P1-9: Oversized reinforcement wave is sliced to battle_size_limit room and overflow returns to queue front",
+		"field=%d t0_fight=%d pending=%d total_init=%d" % [field_after, bw.get_team_fighting_count(0), rem_pending, t0_init_total])
+
+	# Part B: Campaign siege assault setup unifies defender reserve_entries through bounded wave chunking
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("aurelia", "援军上限团", 18683, reg)
+	cw.set_battle_size_limit(200)
+	cw.diplomacy.set_status("vassal", "aurelia", cw.get_current_day())
+	cw.diplomacy.declare_war("aurelia", "frostmarch", cw.get_current_day(), "P1-9围城测试")
+	cw.lords.clear()
+	var fort: CampaignSettlement = cw.get_kingdom_capital("frostmarch")
+	cw.player.add_troops("aurelia_sergeant", 140)
+	cw.player.pos = fort.pos
+	fort.garrison_troops = [{"unit_id": "frostmarch_recruit", "count": 360, "wounded": 0, "xp": 0}]
+	var st_siege: Dictionary = cw.sieges.start(cw, fort.id)
+	var sid: String = String(st_siege.get("siege_id", ""))
+	if not sid.is_empty():
+		var rec: Dictionary = cw.sieges.get_by_id(sid)
+		rec["state"] = "assault_ready"
+		var siege_setup: BattleSetup = cw.prepare_siege_assault(sid)
+		var init_sum: int = 0
+		for sp in siege_setup.squads:
+			init_sum += int(sp.get("count", 0))
+		var max_t1_wave: int = 0
+		var t1_waves: Array = siege_setup.reinforcement_waves.get(1, []) as Array
+		for w_var in t1_waves:
+			var w_sum: int = 0
+			for sp_var in w_var as Array:
+				w_sum += int((sp_var as Dictionary).get("count", 0))
+			max_t1_wave = maxi(max_t1_wave, w_sum)
+		_check(siege_setup != null and init_sum <= 200 and not t1_waves.is_empty() and max_t1_wave <= 100,
+			"P1-9: Siege assault respects battle_size_limit=200 and chunks defender reserve_entries <= 100/wave",
+			"init=%d waves=%d max_wave=%d" % [init_sum, t1_waves.size(), max_t1_wave])
+
+
+func _test_p1_10_rally_grace_window_and_horn(reg: DataRegistry) -> void:
+	# 1. Momentary full-army rout holds battle open within rally_grace_seconds so player can blow Rally Horn
+	var setup: BattleSetup = _make_flat_battle_setup(18684)
+	setup.add_squad(0, "aurelia_sergeant", 16, Vector2(0.0, 20.0), Vector2(0.0, -1.0), true)
+	setup.add_squad(1, "greystone_sergeant", 16, Vector2(0.0, -35.0), Vector2(0.0, 1.0), false)
+	var bw: BattleWorld = BattleWorld.new()
+	bw.initialize(setup, reg, false)
+	var p_sq: SquadSim = bw.squads[0]
+	p_sq.order = SquadSim.Order.ROUTING
+	p_sq.rout_triggered = true
+	p_sq.rout_count = 1
+	p_sq.rout_elapsed = 0.0
+	p_sq.shattered = false
+	p_sq.morale = 10.0
+	for s in p_sq.soldiers:
+		s.routing = true
+	p_sq.refresh_cache()
+
+	for _i in range(20):
+		bw.step(0.05) # 1.0s < 5.0s grace
+	var held_open: bool = not bw.battle_over
+	var horn_ok: bool = bw.trigger_commander_skill(0, "hold")
+	for _j in range(90):
+		bw.step(0.05) # 4.5s -> should rally cleanly!
+		if p_sq.order != SquadSim.Order.ROUTING:
+			break
+	var rallied_ok: bool = (not bw.battle_over) and (p_sq.order != SquadSim.Order.ROUTING) and (bw.get_team_fighting_count(0) > 0)
+	_check(held_open and horn_ok and rallied_ok,
+		"P1-10: Momentary full-army rout stays open during grace window and Rally Horn ('hold') rallies the squad",
+		"held=%s horn=%s rallied=%s order=%d" % [str(held_open), str(horn_ok), str(rallied_ok), int(p_sq.order)])
+
+	# 2. If un-rallied past grace window (5.0s), defeat triggers cleanly
+	var setup2: BattleSetup = _make_flat_battle_setup(18685)
+	setup2.add_squad(0, "aurelia_sergeant", 16, Vector2(0.0, 2.0), Vector2(0.0, -1.0), true)
+	setup2.add_squad(1, "greystone_sergeant", 16, Vector2(0.0, -2.0), Vector2(0.0, 1.0), false)
+	var bw2: BattleWorld = BattleWorld.new()
+	bw2.initialize(setup2, reg, false)
+	var p2: SquadSim = bw2.squads[0]
+	p2.order = SquadSim.Order.ROUTING
+	p2.rout_triggered = true
+	p2.rout_count = 1
+	p2.shattered = false
+	p2.morale = 8.0
+	for s in p2.soldiers:
+		s.routing = true
+	p2.refresh_cache()
+	bw2.squads[1].issue_attack(p2.id, false, true) # pursue so p2 cannot self-rally
+	for _k in range(130):
+		bw2.step(0.05)
+		if bw2.battle_over:
+			break
+	_check(bw2.battle_over and bw2.winner_team == 1 and bw2.elapsed_time >= 4.8 and bw2.elapsed_time <= 6.5,
+		"P1-10: Unrallied routing army ends cleanly in defeat once rally_grace_seconds expires",
+		"over=%s winner=%d t=%.2fs" % [str(bw2.battle_over), bw2.winner_team, bw2.elapsed_time])
+
+
+func _test_p1_11_draw_battle_campaign_settlement(reg: DataRegistry) -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("aurelia", "平局结算团", 18686, reg)
+	var b: CampaignParty = cw.bandits[0]
+	b.add_troops(String(b.troops[0]["unit_id"]), 45) # Much stronger -> retreat would normally cause pursuit!
+	b.pos = cw.terrain.clamp_to_passable(cw.player.pos + Vector2(1.0, 0.0))
+	cw.player.add_item("grain", 10)
+	cw.pending_encounter_bandit_id = b.id
+	var setup: BattleSetup = cw.prepare_encounter_battle(b.id, cw.get_initial_battle_groups_for_player())
+	_check(setup != null, "P1-11: Draw encounter setup prepared")
+
+	var draw_res: BattleResult = BattleResult.new()
+	draw_res.finished = true
+	draw_res.winner_team = -1
+	draw_res.squad_results = [
+		{"team": 0, "unit_id": "aurelia_levy", "initial": 10, "survivors": 4, "casualties": 6, "routed": 4, "kills": 5, "xp": 120},
+		{"team": 1, "unit_id": String(b.troops[0]["unit_id"]), "initial": 20, "survivors": 8, "casualties": 12, "routed": 8, "kills": 6, "xp": 0},
+	]
+	var debrief: Dictionary = cw.apply_battle_result(draw_res, false)
+	_check(
+		not bool(debrief.get("victory", true))
+		and not bool(debrief.get("retreated", true))
+		and bool(debrief.get("draw", false))
+		and not bool(debrief.get("still_engaged", true))
+		and cw.pending_encounter_bandit_id.is_empty()
+		and cw.retreat_failed_bandit_id.is_empty()
+		and int(debrief.get("player_captured", -1)) == 0
+		and (debrief.get("lost_items", []) as Array).is_empty()
+		and String(debrief.get("draw_msg_zh", "")).contains("惨烈平局"),
+		"P1-11: Draw (winner_team == -1) settles via dedicated draw branch with no retreat pursuit, no prisoner capture, and clear copy",
+		"debrief=%s pending=%s" % [str(debrief.get("draw_msg_zh", "")), cw.pending_encounter_bandit_id]
+	)
+
+
+func _test_p1_12_siege_empty_fort_access_and_surrender(reg: DataRegistry) -> void:
+	# Part A: Sealed empty walled town with unraised ladders settles immediately (outside_access checks raised ladders only)
+	var params: BattleSceneParams = BattleSceneParams.create_siege_default(204811)
+	params.battle_template_id = "town_walled_plain"
+	var setup_a: BattleSetup = BattleSetup.new()
+	setup_a.scene_params = params.duplicate_params()
+	setup_a.terrain_seed = params.seed
+	setup_a.add_squad(0, "aurelia_sergeant", 12, Vector2(-18.0, 8.0), Vector2.UP, true)
+	var bw_a: BattleWorld = BattleWorld.new()
+	bw_a.initialize(setup_a, reg, false)
+	bw_a.step(0.05)
+	_check(bw_a.battle_over and bw_a.winner_team == 0,
+		"P1-12: Empty walled town with unraised ladders and intact gate settles immediately instead of hanging",
+		"over=%s winner=%d" % [str(bw_a.battle_over), bw_a.winner_team])
+
+	# Part B: Breached empty town with idle attackers displays HUD prompt and auto-surrenders after empty_fort_surrender_seconds
+	var setup_b: BattleSetup = BattleSetup.new()
+	setup_b.scene_params = params.duplicate_params()
+	setup_b.terrain_seed = params.seed
+	setup_b.add_squad(0, "aurelia_sergeant", 12, Vector2(0.0, 8.0), Vector2.UP, true)
+	var bw_b: BattleWorld = BattleWorld.new()
+	bw_b.initialize(setup_b, reg, false)
+	bw_b.siege_layout.gate_hp = 0.0
+	bw_b.squads[0].issue_hold()
+	for _i in range(40):
+		bw_b.step(0.05) # 2.0s
+	var pending_at_2s: bool = (not bw_b.battle_over) and bw_b.is_empty_fort_capture_pending() and bw_b.get_empty_fort_surrender_remaining() > 0.0
+	var hud: BattleHUD = BattleHUD.new()
+	root.add_child(hud)
+	hud.setup_for_battle(bw_b, {})
+	hud._refresh_siege_bar(bw_b)
+	var hud_prompt_ok: bool = hud._lbl_keep_cap.text.contains("守军已全灭")
+	hud.queue_free()
+	for _j in range(280):
+		bw_b.step(0.05) # +14.0s -> total 16.0s > 15.0s
+		if bw_b.battle_over:
+			break
+	_check(pending_at_2s and hud_prompt_ok and bw_b.battle_over and bw_b.winner_team == 0,
+		"P1-12: Breached empty town shows HUD objective prompt and auto-surrenders after idle timeout",
+		"pending=%s prompt=%s over=%s t=%.1fs" % [str(pending_at_2s), str(hud_prompt_ok), str(bw_b.battle_over), bw_b.elapsed_time])
+
+
+func _test_p1_13_trapped_siege_routers_exit_and_free_budget(reg: DataRegistry) -> void:
+	# Part A: Routing attacker trapped inside a sealed courtyard exits after rout_stuck_exit_seconds (8.0s)
+	var params: BattleSceneParams = BattleSceneParams.create_siege_default(204811)
+	var setup_a: BattleSetup = BattleSetup.new()
+	setup_a.scene_params = params
+	setup_a.terrain_seed = params.seed
+	setup_a.add_squad(0, "aurelia_sergeant", 4, Vector2(0.0, -30.0), Vector2.UP, false)
+	setup_a.add_squad(0, "aurelia_sergeant", 10, Vector2(0.0, 20.0), Vector2.UP, true) # keeps battle alive
+	setup_a.add_squad(1, "greystone_sergeant", 10, Vector2(20.0, -18.0), Vector2.DOWN, true)
+	var bw_a: BattleWorld = BattleWorld.new()
+	bw_a.initialize(setup_a, reg, false)
+	var trapped_sq: SquadSim = bw_a.squads[0]
+	trapped_sq.order = SquadSim.Order.ROUTING
+	trapped_sq.shattered = true
+	trapped_sq.rout_triggered = true
+	trapped_sq.morale = 0.0
+	for s in trapped_sq.soldiers:
+		s.pos = Vector2(0.0, -23.0) # trapped behind intact front curtain wall with no ladders raised
+		s.routing = true
+	trapped_sq.refresh_cache()
+	for _i in range(260): # 13.0s
+		bw_a.step(0.05)
+	var all_exited: bool = true
+	for s in trapped_sq.soldiers:
+		if not s.exited_map:
+			all_exited = false
+	_check(all_exited and trapped_sq.get_alive_count() == 0,
+		"P1-13: Routing soldiers trapped inside a sealed siege courtyard exit off-field after stuck timeout",
+		"alive_remaining=%d" % trapped_sq.get_alive_count())
+
+	# Part B: Routing soldiers do NOT occupy battlefield size_limit budget in _step_reinforcements
+	var setup_b: BattleSetup = _make_flat_battle_setup(18687)
+	setup_b.battle_size_limit = 200
+	setup_b.add_squad(0, "aurelia_sergeant", 100, Vector2(0.0, 18.0), Vector2.UP, false)
+	setup_b.add_squad(0, "aurelia_sergeant", 20, Vector2(20.0, 28.0), Vector2.UP, true)
+	setup_b.add_squad(1, "greystone_sergeant", 80, Vector2(0.0, -28.0), Vector2.DOWN, true)
+	setup_b.add_reinforcement_wave(1, [
+		{"team": 1, "unit_id": "greystone_pikeman", "count": 50, "facing": Vector2.DOWN},
+	])
+	var bw_b: BattleWorld = BattleWorld.new()
+	bw_b.initialize(setup_b, reg, false)
+	# Force the 100-man team 0 squad to rout -> total alive = 200, but active fighting = 20 + 80 = 100 (room = 100 >= 50)
+	var rout_sq: SquadSim = bw_b.squads[0]
+	rout_sq.order = SquadSim.Order.ROUTING
+	rout_sq.shattered = true
+	rout_sq.rout_triggered = true
+	for s in rout_sq.soldiers:
+		s.routing = true
+	rout_sq.refresh_cache()
+	bw_b._wave_cooldown[1] = 0.0
+	bw_b._step_reinforcements()
+	_check(bw_b.get_team_fighting_count(1) == 130 and bw_b.get_pending_reinforcement_count(1) == 0,
+		"P1-13: Routing soldiers do not block reinforcement budget (full 50-man wave spawned)",
+		"t1_fighting=%d pending=%d" % [bw_b.get_team_fighting_count(1), bw_b.get_pending_reinforcement_count(1)])
+
+
+func _test_p2_10_dynamic_ai_takeover_thresholds(reg: DataRegistry) -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("aurelia", "战术门槛团", 18688, reg)
+	var ph: CampaignHero = cw.player.get_player_hero()
+	ph.skills["tactics"] = 0
+	var info0: Dictionary = cw.get_commander_ai_takeover_info(ph.id, true)
+	ph.skills["tactics"] = 20
+	var info20: Dictionary = cw.get_commander_ai_takeover_info(ph.id, true)
+	var custom_info: Dictionary = SkillSystem.get_ai_takeover_unlock_info(0, {"ai_takeover_tactics_thresholds": {"2": 15}})
+	_check(
+		int(info0.get("tier", -1)) == 0
+		and int(info0.get("min_unlock_level", -1)) == 20
+		and String(info0.get("lock_reason_zh", "")).contains("20")
+		and not String(info0.get("lock_reason_zh", "")).contains("25")
+		and int(info20.get("tier", 0)) == 2
+		and int(custom_info.get("min_unlock_level", 0)) == 15,
+		"P2-10: AI takeover unlock thresholds and copy dynamically read data/skills.json (20/40/65/82, not stale 25)",
+		"lv0=%s lv20_tier=%d custom=%d" % [String(info0.get("lock_reason_zh", "")), int(info20.get("tier", 0)), int(custom_info.get("min_unlock_level", 0))]
+	)
+
+
+func _test_p2_11_post_battle_summary_player_totals_and_estimated_xp(reg: DataRegistry) -> void:
+	var setup: BattleSetup = _make_flat_battle_setup(18689)
+	setup.add_squad(0, "aurelia_sergeant", 10, Vector2(0.0, 20.0), Vector2.UP, true)
+	setup.add_squad(0, "aurelia_knight", 1, Vector2(6.0, 22.0), Vector2.UP, false, "", {}, "hero_player_test", 1.0)
+	setup.add_squad(0, "aurelia_footman", 12, Vector2(-12.0, 20.0), Vector2.UP, false, "", {}, "", 1.0, true, "lord_aurelia_1")
+	setup.add_squad(1, "greystone_sergeant", 8, Vector2(0.0, -20.0), Vector2.DOWN, true)
+	setup.add_reinforcement_wave(0, [
+		{"team": 0, "unit_id": "aurelia_levy", "count": 15, "facing": Vector2.UP},
+	])
+	var bw: BattleWorld = BattleWorld.new()
+	bw.initialize(setup, reg, false)
+	bw.battle_over = true
+	bw.winner_team = 0
+	var res: BattleResult = bw.build_result()
+	var pt: Dictionary = res.player_totals
+	var tt0: Dictionary = res.team_totals[0] as Dictionary
+	_check(
+		int(pt.get("initial", -1)) == 10
+		and int(pt.get("survivors", -1)) == 10
+		and int(pt.get("hero_initial", -1)) == 1
+		and int(pt.get("ally_initial", -1)) == 12
+		and int(pt.get("reserve_count", -1)) == 15
+		and int(tt0.get("initial", -1)) == 38,
+		"P2-11: BattleResult.player_totals isolates player-own deployed troops from heroes, allied AI, and reserves while keeping team_totals intact",
+		"pt=%s tt0=%s" % [str(pt), str(tt0)]
+	)
+
+	var hud: BattleHUD = BattleHUD.new()
+	root.add_child(hud)
+	hud.set_campaign_battle_mode(true)
+	hud.show_result_modal(res, reg)
+	var camp_txt: String = hud._result_summary.text
+	hud.set_campaign_battle_mode(false)
+	hud.show_result_modal(res, reg)
+	var skir_txt: String = hud._result_summary.text
+	hud.queue_free()
+	_check(
+		camp_txt.contains("我军生还 10/10")
+		and camp_txt.contains("预估经验")
+		and skir_txt.contains("获得经验"),
+		"P2-11: BattleHUD result modal shows player-own 10/10 counts and labels XP as 预估经验 in campaign mode",
+		"camp=%s" % camp_txt
+	)
+
+
+func _test_p2_12_tutorial_hold_battle_end_allows_player_wipeout(reg: DataRegistry) -> void:
+	var setup: BattleSetup = _make_flat_battle_setup(18690)
+	setup.add_squad(0, "aurelia_sergeant", 8, Vector2(0.0, 20.0), Vector2.UP, true)
+	var bw: BattleWorld = BattleWorld.new()
+	bw.initialize(setup, reg, false)
+	var scen: TutorialBattleScenario = TutorialBattleScenario.new()
+	scen.begin(bw, BattleSetup.load_tutorial_battle_config(), true)
+	bw.step(0.05)
+	var stayed_open_with_player_alive: bool = bw.hold_battle_end and not bw.battle_over
+	for s in bw.squads[0].soldiers:
+		s.alive = false
+	bw.squads[0].refresh_cache()
+	bw.step(0.05)
+	_check(stayed_open_with_player_alive and bw.battle_over and bw.winner_team == 1,
+		"P2-12: Staged tutorial hold_battle_end stays open with 0 enemies while player lives, but ends in defeat if player army is wiped out",
+		"stayed=%s over=%s winner=%d" % [str(stayed_open_with_player_alive), str(bw.battle_over), bw.winner_team])
+
+
+func _test_p2_13_mixed_squad_commander_badge_row(reg: DataRegistry) -> void:
+	var setup: BattleSetup = _make_flat_battle_setup(18691)
+	# Dominant count = aurelia_crossbowman (10), front-rank shield = aurelia_sergeant (4) -> commander soldier[0] is sergeant!
+	var comp: Array[Dictionary] = [
+		{"unit_id": "aurelia_crossbowman", "count": 10},
+		{"unit_id": "aurelia_sergeant", "count": 4},
+	]
+	setup.add_squad(0, "aurelia_crossbowman", 14, Vector2(0.0, 20.0), Vector2.UP, true, "line", {}, "", 1.0, false, "", comp)
+	setup.add_squad(1, "greystone_sergeant", 8, Vector2(0.0, -20.0), Vector2.DOWN, false)
+	var bw: BattleWorld = BattleWorld.new()
+	bw.initialize(setup, reg, false)
+	var msq: SquadSim = bw.squads[0]
+	var cmd_uid: String = msq.get_commander_unit_id()
+	var res: BattleResult = bw.build_result()
+	var sgt_cmd: bool = false
+	var xbow_cmd: bool = true
+	for row in res.squad_results:
+		if int(row.get("team", -1)) != 0:
+			continue
+		var r_uid: String = String(row.get("unit_id", ""))
+		if r_uid == "aurelia_sergeant":
+			sgt_cmd = bool(row.get("is_commander", false))
+		elif r_uid == "aurelia_crossbowman":
+			xbow_cmd = bool(row.get("is_commander", false))
+	_check(msq.unit_id == "aurelia_crossbowman" and cmd_uid == "aurelia_sergeant" and sgt_cmd and not xbow_cmd,
+		"P2-13: Mixed-squad commander badge (★) is placed on the actual soldier.is_commander unit_id row, not the dominant sq.unit_id row",
+		"sq_uid=%s cmd_uid=%s sgt_cmd=%s xbow_cmd=%s" % [msq.unit_id, cmd_uid, str(sgt_cmd), str(xbow_cmd)])

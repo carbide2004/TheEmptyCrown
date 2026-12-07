@@ -365,7 +365,7 @@ func prepare_encounter_battle(
 
 func get_commander_ai_takeover_info(world: CampaignWorld, commander_hero_id: String = "", strict_deployed: bool = false) -> Dictionary:
 	## Computes the Battle AI takeover unlock tier for the chosen battle commander's Tactics skill.
-	## Data-driven thresholds live in data/skills.json (default: 25->T2, 50->T3, 75->T4, 90->T5).
+	## Data-driven thresholds live in data/skills.json (20->T2, 40->T3, 65->T4, 82->T5).
 	var cmd_hero: CampaignHero = null
 	if world.player != null:
 		if not commander_hero_id.is_empty():
@@ -385,7 +385,8 @@ func get_commander_ai_takeover_info(world: CampaignWorld, commander_hero_id: Str
 	var tactics_lv: int = cmd_hero.get_skill("tactics") if cmd_hero != null else 0
 	var info: Dictionary = SkillSystem.get_ai_takeover_unlock_info(tactics_lv, world.skill_rules)
 	var tier: int = int(info.get("tier", 0))
-	var min_req: int = int(info.get("min_unlock_level", 25))
+	var default_min_req: int = int(SkillSystem.get_ai_takeover_unlock_info(0).get("min_unlock_level", 20))
+	var min_req: int = int(info.get("min_unlock_level", default_min_req))
 	var next_tier: int = int(info.get("next_tier", 0))
 	var next_req: int = int(info.get("next_req_level", 0))
 	var tutorial_override: bool = false
@@ -726,13 +727,14 @@ func apply_battle_result(world: CampaignWorld, result: BattleResult, player_retr
 	var bandit_party: CampaignParty = world.get_ai_party(String(ctx.get("bandit_id", "")))
 	world._battle_notes.clear()
 	var player_won: bool = result.winner_team == 0 and not player_retreated
-	var effective_retreat: bool = player_retreated or (result.winner_team == -1)
+	var is_draw: bool = (result.winner_team == -1) and not player_retreated
+	var effective_retreat: bool = player_retreated
 	var squads: Dictionary = _aggregate_battle_squads(result)
-	var heroes_res: Dictionary = _apply_hero_battle_results(world, squads["player_heroes"] as Array[Dictionary], player_won, effective_retreat, mods)
-	var losses: Dictionary = _apply_troop_battle_results(world, squads["player_units"] as Dictionary, bandit_party, player_won, effective_retreat, mods, army_battle)
+	var heroes_res: Dictionary = _apply_hero_battle_results(world, squads["player_heroes"] as Array[Dictionary], player_won, effective_retreat, mods, is_draw)
+	var losses: Dictionary = _apply_troop_battle_results(world, squads["player_units"] as Dictionary, bandit_party, player_won, effective_retreat, mods, army_battle, is_draw)
 	if siege_id.is_empty():
 		world.sieges.finish_relief(world, String(ctx.get("bandit_id", "")), player_won)
-	var aftermath: Dictionary = _apply_enemy_battle_results(world, ctx, squads, losses, bandit_party, player_won, effective_retreat, mods)
+	var aftermath: Dictionary = _apply_enemy_battle_results(world, ctx, squads, losses, bandit_party, player_won, effective_retreat, mods, is_draw)
 	var siege_ally_casualties: int = 0
 	if not siege_id.is_empty():
 		siege_ally_casualties = world.sieges.finish_assault(world, siege_id, squads, player_won)
@@ -740,10 +742,10 @@ func apply_battle_result(world: CampaignWorld, result: BattleResult, player_retr
 		world.village_raids.finish_player_defense(world, String(ctx["bandit_id"]), player_won, defense_village)
 	var ally_aftermath: Dictionary = {}
 	if is_join_battle:
-		ally_aftermath = _apply_allied_join_battle_aftermath(world, ctx, squads, player_won, effective_retreat, mods)
+		ally_aftermath = _apply_allied_join_battle_aftermath(world, ctx, squads, player_won, effective_retreat, mods, is_draw)
 	elif army_battle and siege_id.is_empty():
 		ally_aftermath["ally_casualties"] = world.armies.apply_field_allies(world, squads, player_won)
-	world.lord_relations.note_battle(world, squads, player_won, effective_retreat, not siege_id.is_empty())
+	world.lord_relations.note_battle(world, squads, player_won, effective_retreat or is_draw, not siege_id.is_empty())
 
 	# Learn-by-doing Army Command & Tactics skill XP from battle outcomes
 	_award_battle_command_skill_xp(world, ctx, squads, losses, player_won, effective_retreat)
@@ -754,9 +756,9 @@ func apply_battle_result(world: CampaignWorld, result: BattleResult, player_retr
 
 	# Bannerlord rule: walking off the battlefield does not end the encounter. The enemy is still on the map
 	# next to us, so the player must fight on or buy the escape with a rearguard (no free "attack, then
-	# instantly withdraw" escape). Casualties suffered before the withdrawal stay applied.
+	# instantly withdraw" escape). Draws are NOT retreats — neither side pursues (P1-11).
 	var still_engaged: bool = false
-	if effective_retreat and not is_join_battle and not defending_village and not bool(aftermath["regrouped"]):
+	if effective_retreat and not is_draw and not is_join_battle and not defending_village and not bool(aftermath["regrouped"]):
 		var foe: CampaignParty = world.get_ai_party(String(ctx.get("bandit_id", "")))
 		if foe != null and foe.is_active_on_map() and foe.kind != "militia" and not foe.is_in_overworld_battle():
 			var pv: Dictionary = get_retreat_preview(world, foe.id)
@@ -775,6 +777,8 @@ func apply_battle_result(world: CampaignWorld, result: BattleResult, player_retr
 	world.last_debrief = {
 		"victory": player_won,
 		"retreated": effective_retreat,
+		"draw": is_draw,
+		"draw_msg_zh": "惨烈平局：双方均无力再战，各自脱离接触" if is_draw else "",
 		"regrouped": aftermath["regrouped"],
 		"regroup_town_zh": aftermath["regroup_town_zh"],
 		"enemy_name_zh": String(ctx.get("bandit_name_zh", "盗匪")),
@@ -817,7 +821,8 @@ func _apply_allied_join_battle_aftermath(
 	squads: Dictionary,
 	player_won: bool,
 	player_retreated: bool,
-	mods: Dictionary
+	mods: Dictionary,
+	is_draw: bool = false
 ) -> Dictionary:
 	var ob_id: String = String(ctx.get("overworld_battle_id", ""))
 	var ob: OverworldBattle = world.get_overworld_battle(ob_id)
@@ -856,7 +861,7 @@ func _apply_allied_join_battle_aftermath(
 			ah.battles_fought += 1
 			ah.total_kills += int(ah_res.get("kills", 0))
 			if int(ah_res.get("casualties", 0)) > 0:
-				if player_retreated:
+				if player_retreated or is_draw:
 					# Defer apply_knockout to _finalize_overworld_battle so KO'd heroes neither count as strength nor get knocked out twice
 					ah.hp_ratio = 0.0
 				else:
@@ -934,8 +939,8 @@ func _apply_allied_join_battle_aftermath(
 			kind_txt, ally_label, aid_bonus_gold, aid_bonus_renown, rel_summary
 		]
 		world._log_event("★ 助战建功：%s" % aid_msg_zh, "gold")
-	elif player_retreated:
-		# Player pulled out: keep the OverworldBattle alive if both sides still stand, else finalize it cleanly
+	elif player_retreated or is_draw:
+		# Player pulled out or mutual stalemate: keep OverworldBattle alive if both sides still stand, else finalize cleanly
 		for aid: String in ally_ids:
 			var ally: CampaignParty = world.get_lord(aid)
 			if ally != null and ally.get_ready_troops() <= 0:
@@ -947,7 +952,10 @@ func _apply_allied_join_battle_aftermath(
 				world.overworld_battle_sim._finalize_overworld_battle(world, ob)
 			else:
 				ob_still_open = true
-		aid_msg_zh = "战团撤出混战，友军仍在原地与敌周旋。" if ob_still_open else "战团撤出后，前方战局随即分出胜负。"
+		if is_draw:
+			aid_msg_zh = "惨烈平局：双方均无力再战，各自脱离接触。"
+		else:
+			aid_msg_zh = "战团撤出混战，友军仍在原地与敌周旋。" if ob_still_open else "战团撤出后，前方战局随即分出胜负。"
 	else:
 		# Combined defeat: preserve surviving bandits & award caravan raid spoils consistently
 		var lead_enemy: CampaignParty = null
@@ -1068,7 +1076,8 @@ func _apply_hero_battle_results(
 	p_hero_res: Array[Dictionary],
 	player_won: bool,
 	player_retreated: bool,
-	mods: Dictionary
+	mods: Dictionary,
+	is_draw: bool = false
 ) -> Dictionary:
 	var total_xp: int = 0
 	var hero_reports: Array[Dictionary] = []
@@ -1092,6 +1101,8 @@ func _apply_hero_battle_results(
 			h_xp = h_kills * 28
 		elif player_won:
 			h_xp = h_kills * 32 + 55
+		elif is_draw:
+			h_xp = h_kills * 26 + 20
 		elif h_kills > 0 or h_ko:
 			h_xp = h_kills * 24 + 20
 
@@ -1170,7 +1181,8 @@ func _apply_troop_battle_results(
 	player_won: bool,
 	player_retreated: bool,
 	mods: Dictionary,
-	protect_reserves: bool = false
+	protect_reserves: bool = false,
+	is_draw: bool = false
 ) -> Dictionary:
 	var total_killed: int = 0
 	var total_wounded: int = 0
@@ -1184,7 +1196,9 @@ func _apply_troop_battle_results(
 	var retreat_loss_mult: float = float(mods.get("retreat_loss_mult", 1.0))
 	var troop_xp_mult: float = float(mods.get("battle_troop_xp_mult", 1.0))
 	var cav_xp_mult: float = float(mods.get("battle_cavalry_xp_mult", 1.0))
-	var defeated_flag: bool = (not player_won and not player_retreated)
+	var defeated_flag: bool = (not player_won and not player_retreated and not is_draw)
+	var draw_cfg: Dictionary = world.rules.get("battle_draw", {}) as Dictionary
+	var draw_loss_mult: float = clampf(float(draw_cfg.get("loss_mult", 0.5)), 0.0, 1.0)
 	## Troops left in camp (never deployed), measured BEFORE any battle losses are applied, so the
 	## camp-overrun roll on defeat never re-rolls battle-wounded survivors nor miscounts breakout losses.
 	var camp_by_unit: Dictionary = {}
@@ -1210,7 +1224,7 @@ func _apply_troop_battle_results(
 			xp_gain = maxi(1, int(round(float(xp_gain) * eff_xp_m)))
 
 		var armor: float = float(udef.get("armor", 10.0))
-		var base_wound_c: float = (0.36 if defeated_flag else 0.48) + armor * 0.0045 + med_save_bonus
+		var base_wound_c: float = (0.36 if defeated_flag else (0.42 if is_draw else 0.48)) + armor * 0.0045 + med_save_bonus
 		var wound_chance: float = clampf(base_wound_c, 0.34, med_save_cap)
 
 		var wounded_n: int = 0
@@ -1254,6 +1268,22 @@ func _apply_troop_battle_results(
 				bandit_party.add_prisoners(uid, captured_u, 40, "player")
 			if breakout_wounded > 0:
 				wounded_n += world.player.wound_troops(uid, breakout_wounded)
+		elif is_draw and avail_for_loss > 0:
+			# Mutual stalemate (P1-11): neither side controls the field to pursue or take prisoners;
+			# apply half of normal defeat straggler/exhaustion losses without camp overrun.
+			var d_des_p: float = 0.25 * draw_loss_mult * retreat_loss_mult
+			var d_wnd_p: float = 0.16 * draw_loss_mult
+			var draw_wounded: int = 0
+			for _d_i in range(avail_for_loss):
+				var dr: float = world.rng.randf()
+				if dr < d_des_p:
+					deserted_u += 1
+				elif dr < d_des_p + d_wnd_p:
+					draw_wounded += 1
+			if deserted_u > 0:
+				world.player.remove_troops(uid, deserted_u, true)
+			if draw_wounded > 0:
+				wounded_n += world.player.wound_troops(uid, draw_wounded)
 		elif player_retreated and avail_for_loss > 0:
 			var routed_pool: int = mini(routed_n, avail_for_loss)
 			var r_cap_p: float = 0.25 * retreat_loss_mult
@@ -1328,7 +1358,8 @@ func _apply_enemy_battle_results(
 	bandit_party: CampaignParty,
 	player_won: bool,
 	player_retreated: bool,
-	mods: Dictionary
+	mods: Dictionary,
+	is_draw: bool = false
 ) -> Dictionary:
 	var is_join_battle: bool = (String(ctx.get("mode", "encounter")) == "join_battle")
 	var bandit_id: String = String(ctx.get("bandit_id", ""))
@@ -1571,10 +1602,11 @@ func _apply_enemy_battle_results(
 				bandit_party.encounter_cooldown = 5.0
 
 		world.player.encounter_cooldown = 4.8
-		world.player.morale = world._morale_after_penalty((4.5 if player_retreated else 11.0), 8.0)
+		var draw_morale_pen: float = float((world.rules.get("battle_draw", {}) as Dictionary).get("morale_penalty", 4.0))
+		world.player.morale = world._morale_after_penalty(draw_morale_pen if is_draw else (4.5 if player_retreated else 11.0), 8.0)
 
-		# On full defeat (not orderly retreat), victorious bandit loots a portion of baggage food/trade goods
-		if not player_retreated and bandit_party != null:
+		# On full defeat (not orderly retreat or mutual draw), victorious bandit loots a portion of baggage food/trade goods
+		if not player_retreated and not is_draw and bandit_party != null:
 			lost_items = _loot_party_inventory(world, bandit_party, world.player, 0.25, 1, true)
 
 		if world.player.get_total_troops() <= 0:
@@ -1625,10 +1657,15 @@ func _apply_enemy_battle_results(
 			var lost_s: String = _format_captured_items_zh(world, lost_items, 3)
 			if not lost_s.is_empty():
 				loss_extra += "，被劫物资 %s" % lost_s
-			world._log_event("%s：与 %s 交战阵亡 %d、负伤 %d%s。" % [
-				"撤出战场" if player_retreated else "战败突围",
-				bandit_name, total_killed, total_wounded, loss_extra
-			], "warn")
+			if is_draw:
+				world._log_event("惨烈平局：与 %s 双方均无力再战，各自脱离接触（阵亡 %d、负伤 %d%s）。" % [
+					bandit_name, total_killed, total_wounded, loss_extra
+				], "warn")
+			else:
+				world._log_event("%s：与 %s 交战阵亡 %d、负伤 %d%s。" % [
+					"撤出战场" if player_retreated else "战败突围",
+					bandit_name, total_killed, total_wounded, loss_extra
+				], "warn")
 	return {
 		"gold_loot": gold_loot, "prisoners_captured": captured_prisoners,
 		"rescued_troops": rescued_troops, "renown_gain": renown_gain, "bounty_msg": bounty_msg,

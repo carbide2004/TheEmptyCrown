@@ -1542,7 +1542,12 @@ func _toggle_ai_takeover() -> void:
 		if tier <= 0:
 			var reason: String = String(current_params.team0_ai_lock_reason_zh) if current_params != null else ""
 			if reason.is_empty():
-				reason = "需主帅战术达到 25 级解锁"
+				var s_rules: Dictionary = {}
+				if GameSession.active_campaign != null and GameSession.active_campaign is CampaignWorld:
+					s_rules = (GameSession.active_campaign as CampaignWorld).skill_rules
+				var unlock_info: Dictionary = SkillSystem.get_ai_takeover_unlock_info(0, s_rules)
+				var req_lv: int = int(unlock_info.get("min_unlock_level", 20))
+				reason = "需主帅战术达到 %d 级解锁" % req_lv
 			hud.show_callout("战场 AI 接管未解锁：%s" % reason, Color(0.98, 0.72, 0.36), 3.0)
 			return
 		world.enable_ai_for_team(0, true, clampi(tier, 1, 5))

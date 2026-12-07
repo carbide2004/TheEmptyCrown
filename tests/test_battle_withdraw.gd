@@ -63,6 +63,7 @@ func _test_sim_withdraw_gate() -> void:
 	])
 	_check("Withdrawal blocked with the enemy within reach", not near.get_withdraw_block_reason(0).is_empty())
 	near.squads[1].rout_triggered = true
+	near.squads[1].order = SquadSim.Order.ROUTING
 	_check("A routing enemy does not pin the player down", near.get_withdraw_block_reason(0).is_empty())
 	var melee: BattleWorld = _field([
 		{"team": 0, "unit_id": "aurelia_sergeant", "count": 8, "start_pos": Vector2(0.0, 40.0), "facing": Vector2(0.0, -1.0)},

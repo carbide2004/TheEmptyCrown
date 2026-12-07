@@ -735,16 +735,20 @@ func show_post_battle_debrief(debrief: Dictionary) -> void:
 		return
 	var won: bool = bool(debrief.get("victory", false))
 	var ret: bool = bool(debrief.get("retreated", false))
+	var is_draw: bool = bool(debrief.get("draw", false))
 	var enemy_name: String = String(debrief.get("enemy_name_zh", "盗匪"))
 	var siege_id: String = String(debrief.get("siege_id", ""))
 	var retreat_to_camp: bool = not siege_id.is_empty() and not won and not _last_campaign.sieges.get_player_siege(_last_campaign).is_empty()
 
 	if not siege_id.is_empty():
-		_debrief_title.text = ("攻陷 %s" if won else ("撤回营地 · %s" if ret and retreat_to_camp else "总攻失利 · %s")) % enemy_name.trim_suffix("守军")
-		_debrief_title.add_theme_color_override("font_color", UITheme.GOLD if won else UITheme.ACCENT_BAD)
+		_debrief_title.text = ("攻陷 %s" if won else ("攻城僵局 · %s" if is_draw else ("撤回营地 · %s" if ret and retreat_to_camp else "总攻失利 · %s"))) % enemy_name.trim_suffix("守军")
+		_debrief_title.add_theme_color_override("font_color", UITheme.GOLD if won else (Color(0.88, 0.84, 0.72) if is_draw else UITheme.ACCENT_BAD))
 	elif won:
 		_debrief_title.text = "凯旋而归 — 击溃 %s！" % enemy_name
 		_debrief_title.add_theme_color_override("font_color", UITheme.GOLD)
+	elif is_draw:
+		_debrief_title.text = "惨烈平局 — %s" % enemy_name
+		_debrief_title.add_theme_color_override("font_color", Color(0.88, 0.84, 0.72))
 	elif ret:
 		_debrief_title.text = "撤出战场 — 脱离 %s" % enemy_name
 		_debrief_title.add_theme_color_override("font_color", Color(0.86, 0.82, 0.68))
@@ -788,6 +792,10 @@ func show_post_battle_debrief(debrief: Dictionary) -> void:
 	var bmsg: String = String(debrief.get("bounty_msg", ""))
 	if not bmsg.is_empty():
 		summary_lines += "\n" + bmsg
+	if is_draw:
+		var draw_msg: String = String(debrief.get("draw_msg_zh", "惨烈平局：双方均无力再战，各自脱离接触"))
+		if not draw_msg.is_empty():
+			summary_lines += "\n" + draw_msg
 	if not siege_id.is_empty() and not won:
 		summary_lines += "\n围城仍在继续。重新准备云梯后可再次总攻。" if retreat_to_camp else "\n围城已经解除。"
 	if bool(debrief.get("still_engaged", false)):

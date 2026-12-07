@@ -619,16 +619,21 @@ func get_assault_waypoint(from_pos: Vector2, target_pos: Vector2, mounted: bool)
 			if from_pos.y < ramp_inner_z - 0.6 or absf(from_pos.x - stair_x) > 3.2:
 				return _courtyard_waypoint(from_pos, Vector2(stair_x, ramp_inner_z - 1.4))
 			return Vector2(stair_x, wall_center_z)
-		if target_pos.y > wall_front_z + 0.5 and not mounted:
-			var target_west: bool = from_pos.x < gate_pos.x
-			if is_wing_ladder_raised(true) and not is_wing_ladder_raised(false):
-				target_west = true
-			elif is_wing_ladder_raised(false) and not is_wing_ladder_raised(true):
-				target_west = false
-			var exit_stair_x: float = west_ramp_center_x if target_west else east_ramp_center_x
-			if from_pos.y < ramp_inner_z - 0.6 or absf(from_pos.x - exit_stair_x) > 3.2:
-				return Vector2(exit_stair_x, ramp_inner_z - 1.4)
-			return Vector2(exit_stair_x, wall_center_z)
+		if target_pos.y > wall_front_z + 0.5:
+			if is_gate_breached():
+				if absf(from_pos.x - gate_pos.x) > gate_passage_half_width - 0.8 and from_pos.y < wall_back_z - 0.8:
+					return _courtyard_waypoint(from_pos, Vector2(gate_pos.x, wall_back_z - 1.8))
+				return Vector2(gate_pos.x, wall_front_z + 2.5)
+			if not mounted:
+				var target_west: bool = from_pos.x < gate_pos.x
+				if is_wing_ladder_raised(true) and not is_wing_ladder_raised(false):
+					target_west = true
+				elif is_wing_ladder_raised(false) and not is_wing_ladder_raised(true):
+					target_west = false
+				var exit_stair_x: float = west_ramp_center_x if target_west else east_ramp_center_x
+				if from_pos.y < ramp_inner_z - 0.6 or absf(from_pos.x - exit_stair_x) > 3.2:
+					return _courtyard_waypoint(from_pos, Vector2(exit_stair_x, ramp_inner_z - 1.4))
+				return Vector2(exit_stair_x, wall_center_z)
 
 	return target_pos
 

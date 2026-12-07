@@ -486,15 +486,23 @@ func _build_assault_setup(world: CampaignWorld, siege: Dictionary, fort: Campaig
 	world._apply_battle_size_and_reinforcements(setup, true, eff_limit)
 	var res_entries: Array[Dictionary] = defense.get("reserve_entries", []) as Array[Dictionary]
 	if not res_entries.is_empty():
-		var prepared_res: Array[Dictionary] = []
+		var combined_res: Array[Dictionary] = []
+		var existing_t1_waves: Array = setup.reinforcement_waves.get(1, []) as Array
+		for w_var in existing_t1_waves:
+			if w_var is Array:
+				for sp_var in w_var as Array:
+					if sp_var is Dictionary:
+						combined_res.append((sp_var as Dictionary).duplicate(true))
+		setup.reinforcement_waves[1] = []
 		for re: Dictionary in res_entries:
 			var rspec: Dictionary = re.duplicate(true)
 			rspec["team"] = 1
 			rspec["is_commander"] = false
 			rspec["is_allied_ai"] = false
 			rspec["facing"] = Vector2(0.0, 1.0)
-			prepared_res.append(rspec)
-		for wave_var: Variant in BattleSetup.chunk_reinforcement_specs(prepared_res, 140):
+			combined_res.append(rspec)
+		var wave_cap: int = mini(140, maxi(20, eff_limit / 2))
+		for wave_var: Variant in BattleSetup.chunk_reinforcement_specs(combined_res, wave_cap):
 			setup.add_reinforcement_wave(1, wave_var as Array[Dictionary])
 	return setup
 

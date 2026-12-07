@@ -941,6 +941,15 @@ func get_commander_position() -> Vector2:
 	return cached_centroid
 
 
+func get_commander_unit_id() -> String:
+	if not is_commander_squad:
+		return ""
+	for s in soldiers:
+		if s.is_commander:
+			return s.unit_id if not s.unit_id.is_empty() else unit_id
+	return unit_id
+
+
 func get_order_label_zh() -> String:
 	match order:
 		Order.HOLD:

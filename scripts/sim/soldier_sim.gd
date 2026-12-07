@@ -61,6 +61,7 @@ var impact_cooldown: float = 0.0
 var stun_timer: float = 0.0
 var in_melee: bool = false
 var death_fall_dir: float = 1.0
+var rout_stuck_time: float = 0.0
 
 # Pre-cached typed stats extracted once from unit_def to eliminate per-tick Dictionary.get() in hot loops
 var stats_cached: bool = false

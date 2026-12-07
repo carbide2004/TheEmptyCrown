@@ -84,6 +84,13 @@ var _forest_max_z: float = -INF
 var hold_battle_end: bool = false
 ## Optional per-team campaign skill/perk tactical modifiers (empty in skirmish/balance tests).
 var team_modifiers: Dictionary = {}
+## Per-team grace timer while fighting count == 0 but rallyable routing squads remain (P1-10).
+var _rally_grace_timers: Dictionary = {0: 0.0, 1: 0.0}
+## Empty-fort siege surrender timers when all defenders are eliminated in a wall-stage town (P1-12).
+var _empty_fort_idle_timer: float = 0.0
+var _empty_fort_total_timer: float = 0.0
+var _empty_fort_capture_pending: bool = false
+var _empty_fort_prev_progress: float = 0.0
 
 
 func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai_team_1: bool = true) -> bool:
@@ -159,6 +166,11 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 	_next_soldier_id = 1
 	hold_battle_end = false
 	team_modifiers = setup.team_modifiers.duplicate(true) if setup != null else {}
+	_rally_grace_timers = {0: 0.0, 1: 0.0}
+	_empty_fort_idle_timer = 0.0
+	_empty_fort_total_timer = 0.0
+	_empty_fort_capture_pending = false
+	_empty_fort_prev_progress = 0.0
 
 	for spec in setup.squads:
 		spawn_squad(spec)
@@ -437,13 +449,13 @@ func trigger_commander_skill(team: int, skill_id: String) -> bool:
 	if float(team_cds[skill_id]) > 0.0:
 		return false
 
-	# Require at least one living fighting squad on this team
+	# Require at least one living fighting squad (or, for Rally Horn "hold", a rallyable routing squad)
 	var any_alive: bool = false
 	for sq in squads:
 		if sq.team == team and sq.get_fighting_count() > 0:
 			any_alive = true
 			break
-	if not any_alive:
+	if not any_alive and not (skill_id == "hold" and has_rallyable_routing_squad(team)):
 		return false
 
 	if skill_id == "hold":
@@ -452,6 +464,7 @@ func trigger_commander_skill(team: int, skill_id: String) -> bool:
 		for sq in squads:
 			if sq.team == team and sq.is_commander_squad and sq.has_living_commander():
 				cmd_positions.append(sq.get_commander_position())
+		var boosted_router: bool = false
 		for sq in squads:
 			if sq.team != team:
 				continue
@@ -473,6 +486,9 @@ func trigger_commander_skill(team: int, skill_id: String) -> bool:
 				var rally_boost: float = 24.0 if near_cmd else 14.0
 				sq.hold_buff_timer = HOLD_SKILL_DURATION
 				sq.morale = minf(65.0, sq.morale + rally_boost)
+				boosted_router = true
+		if boosted_router:
+			_rally_grace_timers[team] = 0.0
 		push_event(recent_skill_events, {"team": team, "skill": "hold"})
 		return true
 	elif skill_id == "charge":
@@ -505,7 +521,7 @@ func get_withdraw_block_reason(team: int = 0) -> String:
 		if sq.engaged_in_melee:
 			return "部队正在白刃战中，无法撤离（先下令脱离接触）"
 		for en in squads:
-			if en.team == team or en.cached_alive_count <= 0 or en.rout_triggered:
+			if en.team == team or en.cached_alive_count <= 0 or en.order == SquadSim.Order.ROUTING:
 				continue
 			if sq.cached_centroid.distance_squared_to(en.cached_centroid) <= clear_r2:
 				return "敌军近在咫尺，无法撤离（先拉开 %.0f 米距离）" % WITHDRAW_ENEMY_CLEAR_RADIUS
@@ -604,7 +620,7 @@ func step(dt: float) -> void:
 	_step_reinforcements()
 
 	# 8. Check victory / defeat condition
-	_check_battle_end()
+	_check_battle_end(clamped_dt)
 	_grid_fresh_in_step = false
 
 
@@ -689,13 +705,17 @@ func _step_reinforcements() -> void:
 	var size_limit: int = clampi(setup.battle_size_limit if setup != null else 600, 200, 1200)
 	var effective_cap: int = mini(size_limit, maxi(1, _initial_field_total))
 	var field_threshold: int = floori(float(effective_cap) * 0.72)
-	var total_alive_field: int = get_team_alive_count(0) + get_team_alive_count(1)
+	# Exclude routing soldiers from active field headcount budget (P1-9 / P1-13)
+	var total_field: int = get_team_fighting_count(0) + get_team_fighting_count(1)
 	var is_siege_battle: bool = (siege_layout != null) or (setup != null and setup.is_siege())
 	for team: int in [0, 1]:
 		var waves: Array = _pending_waves.get(team, []) as Array
 		if waves.is_empty():
 			continue
 		if float(_wave_cooldown.get(team, 0.0)) > 0.0:
+			continue
+		var room: int = size_limit - total_field
+		if room <= 0:
 			continue
 		var team_fighting: int = get_team_fighting_count(team)
 		var init_t: int = maxi(1, int(_initial_team_counts.get(team, 0)))
@@ -704,20 +724,71 @@ func _step_reinforcements() -> void:
 		if is_siege_battle and team == 1:
 			should_spawn = (team_fighting <= team_threshold)
 		else:
-			should_spawn = (team_fighting <= team_threshold) or (total_alive_field <= field_threshold and total_alive_field < size_limit)
+			should_spawn = (team_fighting <= team_threshold) or (total_field <= field_threshold)
 		if should_spawn:
-			var spawned_n: int = _spawn_next_reinforcement_wave(team)
-			total_alive_field += spawned_n
+			var spawned_n: int = _spawn_next_reinforcement_wave(team, room)
+			total_field += spawned_n
 
 
-func _spawn_next_reinforcement_wave(team: int) -> int:
+static func _spec_soldier_count(sp: Dictionary) -> int:
+	var is_h: bool = bool(sp.get("is_hero", false)) or not String(sp.get("hero_id", "")).is_empty()
+	if is_h:
+		return 1
+	if sp.has("composition") and sp["composition"] is Array and (sp["composition"] as Array).size() >= 2:
+		var sum_c: int = 0
+		for mc_var in sp["composition"] as Array:
+			if mc_var is Dictionary:
+				sum_c += maxi(0, int((mc_var as Dictionary).get("count", 0)))
+		return sum_c
+	return maxi(0, int(sp.get("count", 0)))
+
+
+func _spawn_next_reinforcement_wave(team: int, max_count: int = -1) -> int:
 	var waves: Array = _pending_waves.get(team, []) as Array
 	if waves.is_empty():
 		return 0
+	var size_limit: int = clampi(setup.battle_size_limit if setup != null else 600, 200, 1200)
+	var budget: int = max_count
+	if budget < 0:
+		var total_field: int = get_team_fighting_count(0) + get_team_fighting_count(1)
+		budget = maxi(0, size_limit - total_field)
+	if budget <= 0:
+		return 0
+
 	var next_wave: Array = waves.pop_front() as Array
+	var to_spawn: Array[Dictionary] = []
+	var overflow: Array[Dictionary] = []
+	var remaining: int = budget
+	for sp_var in next_wave:
+		if not (sp_var is Dictionary):
+			continue
+		var sp: Dictionary = sp_var as Dictionary
+		var sp_cnt: int = _spec_soldier_count(sp)
+		if sp_cnt <= 0:
+			continue
+		if remaining <= 0:
+			overflow.append(sp.duplicate(true))
+		elif sp_cnt <= remaining:
+			to_spawn.append(sp.duplicate(true))
+			remaining -= sp_cnt
+		else:
+			var split_res: Dictionary = BattleSetup.split_squad_spec(sp, remaining)
+			var head_sp: Dictionary = split_res["head"] as Dictionary
+			var tail_sp: Dictionary = split_res["tail"] as Dictionary
+			if _spec_soldier_count(head_sp) > 0:
+				to_spawn.append(head_sp)
+			if _spec_soldier_count(tail_sp) > 0:
+				overflow.append(tail_sp)
+			remaining = 0
+
+	if not overflow.is_empty():
+		waves.push_front(overflow)
+	if to_spawn.is_empty():
+		return 0
+
 	_wave_cooldown[team] = 10.0
 
-	var wave_len: int = next_wave.size()
+	var wave_len: int = to_spawn.size()
 	var spawned_count: int = 0
 	var spawned_ids: Array[int] = []
 	var z_bounds: Vector2 = _team_spawn_z_bounds.get(team, Vector2(10.0, 58.0) if team == 0 else Vector2(-58.0, -10.0)) as Vector2
@@ -727,9 +798,7 @@ func _spawn_next_reinforcement_wave(team: int) -> int:
 		inward_facing = Vector2.UP if team == village_layout.attacker_team else Vector2.DOWN
 
 	for i in range(wave_len):
-		if not (next_wave[i] is Dictionary):
-			continue
-		var spec: Dictionary = (next_wave[i] as Dictionary).duplicate(true)
+		var spec: Dictionary = to_spawn[i].duplicate(true)
 		spec["team"] = team
 		var uid: String = String(spec.get("unit_id", ""))
 		var udef_ov: Dictionary = spec.get("unit_def_override", {}) as Dictionary
@@ -795,6 +864,22 @@ func build_result() -> BattleResult:
 		0: {"initial": 0, "survivors": 0, "casualties": 0, "routed": 0, "kills": 0, "xp": 0},
 		1: {"initial": 0, "survivors": 0, "casualties": 0, "routed": 0, "kills": 0, "xp": 0},
 	}
+	res.player_totals = {
+		"initial": 0,
+		"survivors": 0,
+		"casualties": 0,
+		"routed": 0,
+		"kills": 0,
+		"xp": 0,
+		"hero_initial": 0,
+		"hero_survivors": 0,
+		"hero_casualties": 0,
+		"hero_kills": 0,
+		"ally_initial": 0,
+		"ally_survivors": 0,
+		"ally_casualties": 0,
+		"reserve_count": 0,
+	}
 
 	for sq in squads:
 		var victory_bonus: int = 80 if (winner_team == sq.team) else 25
@@ -806,15 +891,17 @@ func build_result() -> BattleResult:
 			for mc in sq.composition:
 				var m_uid_c: String = String(mc.get("unit_id", ""))
 				if not m_uid_c.is_empty() and not by_uid.has(m_uid_c):
-					by_uid[m_uid_c] = {"initial": 0, "casualties": 0, "routed": 0, "kills": 0, "udef": mc.get("unit_def", registry.get_unit(m_uid_c)) as Dictionary}
+					by_uid[m_uid_c] = {"initial": 0, "casualties": 0, "routed": 0, "kills": 0, "has_commander": false, "udef": mc.get("unit_def", registry.get_unit(m_uid_c)) as Dictionary}
 					uid_order.append(m_uid_c)
 			for s in sq.soldiers:
 				var suid: String = s.unit_id if not s.unit_id.is_empty() else sq.unit_id
 				if not by_uid.has(suid):
-					by_uid[suid] = {"initial": 0, "casualties": 0, "routed": 0, "kills": 0, "udef": s.unit_def if not s.unit_def.is_empty() else sq.unit_def}
+					by_uid[suid] = {"initial": 0, "casualties": 0, "routed": 0, "kills": 0, "has_commander": false, "udef": s.unit_def if not s.unit_def.is_empty() else sq.unit_def}
 					uid_order.append(suid)
 				var bucket: Dictionary = by_uid[suid] as Dictionary
 				bucket["initial"] = int(bucket["initial"]) + 1
+				if s.is_commander:
+					bucket["has_commander"] = true
 				if not s.alive:
 					bucket["casualties"] = int(bucket["casualties"]) + 1
 				elif s.routing or s.exited_map:
@@ -846,7 +933,7 @@ func build_result() -> BattleResult:
 					"routed": m_rout,
 					"kills": m_kills,
 					"xp": m_xp,
-					"is_commander": sq.is_commander_squad and m_uid == sq.unit_id,
+					"is_commander": sq.is_commander_squad and bool(b.get("has_commander", false)),
 					"is_hero": false,
 					"hero_id": "",
 					"is_allied_ai": sq.is_allied_ai,
@@ -861,6 +948,18 @@ func build_result() -> BattleResult:
 					tot_m["routed"] = int(tot_m["routed"]) + m_rout
 					tot_m["kills"] = int(tot_m["kills"]) + m_kills
 					tot_m["xp"] = int(tot_m["xp"]) + m_xp
+				if sq.team == 0:
+					if sq.is_allied_ai:
+						res.player_totals["ally_initial"] = int(res.player_totals["ally_initial"]) + m_init
+						res.player_totals["ally_survivors"] = int(res.player_totals["ally_survivors"]) + m_surv
+						res.player_totals["ally_casualties"] = int(res.player_totals["ally_casualties"]) + m_cas
+					else:
+						res.player_totals["initial"] = int(res.player_totals["initial"]) + m_init
+						res.player_totals["survivors"] = int(res.player_totals["survivors"]) + m_surv
+						res.player_totals["casualties"] = int(res.player_totals["casualties"]) + m_cas
+						res.player_totals["routed"] = int(res.player_totals["routed"]) + m_rout
+						res.player_totals["kills"] = int(res.player_totals["kills"]) + m_kills
+						res.player_totals["xp"] = int(res.player_totals["xp"]) + m_xp
 			continue
 
 		var kills: int = sq.get_total_kills()
@@ -902,6 +1001,23 @@ func build_result() -> BattleResult:
 			tot["routed"] = int(tot["routed"]) + routed
 			tot["kills"] = int(tot["kills"]) + kills
 			tot["xp"] = int(tot["xp"]) + xp
+		if sq.team == 0:
+			if sq.is_allied_ai:
+				res.player_totals["ally_initial"] = int(res.player_totals["ally_initial"]) + sq.initial_count
+				res.player_totals["ally_survivors"] = int(res.player_totals["ally_survivors"]) + survivors
+				res.player_totals["ally_casualties"] = int(res.player_totals["ally_casualties"]) + casualties
+			elif sq.is_hero_squad:
+				res.player_totals["hero_initial"] = int(res.player_totals["hero_initial"]) + sq.initial_count
+				res.player_totals["hero_survivors"] = int(res.player_totals["hero_survivors"]) + survivors
+				res.player_totals["hero_casualties"] = int(res.player_totals["hero_casualties"]) + casualties
+				res.player_totals["hero_kills"] = int(res.player_totals["hero_kills"]) + kills
+			else:
+				res.player_totals["initial"] = int(res.player_totals["initial"]) + sq.initial_count
+				res.player_totals["survivors"] = int(res.player_totals["survivors"]) + survivors
+				res.player_totals["casualties"] = int(res.player_totals["casualties"]) + casualties
+				res.player_totals["routed"] = int(res.player_totals["routed"]) + routed
+				res.player_totals["kills"] = int(res.player_totals["kills"]) + kills
+				res.player_totals["xp"] = int(res.player_totals["xp"]) + xp
 
 	# Account for any unspawned reinforcement reserves as intact survivors (0 casualties, 0 XP)
 	# so campaign party totals NEVER lose troops that stayed in reserve!
@@ -953,6 +1069,8 @@ func build_result() -> BattleResult:
 							var tot_rm: Dictionary = res.team_totals[r_team] as Dictionary
 							tot_rm["initial"] = int(tot_rm["initial"]) + m_cnt
 							tot_rm["survivors"] = int(tot_rm["survivors"]) + m_cnt
+						if r_team == 0 and not sp_is_ally:
+							res.player_totals["reserve_count"] = int(res.player_totals["reserve_count"]) + m_cnt
 				else:
 					var sp_udef_ov: Dictionary = sp.get("unit_def_override", {}) as Dictionary
 					var sp_udef: Dictionary = sp_udef_ov if not sp_udef_ov.is_empty() else registry.get_unit(sp_uid)
@@ -988,6 +1106,8 @@ func build_result() -> BattleResult:
 						var tot_r: Dictionary = res.team_totals[r_team] as Dictionary
 						tot_r["initial"] = int(tot_r["initial"]) + sp_cnt
 						tot_r["survivors"] = int(tot_r["survivors"]) + sp_cnt
+					if r_team == 0 and not sp_is_ally and not sp_is_hero:
+						res.player_totals["reserve_count"] = int(res.player_totals["reserve_count"]) + sp_cnt
 
 	return res
 
@@ -1556,6 +1676,7 @@ func _step_routing_soldier(
 	if desert_heat >= 0.50:
 		flee_speed *= lerpf(1.0, 0.95, desert_heat)
 	s.vel = s.vel.lerp(flee_dir * flee_speed, minf(1.0, dt * 6.0))
+	var prev_pos: Vector2 = s.pos
 	var next_flee: Vector2 = s.pos + (s.vel + s.knockback) * dt
 	if siege_layout != null:
 		next_flee = siege_layout.resolve_movement(s.pos, next_flee, s.mounted)
@@ -1568,7 +1689,23 @@ func _step_routing_soldier(
 	var snow_drain: float = 1.2 * snow_depth if snow_depth >= 0.50 else 0.0
 	var heat_drain: float = 0.75 * armor_load * desert_heat if desert_heat >= 0.50 else 0.0
 	s.stamina = maxf(0.0, s.stamina - (1.8 * armor_load + snow_drain + heat_drain) * dt)
+	var min_stuck_spd: float = registry.get_battle_rule_float("rout_stuck_min_speed", 0.45) if registry != null else 0.45
+	var stuck_exit_sec: float = registry.get_battle_rule_float("rout_stuck_exit_seconds", 8.0) if registry != null else 8.0
+	var siege_sealed_trap: bool = (
+		siege_layout != null
+		and sq.team == 0
+		and (siege_layout.is_inside_courtyard(s.pos) or siege_layout.is_on_rampart(s.pos))
+		and not siege_layout.is_gate_breached()
+		and not siege_layout.is_any_ladder_raised()
+	)
+	if siege_sealed_trap or s.pos.distance_to(prev_pos) < min_stuck_spd * dt:
+		s.rout_stuck_time += dt
+	else:
+		s.rout_stuck_time = maxf(0.0, s.rout_stuck_time - dt * 0.5)
 	if terrain.is_outside_bounds(s.pos, 1.5):
+		s.exited_map = true
+	elif s.rout_stuck_time >= stuck_exit_sec:
+		# Trapped router (wedged against siege walls/gate/houses) flees off-field / surrenders (P1-13)
 		s.exited_map = true
 	elif siege_layout != null and sq.team == 1 and sq.shattered and siege_layout.is_inside_courtyard(s.pos) and s.pos.y <= siege_layout.rear_wall_front_z + 1.5:
 		# Shattered garrison retreats into the inner keep instead of slamming into the rear stone wall forever (SIM-07)
@@ -1874,6 +2011,7 @@ func _rally_squad(sq: SquadSim) -> void:
 	for s in sq.soldiers:
 		if s.alive and not s.exited_map:
 			s.routing = false
+			s.rout_stuck_time = 0.0
 			s.stamina = minf(100.0, s.stamina + 12.0)
 	var c: Vector2 = sq.get_centroid()
 	sq.target_pos = terrain.clamp_position(c, 5.0)
@@ -2064,10 +2202,69 @@ func _step_wall_capture(dt: float) -> void:
 			return
 
 
-func _check_battle_end() -> void:
+func has_rallyable_routing_squad(team: int) -> bool:
+	for sq in squads:
+		if sq.team == team and sq.can_rally():
+			return true
+	return false
+
+
+func has_rally_capability(team: int) -> bool:
+	## Player-controlled team 0 can always blow the Rally Horn during grace; AI/enemy teams
+	## only get the grace window when they have a commander setup and rally capability ready/active.
+	if team == 0 and not ai_controllers.has(0):
+		return true
+	if not bool(_team_has_commander_setup.get(team, false)):
+		return false
+	if get_skill_cooldown(team, "hold") <= 0.0 and ai_controllers.has(team):
+		return true
+	for sq in squads:
+		if sq.team == team and sq.can_rally() and sq.hold_buff_timer > 0.0:
+			return true
+	return false
+
+
+func is_empty_fort_capture_pending() -> bool:
+	return _empty_fort_capture_pending
+
+
+func get_empty_fort_surrender_remaining() -> float:
+	if not _empty_fort_capture_pending:
+		return 0.0
+	var idle_lim: float = registry.get_battle_rule_float("empty_fort_surrender_seconds", 15.0) if registry != null else 15.0
+	var max_lim: float = registry.get_battle_rule_float("empty_fort_max_seconds", 65.0) if registry != null else 65.0
+	return maxf(0.0, minf(idle_lim - _empty_fort_idle_timer, max_lim - _empty_fort_total_timer))
+
+
+func _update_rally_grace(team: int, fighting_count: int, dt: float) -> bool:
+	var grace_lim: float = registry.get_battle_rule_float("rally_grace_seconds", 5.0) if registry != null else 5.0
+	if fighting_count > 0:
+		_rally_grace_timers[team] = 0.0
+		return false
+	if not has_rallyable_routing_squad(team) or not has_rally_capability(team):
+		_rally_grace_timers[team] = grace_lim
+		return false
+	var next_t: float = float(_rally_grace_timers.get(team, 0.0)) + dt
+	_rally_grace_timers[team] = next_t
+	return next_t < grace_lim
+
+
+func _check_battle_end(dt: float = 0.0) -> void:
+	var size_limit: int = clampi(setup.battle_size_limit if setup != null else 600, 200, 1200)
 	if hold_battle_end:
+		# Staged tutorial holds victory open while enemy waves arrive, but still ends cleanly if Team 0 is wiped out (P2-12).
+		var t0_hold: int = get_team_fighting_count(0)
+		if t0_hold <= 0 and has_pending_reinforcements(0):
+			var r0_h: int = maxi(1, size_limit - (t0_hold + get_team_fighting_count(1)))
+			_spawn_next_reinforcement_wave(0, r0_h)
+			t0_hold = get_team_fighting_count(0)
+		var t0_hold_grace: bool = _update_rally_grace(0, t0_hold, dt)
+		if t0_hold <= 0 and not t0_hold_grace:
+			battle_over = true
+			winner_team = 1
 		return
 	if siege_layout != null and siege_layout.capture_progress >= 1.0:
+		_empty_fort_capture_pending = false
 		battle_over = true
 		winner_team = 0
 		return
@@ -2078,32 +2275,68 @@ func _check_battle_end() -> void:
 	var t0_fighting: int = get_team_fighting_count(0)
 	var t1_fighting: int = get_team_fighting_count(1)
 	if t0_fighting <= 0 and has_pending_reinforcements(0):
-		_spawn_next_reinforcement_wave(0)
+		var r0: int = maxi(1, size_limit - (t0_fighting + t1_fighting))
+		_spawn_next_reinforcement_wave(0, r0)
 		t0_fighting = get_team_fighting_count(0)
 	if t1_fighting <= 0 and has_pending_reinforcements(1):
-		_spawn_next_reinforcement_wave(1)
+		var r1: int = maxi(1, size_limit - (t0_fighting + t1_fighting))
+		_spawn_next_reinforcement_wave(1, r1)
 		t1_fighting = get_team_fighting_count(1)
+	var t0_grace: bool = _update_rally_grace(0, t0_fighting, dt)
+	var t1_grace: bool = _update_rally_grace(1, t1_fighting, dt)
 	if t0_fighting <= 0 and t1_fighting <= 0:
+		_empty_fort_capture_pending = false
+		if t0_grace or t1_grace:
+			return
 		battle_over = true
 		winner_team = -1
 	elif t1_fighting <= 0:
-		# An empty town still requires capture when its objectives are reachable.
+		if t1_grace:
+			return
+		# An empty town still requires capture when its objectives are reachable via a breach, raised ladder, or inside troops,
+		# with a data-driven auto-surrender timeout so idle or obstructed attackers never hang forever (P1-12).
 		if siege_layout != null and siege_layout.has_wall_stage():
 			var outside_access: bool = siege_layout.is_gate_breached()
 			for engine: SiegeEngineSim in siege_engines:
-				if engine.alive and engine.kind == SiegeEngineSim.Kind.LADDER and engine.team == 0:
+				if engine.alive and engine.kind == SiegeEngineSim.Kind.LADDER and engine.team == 0 and engine.is_ladder_raised():
 					outside_access = true
 					break
+			var any_reachable: bool = false
+			var actively_moving: bool = false
 			for soldier: SoldierSim in all_soldiers:
 				if soldier.team != 0 or not soldier.is_fighting() or soldier.mounted:
 					continue
 				if outside_access or siege_layout.is_inside_courtyard(soldier.pos) or siege_layout.is_on_rampart(soldier.pos):
+					any_reachable = true
+					if soldier.vel.length_squared() > 0.25:
+						actively_moving = true
+			if any_reachable:
+				_empty_fort_capture_pending = true
+				var cur_prog: float = (1.0 + siege_layout.capture_progress) if siege_layout.wall_taken else float(siege_layout.wall_capture_progress.max())
+				var prog_advancing: bool = cur_prog > _empty_fort_prev_progress + 0.0001
+				_empty_fort_prev_progress = cur_prog
+				_empty_fort_total_timer += dt
+				if prog_advancing or actively_moving:
+					_empty_fort_idle_timer = 0.0
+				else:
+					_empty_fort_idle_timer += dt
+				var idle_lim: float = registry.get_battle_rule_float("empty_fort_surrender_seconds", 15.0) if registry != null else 15.0
+				var max_lim: float = registry.get_battle_rule_float("empty_fort_max_seconds", 65.0) if registry != null else 65.0
+				if _empty_fort_idle_timer < idle_lim and _empty_fort_total_timer < max_lim:
 					return
+		_empty_fort_capture_pending = false
 		battle_over = true
 		winner_team = 0
 	elif t0_fighting <= 0:
+		_empty_fort_capture_pending = false
+		if t0_grace:
+			return
 		battle_over = true
 		winner_team = 1
+	else:
+		_empty_fort_capture_pending = false
+		_empty_fort_idle_timer = 0.0
+		_empty_fort_total_timer = 0.0
 
 
 func _update_post_battle_timers(dt: float) -> void:

@@ -7,6 +7,7 @@ const AI_PROFILES_PATH: String = "res://data/ai_profiles.json"
 
 var factions: Dictionary = {}
 var formations: Dictionary = {}
+var battle_rules: Dictionary = {}
 var units: Dictionary = {}
 var ai_profiles: Dictionary = {}
 var _loaded: bool = false
@@ -16,6 +17,7 @@ var _static_source: DataRegistry
 func load_all(base_dir: String = "res://data") -> bool:
 	factions.clear()
 	formations.clear()
+	battle_rules.clear()
 	units.clear()
 	ai_profiles.clear()
 	_loaded = false
@@ -29,6 +31,8 @@ func load_all(base_dir: String = "res://data") -> bool:
 		factions = factions_root["factions"]
 	if formations_root.has("formations") and formations_root["formations"] is Dictionary:
 		formations = formations_root["formations"]
+	if formations_root.has("battle_rules") and formations_root["battle_rules"] is Dictionary:
+		battle_rules = formations_root["battle_rules"]
 	if units_root.has("units") and units_root["units"] is Dictionary:
 		units = units_root["units"]
 	if ai_root.has("ai_profiles") and ai_root["ai_profiles"] is Dictionary:
@@ -53,6 +57,7 @@ func with_runtime_faction(faction: Dictionary) -> DataRegistry:
 	scoped.factions = factions.duplicate()
 	scoped.factions[String(faction["id"])] = faction.duplicate()
 	scoped.formations = formations
+	scoped.battle_rules = battle_rules
 	scoped.units = units
 	scoped.ai_profiles = ai_profiles
 	scoped._loaded = _loaded
@@ -74,6 +79,12 @@ func get_formation(formation_id: String) -> Dictionary:
 	if formations.has("line"):
 		return formations["line"] as Dictionary
 	return {}
+
+
+func get_battle_rule_float(key: String, default_val: float) -> float:
+	if battle_rules.has(key):
+		return float(battle_rules[key])
+	return default_val
 
 
 func get_unit(unit_id: String) -> Dictionary:

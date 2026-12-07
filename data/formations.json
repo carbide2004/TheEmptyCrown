@@ -52,5 +52,12 @@
       "charge_damage_mult": 1.4,
       "shape": "wedge"
     }
+  },
+  "battle_rules": {
+    "rally_grace_seconds": 5.0,
+    "empty_fort_surrender_seconds": 15.0,
+    "empty_fort_max_seconds": 65.0,
+    "rout_stuck_exit_seconds": 8.0,
+    "rout_stuck_min_speed": 0.45
   }
 }
