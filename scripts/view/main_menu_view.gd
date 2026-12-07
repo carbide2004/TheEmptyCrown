@@ -10,6 +10,8 @@ const CAMPAIGN_SCENE_PATH: String = "res://scenes/campaign.tscn"
 const BATTLE_SCENE_PATH: String = "res://scenes/battle.tscn"
 const INTRO_SCENE_PATH: String = "res://scenes/campaign_intro.tscn"
 const MENU_BG_PATH: String = "res://assets/ui/main_menu_bg.jpg"
+const MENU_BG_MASK_PATH: String = "res://assets/ui/main_menu_bg_motion_mask.png"
+const MENU_BG_SHADER_PATH: String = "res://assets/shaders/main_menu_living_bg.gdshader"
 const PRELOAD_PATHS: Array[String] = [
 	INTRO_SCENE_PATH,
 	CAMPAIGN_SCENE_PATH,
@@ -40,6 +42,10 @@ var _btn_load_save: Button
 var _btn_continue_tutorial: Button
 var _save_load_modal: CampaignSaveLoadModal
 var _settings_modal: GameSettingsModal
+var _bg_shader_mat: ShaderMaterial = null
+var _bg_anim_time: float = 0.0
+var _bg_parallax: Vector2 = Vector2.ZERO
+var _atmosphere_overlay: MainMenuAtmosphere = null
 var _lbl_feedback: Label
 var _launching: bool = false
 var _preloads_started: bool = false
@@ -159,6 +165,20 @@ func _cancel_transition_curtain() -> void:
 
 
 func _process(delta: float) -> void:
+	if _is_interactive_gui() and _bg_shader_mat != null:
+		_bg_anim_time += delta
+		_bg_shader_mat.set_shader_parameter("anim_time", _bg_anim_time)
+		var vp: Viewport = get_viewport()
+		if vp != null:
+			var vsz: Vector2 = vp.get_visible_rect().size
+			if vsz.x > 1.0 and vsz.y > 1.0:
+				var mpos: Vector2 = vp.get_mouse_position()
+				var target_p: Vector2 = Vector2(
+					clampf((mpos.x / vsz.x) - 0.5, -0.5, 0.5) * 0.011,
+					clampf((mpos.y / vsz.y) - 0.5, -0.5, 0.5) * 0.008
+				)
+				_bg_parallax = _bg_parallax.lerp(target_p, clampf(delta * 2.8, 0.0, 1.0))
+				_bg_shader_mat.set_shader_parameter("parallax_offset", _bg_parallax)
 	if not _transition_active:
 		return
 	_transition_elapsed += delta
@@ -239,6 +259,9 @@ func _sync_modal_dim() -> void:
 		or (_overwrite_confirm_card != null and _overwrite_confirm_card.visible)
 	)
 	_modal_dim.visible = any_sub
+	if _atmosphere_overlay != null:
+		var any_overlay: bool = any_sub or (_save_load_modal != null and _save_load_modal.visible) or (_settings_modal != null and _settings_modal.visible)
+		_atmosphere_overlay.set_dimmed(any_overlay)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -337,7 +360,22 @@ func _build_menu_ui() -> void:
 	bg_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if ResourceLoader.exists(MENU_BG_PATH):
 		bg_art.texture = load(MENU_BG_PATH) as Texture2D
+	if _is_interactive_gui() and ResourceLoader.exists(MENU_BG_SHADER_PATH) and ResourceLoader.exists(MENU_BG_MASK_PATH):
+		var sh: Shader = load(MENU_BG_SHADER_PATH) as Shader
+		var mtex: Texture2D = load(MENU_BG_MASK_PATH) as Texture2D
+		if sh != null and mtex != null:
+			_bg_shader_mat = ShaderMaterial.new()
+			_bg_shader_mat.shader = sh
+			_bg_shader_mat.set_shader_parameter("motion_mask", mtex)
+			_bg_shader_mat.set_shader_parameter("anim_time", 0.0)
+			_bg_shader_mat.set_shader_parameter("parallax_offset", Vector2.ZERO)
+			_bg_shader_mat.set_shader_parameter("wind_strength", 1.0)
+			bg_art.material = _bg_shader_mat
 	root.add_child(bg_art)
+
+	_atmosphere_overlay = MainMenuAtmosphere.new()
+	_atmosphere_overlay.name = "MainMenuAtmosphere"
+	root.add_child(_atmosphere_overlay)
 
 	# 1. Bannerlord-style Left Vertical Translucent Gradient Curtain (blends softly into the key art)
 	_menu_card = Control.new()
