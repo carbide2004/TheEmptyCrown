@@ -39,8 +39,8 @@ var _btn_continue: Button
 var _btn_load_save: Button
 var _btn_continue_tutorial: Button
 var _save_load_modal: CampaignSaveLoadModal
+var _settings_modal: GameSettingsModal
 var _lbl_feedback: Label
-var _btn_bgm_mute: Button
 var _launching: bool = false
 var _preloads_started: bool = false
 var _transition_layer: CanvasLayer
@@ -66,12 +66,8 @@ func _ready() -> void:
 	_build_menu_ui()
 	_build_transition_curtain()
 	var bgm: Node = _get_bgm()
-	if bgm != null:
-		if not _launching:
-			bgm.call("play_context", "main_menu", 1.2)
-		if not bgm.is_connected("bgm_mute_changed", _on_bgm_mute_changed):
-			bgm.connect("bgm_mute_changed", _on_bgm_mute_changed)
-	_sync_bgm_mute_button()
+	if bgm != null and not _launching:
+		bgm.call("play_context", "main_menu", 1.2)
 	if _is_interactive_gui():
 		call_deferred("_start_background_preloads")
 
@@ -81,9 +77,6 @@ func _exit_tree() -> void:
 		if _campaign_build_thread.is_started():
 			_campaign_build_thread.wait_to_finish()
 		_campaign_build_thread = null
-	var bgm: Node = _get_bgm()
-	if bgm != null and bgm.is_connected("bgm_mute_changed", _on_bgm_mute_changed):
-		bgm.disconnect("bgm_mute_changed", _on_bgm_mute_changed)
 
 
 static func _is_interactive_gui() -> bool:
@@ -237,28 +230,6 @@ func _get_bgm() -> Node:
 	return tree.root.get_node_or_null("BgmManager") if (tree != null and tree.root != null) else null
 
 
-func _on_bgm_mute_pressed() -> void:
-	var bgm: Node = _get_bgm()
-	if bgm != null:
-		bgm.call("toggle_bgm_mute")
-
-
-func _on_bgm_mute_changed(_muted: bool) -> void:
-	_sync_bgm_mute_button()
-
-
-func _sync_bgm_mute_button() -> void:
-	if _btn_bgm_mute == null:
-		return
-	var bgm: Node = _get_bgm()
-	var muted: bool = bool(bgm.call("is_bgm_muted")) if bgm != null else false
-	_btn_bgm_mute.text = "静音" if muted else "音乐"
-	var col: Color = UITheme.TEXT_DIM if muted else UITheme.GOLD
-	_btn_bgm_mute.add_theme_color_override("font_color", col)
-	_btn_bgm_mute.add_theme_color_override("font_hover_color", UITheme.TEXT_MAIN if muted else Color(1.0, 0.93, 0.78))
-	_btn_bgm_mute.add_theme_color_override("font_pressed_color", UITheme.GOLD)
-
-
 func _sync_modal_dim() -> void:
 	if _modal_dim == null:
 		return
@@ -276,6 +247,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if kev.pressed and not kev.echo and kev.keycode == KEY_ESCAPE:
 			if _save_load_modal != null and _save_load_modal.visible:
 				_save_load_modal.close_modal()
+			elif _settings_modal != null and _settings_modal.visible:
+				_settings_modal.close_modal()
 			elif _overwrite_confirm_card != null and _overwrite_confirm_card.visible:
 				_overwrite_confirm_card.visible = false
 				_new_campaign_card.visible = true
@@ -503,13 +476,17 @@ func _build_menu_ui() -> void:
 	btn_tutorial.pressed.connect(_open_tutorial_panel)
 	vb.add_child(btn_tutorial)
 
-	var btn_intro: Button = UITheme.make_menu_nav_button("观看序章 · 空冕", "", Vector2(320.0, 42.0))
+	var btn_intro: Button = UITheme.make_menu_nav_button("观看序章 · 空冕", "", Vector2(320.0, 40.0))
 	btn_intro.add_theme_font_size_override("font_size", 15)
 	btn_intro.add_theme_color_override("font_color", Color(0.86, 0.78, 0.58))
 	btn_intro.pressed.connect(_on_watch_intro)
 	vb.add_child(btn_intro)
 
-	var btn_quit: Button = UITheme.make_menu_nav_button("退出游戏", "", Vector2(320.0, 42.0))
+	var btn_settings: Button = UITheme.make_menu_nav_button("游戏设置", "音量、显示模式、分辨率与同屏规模", Vector2(320.0, 48.0))
+	btn_settings.pressed.connect(_open_settings_modal)
+	vb.add_child(btn_settings)
+
+	var btn_quit: Button = UITheme.make_menu_nav_button("退出游戏", "", Vector2(320.0, 40.0))
 	btn_quit.add_theme_font_size_override("font_size", 15)
 	btn_quit.add_theme_color_override("font_color", UITheme.TEXT_DIM)
 	btn_quit.pressed.connect(func() -> void: get_tree().quit())
@@ -526,31 +503,6 @@ func _build_menu_ui() -> void:
 
 	var ver: Label = UITheme.make_label("v0.18.4 大地图Esc菜单与音视频设置 · 成长曲线调优 · 加点撤销", 11, UITheme.TEXT_DIM)
 	vb.add_child(ver)
-
-	# Sleek understated bottom-right BGM mute pill button
-	_btn_bgm_mute = Button.new()
-	_btn_bgm_mute.name = "BgmMuteButton"
-	_btn_bgm_mute.focus_mode = Control.FOCUS_NONE
-	_btn_bgm_mute.anchor_left = 1.0
-	_btn_bgm_mute.anchor_right = 1.0
-	_btn_bgm_mute.anchor_top = 1.0
-	_btn_bgm_mute.anchor_bottom = 1.0
-	_btn_bgm_mute.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_btn_bgm_mute.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_btn_bgm_mute.offset_left = -82.0
-	_btn_bgm_mute.offset_top = -44.0
-	_btn_bgm_mute.offset_right = -16.0
-	_btn_bgm_mute.offset_bottom = -16.0
-	_btn_bgm_mute.custom_minimum_size = Vector2(66.0, 28.0)
-	_btn_bgm_mute.tooltip_text = "切换背景音乐静音 / 开启"
-	_btn_bgm_mute.add_theme_font_size_override("font_size", 12)
-	_btn_bgm_mute.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.015, 0.85))
-	_btn_bgm_mute.add_theme_constant_override("outline_size", 2)
-	_btn_bgm_mute.add_theme_stylebox_override("normal", UITheme.make_pill_style(Color(0.075, 0.064, 0.052, 0.76), Color(0.55, 0.44, 0.28, 0.45), 10.0, 4.0))
-	_btn_bgm_mute.add_theme_stylebox_override("hover", UITheme.make_pill_style(Color(0.18, 0.145, 0.105, 0.88), UITheme.GOLD, 10.0, 4.0))
-	_btn_bgm_mute.add_theme_stylebox_override("pressed", UITheme.make_pill_style(Color(0.10, 0.08, 0.06, 0.92), UITheme.GOLD.lightened(0.15), 10.0, 4.0))
-	_btn_bgm_mute.pressed.connect(_on_bgm_mute_pressed)
-	root.add_child(_btn_bgm_mute)
 
 	# Soft dimmed backdrop shown ONLY when a setup/tutorial/confirm modal card is open
 	_modal_dim = ColorRect.new()
@@ -581,6 +533,12 @@ func _build_menu_ui() -> void:
 	_save_load_modal.load_slot_requested.connect(_on_load_slot_from_menu)
 	_save_load_modal.delete_slot_requested.connect(_on_delete_slot_from_menu)
 	root.add_child(_save_load_modal)
+
+	# 5. Unified Audio & Video Settings Modal (hidden initially)
+	_settings_modal = GameSettingsModal.new()
+	_settings_modal.name = "MainMenuSettingsModal"
+	_settings_modal.closed.connect(_on_settings_modal_closed)
+	root.add_child(_settings_modal)
 
 
 func _build_new_campaign_card(parent: Control) -> void:
@@ -848,6 +806,8 @@ func _build_tutorial_card(parent: Control) -> void:
 func _open_new_campaign_panel() -> void:
 	if _save_load_modal != null and _save_load_modal.visible:
 		_save_load_modal.close_modal()
+	if _settings_modal != null and _settings_modal.visible:
+		_settings_modal.visible = false
 	_menu_card.visible = false
 	_tutorial_card.visible = false
 	if _overwrite_confirm_card != null:
@@ -861,6 +821,8 @@ func _open_new_campaign_panel() -> void:
 func _open_tutorial_panel() -> void:
 	if _save_load_modal != null and _save_load_modal.visible:
 		_save_load_modal.close_modal()
+	if _settings_modal != null and _settings_modal.visible:
+		_settings_modal.visible = false
 	_menu_card.visible = false
 	_new_campaign_card.visible = false
 	if _overwrite_confirm_card != null:
@@ -874,6 +836,8 @@ func _open_tutorial_panel() -> void:
 func _open_load_save_modal() -> void:
 	if _save_load_modal == null:
 		return
+	if _settings_modal != null and _settings_modal.visible:
+		_settings_modal.visible = false
 	_menu_card.visible = false
 	_new_campaign_card.visible = false
 	_tutorial_card.visible = false
@@ -881,6 +845,25 @@ func _open_load_save_modal() -> void:
 		_overwrite_confirm_card.visible = false
 	_sync_modal_dim()
 	_save_load_modal.open_modal(CampaignSaveLoadModal.MODE_LOAD_ONLY, _registry)
+
+
+func _open_settings_modal() -> void:
+	if _settings_modal == null:
+		return
+	if _save_load_modal != null and _save_load_modal.visible:
+		_save_load_modal.close_modal()
+	_menu_card.visible = false
+	_new_campaign_card.visible = false
+	_tutorial_card.visible = false
+	if _overwrite_confirm_card != null:
+		_overwrite_confirm_card.visible = false
+	_sync_modal_dim()
+	_settings_modal.open_modal(GameSettingsModal.TAB_AUDIO)
+
+
+func _on_settings_modal_closed() -> void:
+	_menu_card.visible = true
+	_sync_modal_dim()
 
 
 func _on_save_load_modal_closed() -> void:

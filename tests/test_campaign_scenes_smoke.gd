@@ -41,6 +41,22 @@ func _test_scene_load_and_lifecycle() -> void:
 		var mm: Node = mm_packed.instantiate()
 		root.add_child(mm)
 		_check("MainMenuView ready", mm is MainMenuView, "Not MainMenuView")
+		if mm is MainMenuView:
+			var mmv: MainMenuView = mm as MainMenuView
+			mmv._open_settings_modal()
+			var s_open: bool = mmv._settings_modal != null and mmv._settings_modal.visible and not mmv._menu_card.visible
+			mmv._settings_modal.switch_tab(GameSettingsModal.TAB_VIDEO)
+			var s_vid: bool = mmv._settings_modal.get_active_tab() == GameSettingsModal.TAB_VIDEO
+			var mm_esc: InputEventKey = InputEventKey.new()
+			mm_esc.keycode = KEY_ESCAPE
+			mm_esc.pressed = true
+			mmv._unhandled_input(mm_esc)
+			var s_closed: bool = (not mmv._settings_modal.visible) and mmv._menu_card.visible
+			_check(
+				"MainMenuView left-nav unified Settings modal opens, switches Audio/Video tabs, and Esc returns",
+				s_open and s_vid and s_closed,
+				"open=%s vid=%s close=%s" % [str(s_open), str(s_vid), str(s_closed)]
+			)
 		mm.queue_free()
 
 	# 2. Campaign scene (fresh start + open all 3 modals)
