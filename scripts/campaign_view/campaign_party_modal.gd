@@ -358,7 +358,7 @@ func _refresh() -> void:
 	var max_w: float = p.get_carry_capacity(cat, mods)
 	var over_w: bool = used_w > max_w + 0.01
 	var feat: Dictionary = _campaign.terrain.get_terrain_features(p.pos.x, p.pos.y)
-	var spd: float = p.get_map_speed(reg, float(feat["move_speed_mult"]), cat, mods, feat)
+	var spd: float = p.get_map_speed(reg, float(feat["move_speed_mult"]), cat, mods, feat, _campaign.rules)
 	var total_t: int = p.get_total_troops()
 	var lim_t: int = p.get_party_limit(rules, mods)
 	var wnd_t: int = p.get_wounded_troops()

@@ -14,17 +14,17 @@
     "bandit_boss_spawn_chance": 0.14,
     "max_bandit_bosses_on_map": 4,
     "prowess_growth": {
-      "hp_per_lv": 2.2,
-      "armor_per_lv": 0.22,
+      "hp_per_lv": 5.4,
+      "armor_per_lv": 0.3,
       "shield_per_lv": 0.002,
-      "attack_per_lv": 0.28,
-      "charge_per_lv": 0.2,
+      "attack_per_lv": 0.45,
+      "charge_per_lv": 0.36,
       "ap_per_lv": 0.0022,
       "speed_per_lv": 0.008,
       "riding_speed_per_lv": 0.015,
       "mass_per_lv": 0.012,
-      "cleave1_req": 35,
-      "cleave2_req": 70,
+      "cleave1_req": 10,
+      "cleave2_req": 45,
       "ranged_acc_per_lv": 0.0025,
       "leadership_aura_per_lv": 0.18
     }
@@ -72,15 +72,15 @@
       "steward": 1,
       "medicine": 0
     },
-    "base_hp": 76.0,
-    "base_armor": 8.0,
-    "base_attack": 13.5,
-    "base_charge": 9.0,
-    "base_speed": 6.5,
-    "base_morale": 84.0,
-    "base_shield": 0.22,
-    "base_ap": 0.14,
-    "base_mass": 1.75,
+    "base_hp": 165.0,
+    "base_armor": 12.0,
+    "base_attack": 19.5,
+    "base_charge": 16.0,
+    "base_speed": 8.6,
+    "base_morale": 92.0,
+    "base_shield": 0.28,
+    "base_ap": 0.18,
+    "base_mass": 2.35,
     "faction_sprite_units": {
       "aurelia": "aurelia_man_at_arms",
       "greystone": "aurelia_man_at_arms",
@@ -167,15 +167,15 @@
         "riding_combat": 3,
         "leadership": 1
       },
-      "base_hp": 80.0,
-      "base_armor": 10.0,
-      "base_attack": 14.5,
-      "base_charge": 11.0,
-      "base_speed": 6.6,
-      "base_morale": 86.0,
-      "base_shield": 0.25,
-      "base_ap": 0.16,
-      "base_mass": 1.85
+      "base_hp": 178.0,
+      "base_armor": 14.0,
+      "base_attack": 21.5,
+      "base_charge": 18.0,
+      "base_speed": 8.7,
+      "base_morale": 90.0,
+      "base_shield": 0.28,
+      "base_ap": 0.19,
+      "base_mass": 2.42
     },
     {
       "id": "comp_josse",
@@ -219,15 +219,15 @@
         "drill": 2,
         "tactics": 1
       },
-      "base_hp": 74.0,
-      "base_armor": 9.0,
-      "base_attack": 16.5,
-      "base_charge": 4.5,
-      "base_speed": 5.1,
-      "base_morale": 84.0,
+      "base_hp": 158.0,
+      "base_armor": 12.0,
+      "base_attack": 22.0,
+      "base_charge": 6.5,
+      "base_speed": 5.5,
+      "base_morale": 88.0,
       "base_shield": 0.0,
-      "base_ap": 0.26,
-      "base_mass": 1.12
+      "base_ap": 0.28,
+      "base_mass": 1.5
     },
     {
       "id": "comp_barret",
@@ -271,15 +271,15 @@
         "drill": 3,
         "leadership": 1
       },
-      "base_hp": 86.0,
-      "base_armor": 12.0,
-      "base_attack": 14.5,
-      "base_charge": 6.0,
-      "base_speed": 4.9,
-      "base_morale": 88.0,
+      "base_hp": 184.0,
+      "base_armor": 15.5,
+      "base_attack": 21.0,
+      "base_charge": 10.0,
+      "base_speed": 5.3,
+      "base_morale": 92.0,
       "base_shield": 0.3,
-      "base_ap": 0.2,
-      "base_mass": 1.35
+      "base_ap": 0.22,
+      "base_mass": 1.9
     },
     {
       "id": "comp_garrick",
@@ -324,15 +324,15 @@
         "steward": 2,
         "drill": 1
       },
-      "base_hp": 84.0,
-      "base_armor": 11.5,
-      "base_attack": 15.0,
-      "base_charge": 6.5,
-      "base_speed": 5.0,
-      "base_morale": 86.0,
+      "base_hp": 182.0,
+      "base_armor": 15.0,
+      "base_attack": 21.5,
+      "base_charge": 10.5,
+      "base_speed": 5.4,
+      "base_morale": 90.0,
       "base_shield": 0.38,
-      "base_ap": 0.16,
-      "base_mass": 1.38
+      "base_ap": 0.19,
+      "base_mass": 1.92
     },
     {
       "id": "comp_astrid",
@@ -376,15 +376,15 @@
         "infantry_tactics": 2,
         "drill": 1
       },
-      "base_hp": 84.0,
-      "base_armor": 10.5,
-      "base_attack": 16.0,
-      "base_charge": 7.5,
-      "base_speed": 5.1,
-      "base_morale": 88.0,
-      "base_shield": 0.36,
-      "base_ap": 0.22,
-      "base_mass": 1.35
+      "base_hp": 184.0,
+      "base_armor": 14.0,
+      "base_attack": 22.5,
+      "base_charge": 12.0,
+      "base_speed": 5.5,
+      "base_morale": 92.0,
+      "base_shield": 0.38,
+      "base_ap": 0.24,
+      "base_mass": 1.92
     },
     {
       "id": "comp_verena",
@@ -428,15 +428,15 @@
         "scouting": 3,
         "medicine": 1
       },
-      "base_hp": 72.0,
-      "base_armor": 8.0,
-      "base_attack": 16.5,
-      "base_charge": 4.0,
-      "base_speed": 5.2,
-      "base_morale": 82.0,
+      "base_hp": 156.0,
+      "base_armor": 11.0,
+      "base_attack": 22.0,
+      "base_charge": 6.0,
+      "base_speed": 5.6,
+      "base_morale": 86.0,
       "base_shield": 0.0,
-      "base_ap": 0.22,
-      "base_mass": 1.05
+      "base_ap": 0.24,
+      "base_mass": 1.45
     },
     {
       "id": "comp_irina",
@@ -480,15 +480,15 @@
         "leadership": 3,
         "steward": 1
       },
-      "base_hp": 72.0,
-      "base_armor": 8.0,
-      "base_attack": 14.0,
-      "base_charge": 4.0,
-      "base_speed": 5.1,
-      "base_morale": 86.0,
+      "base_hp": 155.0,
+      "base_armor": 11.0,
+      "base_attack": 19.5,
+      "base_charge": 6.0,
+      "base_speed": 5.5,
+      "base_morale": 90.0,
       "base_shield": 0.0,
-      "base_ap": 0.18,
-      "base_mass": 1.05
+      "base_ap": 0.2,
+      "base_mass": 1.45
     },
     {
       "id": "comp_sukhe",
@@ -532,15 +532,15 @@
         "ranged_command": 2,
         "scouting": 2
       },
-      "base_hp": 76.0,
-      "base_armor": 8.5,
-      "base_attack": 15.5,
-      "base_charge": 8.5,
-      "base_speed": 7.4,
-      "base_morale": 84.0,
-      "base_shield": 0.15,
-      "base_ap": 0.18,
-      "base_mass": 1.65
+      "base_hp": 166.0,
+      "base_armor": 12.0,
+      "base_attack": 21.5,
+      "base_charge": 15.5,
+      "base_speed": 9.4,
+      "base_morale": 88.0,
+      "base_shield": 0.18,
+      "base_ap": 0.2,
+      "base_mass": 2.2
     },
     {
       "id": "comp_toya",
@@ -584,15 +584,15 @@
         "ranged_command": 2,
         "riding_combat": 2
       },
-      "base_hp": 74.0,
-      "base_armor": 8.5,
-      "base_attack": 15.0,
-      "base_charge": 8.0,
-      "base_speed": 7.5,
-      "base_morale": 84.0,
-      "base_shield": 0.14,
-      "base_ap": 0.18,
-      "base_mass": 1.6
+      "base_hp": 162.0,
+      "base_armor": 12.0,
+      "base_attack": 21.0,
+      "base_charge": 14.5,
+      "base_speed": 9.5,
+      "base_morale": 88.0,
+      "base_shield": 0.16,
+      "base_ap": 0.2,
+      "base_mass": 2.15
     },
     {
       "id": "comp_tariq",
@@ -636,15 +636,15 @@
         "steward": 3,
         "trade": 1
       },
-      "base_hp": 76.0,
-      "base_armor": 9.0,
-      "base_attack": 12.5,
-      "base_charge": 5.0,
-      "base_speed": 5.0,
-      "base_morale": 82.0,
+      "base_hp": 162.0,
+      "base_armor": 12.5,
+      "base_attack": 18.5,
+      "base_charge": 8.5,
+      "base_speed": 5.4,
+      "base_morale": 86.0,
       "base_shield": 0.3,
-      "base_ap": 0.12,
-      "base_mass": 1.15
+      "base_ap": 0.15,
+      "base_mass": 1.65
     },
     {
       "id": "comp_nadia",
@@ -689,15 +689,15 @@
         "scouting": 1,
         "medicine": 1
       },
-      "base_hp": 78.0,
-      "base_armor": 9.5,
-      "base_attack": 15.0,
-      "base_charge": 10.0,
-      "base_speed": 6.8,
-      "base_morale": 84.0,
-      "base_shield": 0.24,
-      "base_ap": 0.18,
-      "base_mass": 1.78
+      "base_hp": 172.0,
+      "base_armor": 13.5,
+      "base_attack": 21.0,
+      "base_charge": 17.0,
+      "base_speed": 8.8,
+      "base_morale": 88.0,
+      "base_shield": 0.26,
+      "base_ap": 0.2,
+      "base_mass": 2.35
     },
     {
       "id": "comp_yusuf",
@@ -741,15 +741,15 @@
         "riding_combat": 3,
         "tactics": 1
       },
-      "base_hp": 84.0,
-      "base_armor": 11.0,
-      "base_attack": 15.5,
-      "base_charge": 11.5,
-      "base_speed": 6.9,
-      "base_morale": 88.0,
-      "base_shield": 0.28,
-      "base_ap": 0.2,
-      "base_mass": 1.9
+      "base_hp": 185.0,
+      "base_armor": 15.0,
+      "base_attack": 22.0,
+      "base_charge": 19.0,
+      "base_speed": 8.9,
+      "base_morale": 92.0,
+      "base_shield": 0.3,
+      "base_ap": 0.22,
+      "base_mass": 2.48
     },
     {
       "id": "comp_cassian",
@@ -793,15 +793,15 @@
         "leadership": 3,
         "tactics": 1
       },
-      "base_hp": 74.0,
-      "base_armor": 9.0,
-      "base_attack": 12.5,
-      "base_charge": 4.5,
-      "base_speed": 5.0,
-      "base_morale": 84.0,
-      "base_shield": 0.22,
-      "base_ap": 0.14,
-      "base_mass": 1.15
+      "base_hp": 160.0,
+      "base_armor": 12.5,
+      "base_attack": 18.5,
+      "base_charge": 8.0,
+      "base_speed": 5.4,
+      "base_morale": 88.0,
+      "base_shield": 0.24,
+      "base_ap": 0.16,
+      "base_mass": 1.65
     },
     {
       "id": "comp_adrien",
@@ -845,15 +845,15 @@
         "prowess": 2,
         "drill": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 12.5,
-      "base_attack": 16.0,
-      "base_charge": 6.5,
-      "base_speed": 5.0,
-      "base_morale": 90.0,
-      "base_shield": 0.18,
-      "base_ap": 0.26,
-      "base_mass": 1.4
+      "base_hp": 188.0,
+      "base_armor": 16.5,
+      "base_attack": 22.5,
+      "base_charge": 11.0,
+      "base_speed": 5.4,
+      "base_morale": 93.0,
+      "base_shield": 0.2,
+      "base_ap": 0.28,
+      "base_mass": 1.95
     },
     {
       "id": "comp_merrick",
@@ -897,15 +897,15 @@
         "leadership": 3,
         "tactics": 1
       },
-      "base_hp": 72.0,
-      "base_armor": 8.0,
-      "base_attack": 14.0,
-      "base_charge": 4.0,
-      "base_speed": 5.1,
-      "base_morale": 82.0,
+      "base_hp": 155.0,
+      "base_armor": 11.0,
+      "base_attack": 19.5,
+      "base_charge": 6.0,
+      "base_speed": 5.5,
+      "base_morale": 86.0,
       "base_shield": 0.0,
-      "base_ap": 0.18,
-      "base_mass": 1.08
+      "base_ap": 0.2,
+      "base_mass": 1.48
     },
     {
       "id": "comp_lyra",
@@ -949,15 +949,15 @@
         "trade": 3,
         "tactics": 1
       },
-      "base_hp": 74.0,
-      "base_armor": 8.5,
-      "base_attack": 14.5,
-      "base_charge": 4.5,
-      "base_speed": 5.4,
-      "base_morale": 82.0,
+      "base_hp": 158.0,
+      "base_armor": 11.5,
+      "base_attack": 20.0,
+      "base_charge": 6.5,
+      "base_speed": 5.8,
+      "base_morale": 86.0,
       "base_shield": 0.0,
-      "base_ap": 0.18,
-      "base_mass": 1.08
+      "base_ap": 0.2,
+      "base_mass": 1.48
     }
   ],
   "bandit_bosses": [
@@ -967,8 +967,7 @@
       "title_zh": "绿林落草骑士头目",
       "bio_zh": "失地骑士落草为寇，曾是戈德弗鲁瓦爵士的旧日同袍。",
       "bandit_templates": [
-        "forest_bandits",
-        "looters"
+        "forest_bandits"
       ],
       "region_factions": [
         "aurelia"
@@ -977,7 +976,7 @@
       "role": "heavy_cavalry",
       "mounted": true,
       "sprite_unit_id": "outlaw_black_knight",
-      "level": 5,
+      "level": 9,
       "attributes": {
         "vigor": 4,
         "control": 3,
@@ -987,31 +986,57 @@
         "intelligence": 1
       },
       "skills": {
-        "prowess": 42,
-        "riding_combat": 36,
-        "leadership": 26,
-        "tactics": 22
+        "prowess": 68,
+        "riding_combat": 60,
+        "leadership": 42,
+        "tactics": 36
       },
-      "base_hp": 84.0,
-      "base_armor": 10.5,
-      "base_attack": 15.0,
-      "base_charge": 10.5,
-      "base_speed": 6.5,
-      "base_morale": 85.0,
-      "base_shield": 0.25,
-      "base_ap": 0.18,
-      "base_mass": 1.85,
+      "base_hp": 210.0,
+      "base_armor": 16.5,
+      "base_attack": 24.0,
+      "base_charge": 20.5,
+      "base_speed": 8.9,
+      "base_morale": 92.0,
+      "base_shield": 0.32,
+      "base_ap": 0.24,
+      "base_mass": 2.55,
       "selected_perks": {
         "prowess": {
-          "25": "prowess_25_b"
+          "25": "prowess_25_a",
+          "50": "prowess_50_b"
         },
         "riding_combat": {
-          "25": "rid_25_b"
+          "25": "rid_25_b",
+          "50": "rid_50_b"
         },
         "leadership": {
           "25": "ldr_25_b"
         }
-      }
+      },
+      "ai_tier": 4,
+      "loot_mult_bonus": 1.75,
+      "boss_retinue": [
+        {
+          "unit_id": "outlaw_black_knight",
+          "min": 22,
+          "max": 26
+        },
+        {
+          "unit_id": "outlaw_forest_bandit",
+          "min": 26,
+          "max": 30
+        },
+        {
+          "unit_id": "outlaw_oathbreaker_pikeman",
+          "min": 18,
+          "max": 22
+        },
+        {
+          "unit_id": "outlaw_brigand",
+          "min": 22,
+          "max": 26
+        }
+      ]
     },
     {
       "id": "boss_oathbreaker",
@@ -1029,7 +1054,7 @@
       "role": "pikeman",
       "mounted": false,
       "sprite_unit_id": "outlaw_oathbreaker_veteran",
-      "level": 5,
+      "level": 9,
       "attributes": {
         "vigor": 4,
         "control": 3,
@@ -1039,31 +1064,57 @@
         "intelligence": 2
       },
       "skills": {
-        "prowess": 44,
-        "infantry_tactics": 38,
-        "drill": 28,
-        "leadership": 24
+        "prowess": 70,
+        "infantry_tactics": 58,
+        "drill": 44,
+        "leadership": 40
       },
-      "base_hp": 88.0,
-      "base_armor": 11.5,
-      "base_attack": 16.0,
-      "base_charge": 6.5,
-      "base_speed": 5.0,
-      "base_morale": 86.0,
-      "base_shield": 0.16,
-      "base_ap": 0.24,
-      "base_mass": 1.38,
+      "base_hp": 215.0,
+      "base_armor": 17.5,
+      "base_attack": 24.5,
+      "base_charge": 12.0,
+      "base_speed": 5.5,
+      "base_morale": 93.0,
+      "base_shield": 0.22,
+      "base_ap": 0.28,
+      "base_mass": 2.05,
       "selected_perks": {
         "prowess": {
-          "25": "prowess_25_a"
+          "25": "prowess_25_a",
+          "50": "prowess_50_b"
         },
         "infantry_tactics": {
-          "25": "inf_25_b"
+          "25": "inf_25_b",
+          "50": "inf_50_a"
         },
         "drill": {
           "25": "drl_25_a"
         }
-      }
+      },
+      "ai_tier": 4,
+      "loot_mult_bonus": 1.75,
+      "boss_retinue": [
+        {
+          "unit_id": "outlaw_oathbreaker_veteran",
+          "min": 24,
+          "max": 28
+        },
+        {
+          "unit_id": "outlaw_oathbreaker_pikeman",
+          "min": 26,
+          "max": 30
+        },
+        {
+          "unit_id": "outlaw_mountain_crossbow",
+          "min": 24,
+          "max": 28
+        },
+        {
+          "unit_id": "outlaw_mountain_bandit",
+          "min": 18,
+          "max": 20
+        }
+      ]
     },
     {
       "id": "boss_sea_reaver",
@@ -1081,7 +1132,7 @@
       "role": "shield_infantry",
       "mounted": false,
       "sprite_unit_id": "outlaw_waveguard_raider",
-      "level": 5,
+      "level": 9,
       "attributes": {
         "vigor": 5,
         "control": 2,
@@ -1091,27 +1142,48 @@
         "intelligence": 1
       },
       "skills": {
-        "prowess": 46,
-        "infantry_tactics": 36,
-        "leadership": 24
+        "prowess": 72,
+        "infantry_tactics": 56,
+        "leadership": 42
       },
-      "base_hp": 90.0,
-      "base_armor": 12.0,
-      "base_attack": 16.0,
-      "base_charge": 7.5,
-      "base_speed": 5.0,
-      "base_morale": 88.0,
-      "base_shield": 0.36,
-      "base_ap": 0.22,
-      "base_mass": 1.4,
+      "base_hp": 220.0,
+      "base_armor": 18.0,
+      "base_attack": 25.0,
+      "base_charge": 13.0,
+      "base_speed": 5.6,
+      "base_morale": 94.0,
+      "base_shield": 0.4,
+      "base_ap": 0.26,
+      "base_mass": 2.1,
       "selected_perks": {
         "prowess": {
-          "25": "prowess_25_a"
+          "25": "prowess_25_a",
+          "50": "prowess_50_b"
         },
         "infantry_tactics": {
-          "25": "inf_25_a"
+          "25": "inf_25_a",
+          "50": "inf_50_a"
         }
-      }
+      },
+      "ai_tier": 4,
+      "loot_mult_bonus": 1.8,
+      "boss_retinue": [
+        {
+          "unit_id": "outlaw_waveguard_raider",
+          "min": 26,
+          "max": 30
+        },
+        {
+          "unit_id": "outlaw_sea_raider",
+          "min": 36,
+          "max": 42
+        },
+        {
+          "unit_id": "outlaw_sea_novice",
+          "min": 26,
+          "max": 30
+        }
+      ]
     },
     {
       "id": "boss_sable_lord",
@@ -1129,7 +1201,7 @@
       "role": "heavy_cavalry",
       "mounted": true,
       "sprite_unit_id": "outlaw_sable_raider",
-      "level": 6,
+      "level": 7,
       "attributes": {
         "vigor": 4,
         "control": 4,
@@ -1139,26 +1211,28 @@
         "intelligence": 1
       },
       "skills": {
-        "prowess": 46,
-        "riding_combat": 42,
-        "scouting": 32,
-        "leadership": 26
+        "prowess": 58,
+        "riding_combat": 54,
+        "scouting": 36,
+        "leadership": 32
       },
-      "base_hp": 86.0,
-      "base_armor": 11.0,
-      "base_attack": 16.0,
-      "base_charge": 11.0,
-      "base_speed": 6.8,
-      "base_morale": 86.0,
-      "base_shield": 0.24,
-      "base_ap": 0.2,
-      "base_mass": 1.88,
+      "base_hp": 192.0,
+      "base_armor": 15.0,
+      "base_attack": 22.5,
+      "base_charge": 18.5,
+      "base_speed": 8.9,
+      "base_morale": 90.0,
+      "base_shield": 0.28,
+      "base_ap": 0.22,
+      "base_mass": 2.45,
       "selected_perks": {
         "prowess": {
-          "25": "prowess_25_b"
+          "25": "prowess_25_b",
+          "50": "prowess_50_b"
         },
         "riding_combat": {
-          "25": "rid_25_b"
+          "25": "rid_25_b",
+          "50": "rid_50_b"
         },
         "scouting": {
           "25": "sct_25_a"
@@ -1166,7 +1240,26 @@
         "leadership": {
           "25": "ldr_25_b"
         }
-      }
+      },
+      "ai_tier": 3,
+      "loot_mult_bonus": 1.55,
+      "boss_retinue": [
+        {
+          "unit_id": "outlaw_sable_raider",
+          "min": 14,
+          "max": 18
+        },
+        {
+          "unit_id": "outlaw_tundra_poacher",
+          "min": 24,
+          "max": 28
+        },
+        {
+          "unit_id": "outlaw_tundra_bandit",
+          "min": 22,
+          "max": 26
+        }
+      ]
     },
     {
       "id": "boss_steppe_raider",
@@ -1183,7 +1276,7 @@
       "role": "horse_archer",
       "mounted": true,
       "sprite_unit_id": "outlaw_steppe_raider",
-      "level": 6,
+      "level": 7,
       "attributes": {
         "vigor": 4,
         "control": 5,
@@ -1193,34 +1286,56 @@
         "intelligence": 1
       },
       "skills": {
-        "prowess": 44,
-        "riding_combat": 46,
-        "ranged_command": 40,
-        "leadership": 26
+        "prowess": 56,
+        "riding_combat": 58,
+        "ranged_command": 52,
+        "leadership": 32
       },
-      "base_hp": 82.0,
-      "base_armor": 10.0,
-      "base_attack": 16.0,
-      "base_charge": 9.5,
-      "base_speed": 7.4,
-      "base_morale": 86.0,
-      "base_shield": 0.18,
-      "base_ap": 0.2,
-      "base_mass": 1.76,
+      "base_hp": 182.0,
+      "base_armor": 13.5,
+      "base_attack": 22.0,
+      "base_charge": 16.5,
+      "base_speed": 9.5,
+      "base_morale": 90.0,
+      "base_shield": 0.2,
+      "base_ap": 0.22,
+      "base_mass": 2.3,
       "selected_perks": {
         "prowess": {
-          "25": "prowess_25_b"
+          "25": "prowess_25_b",
+          "50": "prowess_50_b"
         },
         "riding_combat": {
-          "25": "rid_25_a"
+          "25": "rid_25_a",
+          "50": "rid_50_a"
         },
         "ranged_command": {
-          "25": "rng_25_a"
+          "25": "rng_25_a",
+          "50": "rng_50_a"
         },
         "leadership": {
           "25": "ldr_25_b"
         }
-      }
+      },
+      "ai_tier": 3,
+      "loot_mult_bonus": 1.55,
+      "boss_retinue": [
+        {
+          "unit_id": "outlaw_ruins_outrider",
+          "min": 12,
+          "max": 16
+        },
+        {
+          "unit_id": "outlaw_steppe_raider",
+          "min": 24,
+          "max": 28
+        },
+        {
+          "unit_id": "outlaw_steppe_bandit",
+          "min": 22,
+          "max": 24
+        }
+      ]
     },
     {
       "id": "boss_nameless",
@@ -1237,7 +1352,7 @@
       "role": "horse_archer",
       "mounted": true,
       "sprite_unit_id": "outlaw_ruins_outrider",
-      "level": 6,
+      "level": 8,
       "attributes": {
         "vigor": 3,
         "control": 5,
@@ -1247,30 +1362,33 @@
         "intelligence": 2
       },
       "skills": {
-        "prowess": 44,
-        "riding_combat": 48,
-        "ranged_command": 44,
-        "scouting": 42,
-        "tactics": 30
+        "prowess": 62,
+        "riding_combat": 64,
+        "ranged_command": 58,
+        "scouting": 48,
+        "tactics": 42
       },
-      "base_hp": 84.0,
-      "base_armor": 10.5,
-      "base_attack": 16.5,
-      "base_charge": 10.0,
-      "base_speed": 7.5,
-      "base_morale": 88.0,
-      "base_shield": 0.18,
-      "base_ap": 0.22,
-      "base_mass": 1.78,
+      "base_hp": 192.0,
+      "base_armor": 14.5,
+      "base_attack": 23.5,
+      "base_charge": 17.5,
+      "base_speed": 9.6,
+      "base_morale": 92.0,
+      "base_shield": 0.22,
+      "base_ap": 0.26,
+      "base_mass": 2.35,
       "selected_perks": {
         "prowess": {
-          "25": "prowess_25_b"
+          "25": "prowess_25_b",
+          "50": "prowess_50_b"
         },
         "riding_combat": {
-          "25": "rid_25_a"
+          "25": "rid_25_a",
+          "50": "rid_50_a"
         },
         "ranged_command": {
-          "25": "rng_25_a"
+          "25": "rng_25_a",
+          "50": "rng_50_a"
         },
         "scouting": {
           "25": "sct_25_a"
@@ -1278,7 +1396,26 @@
         "tactics": {
           "25": "tac_25_a"
         }
-      }
+      },
+      "ai_tier": 4,
+      "loot_mult_bonus": 1.75,
+      "boss_retinue": [
+        {
+          "unit_id": "outlaw_ruins_outrider",
+          "min": 24,
+          "max": 28
+        },
+        {
+          "unit_id": "outlaw_steppe_raider",
+          "min": 34,
+          "max": 38
+        },
+        {
+          "unit_id": "outlaw_steppe_bandit",
+          "min": 28,
+          "max": 32
+        }
+      ]
     },
     {
       "id": "boss_desert_chieftain",
@@ -1295,7 +1432,7 @@
       "role": "heavy_cavalry",
       "mounted": true,
       "sprite_unit_id": "outlaw_scorpion_marauder",
-      "level": 6,
+      "level": 8,
       "attributes": {
         "vigor": 4,
         "control": 4,
@@ -1305,30 +1442,51 @@
         "intelligence": 1
       },
       "skills": {
-        "prowess": 48,
-        "riding_combat": 44,
-        "leadership": 28
+        "prowess": 66,
+        "riding_combat": 60,
+        "leadership": 40
       },
-      "base_hp": 88.0,
-      "base_armor": 11.5,
-      "base_attack": 16.0,
-      "base_charge": 11.5,
-      "base_speed": 6.9,
-      "base_morale": 86.0,
-      "base_shield": 0.28,
-      "base_ap": 0.2,
-      "base_mass": 1.9,
+      "base_hp": 205.0,
+      "base_armor": 16.5,
+      "base_attack": 24.0,
+      "base_charge": 21.0,
+      "base_speed": 9.0,
+      "base_morale": 92.0,
+      "base_shield": 0.32,
+      "base_ap": 0.24,
+      "base_mass": 2.55,
       "selected_perks": {
         "prowess": {
-          "25": "prowess_25_b"
+          "25": "prowess_25_b",
+          "50": "prowess_50_b"
         },
         "riding_combat": {
-          "25": "rid_25_b"
+          "25": "rid_25_b",
+          "50": "rid_50_b"
         },
         "leadership": {
           "25": "ldr_25_b"
         }
-      }
+      },
+      "ai_tier": 4,
+      "loot_mult_bonus": 1.75,
+      "boss_retinue": [
+        {
+          "unit_id": "outlaw_scorpion_marauder",
+          "min": 22,
+          "max": 26
+        },
+        {
+          "unit_id": "outlaw_desert_raider",
+          "min": 32,
+          "max": 36
+        },
+        {
+          "unit_id": "outlaw_desert_bandit",
+          "min": 32,
+          "max": 36
+        }
+      ]
     },
     {
       "id": "boss_forger_lucas",
@@ -1345,7 +1503,7 @@
       "role": "pikeman",
       "mounted": false,
       "sprite_unit_id": "outlaw_forger",
-      "level": 5,
+      "level": 7,
       "attributes": {
         "vigor": 4,
         "control": 3,
@@ -1355,37 +1513,63 @@
         "intelligence": 2
       },
       "skills": {
-        "prowess": 40,
-        "infantry_tactics": 36,
-        "tactics": 26,
-        "leadership": 24
+        "prowess": 54,
+        "infantry_tactics": 50,
+        "tactics": 34,
+        "leadership": 32
       },
-      "base_hp": 86.0,
-      "base_armor": 11.0,
-      "base_attack": 15.5,
-      "base_charge": 6.0,
-      "base_speed": 5.0,
-      "base_morale": 84.0,
-      "base_shield": 0.16,
-      "base_ap": 0.22,
-      "base_mass": 1.35,
+      "base_hp": 194.0,
+      "base_armor": 15.5,
+      "base_attack": 22.5,
+      "base_charge": 11.0,
+      "base_speed": 5.4,
+      "base_morale": 90.0,
+      "base_shield": 0.2,
+      "base_ap": 0.24,
+      "base_mass": 1.98,
       "selected_perks": {
         "prowess": {
-          "25": "prowess_25_a"
+          "25": "prowess_25_a",
+          "50": "prowess_50_a"
         },
         "infantry_tactics": {
-          "25": "inf_25_b"
+          "25": "inf_25_b",
+          "50": "inf_50_a"
         },
         "tactics": {
           "25": "tac_25_b"
         }
-      }
+      },
+      "ai_tier": 3,
+      "loot_mult_bonus": 1.55,
+      "boss_retinue": [
+        {
+          "unit_id": "outlaw_oathbreaker_veteran",
+          "min": 12,
+          "max": 16
+        },
+        {
+          "unit_id": "outlaw_forger",
+          "min": 26,
+          "max": 32
+        },
+        {
+          "unit_id": "outlaw_brigand",
+          "min": 22,
+          "max": 26
+        }
+      ]
     }
   ],
   "kingdom_lords": [
     {
       "id": "lord_aurelia_1",
-      "personality": {"honor": 2, "valor": 1, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 2,
+        "valor": 1,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "奥德里克王",
       "title_zh": "国王 · 金狮城",
       "clan_zh": "奥瑞克王室",
@@ -1424,15 +1608,15 @@
         "leadership": 3,
         "tactics": 2
       },
-      "base_hp": 92.0,
-      "base_armor": 13.0,
-      "base_attack": 16.5,
-      "base_charge": 12.5,
-      "base_speed": 6.8,
-      "base_morale": 92.0,
+      "base_hp": 215.0,
+      "base_armor": 17.5,
+      "base_attack": 24.0,
+      "base_charge": 21.0,
+      "base_speed": 8.9,
+      "base_morale": 95.0,
       "base_shield": 0.28,
       "base_ap": 0.2,
-      "base_mass": 1.92,
+      "base_mass": 2.55,
       "retinue_pool": [
         {
           "unit_id": "aurelia_militia",
@@ -1488,7 +1672,12 @@
     },
     {
       "id": "lord_aurelia_2",
-      "personality": {"honor": 1, "valor": 2, "greed": -1, "mercy": 0},
+      "personality": {
+        "honor": 1,
+        "valor": 2,
+        "greed": -1,
+        "mercy": 0
+      },
       "name_zh": "加雷斯伯爵",
       "title_zh": "晨光边境侯 · 晨光堡",
       "clan_zh": "晨光家",
@@ -1527,15 +1716,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 11.0,
-      "base_speed": 6.8,
-      "base_morale": 87.0,
+      "base_hp": 185.0,
+      "base_armor": 14.5,
+      "base_attack": 21.5,
+      "base_charge": 17.5,
+      "base_speed": 8.7,
+      "base_morale": 90.0,
       "base_shield": 0.28,
       "base_ap": 0.2,
-      "base_mass": 1.92,
+      "base_mass": 2.4,
       "retinue_pool": [
         {
           "unit_id": "aurelia_militia",
@@ -1589,7 +1778,12 @@
     },
     {
       "id": "lord_aurelia_3",
-      "personality": {"honor": 0, "valor": -1, "greed": 1, "mercy": 2},
+      "personality": {
+        "honor": 0,
+        "valor": -1,
+        "greed": 1,
+        "mercy": 2
+      },
       "name_zh": "梅瑞尔王太后",
       "title_zh": "太后 · 十二柱堡",
       "clan_zh": "奥瑞克王室",
@@ -1628,15 +1822,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 82.0,
-      "base_armor": 10.0,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 174.0,
+      "base_armor": 13.0,
+      "base_attack": 22.0,
+      "base_charge": 8.0,
+      "base_speed": 5.5,
+      "base_morale": 90.0,
       "base_shield": 0.0,
       "base_ap": 0.24,
-      "base_mass": 1.15,
+      "base_mass": 1.65,
       "retinue_pool": [
         {
           "unit_id": "aurelia_militia",
@@ -1686,7 +1880,12 @@
     },
     {
       "id": "lord_aurelia_4",
-      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 1,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "于连亲王",
       "title_zh": "王弟 · 白隼堡",
       "clan_zh": "奥瑞克王室",
@@ -1725,15 +1924,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 11.0,
-      "base_speed": 6.8,
-      "base_morale": 87.0,
+      "base_hp": 185.0,
+      "base_armor": 14.5,
+      "base_attack": 21.5,
+      "base_charge": 17.5,
+      "base_speed": 8.7,
+      "base_morale": 90.0,
       "base_shield": 0.28,
       "base_ap": 0.2,
-      "base_mass": 1.92,
+      "base_mass": 2.4,
       "retinue_pool": [
         {
           "unit_id": "aurelia_militia",
@@ -1787,7 +1986,12 @@
     },
     {
       "id": "lord_aurelia_5",
-      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 0,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "埃莫里伯爵",
       "title_zh": "河渡伯爵 · 河渡堡",
       "clan_zh": "晨光家旁支",
@@ -1826,15 +2030,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 188.0,
+      "base_armor": 15.0,
+      "base_attack": 21.5,
+      "base_charge": 10.5,
+      "base_speed": 5.3,
+      "base_morale": 90.0,
       "base_shield": 0.4,
       "base_ap": 0.2,
-      "base_mass": 1.4,
+      "base_mass": 1.95,
       "retinue_pool": [
         {
           "unit_id": "aurelia_militia",
@@ -1884,7 +2088,12 @@
     },
     {
       "id": "lord_aurelia_6",
-      "personality": {"honor": 2, "valor": 0, "greed": 0, "mercy": 1},
+      "personality": {
+        "honor": 2,
+        "valor": 0,
+        "greed": 0,
+        "mercy": 1
+      },
       "name_zh": "于格·瓦朗",
       "title_zh": "关守 · 狮口关",
       "clan_zh": "瓦朗家",
@@ -1923,15 +2132,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 198.0,
+      "base_armor": 16.0,
+      "base_attack": 22.5,
+      "base_charge": 11.5,
+      "base_speed": 5.4,
+      "base_morale": 92.0,
       "base_shield": 0.4,
       "base_ap": 0.2,
-      "base_mass": 1.4,
+      "base_mass": 2.0,
       "retinue_pool": [
         {
           "unit_id": "aurelia_militia",
@@ -1981,7 +2190,12 @@
     },
     {
       "id": "lord_aurelia_7",
-      "personality": {"honor": 0, "valor": -1, "greed": 2, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": -1,
+        "greed": 2,
+        "mercy": 0
+      },
       "name_zh": "伊莎波·德·布伦",
       "title_zh": "行会会长 · 布伦城",
       "clan_zh": "布伦公社",
@@ -2020,15 +2234,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 82.0,
-      "base_armor": 10.0,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 166.0,
+      "base_armor": 12.5,
+      "base_attack": 21.0,
+      "base_charge": 7.5,
+      "base_speed": 5.4,
+      "base_morale": 88.0,
       "base_shield": 0.0,
       "base_ap": 0.24,
-      "base_mass": 1.15,
+      "base_mass": 1.6,
       "retinue_pool": [
         {
           "unit_id": "aurelia_militia",
@@ -2078,7 +2292,12 @@
     },
     {
       "id": "lord_aurelia_8",
-      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 1},
+      "personality": {
+        "honor": 0,
+        "valor": 0,
+        "greed": 0,
+        "mercy": 1
+      },
       "name_zh": "克莱芒丝女伯爵",
       "title_zh": "拉韦讷女伯爵 · 拉韦讷",
       "clan_zh": "拉韦讷家",
@@ -2117,15 +2336,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 82.0,
-      "base_armor": 10.0,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 166.0,
+      "base_armor": 12.5,
+      "base_attack": 21.0,
+      "base_charge": 7.5,
+      "base_speed": 5.4,
+      "base_morale": 88.0,
       "base_shield": 0.0,
       "base_ap": 0.24,
-      "base_mass": 1.15,
+      "base_mass": 1.6,
       "retinue_pool": [
         {
           "unit_id": "aurelia_militia",
@@ -2175,7 +2394,12 @@
     },
     {
       "id": "lord_greystone_1",
-      "personality": {"honor": 1, "valor": 0, "greed": 2, "mercy": 0},
+      "personality": {
+        "honor": 1,
+        "valor": 0,
+        "greed": 2,
+        "mercy": 0
+      },
       "name_zh": "乌尔斯·哈尔德",
       "title_zh": "本年执政官 · 格雷石城",
       "clan_zh": "石桌谷",
@@ -2214,15 +2438,15 @@
         "leadership": 3,
         "tactics": 2
       },
-      "base_hp": 92.0,
-      "base_armor": 13.0,
-      "base_attack": 16.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 92.0,
+      "base_hp": 220.0,
+      "base_armor": 18.0,
+      "base_attack": 24.5,
+      "base_charge": 12.5,
+      "base_speed": 5.5,
+      "base_morale": 95.0,
       "base_shield": 0.18,
       "base_ap": 0.24,
-      "base_mass": 1.4,
+      "base_mass": 2.1,
       "retinue_pool": [
         {
           "unit_id": "greystone_spearman",
@@ -2274,7 +2498,12 @@
     },
     {
       "id": "lord_greystone_2",
-      "personality": {"honor": -1, "valor": 1, "greed": 2, "mercy": -1},
+      "personality": {
+        "honor": -1,
+        "valor": 1,
+        "greed": 2,
+        "mercy": -1
+      },
       "name_zh": "瓦莱里奥·施坦",
       "title_zh": "佣兵大队长 · 鹰巢关",
       "clan_zh": "鹰谷",
@@ -2313,15 +2542,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 82.0,
-      "base_armor": 10.0,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 166.0,
+      "base_armor": 12.5,
+      "base_attack": 21.0,
+      "base_charge": 7.5,
+      "base_speed": 5.4,
+      "base_morale": 88.0,
       "base_shield": 0.0,
       "base_ap": 0.24,
-      "base_mass": 1.15,
+      "base_mass": 1.6,
       "retinue_pool": [
         {
           "unit_id": "greystone_spearman",
@@ -2375,7 +2604,12 @@
     },
     {
       "id": "lord_greystone_3",
-      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 1,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "戈特弗里德",
       "title_zh": "募兵官 · 铁桥镇",
       "clan_zh": "鹰谷",
@@ -2414,15 +2648,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 188.0,
+      "base_armor": 15.0,
+      "base_attack": 21.5,
+      "base_charge": 10.5,
+      "base_speed": 5.3,
+      "base_morale": 90.0,
       "base_shield": 0.18,
       "base_ap": 0.24,
-      "base_mass": 1.4,
+      "base_mass": 1.95,
       "retinue_pool": [
         {
           "unit_id": "greystone_spearman",
@@ -2472,7 +2706,12 @@
     },
     {
       "id": "lord_greystone_4",
-      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 1},
+      "personality": {
+        "honor": 0,
+        "valor": 0,
+        "greed": 0,
+        "mercy": 1
+      },
       "name_zh": "莉泽尔",
       "title_zh": "守城匠会大匠 · 铁炉镇",
       "clan_zh": "铁谷",
@@ -2511,15 +2750,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 82.0,
-      "base_armor": 10.0,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 174.0,
+      "base_armor": 13.0,
+      "base_attack": 22.0,
+      "base_charge": 8.0,
+      "base_speed": 5.5,
+      "base_morale": 90.0,
       "base_shield": 0.0,
       "base_ap": 0.24,
-      "base_mass": 1.15,
+      "base_mass": 1.65,
       "retinue_pool": [
         {
           "unit_id": "greystone_spearman",
@@ -2573,7 +2812,12 @@
     },
     {
       "id": "lord_greystone_5",
-      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 0,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "马库斯·贝尔",
       "title_zh": "前执政官 · 血峡堡",
       "clan_zh": "血峡谷",
@@ -2612,15 +2856,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 198.0,
+      "base_armor": 16.0,
+      "base_attack": 22.5,
+      "base_charge": 11.5,
+      "base_speed": 5.4,
+      "base_morale": 92.0,
       "base_shield": 0.4,
       "base_ap": 0.2,
-      "base_mass": 1.4,
+      "base_mass": 2.0,
       "retinue_pool": [
         {
           "unit_id": "greystone_trained_spearman",
@@ -2670,7 +2914,12 @@
     },
     {
       "id": "lord_greystone_6",
-      "personality": {"honor": 1, "valor": 1, "greed": 0, "mercy": 1},
+      "personality": {
+        "honor": 1,
+        "valor": 1,
+        "greed": 0,
+        "mercy": 1
+      },
       "name_zh": "安娜·伦茨",
       "title_zh": "关守 · 盐道关",
       "clan_zh": "盐谷",
@@ -2709,15 +2958,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 188.0,
+      "base_armor": 15.0,
+      "base_attack": 21.5,
+      "base_charge": 10.5,
+      "base_speed": 5.3,
+      "base_morale": 90.0,
       "base_shield": 0.18,
       "base_ap": 0.24,
-      "base_mass": 1.4,
+      "base_mass": 1.95,
       "retinue_pool": [
         {
           "unit_id": "greystone_spearman",
@@ -2767,7 +3016,12 @@
     },
     {
       "id": "lord_greystone_7",
-      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 1,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "老约斯特",
       "title_zh": "杉谷议员 · 誓约塔",
       "clan_zh": "杉谷",
@@ -2806,15 +3060,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 188.0,
+      "base_armor": 15.0,
+      "base_attack": 21.5,
+      "base_charge": 10.5,
+      "base_speed": 5.3,
+      "base_morale": 90.0,
       "base_shield": 0.18,
       "base_ap": 0.24,
-      "base_mass": 1.4,
+      "base_mass": 1.95,
       "retinue_pool": [
         {
           "unit_id": "greystone_spearman",
@@ -2864,7 +3118,12 @@
     },
     {
       "id": "lord_greystone_8",
-      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 1,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "鲁埃迪",
       "title_zh": "枪阵队长 · 铁锤要塞",
       "clan_zh": "泉谷",
@@ -2903,15 +3162,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 188.0,
+      "base_armor": 15.0,
+      "base_attack": 21.5,
+      "base_charge": 10.5,
+      "base_speed": 5.3,
+      "base_morale": 90.0,
       "base_shield": 0.18,
       "base_ap": 0.24,
-      "base_mass": 1.4,
+      "base_mass": 1.95,
       "retinue_pool": [
         {
           "unit_id": "greystone_spearman",
@@ -2961,7 +3220,12 @@
     },
     {
       "id": "lord_valgard_1",
-      "personality": {"honor": 2, "valor": 2, "greed": -1, "mercy": 0},
+      "personality": {
+        "honor": 2,
+        "valor": 2,
+        "greed": -1,
+        "mercy": 0
+      },
       "name_zh": "斯蒂纳尔",
       "title_zh": "峡湾王 · 沃尔港",
       "clan_zh": "鲸氏",
@@ -3000,15 +3264,15 @@
         "leadership": 3,
         "tactics": 2
       },
-      "base_hp": 92.0,
-      "base_armor": 13.0,
-      "base_attack": 16.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 92.0,
+      "base_hp": 220.0,
+      "base_armor": 18.0,
+      "base_attack": 24.5,
+      "base_charge": 12.5,
+      "base_speed": 5.5,
+      "base_morale": 95.0,
       "base_shield": 0.4,
       "base_ap": 0.2,
-      "base_mass": 1.4,
+      "base_mass": 2.1,
       "retinue_pool": [
         {
           "unit_id": "valgard_footman",
@@ -3060,7 +3324,12 @@
     },
     {
       "id": "lord_valgard_2",
-      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 0,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "比约恩",
       "title_zh": "狼氏酋长 · 霜狼堡",
       "clan_zh": "狼氏",
@@ -3099,15 +3368,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 188.0,
+      "base_armor": 15.0,
+      "base_attack": 21.5,
+      "base_charge": 10.5,
+      "base_speed": 5.3,
+      "base_morale": 90.0,
       "base_shield": 0.4,
       "base_ap": 0.2,
-      "base_mass": 1.4,
+      "base_mass": 1.95,
       "retinue_pool": [
         {
           "unit_id": "valgard_footman",
@@ -3157,7 +3426,12 @@
     },
     {
       "id": "lord_valgard_3",
-      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 0,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "西格丽德",
       "title_zh": "掌誓长老 · 石环集",
       "clan_zh": "共治",
@@ -3196,15 +3470,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 198.0,
+      "base_armor": 16.0,
+      "base_attack": 22.5,
+      "base_charge": 11.5,
+      "base_speed": 5.4,
+      "base_morale": 92.0,
       "base_shield": 0.4,
       "base_ap": 0.2,
-      "base_mass": 1.4,
+      "base_mass": 2.0,
       "retinue_pool": [
         {
           "unit_id": "valgard_footman",
@@ -3254,7 +3528,12 @@
     },
     {
       "id": "lord_valgard_4",
-      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 0,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "埃纳尔",
       "title_zh": "浪氏少主 · 浪卫湾寨",
       "clan_zh": "浪氏",
@@ -3293,15 +3572,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 188.0,
+      "base_armor": 15.0,
+      "base_attack": 21.5,
+      "base_charge": 10.5,
+      "base_speed": 5.3,
+      "base_morale": 90.0,
       "base_shield": 0.4,
       "base_ap": 0.2,
-      "base_mass": 1.4,
+      "base_mass": 1.95,
       "retinue_pool": [
         {
           "unit_id": "valgard_footman",
@@ -3351,7 +3630,12 @@
     },
     {
       "id": "lord_valgard_5",
-      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 0,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "吉丽德",
       "title_zh": "鸦氏女酋 · 鸦岬寨",
       "clan_zh": "鸦氏",
@@ -3390,15 +3674,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 82.0,
-      "base_armor": 10.0,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 166.0,
+      "base_armor": 12.5,
+      "base_attack": 21.0,
+      "base_charge": 7.5,
+      "base_speed": 5.4,
+      "base_morale": 88.0,
       "base_shield": 0.0,
       "base_ap": 0.2,
-      "base_mass": 1.15,
+      "base_mass": 1.6,
       "retinue_pool": [
         {
           "unit_id": "valgard_footman",
@@ -3448,7 +3732,12 @@
     },
     {
       "id": "lord_valgard_6",
-      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 0,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "托尔维",
       "title_zh": "石氏酋长 · 断崖寨",
       "clan_zh": "石氏",
@@ -3487,15 +3776,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 188.0,
+      "base_armor": 15.0,
+      "base_attack": 21.5,
+      "base_charge": 10.5,
+      "base_speed": 5.3,
+      "base_morale": 90.0,
       "base_shield": 0.4,
       "base_ap": 0.2,
-      "base_mass": 1.4,
+      "base_mass": 1.95,
       "retinue_pool": [
         {
           "unit_id": "valgard_footman",
@@ -3545,7 +3834,12 @@
     },
     {
       "id": "lord_valgard_7",
-      "personality": {"honor": 0, "valor": 0, "greed": 2, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 0,
+        "greed": 2,
+        "mercy": 0
+      },
       "name_zh": "布兰德",
       "title_zh": "港主 · 鲸骨港",
       "clan_zh": "鲸氏旁支",
@@ -3584,15 +3878,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 198.0,
+      "base_armor": 16.0,
+      "base_attack": 22.5,
+      "base_charge": 11.5,
+      "base_speed": 5.4,
+      "base_morale": 92.0,
       "base_shield": 0.4,
       "base_ap": 0.2,
-      "base_mass": 1.4,
+      "base_mass": 2.0,
       "retinue_pool": [
         {
           "unit_id": "valgard_footman",
@@ -3642,7 +3936,12 @@
     },
     {
       "id": "lord_valgard_8",
-      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 1},
+      "personality": {
+        "honor": 0,
+        "valor": 0,
+        "greed": 0,
+        "mercy": 1
+      },
       "name_zh": "哈尔瓦德",
       "title_zh": "守冢长老 · 船冢堡",
       "clan_zh": "浪氏",
@@ -3681,15 +3980,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 198.0,
+      "base_armor": 16.0,
+      "base_attack": 22.5,
+      "base_charge": 11.5,
+      "base_speed": 5.4,
+      "base_morale": 92.0,
       "base_shield": 0.4,
       "base_ap": 0.2,
-      "base_mass": 1.4,
+      "base_mass": 2.0,
       "retinue_pool": [
         {
           "unit_id": "valgard_footman",
@@ -3739,7 +4038,12 @@
     },
     {
       "id": "lord_frostmarch_1",
-      "personality": {"honor": 2, "valor": 1, "greed": -1, "mercy": 0},
+      "personality": {
+        "honor": 2,
+        "valor": 1,
+        "greed": -1,
+        "mercy": 0
+      },
       "name_zh": "雅罗米尔大公",
       "title_zh": "大公 · 北霜城",
       "clan_zh": "大公家",
@@ -3778,15 +4082,15 @@
         "leadership": 3,
         "tactics": 2
       },
-      "base_hp": 92.0,
-      "base_armor": 13.0,
-      "base_attack": 16.5,
-      "base_charge": 12.5,
-      "base_speed": 6.8,
-      "base_morale": 92.0,
+      "base_hp": 215.0,
+      "base_armor": 17.5,
+      "base_attack": 24.0,
+      "base_charge": 21.0,
+      "base_speed": 8.9,
+      "base_morale": 95.0,
       "base_shield": 0.28,
       "base_ap": 0.2,
-      "base_mass": 1.92,
+      "base_mass": 2.55,
       "retinue_pool": [
         {
           "unit_id": "frostmarch_footman",
@@ -3842,7 +4146,12 @@
     },
     {
       "id": "lord_frostmarch_2",
-      "personality": {"honor": 2, "valor": 0, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 2,
+        "valor": 0,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "拉多斯",
       "title_zh": "军功伯爵 · 寒松堡",
       "clan_zh": "军功新贵",
@@ -3881,15 +4190,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 82.0,
-      "base_armor": 10.0,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 166.0,
+      "base_armor": 12.5,
+      "base_attack": 21.0,
+      "base_charge": 7.5,
+      "base_speed": 5.4,
+      "base_morale": 88.0,
       "base_shield": 0.0,
       "base_ap": 0.2,
-      "base_mass": 1.15,
+      "base_mass": 1.6,
       "retinue_pool": [
         {
           "unit_id": "frostmarch_footman",
@@ -3939,7 +4248,12 @@
     },
     {
       "id": "lord_frostmarch_3",
-      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 1,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "斯维亚托",
       "title_zh": "世子 · 紫杉镇",
       "clan_zh": "大公家",
@@ -3978,15 +4292,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 11.0,
-      "base_speed": 6.8,
-      "base_morale": 87.0,
+      "base_hp": 195.0,
+      "base_armor": 15.5,
+      "base_attack": 22.5,
+      "base_charge": 18.5,
+      "base_speed": 8.8,
+      "base_morale": 92.0,
       "base_shield": 0.28,
       "base_ap": 0.2,
-      "base_mass": 1.92,
+      "base_mass": 2.45,
       "retinue_pool": [
         {
           "unit_id": "frostmarch_footman",
@@ -4040,7 +4354,12 @@
     },
     {
       "id": "lord_frostmarch_4",
-      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 0,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "博格丹",
       "title_zh": "首席法吏 · 石碑城",
       "clan_zh": "法吏直辖",
@@ -4079,15 +4398,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 82.0,
-      "base_armor": 10.0,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 174.0,
+      "base_armor": 13.0,
+      "base_attack": 22.0,
+      "base_charge": 8.0,
+      "base_speed": 5.5,
+      "base_morale": 90.0,
       "base_shield": 0.0,
       "base_ap": 0.2,
-      "base_mass": 1.15,
+      "base_mass": 1.65,
       "retinue_pool": [
         {
           "unit_id": "frostmarch_footman",
@@ -4137,7 +4456,12 @@
     },
     {
       "id": "lord_frostmarch_5",
-      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 0,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "卡佳",
       "title_zh": "军功男爵 · 冰原哨",
       "clan_zh": "军功新贵",
@@ -4176,15 +4500,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 82.0,
-      "base_armor": 10.0,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 166.0,
+      "base_armor": 12.5,
+      "base_attack": 21.0,
+      "base_charge": 7.5,
+      "base_speed": 5.4,
+      "base_morale": 88.0,
       "base_shield": 0.0,
       "base_ap": 0.2,
-      "base_mass": 1.15,
+      "base_mass": 1.6,
       "retinue_pool": [
         {
           "unit_id": "frostmarch_footman",
@@ -4234,7 +4558,12 @@
     },
     {
       "id": "lord_frostmarch_6",
-      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 1},
+      "personality": {
+        "honor": 0,
+        "valor": 1,
+        "greed": 0,
+        "mercy": 1
+      },
       "name_zh": "米罗斯拉夫",
       "title_zh": "渡口守将 · 白桦渡堡",
       "clan_zh": "军功新贵",
@@ -4273,15 +4602,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 188.0,
+      "base_armor": 15.0,
+      "base_attack": 21.5,
+      "base_charge": 10.5,
+      "base_speed": 5.3,
+      "base_morale": 90.0,
       "base_shield": 0.18,
       "base_ap": 0.24,
-      "base_mass": 1.4,
+      "base_mass": 1.95,
       "retinue_pool": [
         {
           "unit_id": "frostmarch_footman",
@@ -4331,7 +4660,12 @@
     },
     {
       "id": "lord_frostmarch_7",
-      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 1,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "维雅莎女伯爵",
       "title_zh": "旧贵族首领 · 雪冠堡",
       "clan_zh": "旧贵族",
@@ -4370,15 +4704,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 198.0,
+      "base_armor": 16.0,
+      "base_attack": 22.5,
+      "base_charge": 11.5,
+      "base_speed": 5.4,
+      "base_morale": 92.0,
       "base_shield": 0.18,
       "base_ap": 0.24,
-      "base_mass": 1.4,
+      "base_mass": 2.0,
       "retinue_pool": [
         {
           "unit_id": "frostmarch_footman",
@@ -4428,7 +4762,12 @@
     },
     {
       "id": "lord_frostmarch_8",
-      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 1,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "季米特尔",
       "title_zh": "狼林伯爵 · 狼林堡",
       "clan_zh": "旧贵族",
@@ -4467,15 +4806,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 11.0,
-      "base_speed": 6.8,
-      "base_morale": 87.0,
+      "base_hp": 185.0,
+      "base_armor": 14.5,
+      "base_attack": 21.5,
+      "base_charge": 17.5,
+      "base_speed": 8.7,
+      "base_morale": 90.0,
       "base_shield": 0.28,
       "base_ap": 0.2,
-      "base_mass": 1.92,
+      "base_mass": 2.4,
       "retinue_pool": [
         {
           "unit_id": "frostmarch_footman",
@@ -4529,7 +4868,12 @@
     },
     {
       "id": "lord_ashland_1",
-      "personality": {"honor": 1, "valor": 2, "greed": 0, "mercy": -1},
+      "personality": {
+        "honor": 1,
+        "valor": 2,
+        "greed": 0,
+        "mercy": -1
+      },
       "name_zh": "博尔赤大汗",
       "title_zh": "大汗 · 赤原大帐",
       "clan_zh": "金帐",
@@ -4568,15 +4912,15 @@
         "leadership": 3,
         "tactics": 2
       },
-      "base_hp": 92.0,
-      "base_armor": 13.0,
-      "base_attack": 16.5,
-      "base_charge": 12.5,
-      "base_speed": 6.8,
-      "base_morale": 92.0,
+      "base_hp": 215.0,
+      "base_armor": 17.5,
+      "base_attack": 24.0,
+      "base_charge": 21.0,
+      "base_speed": 8.9,
+      "base_morale": 95.0,
       "base_shield": 0.28,
       "base_ap": 0.2,
-      "base_mass": 1.92,
+      "base_mass": 2.55,
       "retinue_pool": [
         {
           "unit_id": "ashland_skirmisher",
@@ -4628,7 +4972,12 @@
     },
     {
       "id": "lord_ashland_2",
-      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 1,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "诺颜·巴彦",
       "title_zh": "风峡万户 · 风峡堡",
       "clan_zh": "风峡部",
@@ -4667,15 +5016,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 82.0,
-      "base_armor": 10.0,
-      "base_attack": 15.5,
-      "base_charge": 11.0,
-      "base_speed": 7.2,
-      "base_morale": 87.0,
+      "base_hp": 172.0,
+      "base_armor": 12.5,
+      "base_attack": 21.0,
+      "base_charge": 15.5,
+      "base_speed": 9.3,
+      "base_morale": 89.0,
       "base_shield": 0.0,
       "base_ap": 0.2,
-      "base_mass": 1.76,
+      "base_mass": 2.2,
       "retinue_pool": [
         {
           "unit_id": "ashland_skirmisher",
@@ -4729,7 +5078,12 @@
     },
     {
       "id": "lord_ashland_3",
-      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 1,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "乌兰",
       "title_zh": "汗长子 · 东门营",
       "clan_zh": "金帐",
@@ -4768,15 +5122,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 82.0,
-      "base_armor": 10.0,
-      "base_attack": 15.5,
-      "base_charge": 11.0,
-      "base_speed": 7.2,
-      "base_morale": 87.0,
+      "base_hp": 182.0,
+      "base_armor": 13.5,
+      "base_attack": 22.0,
+      "base_charge": 16.5,
+      "base_speed": 9.4,
+      "base_morale": 91.0,
       "base_shield": 0.0,
       "base_ap": 0.2,
-      "base_mass": 1.76,
+      "base_mass": 2.25,
       "retinue_pool": [
         {
           "unit_id": "ashland_skirmisher",
@@ -4830,7 +5184,12 @@
     },
     {
       "id": "lord_ashland_4",
-      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 1,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "帖斯",
       "title_zh": "东都监造官 · 东都",
       "clan_zh": "金帐家臣",
@@ -4869,15 +5228,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 11.0,
-      "base_speed": 6.8,
-      "base_morale": 87.0,
+      "base_hp": 185.0,
+      "base_armor": 14.5,
+      "base_attack": 21.5,
+      "base_charge": 17.5,
+      "base_speed": 8.7,
+      "base_morale": 90.0,
       "base_shield": 0.28,
       "base_ap": 0.2,
-      "base_mass": 1.92,
+      "base_mass": 2.4,
       "retinue_pool": [
         {
           "unit_id": "ashland_skirmisher",
@@ -4927,7 +5286,12 @@
     },
     {
       "id": "lord_ashland_5",
-      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 1,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "哈达",
       "title_zh": "赤狼部首领 · 红岩营",
       "clan_zh": "赤狼部",
@@ -4966,15 +5330,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 11.0,
-      "base_speed": 6.8,
-      "base_morale": 87.0,
+      "base_hp": 195.0,
+      "base_armor": 15.5,
+      "base_attack": 22.5,
+      "base_charge": 18.5,
+      "base_speed": 8.8,
+      "base_morale": 92.0,
       "base_shield": 0.28,
       "base_ap": 0.2,
-      "base_mass": 1.92,
+      "base_mass": 2.45,
       "retinue_pool": [
         {
           "unit_id": "ashland_skirmisher",
@@ -5024,7 +5388,12 @@
     },
     {
       "id": "lord_ashland_6",
-      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 1},
+      "personality": {
+        "honor": 0,
+        "valor": 1,
+        "greed": 0,
+        "mercy": 1
+      },
       "name_zh": "巴尔斯",
       "title_zh": "守石长老 · 石人坡",
       "clan_zh": "赤狼部",
@@ -5063,15 +5432,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 82.0,
-      "base_armor": 10.0,
-      "base_attack": 15.5,
-      "base_charge": 11.0,
-      "base_speed": 7.2,
-      "base_morale": 87.0,
+      "base_hp": 172.0,
+      "base_armor": 12.5,
+      "base_attack": 21.0,
+      "base_charge": 15.5,
+      "base_speed": 9.3,
+      "base_morale": 89.0,
       "base_shield": 0.0,
       "base_ap": 0.2,
-      "base_mass": 1.76,
+      "base_mass": 2.2,
       "retinue_pool": [
         {
           "unit_id": "ashland_skirmisher",
@@ -5125,7 +5494,12 @@
     },
     {
       "id": "lord_ashland_7",
-      "personality": {"honor": 0, "valor": 1, "greed": 1, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 1,
+        "greed": 1,
+        "mercy": 0
+      },
       "name_zh": "琪琪格",
       "title_zh": "女那颜 · 烽火台",
       "clan_zh": "后族",
@@ -5164,15 +5538,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 82.0,
-      "base_armor": 10.0,
-      "base_attack": 15.5,
-      "base_charge": 11.0,
-      "base_speed": 7.2,
-      "base_morale": 87.0,
+      "base_hp": 172.0,
+      "base_armor": 12.5,
+      "base_attack": 21.0,
+      "base_charge": 15.5,
+      "base_speed": 9.3,
+      "base_morale": 89.0,
       "base_shield": 0.0,
       "base_ap": 0.2,
-      "base_mass": 1.76,
+      "base_mass": 2.2,
       "retinue_pool": [
         {
           "unit_id": "ashland_skirmisher",
@@ -5226,7 +5600,12 @@
     },
     {
       "id": "lord_ashland_8",
-      "personality": {"honor": 0, "valor": 1, "greed": 1, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 1,
+        "greed": 1,
+        "mercy": 0
+      },
       "name_zh": "萨仁",
       "title_zh": "集主 · 千马集",
       "clan_zh": "白毡部",
@@ -5265,15 +5644,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 82.0,
-      "base_armor": 10.0,
-      "base_attack": 15.5,
-      "base_charge": 11.0,
-      "base_speed": 7.2,
-      "base_morale": 87.0,
+      "base_hp": 172.0,
+      "base_armor": 12.5,
+      "base_attack": 21.0,
+      "base_charge": 15.5,
+      "base_speed": 9.3,
+      "base_morale": 89.0,
       "base_shield": 0.0,
       "base_ap": 0.2,
-      "base_mass": 1.76,
+      "base_mass": 2.2,
       "retinue_pool": [
         {
           "unit_id": "ashland_skirmisher",
@@ -5327,7 +5706,12 @@
     },
     {
       "id": "lord_solari_1",
-      "personality": {"honor": 2, "valor": 1, "greed": 0, "mercy": 1},
+      "personality": {
+        "honor": 2,
+        "valor": 1,
+        "greed": 0,
+        "mercy": 1
+      },
       "name_zh": "阿兹拉克苏丹",
       "title_zh": "苏丹 · 日轮圣城",
       "clan_zh": "阿兹拉克门",
@@ -5366,15 +5750,15 @@
         "leadership": 3,
         "tactics": 2
       },
-      "base_hp": 92.0,
-      "base_armor": 13.0,
-      "base_attack": 16.5,
-      "base_charge": 12.5,
-      "base_speed": 6.8,
-      "base_morale": 92.0,
+      "base_hp": 215.0,
+      "base_armor": 17.5,
+      "base_attack": 24.0,
+      "base_charge": 21.0,
+      "base_speed": 8.9,
+      "base_morale": 95.0,
       "base_shield": 0.28,
       "base_ap": 0.2,
-      "base_mass": 1.92,
+      "base_mass": 2.55,
       "retinue_pool": [
         {
           "unit_id": "solari_footman",
@@ -5430,7 +5814,12 @@
     },
     {
       "id": "lord_solari_2",
-      "personality": {"honor": 0, "valor": 2, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 2,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "阿米尔·萨利赫",
       "title_zh": "沙关统帅 · 沙关堡",
       "clan_zh": "阿兹拉克门",
@@ -5469,15 +5858,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 11.0,
-      "base_speed": 6.8,
-      "base_morale": 87.0,
+      "base_hp": 185.0,
+      "base_armor": 14.5,
+      "base_attack": 21.5,
+      "base_charge": 17.5,
+      "base_speed": 8.7,
+      "base_morale": 90.0,
       "base_shield": 0.28,
       "base_ap": 0.2,
-      "base_mass": 1.92,
+      "base_mass": 2.4,
       "retinue_pool": [
         {
           "unit_id": "solari_footman",
@@ -5531,7 +5920,12 @@
     },
     {
       "id": "lord_solari_3",
-      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 1,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "卡穆兰",
       "title_zh": "学营总教头 · 金铠学营",
       "clan_zh": "学营",
@@ -5570,15 +5964,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 11.0,
-      "base_speed": 6.8,
-      "base_morale": 87.0,
+      "base_hp": 195.0,
+      "base_armor": 15.5,
+      "base_attack": 22.5,
+      "base_charge": 18.5,
+      "base_speed": 8.8,
+      "base_morale": 92.0,
       "base_shield": 0.28,
       "base_ap": 0.2,
-      "base_mass": 1.92,
+      "base_mass": 2.45,
       "retinue_pool": [
         {
           "unit_id": "solari_footman",
@@ -5632,7 +6026,12 @@
     },
     {
       "id": "lord_solari_4",
-      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 1,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "巴克尔",
       "title_zh": "埃米尔 · 蝎尾堡",
       "clan_zh": "穆尼尔门",
@@ -5671,15 +6070,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 11.0,
-      "base_speed": 6.8,
-      "base_morale": 87.0,
+      "base_hp": 195.0,
+      "base_armor": 15.5,
+      "base_attack": 22.5,
+      "base_charge": 18.5,
+      "base_speed": 8.8,
+      "base_morale": 92.0,
       "base_shield": 0.28,
       "base_ap": 0.2,
-      "base_mass": 1.92,
+      "base_mass": 2.45,
       "retinue_pool": [
         {
           "unit_id": "solari_footman",
@@ -5733,7 +6132,12 @@
     },
     {
       "id": "lord_solari_5",
-      "personality": {"honor": 0, "valor": 1, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 1,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "穆尼尔",
       "title_zh": "老埃米尔 · 金穹堡",
       "clan_zh": "穆尼尔门",
@@ -5772,15 +6176,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 11.0,
-      "base_speed": 6.8,
-      "base_morale": 87.0,
+      "base_hp": 195.0,
+      "base_armor": 15.5,
+      "base_attack": 22.5,
+      "base_charge": 18.5,
+      "base_speed": 8.8,
+      "base_morale": 92.0,
       "base_shield": 0.28,
       "base_ap": 0.2,
-      "base_mass": 1.92,
+      "base_mass": 2.45,
       "retinue_pool": [
         {
           "unit_id": "solari_footman",
@@ -5834,7 +6238,12 @@
     },
     {
       "id": "lord_solari_6",
-      "personality": {"honor": 0, "valor": 0, "greed": 1, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 0,
+        "greed": 1,
+        "mercy": 0
+      },
       "name_zh": "扎赫拉",
       "title_zh": "女埃米尔 · 北驿堡",
       "clan_zh": "扎赫拉门",
@@ -5873,15 +6282,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 82.0,
-      "base_armor": 10.0,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 166.0,
+      "base_armor": 12.5,
+      "base_attack": 21.0,
+      "base_charge": 7.5,
+      "base_speed": 5.4,
+      "base_morale": 88.0,
       "base_shield": 0.0,
       "base_ap": 0.2,
-      "base_mass": 1.15,
+      "base_mass": 1.6,
       "retinue_pool": [
         {
           "unit_id": "solari_footman",
@@ -5931,7 +6340,12 @@
     },
     {
       "id": "lord_solari_7",
-      "personality": {"honor": 0, "valor": 0, "greed": 2, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 0,
+        "greed": 2,
+        "mercy": 0
+      },
       "name_zh": "法丽达",
       "title_zh": "总商 · 琉璃港",
       "clan_zh": "商人",
@@ -5970,15 +6384,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 82.0,
-      "base_armor": 10.0,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 166.0,
+      "base_armor": 12.5,
+      "base_attack": 21.0,
+      "base_charge": 7.5,
+      "base_speed": 5.4,
+      "base_morale": 88.0,
       "base_shield": 0.0,
       "base_ap": 0.2,
-      "base_mass": 1.15,
+      "base_mass": 1.6,
       "retinue_pool": [
         {
           "unit_id": "solari_footman",
@@ -6028,7 +6442,12 @@
     },
     {
       "id": "lord_solari_8",
-      "personality": {"honor": 0, "valor": 0, "greed": 0, "mercy": 0},
+      "personality": {
+        "honor": 0,
+        "valor": 0,
+        "greed": 0,
+        "mercy": 0
+      },
       "name_zh": "伊德里斯",
       "title_zh": "日晷大祭司 · 晷城",
       "clan_zh": "日轮教",
@@ -6067,15 +6486,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 82.0,
-      "base_armor": 10.0,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 174.0,
+      "base_armor": 13.0,
+      "base_attack": 22.0,
+      "base_charge": 8.0,
+      "base_speed": 5.5,
+      "base_morale": 90.0,
       "base_shield": 0.0,
       "base_ap": 0.2,
-      "base_mass": 1.15,
+      "base_mass": 1.65,
       "retinue_pool": [
         {
           "unit_id": "solari_footman",
@@ -6125,7 +6544,12 @@
     },
     {
       "id": "lord_crownlands_1",
-      "personality": {"honor": 2, "valor": 1, "greed": -2, "mercy": 1},
+      "personality": {
+        "honor": 2,
+        "valor": 1,
+        "greed": -2,
+        "mercy": 1
+      },
       "name_zh": "安塞姆",
       "title_zh": "戟卫长 · 持戟门",
       "clan_zh": "王廷戟卫",
@@ -6164,15 +6588,15 @@
         "leadership": 2,
         "tactics": 2
       },
-      "base_hp": 86.0,
-      "base_armor": 11.8,
-      "base_attack": 15.5,
-      "base_charge": 6.5,
-      "base_speed": 5.1,
-      "base_morale": 87.0,
+      "base_hp": 198.0,
+      "base_armor": 16.0,
+      "base_attack": 22.5,
+      "base_charge": 11.5,
+      "base_speed": 5.4,
+      "base_morale": 92.0,
       "base_shield": 0.18,
       "base_ap": 0.24,
-      "base_mass": 1.4,
+      "base_mass": 2.0,
       "retinue_pool": [
         {
           "unit_id": "crownlands_guard",

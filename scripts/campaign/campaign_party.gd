@@ -810,12 +810,25 @@ func get_combat_strength(registry: DataRegistry, hero_rules: Dictionary = {}) ->
 	return total
 
 
+const MAP_SPEED_SIZE_PENALTY_POWER: float = 0.60
+const MAP_SPEED_SIZE_PENALTY_COEFF: float = 0.15
+const MAP_SPEED_SIZE_PENALTY_MAX: float = 3.30
+const MAP_SPEED_MIN_SPEED: float = 1.65
+
+
+static func _get_map_speed_rules(rules: Dictionary) -> Dictionary:
+	if rules.has("map_speed") and rules["map_speed"] is Dictionary:
+		return rules["map_speed"] as Dictionary
+	return {}
+
+
 func get_map_speed_breakdown(
 	registry: DataRegistry,
 	terrain_mult: float = 1.0,
 	catalog: ItemCatalog = null,
 	mods: Dictionary = {},
-	terrain_feat: Dictionary = {}
+	terrain_feat: Dictionary = {},
+	rules: Dictionary = {}
 ) -> Dictionary:
 	var total: int = 0
 	var mounted_n: int = 0
@@ -824,10 +837,20 @@ func get_map_speed_breakdown(
 		var cnt_st: int = int(st.get("count", 0))
 		total += cnt_st
 		wounded_n += int(st.get("wounded", 0))
-		var udef: Dictionary = registry.get_unit(String(st.get("unit_id", "")))
-		if bool(udef.get("mounted", false)):
-			mounted_n += cnt_st
-	var cav_ratio: float = float(mounted_n) / float(maxi(1, total))
+		if registry != null:
+			var udef: Dictionary = registry.get_unit(String(st.get("unit_id", "")))
+			if bool(udef.get("mounted", false)):
+				mounted_n += cnt_st
+	var living_heroes: int = 0
+	var mounted_heroes: int = 0
+	for h in heroes:
+		if h.alive:
+			living_heroes += 1
+			if h.mounted:
+				mounted_heroes += 1
+	var eff_total: int = total + living_heroes
+	var eff_mounted: int = mounted_n + mounted_heroes
+	var cav_ratio: float = float(eff_mounted) / float(maxi(1, eff_total))
 	var cav_spd_mult: float = float(mods.get("cavalry_map_speed_mult", 1.0))
 	var cav_bonus: float = cav_ratio * 2.2 * cav_spd_mult
 	var base_spd: float = 5.6
@@ -836,8 +859,14 @@ func get_map_speed_breakdown(
 	var foot_mount_bonus: float = float(mnt_sum["foot_speed_bonus"])
 	var herd_penalty: float = float(mnt_sum["herd_penalty"])
 
+	var ms_rules: Dictionary = _get_map_speed_rules(rules)
+	var sp_power: float = float(ms_rules.get("size_penalty_power", MAP_SPEED_SIZE_PENALTY_POWER))
+	var sp_coeff: float = float(ms_rules.get("size_penalty_coeff", MAP_SPEED_SIZE_PENALTY_COEFF))
+	var sp_max: float = float(ms_rules.get("size_penalty_max", MAP_SPEED_SIZE_PENALTY_MAX))
+	var min_spd: float = float(ms_rules.get("min_speed", MAP_SPEED_MIN_SPEED))
+
 	var scouting_bonus: float = float(mods.get("map_speed_flat", 0.0))
-	var size_penalty: float = clampf(float(total) * (0.014 if kind == "lord" else 0.028), 0.0, 0.78 if kind == "lord" else 1.45)
+	var size_penalty: float = clampf(pow(float(eff_total), sp_power) * sp_coeff, 0.0, sp_max) if eff_total > 0 else 0.0
 	var prisoner_penalty: float = clampf(float(get_total_prisoners()) * 0.045, 0.0, 0.85)
 	var wounded_ratio: float = float(wounded_n) / float(maxi(1, total))
 	var wound_penalty: float = wounded_ratio * 0.75
@@ -879,7 +908,7 @@ func get_map_speed_breakdown(
 		pre_terrain *= 1.04
 	elif kind == "caravan":
 		pre_terrain *= 0.86
-	var final_spd: float = maxf(2.2, pre_terrain * eff_terrain_mult)
+	var final_spd: float = maxf(min_spd, pre_terrain * eff_terrain_mult)
 
 	return {
 		"total": final_spd,
@@ -902,13 +931,14 @@ func get_map_speed(
 	terrain_mult: float = 1.0,
 	catalog: ItemCatalog = null,
 	mods: Dictionary = {},
-	terrain_feat: Dictionary = {}
+	terrain_feat: Dictionary = {},
+	rules: Dictionary = {}
 ) -> float:
-	return float(get_map_speed_breakdown(registry, terrain_mult, catalog, mods, terrain_feat)["total"])
+	return float(get_map_speed_breakdown(registry, terrain_mult, catalog, mods, terrain_feat, rules)["total"])
 
 
 func get_map_speed_fast(world: CampaignWorld, terrain_mult: float = 1.0, catalog: ItemCatalog = null) -> float:
-	## Zero-allocation fast path computing the exact same speed as get_map_speed(registry, terrain_mult, catalog).
+	## Zero-allocation fast path computing the exact same speed as get_map_speed(registry, terrain_mult, catalog, {}, {}, world.rules).
 	var reg: DataRegistry = world.registry if world != null else null
 	var total: int = 0
 	var mounted_n: int = 0
@@ -921,7 +951,16 @@ func get_map_speed_fast(world: CampaignWorld, terrain_mult: float = 1.0, catalog
 			var udef: Dictionary = reg.get_unit(String(st.get("unit_id", "")))
 			if bool(udef.get("mounted", false)):
 				mounted_n += cnt_st
-	var cav_ratio: float = float(mounted_n) / float(maxi(1, total))
+	var living_hero_count: int = 0
+	var mounted_heroes: int = 0
+	for h in heroes:
+		if h.alive:
+			living_hero_count += 1
+			if h.mounted:
+				mounted_heroes += 1
+	var eff_total: int = total + living_hero_count
+	var eff_mounted: int = mounted_n + mounted_heroes
+	var cav_ratio: float = float(eff_mounted) / float(maxi(1, eff_total))
 	var cav_bonus: float = cav_ratio * 2.2
 	var base_spd: float = 5.6
 
@@ -930,10 +969,6 @@ func get_map_speed_fast(world: CampaignWorld, terrain_mult: float = 1.0, catalog
 	var overweight_penalty: float = 0.0
 
 	if catalog != null:
-		var living_hero_count: int = 0
-		for h in heroes:
-			if h.alive:
-				living_hero_count += 1
 		var carry_bonus: float = 0.0
 		var total_animals: float = 0.0
 		var riding_speed_sum: float = 0.0
@@ -989,10 +1024,16 @@ func get_map_speed_fast(world: CampaignWorld, terrain_mult: float = 1.0, catalog
 				var cap_p: float = float(irules.get("overweight_speed_penalty_max", 2.6))
 				overweight_penalty = clampf((used_w / max_w - 1.0) * scale, 0.0, cap_p)
 
+	var ms_rules: Dictionary = _get_map_speed_rules(world.rules) if world != null else {}
+	var sp_power: float = float(ms_rules.get("size_penalty_power", MAP_SPEED_SIZE_PENALTY_POWER))
+	var sp_coeff: float = float(ms_rules.get("size_penalty_coeff", MAP_SPEED_SIZE_PENALTY_COEFF))
+	var sp_max: float = float(ms_rules.get("size_penalty_max", MAP_SPEED_SIZE_PENALTY_MAX))
+	var min_spd: float = float(ms_rules.get("min_speed", MAP_SPEED_MIN_SPEED))
+
 	var prisoner_n: int = 0
 	for pr in prisoners:
 		prisoner_n += int(pr.get("count", 0))
-	var size_penalty: float = clampf(float(total) * (0.014 if kind == "lord" else 0.028), 0.0, 0.78 if kind == "lord" else 1.45)
+	var size_penalty: float = clampf(pow(float(eff_total), sp_power) * sp_coeff, 0.0, sp_max) if eff_total > 0 else 0.0
 	var prisoner_penalty: float = clampf(float(prisoner_n) * 0.045, 0.0, 0.85)
 	var wounded_ratio: float = float(wounded_n) / float(maxi(1, total))
 	var wound_penalty: float = wounded_ratio * 0.75
@@ -1008,7 +1049,7 @@ func get_map_speed_fast(world: CampaignWorld, terrain_mult: float = 1.0, catalog
 		pre_terrain *= 1.04
 	elif kind == "caravan":
 		pre_terrain *= 0.86
-	return maxf(2.2, pre_terrain * terrain_mult)
+	return maxf(min_spd, pre_terrain * terrain_mult)
 
 
 func get_leader_unit_id(registry: DataRegistry) -> String:

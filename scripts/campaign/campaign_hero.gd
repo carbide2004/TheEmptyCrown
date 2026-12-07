@@ -495,7 +495,7 @@ func get_status_label_zh() -> String:
 func get_computed_max_hp(hero_rules: Dictionary) -> float:
 	var g: Dictionary = hero_rules.get("prowess_growth", {}) as Dictionary
 	var p_lv: float = float(get_skill("prowess"))
-	var hp: float = base_hp + p_lv * float(g.get("hp_per_lv", 2.2))
+	var hp: float = base_hp + p_lv * float(g.get("hp_per_lv", 5.4))
 	if has_perk("prowess_25_a"):
 		hp += 35.0
 	if has_perk("prowess_75_a"):
@@ -506,7 +506,7 @@ func get_computed_max_hp(hero_rules: Dictionary) -> float:
 func get_computed_armor(hero_rules: Dictionary) -> float:
 	var g: Dictionary = hero_rules.get("prowess_growth", {}) as Dictionary
 	var p_lv: float = float(get_skill("prowess"))
-	var arm: float = base_armor + p_lv * float(g.get("armor_per_lv", 0.22))
+	var arm: float = base_armor + p_lv * float(g.get("armor_per_lv", 0.30))
 	if has_perk("prowess_25_a"):
 		arm += 5.0
 	if has_perk("prowess_75_a"):
@@ -519,7 +519,7 @@ func get_computed_attack(hero_rules: Dictionary) -> float:
 	var is_ranged_hero: bool = (role == "archer" or role == "crossbowman" or role == "horse_archer")
 	var p_lv: float = float(get_skill("prowess"))
 	var r_lv: float = float(get_skill("ranged_command")) if is_ranged_hero else 0.0
-	var atk: float = base_attack + p_lv * float(g.get("attack_per_lv", 0.28)) + r_lv * 0.14
+	var atk: float = base_attack + p_lv * float(g.get("attack_per_lv", 0.45)) + r_lv * 0.14
 	if has_perk("prowess_25_b"):
 		atk += 5.0
 	return atk
@@ -529,7 +529,7 @@ func get_computed_charge(hero_rules: Dictionary) -> float:
 	var g: Dictionary = hero_rules.get("prowess_growth", {}) as Dictionary
 	var p_lv: float = float(get_skill("prowess"))
 	var rid_lv: float = float(get_skill("riding_combat")) if mounted else 0.0
-	var chg: float = base_charge + p_lv * float(g.get("charge_per_lv", 0.20)) + rid_lv * 0.15
+	var chg: float = base_charge + p_lv * float(g.get("charge_per_lv", 0.36)) + rid_lv * 0.15
 	if has_perk("prowess_75_b"):
 		chg += 10.0
 	return chg
@@ -539,8 +539,8 @@ func get_cleave_targets(hero_rules: Dictionary) -> int:
 	if role == "archer" or role == "crossbowman" or role == "horse_archer":
 		return 0
 	var g: Dictionary = hero_rules.get("prowess_growth", {}) as Dictionary
-	var req2: int = int(g.get("cleave2_req", 70))
-	var req1: int = int(g.get("cleave1_req", 35))
+	var req2: int = int(g.get("cleave2_req", 45))
+	var req1: int = int(g.get("cleave1_req", 10))
 	var p_lv: int = get_skill("prowess")
 	var n: int = 0
 	if p_lv >= req2:
@@ -605,7 +605,7 @@ func to_battle_unit_def(registry: DataRegistry, hero_rules: Dictionary, extra_au
 	var spd_val: float = base_speed + p_lv * float(g.get("speed_per_lv", 0.008))
 	if mounted:
 		spd_val += rid_lv * float(g.get("riding_speed_per_lv", 0.015))
-	spd_val = clampf(spd_val, 4.4, 9.2)
+	spd_val = clampf(spd_val, 4.4, 11.2 if mounted else 6.6)
 
 	var mass_val: float = base_mass + p_lv * float(g.get("mass_per_lv", 0.012))
 	var cleave_n: int = get_cleave_targets(hero_rules)

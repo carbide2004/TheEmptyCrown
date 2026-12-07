@@ -580,12 +580,12 @@ func _test_11_romance_heroes_leveling_resilience_and_tavern() -> void:
 	cw.start_new_campaign("aurelia", "演义英雄团", 131313)
 	var ok: bool = true
 
-	# 1. Protagonist starts Lv.1, mounted by default, near-soldier stats (not OP at start)
+	# 1. Protagonist starts Lv.1, mounted by default, Romance-mode starter stats (can beat small looter packs, not armies)
 	var ph: CampaignHero = cw.player.get_player_hero()
 	ok = _assert_true(ph != null and ph.is_player and ph.level == 1 and ph.mounted, "Player hero should start Lv.1 mounted") and ok
 	var lv1_hp: float = ph.get_computed_max_hp(cw.hero_rules)
 	var lv1_atk: float = ph.get_computed_attack(cw.hero_rules)
-	ok = _assert_true(lv1_hp >= 90.0 and lv1_hp <= 125.0 and lv1_atk <= 22.0 and ph.get_cleave_targets(cw.hero_rules) == 0, "Lv.1 hero stats out of soldier-like range: hp=%.1f atk=%.1f" % [lv1_hp, lv1_atk]) and ok
+	ok = _assert_true(lv1_hp >= 180.0 and lv1_hp <= 260.0 and lv1_atk <= 30.0 and ph.get_cleave_targets(cw.hero_rules) == 1, "Lv.1 hero stats out of Romance starter range: hp=%.1f atk=%.1f cleave=%d" % [lv1_hp, lv1_atk, ph.get_cleave_targets(cw.hero_rules)]) and ok
 
 	# 2. Leveling grants Focus (1/lv) + Attribute (every 3 lvs); skills grow leadership party limit & prowess cleave
 	var gained: int = ph.add_xp(1200, cw.hero_rules)
@@ -597,7 +597,7 @@ func _test_11_romance_heroes_leveling_resilience_and_tavern() -> void:
 	ph.skills["leadership"] = 40
 	ok = _assert_true(cw.player.get_party_limit(cw.rules, cw.get_player_modifiers()) > lead_before, "Leadership skill should raise party limit") and ok
 	ph.skills["prowess"] = 45
-	ok = _assert_true(ph.get_cleave_targets(cw.hero_rules) >= 1 and ph.get_computed_attack(cw.hero_rules) > lv1_atk + 8.0, "Prowess growth & cleave unlock failed") and ok
+	ok = _assert_true(ph.get_cleave_targets(cw.hero_rules) >= 2 and ph.get_computed_attack(cw.hero_rules) > lv1_atk + 10.0, "Prowess growth & cleave unlock failed") and ok
 
 	# 3. Tavern NPC companions populated across towns, hireable, max 3 deployed heroes enforced
 	var total_tavern_heroes: int = 0

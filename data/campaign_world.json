@@ -153,6 +153,12 @@
       }
     },
     "town_rest_cost_per_day": 25,
+    "map_speed": {
+      "size_penalty_power": 0.60,
+      "size_penalty_coeff": 0.15,
+      "size_penalty_max": 3.30,
+      "min_speed": 1.65
+    },
     "encounter_radius": 3.4,
     "retreat": {
       "_doc": "Encounter retreat. Enemies weaker than no_pursuit_strength_ratio x our strength never pursue (free escape). Otherwise escape chance = base + (our_speed/enemy_speed - 1) * speed_weight + forest_density * forest_bonus - size_penalty_per_10 * our_men/10, clamped. One attempt per encounter; failure means the enemy catches the warband: fight, or leave a rearguard (rearguard_ratio x enemy men, at least rearguard_min, cheapest ready troops, captured by the enemy) to break away.",
@@ -1691,20 +1697,15 @@
         -90.0,
         4.0
       ],
-      "spawn_radius": 44.0,
+      "spawn_radius": 70.0,
       "patrol_radius": 28.0,
-      "target_count": 6,
+      "target_count": 9,
       "loot_mult": 0.85,
       "troop_pool": [
         {
           "unit_id": "outlaw_looter",
-          "min": 6,
-          "max": 12
-        },
-        {
-          "unit_id": "outlaw_brigand",
-          "min": 2,
-          "max": 5
+          "min": 4,
+          "max": 8
         }
       ]
     },

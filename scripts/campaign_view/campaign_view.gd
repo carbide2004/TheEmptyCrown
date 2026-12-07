@@ -989,7 +989,7 @@ func _sync_player_token(_delta: float, refresh_meta: bool = true) -> void:
 	if refresh_meta or lbl.text.is_empty():
 		var status_tag: String = " [休养]" if not campaign.resting_settlement_id.is_empty() else (" [扎营]" if campaign.waiting_in_camp else "")
 		var p_terr: float = campaign.terrain.get_move_speed_mult(p.pos.x, p.pos.y)
-		var p_spd: float = p.get_map_speed(campaign.registry, p_terr, campaign.item_catalog, campaign.get_player_modifiers())
+		var p_spd: float = p.get_map_speed(campaign.registry, p_terr, campaign.item_catalog, campaign.get_player_modifiers(), {}, campaign.rules)
 		var next_p_txt: String = "★ %s (%d · 速%.1f)%s" % [p.name_zh, p.get_total_troops(), p_spd, status_tag]
 		if lbl.text != next_p_txt:
 			lbl.text = next_p_txt

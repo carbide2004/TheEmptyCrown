@@ -237,7 +237,7 @@ func _walk(world: CampaignWorld, lord: CampaignParty, fort_id: String, state: St
 	world._set_lord_navigation_intent(lord, state, fort_id)
 	lord.target_pos = destination
 	var mobility: float = world.terrain.get_move_speed_mult(lord.pos.x, lord.pos.y)
-	var travelled: float = world._move_party_along_path(lord, destination, lord.get_map_speed(world.registry, mobility) * hours, 4.0, hours)
+	var travelled: float = world._move_party_along_path(lord, destination, lord.get_map_speed(world.registry, mobility, null, {}, {}, world.rules) * hours, 4.0, hours)
 	lord.is_moving = travelled > 0.01
 
 

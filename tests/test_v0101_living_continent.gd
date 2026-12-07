@@ -170,8 +170,10 @@ func _test_2_lord_replenish_hunt_and_tutorial_guard() -> void:
 	cw_hunt.bandits = [prey]
 	prey.active_battle_id = ""
 	prey.encounter_cooldown = 0.0
-	prey.troops = [{"unit_id": "greystone_tribesman", "count": 10, "wounded": 0, "xp": 0}]
+	prey.troops = [{"unit_id": "greystone_tribesman", "count": 30, "wounded": 0, "xp": 0}]
 	prey.pos = cw_hunt.terrain.clamp_to_passable(lord2.pos + Vector2(10.0, 0.0))
+	lord2.troops = [{"unit_id": "greystone_pikeman", "count": 48, "wounded": 0, "xp": 0}]
+	lord2.target_troop_count = 48
 	lord2.rest_timer_hours = 0.0
 	lord2.encounter_cooldown = 0.0
 	lord2.active_battle_id = ""
@@ -310,6 +312,10 @@ func _test_4_overworld_ai_battles_and_respawns() -> void:
 				break
 	car_b.rest_timer_hours = 0.0
 	car_b.troops = [{"unit_id": "ashland_tribesman", "count": 4, "wounded": 0, "xp": 0}]
+	# Isolate Case B 1v1 so nearby lords do not reinforce & rescue car_b mid-raid
+	for other_lb in cw.lords:
+		if other_lb.pos.distance_to(car_b.pos) < 55.0:
+			other_lb.rest_timer_hours = 24.0
 	var b_b: CampaignParty = null
 	for bcand in cw.bandits:
 		if not bcand.is_in_overworld_battle():

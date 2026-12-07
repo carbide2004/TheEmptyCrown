@@ -299,7 +299,7 @@ func _step_lords(world: CampaignWorld, dh: float) -> void:
 		if l.ai_state == "patrol":
 			l_spd *= 0.78
 		elif l.ai_state == "hunt":
-			l_spd *= 1.15
+			l_spd *= 1.04
 		var d_tgt: float = l.pos.distance_to(l.target_pos)
 		if d_tgt > 0.45:
 			var repath_i: float = 2.0 if l.ai_state == "hunt" else 7.0
@@ -1252,8 +1252,21 @@ func _spawn_bandit_from_template(world: CampaignWorld, tmpl: Dictionary) -> Camp
 			if not boss_tmpl.is_empty():
 				var boss_h: CampaignHero = CampaignHero.create_from_template(boss_tmpl, true, "boss_%s_%d" % [b.id, world._next_bandit_seq])
 				b.heroes.append(boss_h)
+				if boss_tmpl.has("boss_retinue") and boss_tmpl["boss_retinue"] is Array:
+					var b_ret: Array = boss_tmpl["boss_retinue"] as Array
+					if not b_ret.is_empty():
+						b.troops.clear()
+						for r_var in b_ret:
+							var r_entry: Dictionary = r_var as Dictionary
+							var r_uid: String = String(r_entry.get("unit_id", ""))
+							if not world.registry.has_unit(r_uid):
+								continue
+							var r_lo: int = int(r_entry.get("min", 8))
+							var r_hi: int = int(r_entry.get("max", 12))
+							b.add_troops(r_uid, world.rng.randi_range(r_lo, maxi(r_lo, r_hi)))
+				b.ai_tier = int(boss_tmpl.get("ai_tier", b.ai_tier))
 				b.name_zh = "【匪首】%s" % b.name_zh
-				b.loot_mult *= 1.35
+				b.loot_mult *= float(boss_tmpl.get("loot_mult_bonus", 1.6))
 	_seed_npc_party_supplies(world, b, not b.heroes.is_empty())
 	return b
 

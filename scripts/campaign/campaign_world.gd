@@ -868,6 +868,10 @@ func get_effective_town_rest_cost() -> int:
 	return maxi(8, int(round(base_cost * float(mods.get("town_rest_cost_mult", 1.0)))))
 
 
+func is_free_charity_rest_eligible() -> bool:
+	return player != null and not player.has_combat_capable_forces() and player.gold < get_effective_town_rest_cost()
+
+
 func start_resting_in_town(settlement_id: String) -> Dictionary:
 	var s: CampaignSettlement = get_settlement(settlement_id)
 	if s == null or s.kind != "town":
@@ -877,14 +881,18 @@ func start_resting_in_town(settlement_id: String) -> Dictionary:
 	if player.get_wounded_troops() <= 0 and not player.has_any_wounded_hero() and player.morale >= 88.0:
 		return {"ok": false, "reason": "全军士兵与英雄均状态完好，无需住店休养"}
 	var cost: int = get_effective_town_rest_cost()
-	if player.gold < cost:
+	var free_charity: bool = is_free_charity_rest_eligible()
+	if not free_charity and player.gold < cost:
 		return {"ok": false, "reason": "旅店住宿费不足（需要 %d 第纳尔/天）" % cost}
 	stop_player()
 	waiting_in_camp = false
 	pending_settlement_id = ""
 	resting_settlement_id = settlement_id
 	_rest_hours_accum = 0.0
-	_log_event("战团入住 %s 旅店休养伤员与英雄（%d 第纳尔/天）。" % [s.name_zh, cost], "info")
+	if free_charity:
+		_log_event("城中救济院免费收留了身无分文且重伤的战团休养。", "info")
+	else:
+		_log_event("战团入住 %s 旅店休养伤员与英雄（%d 第纳尔/天）。" % [s.name_zh, cost], "info")
 	return {"ok": true}
 
 
@@ -996,7 +1004,7 @@ func _step_player_movement(dh: float) -> void:
 
 	var feat: Dictionary = terrain.get_terrain_features(player.pos.x, player.pos.y)
 	var mods: Dictionary = get_player_modifiers()
-	var spd: float = player.get_map_speed(registry, float(feat["move_speed_mult"]), item_catalog, mods, feat)
+	var spd: float = player.get_map_speed(registry, float(feat["move_speed_mult"]), item_catalog, mods, feat, rules)
 	var move_dist: float = spd * dh
 	if not player.target_settlement_id.is_empty():
 		var interact_r: float = float(rules.get("settlement_interact_radius", 4.2))
@@ -1101,16 +1109,19 @@ func _step_town_rest(dh: float) -> void:
 	_rest_hours_accum -= 24.0
 	var mods: Dictionary = get_player_modifiers()
 	var cost: int = get_effective_town_rest_cost()
-	if player.gold < cost:
-		_log_event("旅店资金不足，战团结束在 %s 的休养。" % (s.name_zh if s != null else "城镇"), "warn")
-		resting_settlement_id = ""
-		return
-	player.gold -= cost
+	var free_charity: bool = is_free_charity_rest_eligible()
+	if not free_charity:
+		if player.gold < cost:
+			_log_event("旅店资金不足，战团结束在 %s 的休养。" % (s.name_zh if s != null else "城镇"), "warn")
+			resting_settlement_id = ""
+			return
+		player.gold -= cost
 
 	var troop_heal_m: float = float(mods.get("troop_heal_mult", 1.0))
 	var raw_heal: int = int(round((4.0 + float(player.get_wounded_troops()) * 0.5) * troop_heal_m))
 	var healed: int = player.heal_wounded(maxi(1, raw_heal))
-	var hero_mult: float = 1.25 * float(mods.get("hero_heal_mult", 1.0)) * float(mods.get("town_rest_hero_mult", 1.0))
+	var charity_mult: float = 0.85 if free_charity else 1.0
+	var hero_mult: float = 1.25 * charity_mult * float(mods.get("hero_heal_mult", 1.0)) * float(mods.get("town_rest_hero_mult", 1.0))
 	var any_hero_healed: bool = false
 	for h in player.heroes:
 		if h.is_wounded():
@@ -1127,9 +1138,15 @@ func _step_town_rest(dh: float) -> void:
 	var rest_m_gain: float = 5.5 + float(mods.get("rest_morale_bonus", 0.0))
 	player.morale = clampf(player.morale + rest_m_gain, 0.0, morale_cap)
 	if healed > 0:
-		_log_event("在 %s 休养一日（-%d 第纳尔），%d 名伤员痊愈归队。" % [s.name_zh if s != null else "城镇", cost, healed], "good")
+		if free_charity:
+			_log_event("在 %s 救济院免费休养一日，%d 名伤员痊愈归队。" % [s.name_zh if s != null else "城镇", healed], "good")
+		else:
+			_log_event("在 %s 休养一日（-%d 第纳尔），%d 名伤员痊愈归队。" % [s.name_zh if s != null else "城镇", cost, healed], "good")
 	if player.get_wounded_troops() == 0 and not player.has_any_wounded_hero() and player.morale >= 88.0:
 		_log_event("全军士兵与英雄均已痊愈，战团整装待发！", "gold")
+		resting_settlement_id = ""
+	elif free_charity and player.has_combat_capable_forces() and player.gold < cost:
+		_log_event("战团已恢复战斗能力，告别 %s 救济院重整旗鼓。" % (s.name_zh if s != null else "城镇"), "gold")
 		resting_settlement_id = ""
 
 

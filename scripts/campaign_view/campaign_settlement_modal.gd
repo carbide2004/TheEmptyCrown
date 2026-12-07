@@ -1640,12 +1640,19 @@ func _build_town_tavern_tab(mods: Dictionary) -> void:
 	c1_vb.add_child(btn_ransom)
 
 	var rest_cost: int = _campaign.get_effective_town_rest_cost()
+	var free_charity: bool = _campaign.is_free_charity_rest_eligible()
 	var needs_rest: bool = (p.get_wounded_troops() > 0 or p.has_any_wounded_hero() or p.morale < 88.0)
+	var rest_label: String = "全员士兵与英雄健康（无需休养）"
+	if needs_rest:
+		if free_charity:
+			rest_label = "免费伤员收容休养（0 第纳尔/天 · 救济院）"
+		else:
+			rest_label = "旅店休养伤员与英雄（%d 第纳尔/天 · 医官/工程师加速）" % rest_cost
 	var btn_rest: Button = UITheme.make_button(
-		("旅店休养伤员与英雄（%d 第纳尔/天 · 医官/工程师加速）" % rest_cost) if needs_rest else "全员士兵与英雄健康（无需休养）",
+		rest_label,
 		Vector2(0.0, 36.0), 12
 	)
-	btn_rest.disabled = (not needs_rest or p.gold < rest_cost)
+	btn_rest.disabled = (not needs_rest or (not free_charity and p.gold < rest_cost))
 	btn_rest.pressed.connect(func() -> void:
 		var res: Dictionary = _campaign.start_resting_in_town(s.id)
 		if bool(res.get("ok", false)):

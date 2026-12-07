@@ -167,7 +167,7 @@ func step_lord(world: CampaignWorld, lord: CampaignParty, hours: float, target: 
 		lord.is_moving = false
 		return true
 	var mobility: float = world.terrain.get_move_speed_mult(lord.pos.x, lord.pos.y)
-	var pace: float = lord.get_map_speed(world.registry, mobility) * float(_rules(world)["follow_speed_mult"])
+	var pace: float = lord.get_map_speed(world.registry, mobility, null, {}, {}, world.rules) * float(_rules(world)["follow_speed_mult"])
 	lord.is_moving = world._move_party_along_path(lord, destination, minf(distance - trail, hours * pace), 3.0, hours) > 0.01
 	return true
 

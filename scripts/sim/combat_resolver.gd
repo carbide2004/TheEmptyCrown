@@ -153,7 +153,8 @@ func resolve_melee_attack(world: Variant, attacker: SoldierSim, atk_sq: SquadSim
 	var to_attacker: Vector2 = defender.facing if overlapped else diff_pos.normalized()
 	var dot_front: float = 1.0 if overlapped else defender.facing.dot(to_attacker)
 	var is_frontal: bool = dot_front >= 0.35
-	var dir_mult: float = get_directional_multiplier(dot_front)
+	# Romance Hero single-entity 360° martial awareness: does not suffer full formation 2.1x backstab
+	var dir_mult: float = (1.0 if dot_front >= 0.35 else (1.10 if dot_front >= -0.35 else 1.18)) if defender.is_hero else get_directional_multiplier(dot_front)
 
 	var base_dmg: float = attacker.cached_attack_damage
 	if atk_is_ranged:
@@ -214,7 +215,7 @@ func resolve_melee_attack(world: Variant, attacker: SoldierSim, atk_sq: SquadSim
 	if defender.mounted and atk_anti_cav >= 1.8:
 		ap += 0.25
 
-	var blocked: bool = apply_damage(world, attacker, atk_sq, defender, def_sq, raw_dmg, ap, is_frontal, false, dir_mult)
+	var blocked: bool = apply_damage(world, attacker, atk_sq, defender, def_sq, raw_dmg, ap, is_frontal, false, dir_mult, 0.0, true)
 
 	# Romance Hero bounded melee cleave (unlocked at higher Martial stat; hits up to 1-2 extra adjacent foes)
 	if atk_sq.is_hero_squad and not atk_is_ranged:
@@ -245,13 +246,14 @@ func resolve_melee_attack(world: Variant, attacker: SoldierSim, atk_sq: SquadSim
 	attacker.last_attack_kind = 0
 	attacker.stamina = maxf(0.0, attacker.stamina - 1.1)
 
-	# Track flank/rear morale pressure
+	# Track flank/rear morale pressure (reduced on single-entity Romance Heroes)
+	var flank_scale: float = 0.35 if defender.is_hero else 1.0
 	if dot_front < -0.35:
-		def_sq.rear_pressure = minf(2.0, def_sq.rear_pressure + 0.35)
-		def_sq.shock_penalty = minf(42.0, def_sq.shock_penalty + 2.2)
+		def_sq.rear_pressure = minf(2.0, def_sq.rear_pressure + 0.35 * flank_scale)
+		def_sq.shock_penalty = minf(42.0, def_sq.shock_penalty + 2.2 * flank_scale)
 	elif dot_front < 0.35:
-		def_sq.flank_pressure = minf(2.0, def_sq.flank_pressure + 0.25)
-		def_sq.shock_penalty = minf(42.0, def_sq.shock_penalty + 1.1)
+		def_sq.flank_pressure = minf(2.0, def_sq.flank_pressure + 0.25 * flank_scale)
+		def_sq.shock_penalty = minf(42.0, def_sq.shock_penalty + 1.1 * flank_scale)
 
 	var mid_pos: Vector2 = attacker.pos.lerp(defender.pos, 0.65)
 	var is_pike_or_lance: bool = attacker.mounted or atk_anti_cav >= SquadSim.PIKE_BRACE_MIN_REACH
@@ -570,7 +572,8 @@ func apply_damage(
 	is_frontal: bool,
 	is_ranged: bool,
 	_dir_mult: float,
-	plunge_shield_pen: float = 0.0
+	plunge_shield_pen: float = 0.0,
+	allow_hero_evasion: bool = false
 ) -> bool:
 	if not defender.alive:
 		return false
@@ -581,10 +584,21 @@ func apply_damage(
 	if def_sq.hold_buff_timer > 0.0:
 		form_def_mult *= 1.25
 
-	# Frontal Shield Block check
+	# Romance Hero melee evasion/parry against surrounding crowd blows (does not apply to arrows or braced pikes)
+	if allow_hero_evasion and defender.is_hero and not is_ranged:
+		var hero_evasion: float = clampf(0.16 + float(defender.cached_cleave_targets) * 0.14, 0.16, 0.58)
+		if attacker != null and attacker.is_hero:
+			hero_evasion *= 0.50
+		if rng.randf() < hero_evasion:
+			defender.hit_flash = 0.35
+			return true
+
+	# Frontal Shield Block check (Romance Heroes also guard flanks/rear at 65% effectiveness in melee)
 	var shield_block: float = defender.cached_shield_block
-	if is_frontal and shield_block > 0.01:
-		var effective_block: float = clampf(shield_block * (0.85 + 0.25 * form_def_mult) - plunge_shield_pen, 0.0, 0.85)
+	var hero_melee_guard: bool = defender.is_hero and not is_ranged and not is_frontal
+	if (is_frontal or hero_melee_guard) and shield_block > 0.01:
+		var guard_scale: float = 0.65 if hero_melee_guard else 1.0
+		var effective_block: float = clampf(shield_block * guard_scale * (0.85 + 0.25 * form_def_mult) - plunge_shield_pen, 0.0, 0.85)
 		if is_ranged:
 			if rng.randf() < effective_block:
 				defender.hit_flash = 0.35

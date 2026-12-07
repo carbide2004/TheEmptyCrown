@@ -584,7 +584,7 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 
 	if _lbl_drawer_speed != null:
 		var terrain_mult: float = campaign.terrain.get_move_speed_mult(p.pos.x, p.pos.y)
-		var map_spd: float = p.get_map_speed(campaign.registry, terrain_mult, cat, mods)
+		var map_spd: float = p.get_map_speed(campaign.registry, terrain_mult, cat, mods, {}, campaign.rules)
 		_set_stat(
 			_lbl_drawer_speed,
 			"行军速度 %.1f · 声望 %d" % [map_spd, p.renown],

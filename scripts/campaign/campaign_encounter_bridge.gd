@@ -45,8 +45,8 @@ func get_retreat_preview(world: CampaignWorld, bandit_id: String) -> Dictionary:
 	var rr: Dictionary = world.rules.get("retreat", {}) as Dictionary
 	var mods: Dictionary = world.get_player_modifiers()
 	var feat: Dictionary = world.terrain.get_terrain_features(world.player.pos.x, world.player.pos.y)
-	var p_spd: float = world.player.get_map_speed(world.registry, float(feat["move_speed_mult"]), world.item_catalog, mods, feat) + float(mods.get("retreat_escape_bonus", 0.0))
-	var b_spd: float = maxf(0.1, b.get_map_speed(world.registry, float(feat["move_speed_mult"])))
+	var p_spd: float = world.player.get_map_speed(world.registry, float(feat["move_speed_mult"]), world.item_catalog, mods, feat, world.rules) + float(mods.get("retreat_escape_bonus", 0.0))
+	var b_spd: float = maxf(0.1, b.get_map_speed(world.registry, float(feat["move_speed_mult"]), null, {}, {}, world.rules))
 	var p_str: float = world.player.get_combat_strength(world.registry, world.hero_rules)
 	var b_str: float = b.get_combat_strength(world.registry, world.hero_rules)
 	var pursuit: bool = b_str >= p_str * float(rr.get("no_pursuit_strength_ratio", 0.7)) and b.kind != "militia"

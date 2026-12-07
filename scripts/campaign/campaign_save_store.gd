@@ -364,7 +364,7 @@ static func serialize_world(world: CampaignWorld) -> Dictionary:
 		"intercept_target_id": world.intercept_target_id,
 		"pending_encounter_bandit_id": world.pending_encounter_bandit_id,
 		"retreat_failed_bandit_id": world.retreat_failed_bandit_id,
-		"encounter_initiator": world.encounter_initiator,
+		"encounter_initiator": world.encounter_initiator if (not world.pending_encounter_bandit_id.is_empty() or not world.retreat_failed_bandit_id.is_empty()) else "player",
 		"welcome_shown": world.welcome_shown,
 	}
 

@@ -104,7 +104,7 @@ func step_lord(world: CampaignWorld, lord: CampaignParty, hours: float) -> bool:
 	else:
 		world._set_lord_navigation_intent(lord, "raid_march", village.id)
 		lord.target_pos = village.pos
-		var move_speed: float = lord.get_map_speed(world.registry, world.terrain.get_move_speed_mult(lord.pos.x, lord.pos.y))
+		var move_speed: float = lord.get_map_speed(world.registry, world.terrain.get_move_speed_mult(lord.pos.x, lord.pos.y), null, {}, {}, world.rules)
 		lord.is_moving = world._move_party_along_path(lord, village.pos, move_speed * hours, 4.0, hours) > 0.01
 	return true
 
@@ -212,6 +212,7 @@ func _clear(world: CampaignWorld, lord_id: String) -> void:
 		offered_lord_id = ""
 	if world.pending_encounter_bandit_id == lord_id:
 		world.pending_encounter_bandit_id = ""
+		world.encounter_initiator = "player"
 	if world.retreat_failed_bandit_id == lord_id:
 		world.retreat_failed_bandit_id = ""
 	var lord: CampaignParty = world.get_lord(lord_id)

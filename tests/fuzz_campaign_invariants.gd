@@ -75,7 +75,11 @@ func _do_random_action(cw: CampaignWorld) -> String:
 		var res: Dictionary = cw.resolve_auto_battle(bid, cw.get_initial_battle_groups_for_player())
 		_bump("auto_battle")
 		if cw.pending_encounter_bandit_id == bid:
-			cw.pending_encounter_bandit_id = ""
+			cw.attempt_retreat_from_encounter(bid)
+			if cw.pending_encounter_bandit_id == bid:
+				cw.pending_encounter_bandit_id = ""
+				cw.retreat_failed_bandit_id = ""
+				cw.encounter_initiator = "player"
 			_bump("auto_battle_left_pending")
 		return "auto_battle " + str(res.get("outcome", res.get("winner", "?")))
 	if cw.pending_join_battle_id != "":
