@@ -1472,9 +1472,6 @@ func _on_save_load_modal_requested() -> void:
 	var from_pause_menu: bool = hud.pause_menu_modal != null and hud.pause_menu_modal.visible
 	if hud.is_any_modal_open() and not from_pause_menu:
 		return
-	if campaign.is_tutorial_campaign:
-		_on_save_requested()
-		return
 	hud.save_load_modal.open_modal(CampaignSaveLoadModal.MODE_SAVE_LOAD, campaign.registry, campaign)
 	hud.sync_tutorial_overlay()
 

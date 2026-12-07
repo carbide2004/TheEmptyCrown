@@ -38,6 +38,7 @@ var _lbl_bgm_val: Label
 var _chk_bgm_mute: CheckBox
 var _sl_sfx: HSlider
 var _lbl_sfx_val: Label
+var _chk_sfx_mute: CheckBox
 
 # Video controls
 var _opt_window_mode: OptionButton
@@ -58,8 +59,9 @@ func open_modal(campaign: CampaignWorld) -> void:
 	_campaign = campaign
 	_main_menu_armed = false
 	GameSettings.ensure_loaded(get_tree())
+	GameSettings.battle_size_limit = GameSession.get_battle_size_limit()
 	if _campaign != null:
-		GameSettings.battle_size_limit = _campaign.get_battle_size_limit()
+		_campaign.set_battle_size_limit(GameSettings.battle_size_limit)
 	_refresh_header()
 	_set_status("")
 	_switch_view(VIEW_MAIN)
@@ -308,6 +310,15 @@ func _build_audio_view(parent: VBoxContainer) -> void:
 			GameSettings.set_sfx_volume(v / 100.0, get_tree())
 	)
 
+	_chk_sfx_mute = CheckBox.new()
+	_chk_sfx_mute.text = "静音战场与界面音效（保留背景音乐）"
+	_chk_sfx_mute.focus_mode = Control.FOCUS_NONE
+	_chk_sfx_mute.toggled.connect(func(on: bool) -> void:
+		if not _syncing_controls:
+			GameSettings.set_sfx_muted(on, get_tree())
+	)
+	cvb.add_child(_chk_sfx_mute)
+
 	var test_hb: HBoxContainer = HBoxContainer.new()
 	test_hb.alignment = BoxContainer.ALIGNMENT_END
 	cvb.add_child(test_hb)
@@ -487,6 +498,8 @@ func _sync_audio_controls() -> void:
 	_chk_bgm_mute.button_pressed = GameSettings.bgm_muted
 	_sl_sfx.value = round(GameSettings.sfx_volume * 100.0)
 	_lbl_sfx_val.text = "%d%%" % int(round(_sl_sfx.value))
+	if _chk_sfx_mute != null:
+		_chk_sfx_mute.button_pressed = GameSettings.sfx_muted
 	_syncing_controls = false
 
 

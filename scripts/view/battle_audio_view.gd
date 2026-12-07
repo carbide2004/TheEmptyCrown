@@ -122,6 +122,10 @@ func is_muted() -> bool:
 	return muted
 
 
+func _is_sfx_silenced() -> bool:
+	return muted or not GameSettings.is_sfx_audible()
+
+
 func set_muted(value: bool) -> void:
 	if muted == value:
 		return
@@ -176,19 +180,21 @@ func start_battle(biome: String, play_horn: bool = true) -> void:
 	elif biome == "desert":
 		amb_key = "amb_wind_desert"
 
+	var silenced: bool = _is_sfx_silenced()
+	var sfx_db: float = GameSettings.get_sfx_volume_db_offset()
 	if amb_key != _current_amb_key or not _amb_player.playing:
 		_current_amb_key = amb_key
 		var st: AudioStream = _streams.get(amb_key, null) as AudioStream
 		if st != null:
 			_amb_player.stream = st
-			_amb_player.volume_db = -80.0 if muted else -17.0
+			_amb_player.volume_db = -80.0 if silenced else maxf(-80.0, -17.0 + sfx_db)
 			_amb_player.play()
 			_amb_player.stream_paused = muted
 
 	var hst: AudioStream = _streams.get("loop_hooves", null) as AudioStream
 	if hst != null and not _hooves_player.playing:
 		_hooves_player.stream = hst
-		_hooves_player.volume_db = -80.0 if muted else -48.0
+		_hooves_player.volume_db = -80.0 if silenced else maxf(-80.0, -48.0 + sfx_db)
 		_hooves_player.play()
 		_hooves_player.stream_paused = muted
 	_hooves_level = 0.0
@@ -196,7 +202,7 @@ func start_battle(biome: String, play_horn: bool = true) -> void:
 	var cst: AudioStream = _streams.get("loop_melee_crowd", null) as AudioStream
 	if cst != null and not _melee_crowd_player.playing:
 		_melee_crowd_player.stream = cst
-		_melee_crowd_player.volume_db = -80.0 if muted else -48.0
+		_melee_crowd_player.volume_db = -80.0 if silenced else maxf(-80.0, -48.0 + sfx_db)
 		_melee_crowd_player.play()
 		_melee_crowd_player.stream_paused = muted
 	_melee_crowd_level = 0.0
@@ -219,7 +225,7 @@ func play_command(kind: String) -> void:
 
 
 func _queue_command_voice(category: String, base_db: float, pitch_jitter: float) -> void:
-	if muted:
+	if _is_sfx_silenced():
 		return
 	if _voice_cmd_player == null or _voice_cmd_player.playing or _pending_voice_stream != null:
 		return
@@ -309,7 +315,7 @@ func consume_world_events(world: BattleWorld) -> void:
 
 
 func update_continuous(world: BattleWorld, cam_dist: float, paused: bool, dt: float) -> void:
-	if muted:
+	if _is_sfx_silenced():
 		_cached_gallopers = 0
 		_cached_melee_fighters = 0
 		_hooves_level = 0.0
@@ -320,7 +326,12 @@ func update_continuous(world: BattleWorld, cam_dist: float, paused: bool, dt: fl
 			_hooves_player.volume_db = -80.0
 		if _melee_crowd_player != null:
 			_melee_crowd_player.volume_db = -80.0
+		if _voice_cmd_player != null and _voice_cmd_player.playing:
+			_voice_cmd_player.stop()
+		_pending_voice_stream = null
 		return
+
+	var sfx_db: float = GameSettings.get_sfx_volume_db_offset()
 
 	# Ambient wind softens gently when zoomed in close, swells slightly at high RTS overview
 	if _amb_player != null and _amb_player.playing:
@@ -328,10 +339,11 @@ func update_continuous(world: BattleWorld, cam_dist: float, paused: bool, dt: fl
 		var target_amb_db: float = lerpf(-21.0, -14.5, zoom_t)
 		if paused:
 			target_amb_db -= 5.0
+		target_amb_db = maxf(-80.0, target_amb_db + sfx_db)
 		_amb_player.volume_db = lerpf(_amb_player.volume_db, target_amb_db, minf(1.0, dt * 4.0))
 
 	# Dynamic cavalry gallop & melee combat crowd loops (throttled to 10Hz scan, skipped when paused/muted)
-	if world == null or paused or muted or world.battle_over:
+	if world == null or paused or world.battle_over:
 		_cached_gallopers = 0
 		_cached_melee_fighters = 0
 	else:
@@ -356,12 +368,14 @@ func update_continuous(world: BattleWorld, cam_dist: float, paused: bool, dt: fl
 	if _hooves_player != null and _hooves_player.playing:
 		var target_lvl: float = clampf(float(gallopers) / 20.0, 0.0, 1.0) * zoom_atten
 		_hooves_level = lerpf(_hooves_level, target_lvl, minf(1.0, dt * 4.5))
-		_hooves_player.volume_db = -48.0 if _hooves_level < 0.02 else lerpf(-26.0, -9.5, _hooves_level)
+		var base_hooves: float = -48.0 if _hooves_level < 0.02 else lerpf(-26.0, -9.5, _hooves_level)
+		_hooves_player.volume_db = maxf(-80.0, base_hooves + sfx_db)
 
 	if _melee_crowd_player != null and _melee_crowd_player.playing:
 		var target_crowd: float = clampf(float(melee_fighters) / 36.0, 0.0, 1.0) * lerpf(1.0, 0.55, clampf((cam_dist - 15.0) / 53.0, 0.0, 1.0))
 		_melee_crowd_level = lerpf(_melee_crowd_level, target_crowd, minf(1.0, dt * 3.5))
-		_melee_crowd_player.volume_db = -48.0 if _melee_crowd_level < 0.02 else lerpf(-24.0, -8.5, _melee_crowd_level)
+		var base_crowd: float = -48.0 if _melee_crowd_level < 0.02 else lerpf(-24.0, -8.5, _melee_crowd_level)
+		_melee_crowd_player.volume_db = maxf(-80.0, base_crowd + sfx_db)
 
 	# Trigger queued command voice after brief drum-separation delay, then smooth 35ms fade-in
 	if _pending_voice_stream != null and _voice_cmd_player != null:
@@ -369,18 +383,18 @@ func update_continuous(world: BattleWorld, cam_dist: float, paused: bool, dt: fl
 		if _pending_voice_timer <= 0.0:
 			_voice_cmd_player.stream = _pending_voice_stream
 			_voice_cmd_player.pitch_scale = _pending_voice_pitch
-			_voice_target_db = _pending_voice_db
+			_voice_target_db = maxf(-80.0, _pending_voice_db + sfx_db)
 			_voice_fade_in = 0.0
-			_voice_cmd_player.volume_db = -30.0
+			_voice_cmd_player.volume_db = minf(-30.0, _voice_target_db)
 			_voice_cmd_player.play()
 			_pending_voice_stream = null
 	if _voice_cmd_player != null and _voice_cmd_player.playing and _voice_fade_in < 1.0:
 		_voice_fade_in = minf(1.0, _voice_fade_in + dt / 0.035)
-		_voice_cmd_player.volume_db = lerpf(-30.0, _voice_target_db, _voice_fade_in)
+		_voice_cmd_player.volume_db = lerpf(minf(-30.0, _voice_target_db), _voice_target_db, _voice_fade_in)
 
 
 func play_3d(category: String, world_pos: Vector3, base_db: float = -6.0, pitch_jitter: float = 0.08) -> void:
-	if muted or not GameSettings.is_sfx_audible():
+	if _is_sfx_silenced():
 		return
 	if not _can_trigger(category):
 		return
@@ -406,7 +420,7 @@ func play_3d(category: String, world_pos: Vector3, base_db: float = -6.0, pitch_
 
 
 func play_2d(category: String, base_db: float = -8.0, pitch_jitter: float = 0.04) -> void:
-	if muted or not GameSettings.is_sfx_audible():
+	if _is_sfx_silenced():
 		return
 	if not _can_trigger(category):
 		return

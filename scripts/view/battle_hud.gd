@@ -27,6 +27,9 @@ signal main_menu_requested()
 signal ai_takeover_toggled()
 signal tutorial_toggle_requested()
 signal tutorial_finished(track: String)
+signal settings_requested()
+signal settings_closed()
+signal sfx_mute_changed(muted: bool)
 
 const COLOR_BG_DARK: Color = UITheme.BG_DARK
 const COLOR_BG_PANEL: Color = UITheme.BG_PANEL
@@ -76,6 +79,7 @@ var _btn_main_menu: Button
 var _btn_help: Button
 var _btn_tutorial: Button
 var _btn_mute: Button
+var _btn_settings: Button
 var _btn_result_again: Button
 var _btn_result_reconfig: Button
 var _btn_result_campaign: Button
@@ -147,6 +151,7 @@ var _result_rows_vbox: VBoxContainer
 
 # Modular Pre-Battle Faction & Roster Setup modal
 var _pre_battle_panel: PreBattlePanel
+var _settings_modal: GameSettingsModal
 
 
 func _ready() -> void:
@@ -264,13 +269,13 @@ func sync_tutorial_overlay() -> void:
 		_help_panel.visible = false
 	if tutorial_panel != null:
 		tutorial_panel.set_top_offset(92.0)
-		if is_pre_battle_open():
+		if is_pre_battle_open() or is_settings_open():
 			tutorial_panel.visible = false
 		else:
 			tutorial_panel.set_compact_mode(is_result_modal_open())
 			tutorial_panel.refresh()
 	if _tut_highlight != null:
-		_tut_highlight.visible = not (is_pre_battle_open() or is_result_modal_open())
+		_tut_highlight.visible = not (is_pre_battle_open() or is_result_modal_open() or is_settings_open())
 	if _btn_tutorial != null:
 		_btn_tutorial.add_theme_color_override("font_color", UITheme.ACCENT_GOOD if tut_on else COLOR_TEXT_MAIN)
 
@@ -353,6 +358,21 @@ func close_pre_battle() -> void:
 
 func is_pre_battle_open() -> bool:
 	return _pre_battle_panel != null and _pre_battle_panel.visible
+
+
+func open_settings_modal() -> void:
+	if _settings_modal != null:
+		_settings_modal.open_modal(GameSettingsModal.TAB_AUDIO, "返回战场 (Esc)")
+		sync_tutorial_overlay()
+
+
+func close_settings_modal() -> void:
+	if _settings_modal != null and _settings_modal.visible:
+		_settings_modal.close_modal()
+
+
+func is_settings_open() -> bool:
+	return _settings_modal != null and _settings_modal.visible
 
 
 func set_muted(is_muted: bool) -> void:
@@ -797,6 +817,23 @@ func _build_ui() -> void:
 	_tut_highlight.name = "TutorialHighlightOverlay"
 	tut_layer.add_child(_tut_highlight)
 
+	# Unified Audio/Video Settings Modal above HUD & Tutorial layers
+	var settings_layer: CanvasLayer = CanvasLayer.new()
+	settings_layer.name = "BattleSettingsLayer"
+	settings_layer.layer = 22
+	add_child(settings_layer)
+
+	_settings_modal = GameSettingsModal.new()
+	_settings_modal.name = "BattleSettingsModal"
+	_settings_modal.closed.connect(func() -> void:
+		sync_tutorial_overlay()
+		settings_closed.emit()
+	)
+	_settings_modal.sfx_mute_changed.connect(func(m: bool) -> void:
+		sfx_mute_changed.emit(m)
+	)
+	settings_layer.add_child(_settings_modal)
+
 
 func _build_top_bar() -> void:
 	var top_anchor: CenterContainer = CenterContainer.new()
@@ -968,8 +1005,14 @@ func _build_top_bar() -> void:
 	sys_row.add_child(_btn_tutorial)
 
 	_btn_mute = _make_button("音效", Vector2(50.0, 26.0), 13)
+	_btn_mute.tooltip_text = "切换战场与界面音效开关 (M)"
 	_btn_mute.pressed.connect(func() -> void: mute_toggled.emit())
 	sys_row.add_child(_btn_mute)
+
+	_btn_settings = _make_button("设置", Vector2(50.0, 26.0), 13)
+	_btn_settings.tooltip_text = "打开音量、背景音乐与视频画质设置 (Esc)"
+	_btn_settings.pressed.connect(func() -> void: settings_requested.emit())
+	sys_row.add_child(_btn_settings)
 
 	# Team 1 Info
 	var t1_box: VBoxContainer = VBoxContainer.new()
@@ -1054,9 +1097,9 @@ func _rebuild_help_lines() -> void:
 	lines.append("• WASD/方向键 平移 | 滚轮 缩放 | Q/E 或中键 旋转 | F 聚焦选中部队")
 	lines.append("• 左上角小地图：左键/拖拽快速移镜 | 右键/Shift+右键 下达行军进攻 | N 折叠")
 	if _is_campaign_mode:
-		lines.append("• Space 暂停 | Tab 1x/2x 加速 | X 原地坚守 | M 静音")
+		lines.append("• Space 暂停 | Tab 1x/2x 加速 | X 原地坚守 | M 音效开关 | Esc 设置/取消选中")
 	else:
-		lines.append("• Space 暂停 | Tab 1x/2x 加速 | X 原地坚守 | M 静音 | R 重开")
+		lines.append("• Space 暂停 | Tab 1x/2x 加速 | X 原地坚守 | M 音效开关 | R 重开 | Esc 设置/取消选中")
 	lines.append("• 战术提示：密林挡箭且克骑兵，雪地降速耗体力，轮换休息保持体力充沛！")
 	for line in lines:
 		var lbl: Label = _make_label(line, 12, COLOR_TEXT_MAIN)

@@ -25,6 +25,7 @@ var _lbl_title: Label
 var _lbl_slot_count: Label
 var _note_bar: PanelContainer
 var _input_note: LineEdit
+var _lbl_tutorial_notice: Label
 var _lbl_feedback: Label
 var _scroll: ScrollContainer
 var _slots_vbox: VBoxContainer
@@ -49,6 +50,8 @@ func open_modal(mode: String, registry: DataRegistry, current_campaign: Campaign
 		_lbl_title.text = "存档与读档管理" if _mode == MODE_SAVE_LOAD else "读取战役存档"
 	if _note_bar != null:
 		_note_bar.visible = (_mode == MODE_SAVE_LOAD)
+	if _lbl_tutorial_notice != null:
+		_lbl_tutorial_notice.visible = (_mode == MODE_SAVE_LOAD and _current_campaign != null and _current_campaign.is_tutorial_campaign)
 	if _input_note != null:
 		_input_note.release_focus()
 	refresh_slots("")
@@ -202,6 +205,15 @@ func _build_ui() -> void:
 
 	var hint_lbl: Label = UITheme.make_label("F5 随时快速存入「自动/快速存档」", 11, UITheme.TEXT_DIM)
 	note_hb.add_child(hint_lbl)
+
+	# Optional Tutorial notice (shown when opening Save/Load from a tutorial campaign)
+	_lbl_tutorial_notice = UITheme.make_label(
+		"当前处于【新手教程战役】：可直接读取任意正式存档槽；若保存到下方正式槽位，将自动转为正式战役（按 F5 可存入独立教程槽）。",
+		12, UITheme.GOLD
+	)
+	_lbl_tutorial_notice.visible = false
+	_lbl_tutorial_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(_lbl_tutorial_notice)
 
 	# Instant confirmation / status feedback label
 	_lbl_feedback = UITheme.make_label("", 13, Color(0.68, 0.96, 0.68))

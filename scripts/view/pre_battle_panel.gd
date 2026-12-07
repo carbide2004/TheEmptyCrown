@@ -284,7 +284,7 @@ func _build_scene_strip() -> VBoxContainer:
 		_opt_battle_size.add_item("%d 人" % preset, preset)
 	_opt_battle_size.item_selected.connect(func(idx: int) -> void:
 		if idx >= 0:
-			GameSession.set_battle_size_limit(_opt_battle_size.get_item_id(idx))
+			GameSettings.set_battle_size_limit(_opt_battle_size.get_item_id(idx), get_tree())
 	)
 	hb2.add_child(_opt_battle_size)
 
@@ -813,7 +813,7 @@ func _on_start_pressed() -> void:
 	if txt.is_valid_int():
 		_params.seed = maxi(1, int(txt))
 	if _opt_battle_size != null and _opt_battle_size.selected >= 0:
-		GameSession.set_battle_size_limit(_opt_battle_size.get_item_id(_opt_battle_size.selected))
+		GameSettings.set_battle_size_limit(_opt_battle_size.get_item_id(_opt_battle_size.selected), get_tree())
 	if (_team_roster[0] as Array).is_empty():
 		_reset_team_roster(0)
 	if (_team_roster[1] as Array).is_empty():

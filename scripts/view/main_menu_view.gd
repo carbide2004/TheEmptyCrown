@@ -723,14 +723,14 @@ func _build_overwrite_confirm_card(parent: Control) -> void:
 	vb.add_theme_constant_override("separation", 14)
 	_overwrite_confirm_card.add_child(vb)
 
-	var title: Label = UITheme.make_label("覆盖已有正式存档？", 22, UITheme.GOLD)
+	var title: Label = UITheme.make_label("覆盖自动 / 快速存档？", 22, UITheme.GOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(title)
 
 	vb.add_child(UITheme.make_divider(420.0, 12.0))
 
 	var desc: Label = UITheme.make_label(
-		"检测到已有正式战役存档。开启新战役将覆盖当前正式档（上一版会自动留存为 .bak 备份）。\n确定要覆盖并开启新战役吗？",
+		"检测到「自动 / 快速存档 (F5)」中已有战役进度。\n开启新战役将覆盖该自动存档槽（上一版会留存为 .bak 备份），手动存档槽 1~5 不会受影响。\n确定要开启新战役吗？",
 		13, UITheme.TEXT_MAIN
 	)
 	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

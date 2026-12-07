@@ -5,6 +5,7 @@ extends Control
 
 signal closed()
 signal battle_size_changed(limit: int)
+signal sfx_mute_changed(muted: bool)
 
 const TAB_AUDIO: String = "audio"
 const TAB_VIDEO: String = "video"
@@ -14,6 +15,7 @@ var _syncing: bool = false
 
 var _btn_tab_audio: Button
 var _btn_tab_video: Button
+var _btn_close: Button
 var _audio_box: VBoxContainer
 var _video_box: VBoxContainer
 var _lbl_status: Label
@@ -26,6 +28,7 @@ var _lbl_bgm_val: Label
 var _chk_bgm_mute: CheckBox
 var _sl_sfx: HSlider
 var _lbl_sfx_val: Label
+var _chk_sfx_mute: CheckBox
 
 # Video controls
 var _opt_window_mode: OptionButton
@@ -42,8 +45,11 @@ func _ready() -> void:
 	_build_ui()
 
 
-func open_modal(initial_tab: String = TAB_AUDIO) -> void:
+func open_modal(initial_tab: String = TAB_AUDIO, close_label: String = "返回主菜单 (Esc)") -> void:
 	GameSettings.ensure_loaded(get_tree())
+	GameSettings.battle_size_limit = GameSession.get_battle_size_limit()
+	if _btn_close != null:
+		_btn_close.text = close_label
 	_set_status("")
 	switch_tab(initial_tab)
 	visible = true
@@ -162,16 +168,17 @@ func _build_ui() -> void:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(sp)
 
-	var btn_close: Button = UITheme.make_button("返回主菜单 (Esc)", Vector2(154.0, 36.0), 13)
-	UITheme.apply_button_plaque(btn_close, Color(1.06, 0.94, 0.72, 0.98), UITheme.GOLD, 12.0, 4.0)
-	btn_close.add_theme_color_override("font_color", Color(1.0, 0.94, 0.78))
-	btn_close.pressed.connect(close_modal)
-	foot.add_child(btn_close)
+	_btn_close = UITheme.make_button("返回主菜单 (Esc)", Vector2(154.0, 36.0), 13)
+	UITheme.apply_button_plaque(_btn_close, Color(1.06, 0.94, 0.72, 0.98), UITheme.GOLD, 12.0, 4.0)
+	_btn_close.add_theme_color_override("font_color", Color(1.0, 0.94, 0.78))
+	_btn_close.pressed.connect(close_modal)
+	foot.add_child(_btn_close)
 
 
 func _on_reset_current_tab() -> void:
 	if _active_tab == TAB_AUDIO:
 		GameSettings.reset_audio_defaults(get_tree())
+		sfx_mute_changed.emit(GameSettings.sfx_muted)
 		_sync_audio_controls()
 		_set_status("已恢复默认音量设置。")
 	else:
@@ -229,6 +236,16 @@ func _build_audio_box(parent: VBoxContainer) -> void:
 		if not _syncing:
 			GameSettings.set_sfx_volume(v / 100.0, get_tree())
 	)
+
+	_chk_sfx_mute = CheckBox.new()
+	_chk_sfx_mute.text = "静音战场与界面音效（保留背景音乐）"
+	_chk_sfx_mute.focus_mode = Control.FOCUS_NONE
+	_chk_sfx_mute.toggled.connect(func(on: bool) -> void:
+		if not _syncing:
+			GameSettings.set_sfx_muted(on, get_tree())
+			sfx_mute_changed.emit(on)
+	)
+	cvb.add_child(_chk_sfx_mute)
 
 	var test_hb: HBoxContainer = HBoxContainer.new()
 	test_hb.alignment = BoxContainer.ALIGNMENT_END
@@ -364,6 +381,8 @@ func _sync_audio_controls() -> void:
 	_chk_bgm_mute.button_pressed = GameSettings.bgm_muted
 	_sl_sfx.value = round(GameSettings.sfx_volume * 100.0)
 	_lbl_sfx_val.text = "%d%%" % int(round(_sl_sfx.value))
+	if _chk_sfx_mute != null:
+		_chk_sfx_mute.button_pressed = GameSettings.sfx_muted
 	_syncing = false
 
 

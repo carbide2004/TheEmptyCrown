@@ -3,6 +3,7 @@ extends SceneTree
 
 var _passed: int = 0
 var _failed: int = 0
+var _ran: bool = false
 
 
 func _check(cond: bool, label: String, detail: String = "") -> void:
@@ -13,7 +14,10 @@ func _check(cond: bool, label: String, detail: String = "") -> void:
 		printerr("[FAIL] %s%s" % [label, (" — " + detail) if not detail.is_empty() else ""])
 
 
-func _initialize() -> void:
+func _process(_delta: float) -> bool:
+	if _ran:
+		return false
+	_ran = true
 	var reg: DataRegistry = DataRegistry.new()
 	reg.load_all()
 
@@ -27,9 +31,11 @@ func _initialize() -> void:
 	_test_p1_5_spatial_separation_symmetry()
 	_test_p1_6_mixed_thrown_weapons(reg)
 	_test_p1_9_encyclopedia_dungeon_captive()
+	_test_v0185_settings_audio_multisave_and_battle_esc(reg)
 
 	print("=== test_v0182_audit_regressions: %d passed, %d failed ===" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
+	return true
 
 
 func _test_p0_1_siege_reinforcement_guard(reg: DataRegistry) -> void:
@@ -270,3 +276,84 @@ func _test_p1_9_encyclopedia_dungeon_captive() -> void:
 	var status_str: String = String(entry.get("subtitle", "")) + " " + str(entry.get("sections", []))
 	_check(status_str.contains("被俘") or status_str.contains("地牢"),
 		"P1-9: Encyclopedia reports dungeon-imprisoned lord as captured", status_str)
+
+
+func _test_v0185_settings_audio_multisave_and_battle_esc(reg: DataRegistry) -> void:
+	# 1. BattleAudioView continuous loops respect GameSettings.sfx_volume == 0 and sfx_muted == true
+	var prev_sfx_vol: float = GameSettings.sfx_volume
+	var prev_sfx_muted: bool = GameSettings.sfx_muted
+	var bav: BattleAudioView = BattleAudioView.new()
+	root.add_child(bav)
+	GameSettings.set_sfx_muted(false, self)
+	GameSettings.set_sfx_volume(0.0, self)
+	bav.start_battle("field", false)
+	bav.update_continuous(null, 30.0, false, 0.05)
+	var amb_silent_at_zero: bool = bav._amb_player != null and bav._amb_player.volume_db <= -79.0
+	var hooves_silent_at_zero: bool = bav._hooves_player != null and bav._hooves_player.volume_db <= -79.0
+	GameSettings.set_sfx_volume(0.85, self)
+	bav.update_continuous(null, 30.0, false, 0.25)
+	var amb_audible_restored: bool = bav._amb_player != null and bav._amb_player.volume_db > -60.0
+	GameSettings.set_sfx_muted(true, self)
+	bav.update_continuous(null, 30.0, false, 0.05)
+	var amb_silent_on_sfx_mute: bool = bav._amb_player != null and bav._amb_player.volume_db <= -79.0
+	_check(amb_silent_at_zero and hooves_silent_at_zero and amb_audible_restored and amb_silent_on_sfx_mute,
+		"v0.18.5: BattleAudioView continuous loops follow GameSettings.sfx_volume & sfx_muted",
+		"zero_amb=%s zero_hoof=%s restored=%s mute=%s" % [str(amb_silent_at_zero), str(hooves_silent_at_zero), str(amb_audible_restored), str(amb_silent_on_sfx_mute)])
+	bav.queue_free()
+	GameSettings.set_sfx_muted(prev_sfx_muted, self)
+	GameSettings.set_sfx_volume(prev_sfx_vol, self)
+
+	# 2. Battle size limit stays unified between GameSession, GameSettings, and CampaignPauseMenuModal
+	var prev_bsz: int = GameSession.get_battle_size_limit()
+	var cw_bsz: CampaignWorld = CampaignWorld.new()
+	cw_bsz.start_new_campaign("aurelia", "规模统一团", 18501, reg)
+	cw_bsz.set_battle_size_limit(400)
+	GameSettings.set_battle_size_limit(800, self)
+	var pm: CampaignPauseMenuModal = CampaignPauseMenuModal.new()
+	root.add_child(pm)
+	pm.open_modal(cw_bsz)
+	_check(GameSettings.battle_size_limit == 800 and cw_bsz.get_battle_size_limit() == 800,
+		"v0.18.5: CampaignPauseMenuModal preserves GameSettings battle_size_limit instead of reverting to stale campaign value",
+		"gs=%d cw=%d" % [GameSettings.battle_size_limit, cw_bsz.get_battle_size_limit()])
+	pm.queue_free()
+	GameSettings.set_battle_size_limit(prev_bsz, self)
+
+	# 3. Tutorial campaign can open CampaignSaveLoadModal directly from Save/Load menu
+	var tut_cw: CampaignWorld = CampaignWorld.new()
+	tut_cw.start_tutorial_campaign(reg)
+	GameSession.start_campaign_mode(tut_cw)
+	var camp_packed: PackedScene = load("res://scenes/campaign.tscn") as PackedScene
+	var cv: CampaignView = camp_packed.instantiate() as CampaignView
+	root.add_child(cv)
+	cv._on_save_load_modal_requested()
+	var modal_opened_in_tut: bool = cv.hud.save_load_modal.visible and not cv.hud.is_save_confirm_open()
+	var tut_notice_shown: bool = cv.hud.save_load_modal._lbl_tutorial_notice != null and cv.hud.save_load_modal._lbl_tutorial_notice.visible
+	_check(modal_opened_in_tut and tut_notice_shown,
+		"v0.18.5: Tutorial campaign opens multi-slot Save/Load modal with tutorial notice",
+		"opened=%s notice=%s" % [str(modal_opened_in_tut), str(tut_notice_shown)])
+	cv.queue_free()
+
+	# 4. BattleView Esc opens BattleSettingsModal (pausing) and Esc closes (restoring pause state)
+	GameSession.start_skirmish_mode()
+	var bat_packed: PackedScene = load("res://scenes/battle.tscn") as PackedScene
+	var bv: BattleView = bat_packed.instantiate() as BattleView
+	root.add_child(bv)
+	if bv.hud.is_pre_battle_open():
+		bv.hud.close_pre_battle()
+		bv._on_pre_battle_cancelled()
+	bv.paused = false
+	bv.selected_squad_ids.clear()
+	if bv.hud.is_help_open():
+		bv.hud.toggle_help()
+	var k_esc: InputEventKey = InputEventKey.new()
+	k_esc.physical_keycode = KEY_ESCAPE
+	k_esc.keycode = KEY_ESCAPE
+	k_esc.pressed = true
+	bv._unhandled_input(k_esc)
+	var settings_opened_and_paused: bool = bv.hud.is_settings_open() and bv.paused
+	bv._unhandled_input(k_esc)
+	var settings_closed_and_resumed: bool = (not bv.hud.is_settings_open()) and (not bv.paused)
+	_check(settings_opened_and_paused and settings_closed_and_resumed,
+		"v0.18.5: BattleView Esc opens/closes unified Settings modal and pauses/resumes battle",
+		"open=%s close=%s" % [str(settings_opened_and_paused), str(settings_closed_and_resumed)])
+	bv.queue_free()

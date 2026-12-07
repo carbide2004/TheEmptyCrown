@@ -15,6 +15,7 @@ static var master_volume: float = 1.0
 static var bgm_volume: float = 0.85
 static var bgm_muted: bool = false
 static var sfx_volume: float = 0.85
+static var sfx_muted: bool = false
 static var window_mode: String = "windowed"
 static var resolution: String = "1280x720"
 static var vsync_enabled: bool = true
@@ -41,6 +42,7 @@ static func ensure_loaded(tree: SceneTree = null) -> void:
 	bgm_volume = clampf(float(d.get("bgm_volume", bgm_volume)), 0.0, 1.0)
 	bgm_muted = bool(d.get("bgm_muted", bgm_muted))
 	sfx_volume = clampf(float(d.get("sfx_volume", sfx_volume)), 0.0, 1.0)
+	sfx_muted = bool(d.get("sfx_muted", sfx_muted))
 	var wm: String = String(d.get("window_mode", window_mode))
 	if WINDOW_MODES.has(wm):
 		window_mode = wm
@@ -73,6 +75,7 @@ static func save() -> void:
 		"bgm_volume": bgm_volume,
 		"bgm_muted": bgm_muted,
 		"sfx_volume": sfx_volume,
+		"sfx_muted": sfx_muted,
 		"window_mode": window_mode,
 		"resolution": resolution,
 		"vsync_enabled": vsync_enabled,
@@ -89,6 +92,7 @@ static func reset_audio_defaults(tree: SceneTree = null) -> void:
 	bgm_volume = 0.85
 	bgm_muted = false
 	sfx_volume = 0.85
+	sfx_muted = false
 	apply_audio(tree)
 	save()
 
@@ -129,6 +133,13 @@ static func set_bgm_muted(muted: bool, tree: SceneTree = null) -> void:
 static func set_sfx_volume(vol: float, tree: SceneTree = null) -> void:
 	ensure_loaded(tree)
 	sfx_volume = clampf(vol, 0.0, 1.0)
+	apply_audio(tree)
+	save()
+
+
+static func set_sfx_muted(muted: bool, tree: SceneTree = null) -> void:
+	ensure_loaded(tree)
+	sfx_muted = muted
 	apply_audio(tree)
 	save()
 
@@ -175,13 +186,13 @@ static func set_battle_size_limit(limit: int, tree: SceneTree = null) -> void:
 
 
 static func get_sfx_volume_db_offset() -> float:
-	if sfx_volume <= 0.001:
+	if sfx_muted or sfx_volume <= 0.001:
 		return SILENT_DB
 	return linear_to_db(clampf(sfx_volume, 0.001, 1.0))
 
 
 static func is_sfx_audible() -> bool:
-	return sfx_volume > 0.001
+	return (not sfx_muted) and sfx_volume > 0.001
 
 
 static func apply_audio(tree: SceneTree = null) -> void:
@@ -196,7 +207,7 @@ static func apply_audio(tree: SceneTree = null) -> void:
 			bgm.call("set_bgm_muted", bgm_muted)
 	var ui_audio: Node = _get_autoload(tree, "UIAudio")
 	if ui_audio != null and ui_audio.has_method("set_sfx_volume_linear"):
-		ui_audio.call("set_sfx_volume_linear", sfx_volume)
+		ui_audio.call("set_sfx_volume_linear", 0.0 if sfx_muted else sfx_volume)
 
 
 static func apply_video() -> void:

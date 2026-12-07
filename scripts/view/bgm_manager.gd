@@ -377,9 +377,13 @@ func _apply_player_volume(idx: int) -> void:
 
 
 func _load_prefs() -> void:
-	if _is_headless or not FileAccess.file_exists(PREFS_PATH):
+	if _is_headless:
 		return
-	var f: FileAccess = FileAccess.open(PREFS_PATH, FileAccess.READ)
+	# Prefer unified GameSettings file; fall back to legacy audio prefs for one-time migration.
+	var src_path: String = GameSettings.SETTINGS_PATH if FileAccess.file_exists(GameSettings.SETTINGS_PATH) else PREFS_PATH
+	if not FileAccess.file_exists(src_path):
+		return
+	var f: FileAccess = FileAccess.open(src_path, FileAccess.READ)
 	if f == null:
 		return
 	var parsed: Variant = JSON.parse_string(f.get_as_text())
@@ -394,14 +398,5 @@ func _load_prefs() -> void:
 
 
 func _save_prefs() -> void:
-	if _is_headless:
-		return
-	var f: FileAccess = FileAccess.open(PREFS_PATH, FileAccess.WRITE)
-	if f == null:
-		return
-	var payload: Dictionary = {
-		"bgm_muted": _muted,
-		"bgm_volume": _volume_linear,
-	}
-	f.store_string(JSON.stringify(payload, "\t"))
-	f.close()
+	# Canonical persistence is owned by GameSettings (user://empty_crown_settings.json).
+	return

@@ -126,6 +126,7 @@ var _result_shown: bool = false
 var _last_battle_result: BattleResult = null
 var _reopen_result_on_setup_cancel: bool = false
 var _paused_before_setup: bool = false
+var _paused_before_settings: bool = false
 var _suppress_start_horn: bool = false
 
 # Custom pre-battle faction & roster state
@@ -184,6 +185,12 @@ func _ready() -> void:
 	_setup_environment()
 	_setup_shared_resources()
 	_setup_scene_roots()
+	GameSettings.ensure_loaded_and_applied(get_tree())
+	if not cinematic_mode:
+		if audio_view != null:
+			audio_view.set_muted(GameSettings.sfx_muted)
+		if hud != null:
+			hud.set_muted(GameSettings.sfx_muted)
 
 	var campaign: CampaignWorld = GameSession.active_campaign as CampaignWorld if GameSession.is_campaign_battle() else null
 	registry = campaign.registry if campaign != null else DataRegistry.new()
@@ -394,6 +401,9 @@ func _setup_scene_roots() -> void:
 	hud.ai_takeover_toggled.connect(_toggle_ai_takeover)
 	hud.tutorial_toggle_requested.connect(_on_tutorial_toggle)
 	hud.tutorial_finished.connect(_on_tutorial_finished)
+	hud.settings_requested.connect(_open_settings_modal)
+	hud.settings_closed.connect(_on_settings_closed)
+	hud.sfx_mute_changed.connect(_on_settings_sfx_mute_changed)
 
 
 func _notification(what: int) -> void:
@@ -431,6 +441,28 @@ func _on_pre_battle_cancelled() -> void:
 		if hud != null and world != null:
 			var res: BattleResult = _last_battle_result if _last_battle_result != null else world.build_result()
 			hud.show_result_modal(res, registry)
+
+
+func _open_settings_modal() -> void:
+	if hud == null or hud.is_settings_open():
+		return
+	_cancel_mouse_drags()
+	_paused_before_settings = paused
+	paused = true
+	_hud_dirty = true
+	hud.open_settings_modal()
+
+
+func _on_settings_closed() -> void:
+	paused = _paused_before_settings
+	_hud_dirty = true
+
+
+func _on_settings_sfx_mute_changed(m: bool) -> void:
+	if audio_view != null:
+		audio_view.set_muted(m)
+	if hud != null:
+		hud.set_muted(m)
 
 
 func _on_return_to_campaign() -> void:
@@ -1201,6 +1233,12 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if world == null or cinematic_mode:
 		return
+	if hud != null and hud.is_settings_open():
+		if event is InputEventKey:
+			var k_set: InputEventKey = event as InputEventKey
+			if k_set.pressed and not k_set.echo and k_set.physical_keycode == KEY_ESCAPE:
+				hud.close_settings_modal()
+		return
 	if hud != null and hud.is_pre_battle_open():
 		if event is InputEventKey:
 			var k_pre: InputEventKey = event as InputEventKey
@@ -1343,6 +1381,8 @@ func _handle_key_press(keycode: int, shift_held: bool) -> void:
 			elif not selected_squad_ids.is_empty():
 				selected_squad_ids.clear()
 				_hud_dirty = true
+			else:
+				_open_settings_modal()
 
 
 func _issue_hold_to_selected() -> void:
@@ -1517,6 +1557,7 @@ func _toggle_mute() -> void:
 	if audio_view == null:
 		return
 	var m: bool = audio_view.toggle_mute()
+	GameSettings.set_sfx_muted(m, get_tree())
 	hud.set_muted(m)
 
 

@@ -494,7 +494,9 @@ func _build_ui() -> void:
 		var btn_p: Button = UITheme.make_button("%d" % preset, Vector2(46.0, 22.0), 11)
 		btn_p.tooltip_text = "设置 3D 战场最大同屏士兵数上限为 %d 人（超出部分按波次实时增援）" % preset
 		btn_p.pressed.connect(func() -> void:
-			GameSession.set_battle_size_limit(preset)
+			GameSettings.set_battle_size_limit(preset, get_tree())
+			if _campaign != null:
+				_campaign.set_battle_size_limit(GameSettings.battle_size_limit)
 			_refresh()
 		)
 		bsize_hb.add_child(btn_p)
