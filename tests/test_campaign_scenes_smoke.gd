@@ -180,10 +180,10 @@ func _test_scene_load_and_lifecycle() -> void:
 
 		var groups: Array[Dictionary] = cv.campaign.get_initial_battle_groups_for_player()
 		var setup_locked_check: BattleSetup = cv.campaign.prepare_encounter_battle(b0.id, groups)
-		_check("Lv.1 commander locks campaign battle AI takeover (<25 tactics)", setup_locked_check != null and setup_locked_check.scene_params.team0_ai_takeover_tier == 0, "expected tier 0")
+		_check("Lv.1 commander locks campaign battle AI takeover (<20 tactics)", setup_locked_check != null and setup_locked_check.scene_params.team0_ai_takeover_tier == 0, "expected tier 0")
 		var ph_smoke: CampaignHero = cv.campaign.player.get_player_hero()
 		if ph_smoke != null:
-			ph_smoke.skills["tactics"] = 25
+			ph_smoke.skills["tactics"] = 20
 		setup_for_battle = cv.campaign.prepare_encounter_battle(b0.id, groups)
 		GameSession.enter_campaign_battle(cv.campaign, setup_for_battle, b0.name_zh, "烟测战斗", Vector2.ZERO, 50.0, 0.35, 9.5)
 		cv.queue_free()

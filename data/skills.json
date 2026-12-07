@@ -9,12 +9,12 @@
     "max_skill_level": 100,
     "focus_points_per_level": 1,
     "attribute_point_every_n_levels": 3,
-    "level_xp_base": 120,
-    "level_xp_per_level": 65,
+    "level_xp_base": 150,
+    "level_xp_per_level": 55,
     "skill_xp_base": 24.0,
     "skill_xp_per_level": 4.5,
-    "hero_xp_per_skill_level": 35,
-    "learning_limit_base": 5.0,
+    "hero_xp_per_skill_level": 48,
+    "learning_limit_base": 8.0,
     "learning_limit_per_attr": 8.0,
     "learning_limit_per_focus": 12.0,
     "learning_hard_cap_over_soft": 15.0,
@@ -24,10 +24,10 @@
     "perk_tiers": [25, 50, 75],
     "ai_takeover_skill_id": "tactics",
     "ai_takeover_tactics_thresholds": {
-      "2": 25,
-      "3": 50,
-      "4": 75,
-      "5": 90
+      "2": 20,
+      "3": 40,
+      "4": 65,
+      "5": 82
     }
   },
   "party_roles": [
@@ -338,7 +338,7 @@
       "scope": "party_role",
       "party_role": "engineer",
       "desc_zh": "提升攻城云梯攀爬与攻城器械速度，提高野外扎营与城镇休养效率并降低旅店住宿费。",
-      "train_hint_zh": "在野外扎营休整、城镇旅店休养伤员或参与攻城战时提升经验。",
+      "train_hint_zh": "在围城打造器械、破城强攻、封地兴建工程、野外扎营或城镇休养伤员时提升经验。",
       "perks": {
         "25": [
           {
@@ -373,7 +373,7 @@
           {
             "id": "eng_75_b",
             "name_zh": "攻城大师",
-            "desc_zh": "攻城云梯攀爬速度再 +30%（已预留适配后续大世界围城）。"
+            "desc_zh": "攻城云梯攀爬与大世界围城器械准备速度再 +30%。"
           }
         ]
       }
@@ -430,7 +430,7 @@
       "name_zh": "战术",
       "attribute": "cunning",
       "scope": "party_leader",
-      "desc_zh": "提升坐镇自动结算胜率与减损、降低撤退/战败时的被俘与逃散率；本场主帅战术达 25/50/75/90 级解锁战场 AI 接管（普通/困难/极难/传奇），高阶解锁额外战前战术编组位。",
+      "desc_zh": "提升坐镇自动结算胜率与减损、降低撤退/战败时的被俘与逃散率；本场主帅战术达 20/40/65/82 级解锁战场 AI 接管（普通/困难/极难/传奇），高阶解锁额外战前战术编组位。",
       "train_hint_zh": "赢得战斗、坐镇指挥结算、以少胜多或有序撤退提升经验。",
       "perks": {
         "25": [

@@ -110,7 +110,7 @@ static func get_attribute_for_skill(skill_id: String) -> String:
 
 static func get_soft_cap(attr_val: int, focus_val: int, skill_rules: Dictionary = {}) -> float:
 	var max_sk: float = float(skill_rules.get("max_skill_level", 100))
-	var base_l: float = float(skill_rules.get("learning_limit_base", 5.0))
+	var base_l: float = float(skill_rules.get("learning_limit_base", 8.0))
 	var per_a: float = float(skill_rules.get("learning_limit_per_attr", 8.0))
 	var per_f: float = float(skill_rules.get("learning_limit_per_focus", 12.0))
 	return clampf(base_l + float(maxi(1, attr_val)) * per_a + float(maxi(0, focus_val)) * per_f, 0.0, max_sk)
@@ -593,7 +593,7 @@ static func compute_party_modifiers(party: Variant, skill_data: Dictionary = {})
 
 
 static func get_ai_takeover_unlock_info(tactics_level: int, skill_rules: Dictionary = {}) -> Dictionary:
-	## Data-driven commander Tactics -> Battle AI takeover tier mapping (25->T2, 50->T3, 75->T4, 90->T5).
+	## Data-driven commander Tactics -> Battle AI takeover tier mapping (20->T2, 40->T3, 65->T4, 82->T5).
 	var raw_tbl: Variant = skill_rules.get("ai_takeover_tactics_thresholds", {})
 	var pairs: Array[Dictionary] = []
 	if raw_tbl is Dictionary and not (raw_tbl as Dictionary).is_empty():
@@ -604,10 +604,10 @@ static func get_ai_takeover_unlock_info(tactics_level: int, skill_rules: Diction
 			pairs.append({"tier": tier_v, "req": req_v})
 	else:
 		pairs = [
-			{"tier": 2, "req": 25},
-			{"tier": 3, "req": 50},
-			{"tier": 4, "req": 75},
-			{"tier": 5, "req": 90},
+			{"tier": 2, "req": 20},
+			{"tier": 3, "req": 40},
+			{"tier": 4, "req": 65},
+			{"tier": 5, "req": 82},
 		]
 	pairs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var ra: int = int(a["req"])
@@ -618,7 +618,7 @@ static func get_ai_takeover_unlock_info(tactics_level: int, skill_rules: Diction
 	)
 
 	var lv: int = maxi(0, tactics_level)
-	var min_unlock_lv: int = int(pairs[0]["req"]) if not pairs.is_empty() else 25
+	var min_unlock_lv: int = int(pairs[0]["req"]) if not pairs.is_empty() else 20
 	var unlocked_tier: int = 0
 	var next_tier: int = 0
 	var next_req_lv: int = 0

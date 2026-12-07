@@ -1036,7 +1036,7 @@ func _step_player_movement(dh: float) -> void:
 			var chunks: float = floor(_scout_travel_accum / 14.0)
 			_scout_travel_accum -= chunks * 14.0
 			var scout_h: CampaignHero = player.get_role_holder("scout")
-			_grant_skill_xp_with_log(scout_h, "scouting", chunks * 4.2)
+			_grant_skill_xp_with_log(scout_h, "scouting", chunks * 7.0)
 			var ph: CampaignHero = player.get_player_hero()
 			if ph != null and ph.alive and ph.mounted:
 				_grant_skill_xp_with_log(ph, "riding_combat", chunks * 1.4)
@@ -1113,8 +1113,8 @@ func _step_town_rest(dh: float) -> void:
 
 	# Learn-by-doing Medicine & Engineering XP
 	if healed > 0 or any_hero_healed:
-		_grant_skill_xp_with_log(player.get_role_holder("surgeon"), "medicine", 4.5 + float(healed) * 1.5)
-	_grant_skill_xp_with_log(player.get_role_holder("engineer"), "engineering", 4.0)
+		_grant_skill_xp_with_log(player.get_role_holder("surgeon"), "medicine", 5.5 + float(healed) * 1.8)
+	_grant_skill_xp_with_log(player.get_role_holder("engineer"), "engineering", 4.5)
 
 	var morale_cap: float = get_player_morale_cap(mods)
 	var rest_m_gain: float = 5.5 + float(mods.get("rest_morale_bonus", 0.0))
@@ -1276,13 +1276,13 @@ func _process_daily_tick(day_idx: int) -> void:
 			var base_h: float = (3.0 + float(player.get_wounded_troops()) * 0.34) if waiting_in_camp else (1.2 + float(player.get_wounded_troops()) * 0.20)
 			var healed: int = player.heal_wounded(maxi(1, int(round(base_h * t_mult))))
 			if healed > 0:
-				_grant_skill_xp_with_log(player.get_role_holder("surgeon"), "medicine", 2.5 + float(healed) * 1.4)
+				_grant_skill_xp_with_log(player.get_role_holder("surgeon"), "medicine", 3.5 + float(healed) * 1.8)
 				_log_event("行军途中 %d 名伤员恢复战力。" % healed, "good")
 		elif any_wounded_h:
-			_grant_skill_xp_with_log(player.get_role_holder("surgeon"), "medicine", 3.0)
+			_grant_skill_xp_with_log(player.get_role_holder("surgeon"), "medicine", 4.0)
 
 	if waiting_in_camp:
-		_grant_skill_xp_with_log(player.get_role_holder("engineer"), "engineering", 3.2)
+		_grant_skill_xp_with_log(player.get_role_holder("engineer"), "engineering", 4.5)
 
 	# 4. Settlement daily restock (drifts market stocks back toward regional equilibrium) & tavern companion healing
 	for s in settlements:

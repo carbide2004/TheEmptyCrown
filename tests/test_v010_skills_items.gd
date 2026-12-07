@@ -755,19 +755,19 @@ func _test_13_commander_tactics_ai_takeover_unlocks() -> void:
 	cw.start_new_campaign("aurelia", "战术接管测试团", 10013)
 	var ok: bool = true
 
-	# 1. Data-driven threshold curve from data/skills.json: <25 locked, 25->T2, 50->T3, 75->T4, 90->T5
+	# 1. Data-driven threshold curve from data/skills.json: <20 locked, 20->T2, 40->T3, 65->T4, 82->T5
 	var i0: Dictionary = SkillSystem.get_ai_takeover_unlock_info(0, cw.skill_rules)
-	var i24: Dictionary = SkillSystem.get_ai_takeover_unlock_info(24, cw.skill_rules)
-	var i25: Dictionary = SkillSystem.get_ai_takeover_unlock_info(25, cw.skill_rules)
-	var i49: Dictionary = SkillSystem.get_ai_takeover_unlock_info(49, cw.skill_rules)
-	var i50: Dictionary = SkillSystem.get_ai_takeover_unlock_info(50, cw.skill_rules)
-	var i75: Dictionary = SkillSystem.get_ai_takeover_unlock_info(75, cw.skill_rules)
-	var i90: Dictionary = SkillSystem.get_ai_takeover_unlock_info(90, cw.skill_rules)
-	ok = _assert_true(int(i0["tier"]) == 0 and int(i24["tier"]) == 0 and int(i24["next_req_level"]) == 25, "tactics < 25 must be locked") and ok
-	ok = _assert_true(int(i25["tier"]) == 2 and int(i49["tier"]) == 2 and int(i25["next_req_level"]) == 50, "tactics 25..49 must unlock T2") and ok
-	ok = _assert_true(int(i50["tier"]) == 3 and int(i50["next_req_level"]) == 75, "tactics 50..74 must unlock T3") and ok
-	ok = _assert_true(int(i75["tier"]) == 4 and int(i75["next_req_level"]) == 90, "tactics 75..89 must unlock T4") and ok
-	ok = _assert_true(int(i90["tier"]) == 5 and int(i90["next_tier"]) == 0, "tactics 90+ must unlock T5 max") and ok
+	var i19: Dictionary = SkillSystem.get_ai_takeover_unlock_info(19, cw.skill_rules)
+	var i20: Dictionary = SkillSystem.get_ai_takeover_unlock_info(20, cw.skill_rules)
+	var i39: Dictionary = SkillSystem.get_ai_takeover_unlock_info(39, cw.skill_rules)
+	var i40: Dictionary = SkillSystem.get_ai_takeover_unlock_info(40, cw.skill_rules)
+	var i65: Dictionary = SkillSystem.get_ai_takeover_unlock_info(65, cw.skill_rules)
+	var i82: Dictionary = SkillSystem.get_ai_takeover_unlock_info(82, cw.skill_rules)
+	ok = _assert_true(int(i0["tier"]) == 0 and int(i19["tier"]) == 0 and int(i19["next_req_level"]) == 20, "tactics < 20 must be locked") and ok
+	ok = _assert_true(int(i20["tier"]) == 2 and int(i39["tier"]) == 2 and int(i20["next_req_level"]) == 40, "tactics 20..39 must unlock T2") and ok
+	ok = _assert_true(int(i40["tier"]) == 3 and int(i40["next_req_level"]) == 65, "tactics 40..64 must unlock T3") and ok
+	ok = _assert_true(int(i65["tier"]) == 4 and int(i65["next_req_level"]) == 82, "tactics 65..81 must unlock T4") and ok
+	ok = _assert_true(int(i82["tier"]) == 5 and int(i82["next_tier"]) == 0, "tactics 82+ must unlock T5 max") and ok
 
 	# 2. Campaign encounter uses appointed battle commander's tactics level
 	var ph: CampaignHero = cw.player.get_player_hero()
@@ -800,4 +800,4 @@ func _test_13_commander_tactics_ai_takeover_unlocks() -> void:
 	var setup_tut: BattleSetup = cw_tut.prepare_encounter_battle(tb.id, t_groups)
 	ok = _assert_true(setup_tut != null and setup_tut.scene_params.team0_ai_takeover_tier == 2, "Tutorial campaign should grant temporary T2 AI takeover") and ok
 
-	_record("Test 13 (Commander Tactics -> Battle AI Takeover Unlocks)", ok, "0/24->lock, 25->T2, 50->T3, 75->T4, 90->T5, comp=T3, tut=T2")
+	_record("Test 13 (Commander Tactics -> Battle AI Takeover Unlocks)", ok, "0/19->lock, 20->T2, 40->T3, 65->T4, 82->T5, comp=T3, tut=T2")

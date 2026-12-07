@@ -3,8 +3,8 @@
   "hero_rules": {
     "max_deployed_heroes": 3,
     "max_level": 30,
-    "xp_base": 120,
-    "xp_per_level": 65,
+    "xp_base": 150,
+    "xp_per_level": 55,
     "focus_points_per_level": 1,
     "attribute_point_every_n_levels": 3,
     "base_wounded_days": 5.0,

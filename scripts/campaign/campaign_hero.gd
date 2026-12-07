@@ -291,8 +291,8 @@ func get_xp_for_next_level(hero_rules: Dictionary) -> int:
 	var max_lv: int = int(hero_rules.get("max_level", 30))
 	if level >= max_lv:
 		return 0
-	var base_xp: int = int(hero_rules.get("xp_base", 120))
-	var per_lv: int = int(hero_rules.get("xp_per_level", 65))
+	var base_xp: int = int(hero_rules.get("xp_base", 150))
+	var per_lv: int = int(hero_rules.get("xp_per_level", 55))
 	return base_xp + maxi(0, level - 1) * per_lv
 
 
@@ -362,7 +362,7 @@ func add_skill_xp(
 
 	var hero_lvs: int = 0
 	if sk_gained > 0:
-		var xp_per_sk: int = int(srules.get("hero_xp_per_skill_level", 35))
+		var xp_per_sk: int = int(srules.get("hero_xp_per_skill_level", 48))
 		hero_lvs = add_xp(sk_gained * xp_per_sk, hero_rules)
 
 	return {

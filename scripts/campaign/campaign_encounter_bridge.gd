@@ -1583,6 +1583,14 @@ func _apply_enemy_battle_results(
 	}
 
 
+static func _diminishing_battle_xp(count: float, base_per_unit: float, soft_knee: float) -> float:
+	if count <= 0.0 or base_per_unit <= 0.0:
+		return 0.0
+	if count <= soft_knee:
+		return count * base_per_unit
+	return (soft_knee + sqrt((count - soft_knee) * soft_knee) * 0.75) * base_per_unit
+
+
 func _award_battle_command_skill_xp(
 	world: CampaignWorld,
 	ctx: Dictionary,
@@ -1612,40 +1620,41 @@ func _award_battle_command_skill_xp(
 			inf_kills += kills_u
 
 	if inf_kills > 0:
-		var inf_xp: float = float(inf_kills) * 2.6
+		var inf_xp: float = _diminishing_battle_xp(float(inf_kills), 2.6, 25.0)
 		world._grant_skill_xp_with_log(leader, "infantry_tactics", inf_xp)
 		var inf_cap: CampaignHero = SkillSystem._best_hero_for_skill(living, "infantry_tactics", leader)
 		if inf_cap != null and inf_cap != leader:
 			world._grant_skill_xp_with_log(inf_cap, "infantry_tactics", inf_xp)
 	if cav_kills > 0:
-		var cav_xp: float = float(cav_kills) * 2.6
+		var cav_xp: float = _diminishing_battle_xp(float(cav_kills), 2.6, 25.0)
 		world._grant_skill_xp_with_log(leader, "riding_combat", cav_xp)
 		var rid_cap: CampaignHero = SkillSystem._best_hero_for_skill(living, "riding_combat", leader)
 		if rid_cap != null and rid_cap != leader:
 			world._grant_skill_xp_with_log(rid_cap, "riding_combat", cav_xp)
 	if rng_kills > 0:
-		var rng_xp: float = float(rng_kills) * 2.6
+		var rng_xp: float = _diminishing_battle_xp(float(rng_kills), 2.6, 25.0)
 		world._grant_skill_xp_with_log(leader, "ranged_command", rng_xp)
 		var rng_cap: CampaignHero = SkillSystem._best_hero_for_skill(living, "ranged_command", leader)
 		if rng_cap != null and rng_cap != leader:
 			world._grant_skill_xp_with_log(rng_cap, "ranged_command", rng_xp)
 
 	var total_e_cas: int = int(squads.get("enemy_casualties", 0))
+	var eff_e_cas: float = _diminishing_battle_xp(float(total_e_cas), 1.0, 35.0)
 	var b_str: float = float(ctx.get("bandit_strength", 100.0))
 	var ally_str_xp: float = maxf(0.0, float(ctx.get("ally_strength", 0.0))) if String(ctx.get("mode", "encounter")) == "join_battle" else 0.0
 	var p_str: float = maxf(40.0, float(ctx.get("player_strength", 100.0)) + ally_str_xp)
 	var outnumbered_mult: float = clampf(b_str / p_str, 0.75, 2.2)
 	if player_won:
-		world._grant_party_skill_xp("tactics", (10.0 + float(total_e_cas) * 0.9) * outnumbered_mult)
-		world._grant_party_skill_xp("leadership", 8.0 + float(total_e_cas) * 0.6)
+		world._grant_party_skill_xp("tactics", (10.0 + eff_e_cas * 0.9) * outnumbered_mult)
+		world._grant_party_skill_xp("leadership", 8.0 + eff_e_cas * 0.6)
 	elif player_retreated and total_e_cas > 0:
-		world._grant_party_skill_xp("tactics", 3.5 + float(total_e_cas) * 0.4)
+		world._grant_party_skill_xp("tactics", 3.5 + eff_e_cas * 0.4)
 	elif total_e_cas > 0:
-		world._grant_party_skill_xp("tactics", 5.0 + float(total_e_cas) * 0.5)
+		world._grant_party_skill_xp("tactics", 5.0 + eff_e_cas * 0.5)
 
 	var saved_wounded: int = int(losses.get("wounded", 0))
 	if saved_wounded > 0:
-		world._grant_skill_xp_with_log(world.player.get_role_holder("surgeon"), "medicine", float(saved_wounded) * 3.8)
+		world._grant_skill_xp_with_log(world.player.get_role_holder("surgeon"), "medicine", _diminishing_battle_xp(float(saved_wounded), 4.6, 20.0))
 
 
 func resolve_auto_battle(

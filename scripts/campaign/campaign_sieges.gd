@@ -330,6 +330,10 @@ func daily_tick(world: CampaignWorld) -> void:
 						cur_st["wounded"] = clampi(int(cur_st.get("wounded", 0)) + wound_n, 0, int(cur_st.get("count", 0)))
 			else:
 				CampaignParty.remove_from_troop_stacks(fort.garrison_troops, uid, delta)
+		if world.player != null and (siege["attacker_party_ids"] as Array).has(world.player.id):
+			world._grant_skill_xp_with_log(world.player.get_role_holder("engineer"), "engineering", 14.0)
+			world._grant_party_skill_xp("tactics", 4.0)
+			world._grant_party_skill_xp("leadership", 4.0)
 
 
 func finish_relief(world: CampaignWorld, party_id: String, player_won: bool) -> void:
@@ -544,11 +548,19 @@ func finish_assault(world: CampaignWorld, siege_id: String, squads: Dictionary, 
 	for lord in participants.values():
 		if lord.get_ready_troops() <= 0:
 			world._defeat_lord(lord, knocked_out.has(lord.id))
+	var player_in_assault: bool = world.player != null and (siege["attacker_party_ids"] as Array).has(world.player.id)
 	if attacker_won:
+		if player_in_assault:
+			var eng_xp: float = 48.0 if fort.kind == "town" else 36.0
+			world._grant_skill_xp_with_log(world.player.get_role_holder("engineer"), "engineering", eng_xp)
 		_capture_fort(world, siege, fort)
 	elif not _is_player_leader(world, siege):
+		if player_in_assault:
+			world._grant_skill_xp_with_log(world.player.get_role_holder("engineer"), "engineering", 14.0)
 		_end_siege(world, siege, "%s守军击退进攻，围城军退去。" % fort.name_zh)
 	else:
+		if player_in_assault:
+			world._grant_skill_xp_with_log(world.player.get_role_holder("engineer"), "engineering", 14.0)
 		siege["state"] = "camp"
 		siege["prep_progress"] = float(siege["prep_progress"]) * float(_rules(world)["failed_assault_prep_ratio"])
 		if not validate_player_camp(world).is_empty():

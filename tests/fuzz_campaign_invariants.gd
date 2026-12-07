@@ -50,6 +50,7 @@ func _run_seed(seed: int, faction: String, n_actions: int) -> void:
 	for i in range(n_actions):
 		var tag: String = "seed %d act %d" % [seed, i]
 		var act: String = _do_random_action(cw)
+		_spend_hero_progression(cw)
 		_check(cw, "%s [%s]" % [tag, act])
 		if i % 50 == 49:
 			_check_roundtrip(cw, tag)
@@ -268,6 +269,46 @@ func _settlement_actions(cw: CampaignWorld, s: CampaignSettlement) -> String:
 	return "settlement_" + s.kind
 
 
+func _spend_hero_progression(cw: CampaignWorld) -> void:
+	## Randomly spends unspent hero attribute/focus points, picks unlocked perks, and rotates roles.
+	var living: Array[CampaignHero] = cw.player.get_living_heroes()
+	var skills_tbl: Dictionary = cw.skill_data.get("skills", {}) as Dictionary
+	for h in living:
+		while h.attribute_points > 0:
+			var aid: String = SkillSystem.ATTRIBUTE_IDS[_rng.randi_range(0, SkillSystem.ATTRIBUTE_IDS.size() - 1)]
+			if h.get_attribute(aid) >= int(cw.skill_rules.get("max_attribute", 10)):
+				break
+			if bool(cw.spend_hero_attribute_point(h.id, aid).get("ok", false)):
+				_bump("spend_attr")
+			else:
+				break
+		while h.focus_points > 0:
+			var sid: String = SkillSystem.SKILL_IDS[_rng.randi_range(0, SkillSystem.SKILL_IDS.size() - 1)]
+			if h.get_focus(sid) >= int(cw.skill_rules.get("max_focus", 5)):
+				break
+			if bool(cw.spend_hero_focus_point(h.id, sid).get("ok", false)):
+				_bump("spend_focus")
+			else:
+				break
+		for sid in SkillSystem.SKILL_IDS:
+			var lv: int = h.get_skill(sid)
+			var perks_tbl: Dictionary = (skills_tbl.get(sid, {}) as Dictionary).get("perks", {}) as Dictionary
+			for tier in SkillSystem.PERK_TIERS:
+				if lv >= tier and h.get_selected_perk(sid, tier).is_empty():
+					var opts: Array = perks_tbl.get(str(tier), []) as Array
+					if not opts.is_empty():
+						var pick: Dictionary = opts[_rng.randi_range(0, opts.size() - 1)] as Dictionary
+						var pid: String = String(pick.get("id", ""))
+						if not pid.is_empty() and bool(cw.select_hero_perk(h.id, sid, tier, pid).get("ok", false)):
+							_bump("select_perk")
+	if living.size() > 1 and _rng.randf() < 0.08:
+		var roles: Array = SkillSystem.PARTY_ROLE_TO_SKILL.keys()
+		var rid: String = String(roles[_rng.randi_range(0, roles.size() - 1)])
+		var chosen: CampaignHero = living[_rng.randi_range(0, living.size() - 1)]
+		if bool(cw.assign_party_role(rid, chosen.id).get("ok", false)):
+			_bump("assign_role")
+
+
 func _check(cw: CampaignWorld, tag: String) -> void:
 	var p: CampaignParty = cw.player
 	if p.gold < 0:
@@ -299,8 +340,23 @@ func _check(cw: CampaignWorld, tag: String) -> void:
 		if int(p.inventory[k]) <= 0:
 			_fails.append("%s inventory %s=%s" % [tag, str(k), str(p.inventory[k])])
 	var hero_ids: Dictionary = {}
+	var max_hero_lv: int = int(cw.hero_rules.get("max_level", 30))
 	for h in p.heroes:
 		hero_ids[h.id] = true
+		if h.level < 1 or h.level > max_hero_lv or h.xp < 0 or h.attribute_points < 0 or h.focus_points < 0:
+			_fails.append("%s hero %s invalid progression lv=%d xp=%d attr_pts=%d foc_pts=%d" % [tag, h.id, h.level, h.xp, h.attribute_points, h.focus_points])
+		for aid in SkillSystem.ATTRIBUTE_IDS:
+			var av: int = h.get_attribute(aid)
+			if av < 1 or av > 10:
+				_fails.append("%s hero %s attr %s=%d out of range" % [tag, h.id, aid, av])
+		for sid in SkillSystem.SKILL_IDS:
+			var sv: int = h.get_skill(sid)
+			var fv: int = h.get_focus(sid)
+			if sv < 0 or sv > 100 or fv < 0 or fv > 5 or h.get_skill_xp(sid) < 0.0:
+				_fails.append("%s hero %s skill %s invalid (lv=%d foc=%d xp=%.2f)" % [tag, h.id, sid, sv, fv, h.get_skill_xp(sid)])
+			for tier in SkillSystem.PERK_TIERS:
+				if not h.get_selected_perk(sid, tier).is_empty() and sv < tier:
+					_fails.append("%s hero %s selected locked perk %s@%d (lv=%d)" % [tag, h.id, sid, tier, sv])
 	if p.heroes.is_empty() or not p.heroes[0].is_player:
 		_fails.append("%s player hero missing / not first" % tag)
 	for role in p.party_roles.keys():

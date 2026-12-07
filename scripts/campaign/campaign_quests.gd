@@ -315,6 +315,23 @@ func _finish(world: CampaignWorld, q: Dictionary, result: String, day: int) -> D
 		world._log_event("委托完成「%s」：+%d 第纳尔、声望 +%d%s。" % [
 			title, gold, ren, ("、关系 +%d" % rel) if rel > 0 else ""
 		], "gold")
+		var qtype: String = String(q.get("type", ""))
+		world._grant_party_skill_xp("leadership", 10.0 + float(ren) * 0.45)
+		if qtype == "deliver_goods":
+			world._grant_party_skill_xp("trade", 8.0)
+			world._grant_skill_xp_with_log(world.player.get_role_holder("quartermaster"), "steward", 6.0)
+		elif qtype == "village_supplies":
+			world._grant_skill_xp_with_log(world.player.get_role_holder("quartermaster"), "steward", 8.0)
+		else:
+			world._grant_party_skill_xp("tactics", 8.0)
+		var ph: CampaignHero = world.player.get_player_hero()
+		if ph != null and ph.alive:
+			var q_lv_up: int = ph.add_xp(45, world.hero_rules)
+			if q_lv_up > 0:
+				world._log_event("%s 升至 Lv.%d！获得专注点%s（按 C 分配）！" % [
+					ph.name_zh, ph.level,
+					"与属性点" if ph.attribute_points > 0 else "",
+				], "gold")
 		out["gold"] = gold
 		out["renown"] = ren
 	elif result == "failed":

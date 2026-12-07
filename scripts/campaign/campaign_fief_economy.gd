@@ -65,6 +65,7 @@ func queue_building(world: CampaignWorld, fief: CampaignSettlement, id: String) 
 
 func daily_tick(world: CampaignWorld) -> void:
 	var cap: float = float(world.rules["fief_economy"]["prosperity_cap"])
+	var active_player_projects: int = 0
 	for fief in world.settlements:
 		if (fief.completed_buildings.is_empty() and fief.building_queue.is_empty()) or _work_paused(world, fief):
 			continue
@@ -79,12 +80,18 @@ func daily_tick(world: CampaignWorld) -> void:
 		if not buildings.has(id):
 			fief.building_queue.pop_front()
 			continue
+		if world.player != null and fief.owner_lord_id == world.player.id:
+			active_player_projects += 1
 		head["days_left"] = int(head["days_left"]) - 1
 		if int(head["days_left"]) <= 0:
 			fief.building_queue.pop_front()
 			fief.completed_buildings.append(id)
-			if fief.owner_lord_id == world.player.id:
+			if world.player != null and fief.owner_lord_id == world.player.id:
 				world._log_event("%s的%s已完工。" % [fief.name_zh, buildings[id]["name_zh"]], "good")
+				world._grant_skill_xp_with_log(world.player.get_role_holder("engineer"), "engineering", 24.0)
+				world._grant_skill_xp_with_log(world.player.get_role_holder("quartermaster"), "steward", 18.0)
+	if active_player_projects > 0 and world.player != null:
+		world._grant_skill_xp_with_log(world.player.get_role_holder("engineer"), "engineering", minf(10.5, float(active_player_projects) * 3.5))
 
 
 func _work_paused(world: CampaignWorld, fief: CampaignSettlement) -> bool:
@@ -162,6 +169,8 @@ func weekly_tick(world: CampaignWorld) -> void:
 			town.market_stock[input] = town.get_market_stock(input) - units
 			town.market_stock[output] = town.get_market_stock(output) + units
 			world.player.gold += profit
+			if profit > 0:
+				world._grant_party_skill_xp("trade", clampf(float(profit) * 0.06, 2.5, 16.0))
 			world._log_event("%s的%s售出 %d 份成品，净赚 %d 第纳尔。" % [town.name_zh, spec["name_zh"], units, profit], "gold")
 
 
@@ -256,6 +265,7 @@ func settle_caravan_sale(world: CampaignWorld, caravan: CampaignParty, town: Cam
 	if payout > 0:
 		caravan.gold -= payout
 		world.player.gold += payout
+		world._grant_party_skill_xp("trade", clampf(float(payout) * 0.05, 2.0, 14.0))
 		world._log_event("%s在%s结算，交来 %d 第纳尔。" % [caravan.name_zh, town.name_zh, payout], "gold")
 
 
