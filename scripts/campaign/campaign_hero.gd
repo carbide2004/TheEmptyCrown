@@ -469,8 +469,16 @@ func undo_perk(skill_id: String, tier: int, expected_perk_id: String) -> bool:
 # Romance Health & Personal Combat Stats
 # =========================================================================
 
+func is_gravely_wounded() -> bool:
+	return (not resilient) or wounded_days > 0.01
+
+
+func is_combat_ready() -> bool:
+	return alive and resilient and wounded_days <= 0.01
+
+
 func is_wounded() -> bool:
-	return (not resilient) or wounded_days > 0.01 or hp_ratio < 0.85
+	return is_gravely_wounded() or hp_ratio < 0.85
 
 
 func get_status_label_zh() -> String:

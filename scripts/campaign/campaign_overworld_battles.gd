@@ -497,6 +497,10 @@ func get_join_side_info(world: CampaignWorld, ob: OverworldBattle) -> Dictionary
 	if ob == null:
 		info["can_join"] = false
 		return info
+	if world.player == null or not world.player.has_combat_capable_forces():
+		info["can_join"] = false
+		info["reason"] = "战团已无可战之兵且英雄均在重伤休养，无法介入会战，请先前往城镇休整"
+		return info
 	info["label_a"] = _side_label(world, ob.side_a_ids)
 	info["label_b"] = _side_label(world, ob.side_b_ids)
 	var att_a: Dictionary = _side_attitude(world, ob.side_a_ids)

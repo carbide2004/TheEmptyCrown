@@ -695,6 +695,8 @@ func get_intercept_check(party_id: String) -> Dictionary:
 		return {"ok": false, "reason": "目标已不在地图上"}
 	if p.is_player_caravan():
 		return {"ok": false, "reason": "不能攻击自己的商队"}
+	if player == null or not player.has_combat_capable_forces():
+		return {"ok": false, "reason": "战团已无可战之兵且英雄均在重伤休养，无法主动出击，请先前往城镇休整"}
 	if p.kind == "bandit" or p.kind == "militia":
 		return {"ok": true, "hostile": true}
 	if is_tutorial_campaign:
@@ -800,7 +802,7 @@ func _follow_nearby_party(tgt: CampaignParty) -> void:
 
 
 func order_join_overworld_battle(battle_id: String) -> void:
-	if player == null:
+	if player == null or not player.has_combat_capable_forces():
 		return
 	var ob: OverworldBattle = get_overworld_battle(battle_id)
 	if ob == null:

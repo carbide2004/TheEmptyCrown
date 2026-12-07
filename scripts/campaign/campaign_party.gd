@@ -167,6 +167,18 @@ func get_living_heroes() -> Array[CampaignHero]:
 	return out
 
 
+func get_ready_heroes() -> Array[CampaignHero]:
+	var out: Array[CampaignHero] = []
+	for h in heroes:
+		if h.is_combat_ready():
+			out.append(h)
+	return out
+
+
+func has_combat_capable_forces() -> bool:
+	return get_ready_troops() > 0 or not get_ready_heroes().is_empty()
+
+
 func get_player_hero() -> CampaignHero:
 	for h in heroes:
 		if h.is_player:
@@ -1507,14 +1519,10 @@ func validate_battle_groups(
 
 func build_default_deployed_heroes(max_heroes: int = 3) -> Dictionary:
 	var chosen: Array[String] = []
-	var living: Array[CampaignHero] = get_living_heroes()
-	for h in living:
+	for h in get_ready_heroes():
 		if chosen.size() >= max_heroes:
 			break
-		if h.resilient:
-			chosen.append(h.id)
-	if chosen.is_empty() and get_ready_troops() <= 0 and not living.is_empty():
-		chosen.append(living[0].id)
+		chosen.append(h.id)
 	var cmd_id: String = ""
 	if not chosen.is_empty():
 		var ph: CampaignHero = get_player_hero()
@@ -1531,8 +1539,10 @@ func build_default_deployed_heroes(max_heroes: int = 3) -> Dictionary:
 func validate_deployed_heroes(
 	raw_hero_ids: Array[String],
 	raw_commander_id: String,
-	max_heroes: int = 3
+	max_heroes: int = 3,
+	allow_gravely_wounded: bool = true
 ) -> Dictionary:
+	var can_take_wounded: bool = allow_gravely_wounded and get_ready_troops() > 0
 	var valid_ids: Array[String] = []
 	for hid in raw_hero_ids:
 		if valid_ids.size() >= max_heroes:
@@ -1540,7 +1550,7 @@ func validate_deployed_heroes(
 		if valid_ids.has(hid):
 			continue
 		var h: CampaignHero = get_hero(hid)
-		if h != null and h.alive:
+		if h != null and h.alive and (h.is_combat_ready() or can_take_wounded):
 			valid_ids.append(hid)
 	var cmd_id: String = raw_commander_id if valid_ids.has(raw_commander_id) else ""
 	if cmd_id.is_empty() and not valid_ids.is_empty():

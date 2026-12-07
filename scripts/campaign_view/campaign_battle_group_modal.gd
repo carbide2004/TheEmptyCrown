@@ -838,11 +838,18 @@ func _refresh() -> void:
 
 	var total_ready: int = p.get_ready_troops()
 	var reserve_n: int = maxi(0, total_ready - deployed_total)
-	var reserve_txt: String = (" · ⚠留守 %d人" % reserve_n) if reserve_n > 0 else " · 全员上阵"
-	_lbl_deploy_summary.text = "出战：英雄 %d 名 · %d 队 %d 人%s" % [
-		_deployed_hero_ids.size(), _groups.size(), deployed_total, reserve_txt
-	]
-	_lbl_deploy_summary.add_theme_color_override("font_color", Color(0.98, 0.74, 0.34) if reserve_n > 0 else UITheme.GOLD)
+	if deployed_total == 0 and _deployed_hero_ids.is_empty():
+		if not p.has_combat_capable_forces():
+			_lbl_deploy_summary.text = "⚠ 已无可战士兵且英雄均在重伤休养，无法开战 — 请先突围回城休整"
+		else:
+			_lbl_deploy_summary.text = "出战：英雄 0 名 · 0 队 0 人（请配置可战单位或撤退）"
+		_lbl_deploy_summary.add_theme_color_override("font_color", UITheme.ACCENT_BAD)
+	else:
+		var reserve_txt: String = (" · ⚠留守 %d人" % reserve_n) if reserve_n > 0 else " · 全员上阵"
+		_lbl_deploy_summary.text = "出战：英雄 %d 名 · %d 队 %d 人%s" % [
+			_deployed_hero_ids.size(), _groups.size(), deployed_total, reserve_txt
+		]
+		_lbl_deploy_summary.add_theme_color_override("font_color", Color(0.98, 0.74, 0.34) if reserve_n > 0 else UITheme.GOLD)
 
 	var cur_bsize: int = GameSession.get_battle_size_limit()
 	for preset_k: Variant in _battle_size_buttons:
@@ -880,7 +887,8 @@ func _refresh() -> void:
 		_add_pool_row(uid, ready, free_n, int(st.get("wounded", 0)))
 
 	if not has_any_ready:
-		_pool_vbox.add_child(UITheme.make_label("⚠ 战团目前没有健康可战的士兵！请尝试撤退并前往城镇休养。", 12, Color(0.98, 0.48, 0.36)))
+		var no_troops_msg: String = "⚠ 战团已无可战士兵且英雄均在重伤休养，无法开战！请点击「丢弃辎重突围」后前往城镇休养。" if p.get_ready_heroes().is_empty() else "⚠ 战团目前没有健康可战的士兵！可先突围前往城镇休养，或由健康英雄孤身迎战。"
+		_pool_vbox.add_child(UITheme.make_label(no_troops_msg, 12, Color(0.98, 0.48, 0.36)))
 
 	# Populate Right Configured Squads
 	if _groups.is_empty():
@@ -1430,9 +1438,13 @@ func _add_hero_deploy_card(h: CampaignHero) -> void:
 	hb.add_child(btn_vb)
 
 	var hid_cap: String = h.id
-	var btn_toggle: Button = UITheme.make_button("出战中" if is_dep else "+出战", Vector2(58.0, 22.0), 10)
-	btn_toggle.disabled = (not is_dep and _deployed_hero_ids.size() >= _max_heroes)
-	if is_dep:
+	var blocked_wounded_solo: bool = (not h.is_combat_ready()) and _campaign.player.get_ready_troops() <= 0
+	var btn_toggle: Button = UITheme.make_button("重伤休养" if blocked_wounded_solo else ("出战中" if is_dep else "+出战"), Vector2(58.0, 22.0), 10)
+	btn_toggle.disabled = blocked_wounded_solo or (not is_dep and _deployed_hero_ids.size() >= _max_heroes)
+	if blocked_wounded_solo:
+		btn_toggle.tooltip_text = "战团无可战士兵掩护，重伤英雄无法孤身出战，请先前往城镇休养"
+		btn_toggle.add_theme_color_override("font_color", Color(0.96, 0.48, 0.40))
+	elif is_dep:
 		btn_toggle.add_theme_color_override("font_color", Color(0.62, 0.96, 0.62))
 	btn_toggle.pressed.connect(func() -> void:
 		if _deployed_hero_ids.has(hid_cap):

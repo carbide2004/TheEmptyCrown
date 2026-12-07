@@ -562,10 +562,16 @@ func _handle_order_click(screen_pos: Vector2, force_attack: bool = false, parley
 	if best_kind == "bandit":
 		var picked_bandit: CampaignParty = bandit_hit["target"] as CampaignParty
 		if picked_bandit.is_in_overworld_battle():
+			if not campaign.player.has_combat_capable_forces():
+				hud.show_callout("战团已无可战之兵且英雄均在重伤休养，无法介入会战，请先前往城镇休整", UITheme.ACCENT_BAD, 3.0)
+				return
 			campaign.order_join_overworld_battle(picked_bandit.active_battle_id)
 			hud.show_callout("驰援战场：拦截交战中的 %s！" % picked_bandit.name_zh, Color(1.0, 0.78, 0.34), 2.2)
 		else:
-			campaign.order_intercept_bandit(picked_bandit.id)
+			var ir_b: Dictionary = campaign.order_intercept_party(picked_bandit.id, true)
+			if not bool(ir_b.get("ok", false)):
+				hud.show_callout(String(ir_b.get("reason", "当前无法出击，请先前往城镇休整")), UITheme.ACCENT_BAD, 3.0)
+				return
 			hud.show_callout("追击拦截：%s（%d 人）" % [picked_bandit.name_zh, picked_bandit.get_total_troops()], Color(0.98, 0.72, 0.36), 2.0)
 		_check_pending_campaign_triggers()
 		_report_tutorial_action("camp_march")
@@ -574,6 +580,9 @@ func _handle_order_click(screen_pos: Vector2, force_attack: bool = false, parley
 	if best_kind == "ally":
 		var picked_ally: CampaignParty = ally_hit["target"] as CampaignParty
 		if picked_ally.is_in_overworld_battle():
+			if not campaign.player.has_combat_capable_forces():
+				hud.show_callout("战团已无可战之兵且英雄均在重伤休养，无法介入会战，请先前往城镇休整", UITheme.ACCENT_BAD, 3.0)
+				return
 			campaign.order_join_overworld_battle(picked_ally.active_battle_id)
 			_report_tutorial_action("camp_march")
 			hud.show_callout("火速驰援：%s 正在激战中！" % picked_ally.name_zh, Color(0.58, 0.94, 0.86), 2.4)

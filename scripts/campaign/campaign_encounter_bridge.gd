@@ -28,7 +28,7 @@ func get_initial_battle_heroes_for_player(world: CampaignWorld) -> Dictionary:
 		return {"hero_ids": [], "commander_id": ""}
 	var max_h: int = world.get_max_deployed_heroes()
 	if not world.player.battle_heroes_pref.is_empty():
-		var sanitized: Dictionary = world.player.validate_deployed_heroes(world.player.battle_heroes_pref, world.player.battle_commander_hero_id, max_h)
+		var sanitized: Dictionary = world.player.validate_deployed_heroes(world.player.battle_heroes_pref, world.player.battle_commander_hero_id, max_h, false)
 		var h_ids: Array[String] = sanitized["hero_ids"] as Array[String]
 		if not h_ids.is_empty():
 			return sanitized

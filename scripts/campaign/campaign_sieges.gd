@@ -115,6 +115,8 @@ func join_check(world: CampaignWorld, siege_id: String) -> Dictionary:
 		return _denied("交战条件已变，围城无法继续。")
 	if not world._is_directly_reachable(world.player.pos, fort.pos, float(world.rules["settlement_interact_radius"])):
 		return _denied("先前往围城营地。")
+	if world.player == null or not world.player.has_combat_capable_forces():
+		return _denied("战团已无可战之兵且英雄均在重伤休养，无法加入围城。")
 	return {"ok": true, "reason_zh": ""}
 
 

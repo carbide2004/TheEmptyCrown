@@ -60,6 +60,7 @@ func _run_suite() -> void:
 	_test_p2_11_post_battle_summary_player_totals_and_estimated_xp(reg)
 	_test_p2_12_tutorial_hold_battle_end_allows_player_wipeout(reg)
 	_test_p2_13_mixed_squad_commander_badge_row(reg)
+	_test_incapacitated_party_cannot_fight(reg)
 
 	GameSession.clear_all()
 	print("=== SUMMARY: test_v0186_audit_regressions: %d passed, %d failed ===" % [_passed, _failed])
@@ -1794,3 +1795,58 @@ func _test_p2_13_mixed_squad_commander_badge_row(reg: DataRegistry) -> void:
 	_check(msq.unit_id == "aurelia_crossbowman" and cmd_uid == "aurelia_sergeant" and sgt_cmd and not xbow_cmd,
 		"P2-13: Mixed-squad commander badge (★) is placed on the actual soldier.is_commander unit_id row, not the dominant sq.unit_id row",
 		"sq_uid=%s cmd_uid=%s sgt_cmd=%s xbow_cmd=%s" % [msq.unit_id, cmd_uid, str(sgt_cmd), str(xbow_cmd)])
+
+
+func _test_incapacitated_party_cannot_fight(reg: DataRegistry) -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("aurelia", "重伤测试团", 18692, reg)
+	var ph: CampaignHero = cw.player.get_player_hero()
+	cw.player.battle_heroes_pref = [ph.id]
+	cw.player.battle_commander_hero_id = ph.id
+	for st in cw.player.troops:
+		st["wounded"] = int(st["count"])
+	ph.resilient = false
+	ph.wounded_days = 5.0
+	ph.hp_ratio = 0.25
+
+	var b: CampaignParty = cw.bandits[0]
+	b.pos = cw.terrain.clamp_to_passable(cw.player.pos + Vector2(1.5, 0.0))
+
+	_check(not cw.player.has_combat_capable_forces(),
+		"Incapacitated guard: 0 ready troops + gravely wounded protagonist reports has_combat_capable_forces == false")
+
+	var init_h: Dictionary = cw.get_initial_battle_heroes_for_player()
+	var def_h: Dictionary = cw.player.build_default_deployed_heroes(3)
+	var val_h: Dictionary = cw.player.validate_deployed_heroes([ph.id], ph.id, 3, true)
+	_check(
+		(init_h["hero_ids"] as Array).is_empty()
+		and (def_h["hero_ids"] as Array).is_empty()
+		and (val_h["hero_ids"] as Array).is_empty(),
+		"Incapacitated guard: gravely wounded hero is never auto-deployed or allowed to fight solo with 0 ready troops",
+		"init=%s def=%s val=%s" % [str(init_h["hero_ids"]), str(def_h["hero_ids"]), str(val_h["hero_ids"])]
+	)
+
+	var ichk: Dictionary = cw.get_intercept_check(b.id)
+	var setup_blocked: BattleSetup = cw.prepare_encounter_battle(b.id, [], [ph.id], ph.id, true)
+	_check(not bool(ichk.get("ok", true)) and setup_blocked == null,
+		"Incapacitated guard: overworld intercept check and prepare_encounter_battle both refuse battle when 0 ready troops + all heroes gravely wounded",
+		"ichk=%s setup=%s" % [str(ichk), str(setup_blocked)])
+
+	var modal: CampaignBattleGroupModal = CampaignBattleGroupModal.new()
+	root.add_child(modal)
+	modal.open_encounter(cw, b, {})
+	var fight_disabled: bool = modal._btn_fight.disabled
+	var auto_disabled: bool = modal._btn_auto.disabled
+	var retreat_enabled: bool = not modal._btn_retreat.disabled
+	var summary_txt: String = modal._lbl_deploy_summary.text
+	modal.queue_free()
+	_check(fight_disabled and auto_disabled and retreat_enabled and summary_txt.contains("重伤"),
+		"Incapacitated guard: BattleGroupModal disables Fight & Auto-Resolve, shows wounded notice, and keeps Retreat enabled",
+		"fight_dis=%s auto_dis=%s retreat_en=%s summary=%s" % [str(fight_disabled), str(auto_disabled), str(retreat_enabled), summary_txt])
+
+	# Recovery restores combat capability
+	ph.resilient = true
+	ph.wounded_days = 0.0
+	ph.hp_ratio = 1.0
+	_check(cw.player.has_combat_capable_forces() and bool(cw.get_intercept_check(b.id).get("ok", false)),
+		"Incapacitated guard: healed protagonist restores combat capability")
