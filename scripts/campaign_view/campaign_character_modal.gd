@@ -11,6 +11,7 @@ var _campaign: CampaignWorld = null
 var _unit_textures: Dictionary = {}
 var _selected_hero_id: String = ""
 var _selected_skill_id: String = "prowess"
+var _session_undo_by_hero: Dictionary = {} # hero_id -> Array[Dictionary] (session-only; cleared when modal closes)
 
 var _modal_panel: PanelContainer
 var _top_nav: CampaignTopNav
@@ -23,6 +24,7 @@ var _pill_focus: PanelContainer
 var _lbl_pill_focus: Label
 var _pill_perk: PanelContainer
 var _lbl_pill_perk: Label
+var _btn_undo: Button
 var _lbl_feedback: Label
 var _hero_scroll: ScrollContainer
 var _roles_scroll: ScrollContainer
@@ -38,12 +40,29 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
+	visibility_changed.connect(_on_visibility_changed)
 	_build_ui()
+
+
+func _on_visibility_changed() -> void:
+	if not visible:
+		_session_undo_by_hero.clear()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event is InputEventKey:
+		var ke: InputEventKey = event as InputEventKey
+		if ke.pressed and not ke.echo and ke.ctrl_pressed and ke.keycode == KEY_Z:
+			if undo_last_session_edit():
+				get_viewport().set_input_as_handled()
 
 
 func open_modal(campaign: CampaignWorld, unit_textures: Dictionary, focus_hero_id: String = "") -> void:
 	_campaign = campaign
 	_unit_textures = unit_textures
+	_session_undo_by_hero.clear()
 	_set_feedback("")
 	if not focus_hero_id.is_empty():
 		_selected_hero_id = focus_hero_id
@@ -60,8 +79,53 @@ func open_modal(campaign: CampaignWorld, unit_textures: Dictionary, focus_hero_i
 
 
 func close_modal() -> void:
+	_session_undo_by_hero.clear()
 	visible = false
 	closed.emit()
+
+
+func get_session_undo_count(hero_id: String = "") -> int:
+	var hid: String = hero_id if not hero_id.is_empty() else _selected_hero_id
+	if hid.is_empty() or not _session_undo_by_hero.has(hid):
+		return 0
+	return (_session_undo_by_hero[hid] as Array).size()
+
+
+func _push_session_undo(hero_id: String, entry: Dictionary) -> void:
+	if hero_id.is_empty():
+		return
+	if not _session_undo_by_hero.has(hero_id):
+		_session_undo_by_hero[hero_id] = [] as Array[Dictionary]
+	var stack: Array = _session_undo_by_hero[hero_id] as Array
+	stack.append(entry)
+
+
+func undo_last_session_edit() -> bool:
+	if _campaign == null or _selected_hero_id.is_empty():
+		return false
+	if not _session_undo_by_hero.has(_selected_hero_id):
+		return false
+	var stack: Array = _session_undo_by_hero[_selected_hero_id] as Array
+	if stack.is_empty():
+		return false
+	var entry: Dictionary = stack.pop_back() as Dictionary
+	var kind: String = String(entry.get("kind", ""))
+	var hid: String = String(entry.get("hero_id", _selected_hero_id))
+	var res: Dictionary = {"ok": false}
+	match kind:
+		"attr":
+			res = _campaign.undo_hero_attribute_point(hid, String(entry.get("attr_id", "")))
+		"focus":
+			res = _campaign.undo_hero_focus_point(hid, String(entry.get("skill_id", "")))
+		"perk":
+			res = _campaign.undo_hero_perk(hid, String(entry.get("skill_id", "")), int(entry.get("tier", 0)), String(entry.get("perk_id", "")))
+	if bool(res.get("ok", false)):
+		_set_feedback("已撤销 %s 的「%s」" % [String(entry.get("hero_name_zh", "")), String(entry.get("label_zh", ""))])
+		character_changed.emit()
+		_refresh()
+		return true
+	_refresh()
+	return false
 
 
 func set_nav_badges(party_badge: bool, char_badge: bool) -> void:
@@ -265,6 +329,12 @@ func _build_hero_focus_bar(parent: VBoxContainer) -> void:
 	_pill_perk.add_child(_lbl_pill_perk)
 	hb.add_child(_pill_perk)
 
+	_btn_undo = UITheme.make_button("撤销", Vector2(88.0, 28.0), 12)
+	_btn_undo.disabled = true
+	_btn_undo.tooltip_text = "撤销本次打开角色界面内的最近一次加点/专精（Ctrl+Z）；关闭界面后锁定"
+	_btn_undo.pressed.connect(func() -> void: undo_last_session_edit())
+	hb.add_child(_btn_undo)
+
 	_lbl_feedback = UITheme.make_label("", 12, Color(0.98, 0.86, 0.40))
 	_lbl_feedback.visible = false
 	hb.add_child(_lbl_feedback)
@@ -345,6 +415,7 @@ func _refresh() -> void:
 	_style_point_pill(_pill_attr, _lbl_pill_attr, sel_hero.attribute_points, "属性点", UITheme.GOLD.lightened(0.15))
 	_style_point_pill(_pill_focus, _lbl_pill_focus, sel_hero.focus_points, "专注点", Color(0.62, 0.94, 0.62))
 	_style_point_pill(_pill_perk, _lbl_pill_perk, unclaimed, "待选专精", Color(0.56, 0.96, 0.56))
+	_update_undo_button(sel_hero.id)
 
 	_build_hero_selector(living, sel_hero)
 	_build_party_roles(p, living)
@@ -364,6 +435,25 @@ func _refresh() -> void:
 		_skills_scroll.set_deferred("scroll_vertical", saved_s_v)
 	if _detail_scroll != null:
 		_detail_scroll.set_deferred("scroll_vertical", saved_d_v)
+
+
+func _update_undo_button(hero_id: String) -> void:
+	if _btn_undo == null:
+		return
+	var stack: Array = _session_undo_by_hero.get(hero_id, []) as Array
+	var n: int = stack.size()
+	_btn_undo.disabled = (n <= 0)
+	if n > 0:
+		var last_e: Dictionary = stack[n - 1] as Dictionary
+		_btn_undo.text = "撤销 (%d)" % n
+		UITheme.apply_button_plaque(_btn_undo, Color(1.06, 0.90, 0.66, 0.98), UITheme.GOLD, 8.0, 3.0)
+		_btn_undo.add_theme_color_override("font_color", Color(1.0, 0.92, 0.72))
+		_btn_undo.tooltip_text = "撤销最近一次加点：%s（Ctrl+Z；仅限本次打开界面内，关闭后锁定）" % String(last_e.get("label_zh", ""))
+	else:
+		_btn_undo.text = "撤销"
+		UITheme.apply_button_plaque(_btn_undo, Color(0.76, 0.72, 0.66, 0.78), UITheme.BORDER_MUTED, 8.0, 3.0)
+		_btn_undo.add_theme_color_override("font_color", UITheme.TEXT_DIM)
+		_btn_undo.tooltip_text = "本次打开界面尚未加点（仅可撤销当次编辑，关闭界面后锁定）"
 
 
 func _build_hero_selector(living: Array[CampaignHero], sel_hero: CampaignHero) -> void:
@@ -512,7 +602,16 @@ func _build_attribute_skill_matrix(h: CampaignHero) -> void:
 			btn_a.pressed.connect(func() -> void:
 				var res: Dictionary = _campaign.spend_hero_attribute_point(hid_cap, aid_cap)
 				if bool(res.get("ok", false)):
-					_set_feedback("%s 的「%s」提升 +1！" % [String(res["hero_name_zh"]), String(res["attr_name_zh"])])
+					var hname: String = String(res["hero_name_zh"])
+					var aname_res: String = String(res["attr_name_zh"])
+					_push_session_undo(hid_cap, {
+						"kind": "attr",
+						"hero_id": hid_cap,
+						"attr_id": aid_cap,
+						"hero_name_zh": hname,
+						"label_zh": "%s +1 属性" % aname_res,
+					})
+					_set_feedback("%s 的「%s」提升 +1！" % [hname, aname_res])
 					character_changed.emit()
 					_refresh()
 			)
@@ -603,7 +702,16 @@ func _add_skill_row(parent: VBoxContainer, h: CampaignHero, sid: String, aval: i
 	btn_foc.pressed.connect(func() -> void:
 		var res: Dictionary = _campaign.spend_hero_focus_point(hid_cap, sid_cap)
 		if bool(res.get("ok", false)):
-			_set_feedback("%s 在「%s」投入了 1 点专注！" % [String(res["hero_name_zh"]), String(res["skill_name_zh"])])
+			var hname: String = String(res["hero_name_zh"])
+			var sname_res: String = String(res["skill_name_zh"])
+			_push_session_undo(hid_cap, {
+				"kind": "focus",
+				"hero_id": hid_cap,
+				"skill_id": sid_cap,
+				"hero_name_zh": hname,
+				"label_zh": "%s +1 专注" % sname_res,
+			})
+			_set_feedback("%s 在「%s」投入了 1 点专注！" % [hname, sname_res])
 			character_changed.emit()
 			_refresh()
 	)
@@ -715,7 +823,17 @@ func _build_skill_detail_and_perks(h: CampaignHero) -> void:
 				btn_pick.pressed.connect(func() -> void:
 					var res: Dictionary = _campaign.select_hero_perk(hid_c, sid_c, tier_c, pid_c)
 					if bool(res.get("ok", false)):
-						_set_feedback("%s 习得了专精「%s」！" % [String(res["hero_name_zh"]), pname])
+						var hname: String = String(res["hero_name_zh"])
+						_push_session_undo(hid_c, {
+							"kind": "perk",
+							"hero_id": hid_c,
+							"skill_id": sid_c,
+							"tier": tier_c,
+							"perk_id": pid_c,
+							"hero_name_zh": hname,
+							"label_zh": "专精·%s" % pname,
+						})
+						_set_feedback("%s 习得了专精「%s」！" % [hname, pname])
 						character_changed.emit()
 						_refresh()
 				)

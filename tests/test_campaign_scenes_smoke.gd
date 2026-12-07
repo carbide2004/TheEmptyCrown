@@ -87,6 +87,7 @@ func _test_scene_load_and_lifecycle() -> void:
 		cv._unhandled_input(k_c)
 		var switched_to_char: bool = cv.hud.character_modal.visible and not cv.hud.party_modal.visible
 		_check("Direct P <-> C modal hotkey switching works", switched_to_party and switched_to_char, "to_party=%s to_char=%s" % [str(switched_to_party), str(switched_to_char)])
+		_test_character_session_undo(cv)
 		cv.hud.character_modal.close_modal()
 
 		var town: CampaignSettlement = cv.campaign.get_settlement("valgard_harbor")
@@ -576,3 +577,93 @@ func _open_encyclopedia_from(button: Button, modal: CampaignEncyclopediaModal, k
 		return false
 	button.pressed.emit()
 	return modal.visible and modal.current_entry_key() == key
+
+
+func _find_first_button_with_text(root_node: Node, exact_text: String) -> Button:
+	if root_node is Button and (root_node as Button).text == exact_text and not (root_node as Button).disabled:
+		return root_node as Button
+	for ch in root_node.get_children():
+		var found: Button = _find_first_button_with_text(ch, exact_text)
+		if found != null:
+			return found
+	return null
+
+
+func _test_character_session_undo(cv: CampaignView) -> void:
+	var cm: CampaignCharacterModal = cv.hud.character_modal
+	var ph: CampaignHero = cv.campaign.player.get_player_hero()
+	if ph == null:
+		return
+	var orig_attr_pts: int = ph.attribute_points
+	var orig_foc_pts: int = ph.focus_points
+	var orig_vigor: int = ph.get_attribute("vigor")
+	var orig_prow_foc: int = ph.get_focus("prowess")
+	var orig_prow_lv: int = ph.get_skill("prowess")
+	var orig_perk: String = ph.get_selected_perk("prowess", 25)
+
+	ph.attribute_points += 2
+	ph.focus_points += 1
+	ph.skills["prowess"] = 30
+	cm.open_modal(cv.campaign, cv._unit_textures, ph.id)
+	cm._selected_skill_id = "prowess"
+	cm._refresh()
+
+	var btn_attr: Button = _find_first_button_with_text(cm._skills_vbox, "+1 属性")
+	if btn_attr != null:
+		btn_attr.pressed.emit()
+	var btn_foc: Button = _find_first_button_with_text(cm._skills_vbox, "+专注")
+	if btn_foc != null:
+		btn_foc.pressed.emit()
+	var btn_perk: Button = _find_first_button_with_text(cm._detail_vbox, "选择此专精")
+	if btn_perk != null:
+		btn_perk.pressed.emit()
+
+	var after_spend_ok: bool = (
+		cm.get_session_undo_count() == 3
+		and ph.get_attribute("vigor") == orig_vigor + 1
+		and ph.get_focus("prowess") == orig_prow_foc + 1
+		and not ph.get_selected_perk("prowess", 25).is_empty()
+		and not cm._btn_undo.disabled
+	)
+
+	var u1: bool = cm.undo_last_session_edit()
+	var u2: bool = cm.undo_last_session_edit()
+	var u3: bool = cm.undo_last_session_edit()
+	var u4: bool = cm.undo_last_session_edit()
+	var after_undo_ok: bool = (
+		u1 and u2 and u3 and not u4
+		and cm.get_session_undo_count() == 0
+		and ph.get_attribute("vigor") == orig_vigor
+		and ph.get_focus("prowess") == orig_prow_foc
+		and ph.get_selected_perk("prowess", 25) == orig_perk
+		and ph.attribute_points == orig_attr_pts + 2
+		and ph.focus_points == orig_foc_pts + 1
+		and cm._btn_undo.disabled
+	)
+
+	# Spend again, then close & reopen modal -> previous session edit must be locked and NOT undoable.
+	var btn_attr2: Button = _find_first_button_with_text(cm._skills_vbox, "+1 属性")
+	if btn_attr2 != null:
+		btn_attr2.pressed.emit()
+	var spent_before_close: bool = cm.get_session_undo_count() == 1 and ph.get_attribute("vigor") == orig_vigor + 1
+	cm.close_modal()
+	cm.open_modal(cv.campaign, cv._unit_textures, ph.id)
+	var locked_after_reopen: bool = (
+		cm.get_session_undo_count() == 0
+		and not cm.undo_last_session_edit()
+		and ph.get_attribute("vigor") == orig_vigor + 1
+		and cm._btn_undo.disabled
+	)
+
+	_check(
+		"CampaignCharacterModal session-only undo reverts current edits and locks after closing",
+		after_spend_ok and after_undo_ok and spent_before_close and locked_after_reopen,
+		"spend=%s undo=%s pre_close=%s locked=%s" % [str(after_spend_ok), str(after_undo_ok), str(spent_before_close), str(locked_after_reopen)]
+	)
+
+	# Restore clean hero state for subsequent smoke checks
+	ph.attributes["vigor"] = orig_vigor
+	ph.attribute_points = orig_attr_pts
+	ph.focus_points = orig_foc_pts
+	ph.skills["prowess"] = orig_prow_lv
+	cm._refresh()

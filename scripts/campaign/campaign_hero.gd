@@ -426,6 +426,45 @@ func select_perk(skill_id: String, tier: int, perk_id: String, skill_data: Dicti
 	return true
 
 
+func undo_attribute_point(attr_id: String, skill_rules: Dictionary = {}) -> bool:
+	if not alive or not SkillSystem.ATTRIBUTE_IDS.has(attr_id):
+		return false
+	var min_a: int = int(skill_rules.get("min_attribute", 1))
+	var cur: int = get_attribute(attr_id)
+	if cur <= min_a:
+		return false
+	attributes[attr_id] = cur - 1
+	attribute_points += 1
+	return true
+
+
+func undo_focus_point(skill_id: String, skill_rules: Dictionary = {}) -> bool:
+	if not alive or not SkillSystem.SKILL_IDS.has(skill_id):
+		return false
+	var min_f: int = int(skill_rules.get("min_focus", 0))
+	var cur: int = get_focus(skill_id)
+	if cur <= min_f:
+		return false
+	focus[skill_id] = cur - 1
+	focus_points += 1
+	return true
+
+
+func undo_perk(skill_id: String, tier: int, expected_perk_id: String) -> bool:
+	if not alive or not SkillSystem.SKILL_IDS.has(skill_id) or expected_perk_id.is_empty():
+		return false
+	if get_selected_perk(skill_id, tier) != expected_perk_id:
+		return false
+	var tmap: Dictionary = selected_perks[skill_id] as Dictionary
+	tmap.erase(str(tier))
+	if tmap.is_empty():
+		selected_perks.erase(skill_id)
+	else:
+		selected_perks[skill_id] = tmap
+	_rebuild_perk_set()
+	return true
+
+
 # =========================================================================
 # Romance Health & Personal Combat Stats
 # =========================================================================

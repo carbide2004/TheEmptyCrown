@@ -1416,6 +1416,40 @@ func select_hero_perk(hero_id: String, skill_id: String, tier: int, perk_id: Str
 	return {"ok": true, "hero_name_zh": h.name_zh, "skill_id": skill_id, "tier": tier, "perk_id": perk_id}
 
 
+func undo_hero_attribute_point(hero_id: String, attr_id: String) -> Dictionary:
+	if player == null:
+		return {"ok": false, "reason": "无有效战团"}
+	var h: CampaignHero = player.get_hero(hero_id)
+	if h == null or not h.alive:
+		return {"ok": false, "reason": "英雄不可用"}
+	if not h.undo_attribute_point(attr_id, skill_rules):
+		return {"ok": false, "reason": "无法撤销该属性点"}
+	var adef: Dictionary = SkillSystem.get_attribute_def(skill_data, attr_id)
+	return {"ok": true, "hero_name_zh": h.name_zh, "attr_id": attr_id, "attr_name_zh": String(adef.get("name_zh", attr_id))}
+
+
+func undo_hero_focus_point(hero_id: String, skill_id: String) -> Dictionary:
+	if player == null:
+		return {"ok": false, "reason": "无有效战团"}
+	var h: CampaignHero = player.get_hero(hero_id)
+	if h == null or not h.alive:
+		return {"ok": false, "reason": "英雄不可用"}
+	if not h.undo_focus_point(skill_id, skill_rules):
+		return {"ok": false, "reason": "无法撤销该专注点"}
+	return {"ok": true, "hero_name_zh": h.name_zh, "skill_id": skill_id, "skill_name_zh": SkillSystem.get_skill_name_zh(skill_data, skill_id)}
+
+
+func undo_hero_perk(hero_id: String, skill_id: String, tier: int, perk_id: String) -> Dictionary:
+	if player == null:
+		return {"ok": false, "reason": "无有效战团"}
+	var h: CampaignHero = player.get_hero(hero_id)
+	if h == null or not h.alive:
+		return {"ok": false, "reason": "英雄不可用"}
+	if not h.undo_perk(skill_id, tier, perk_id):
+		return {"ok": false, "reason": "无法撤销该专精"}
+	return {"ok": true, "hero_name_zh": h.name_zh, "skill_id": skill_id, "tier": tier, "perk_id": perk_id}
+
+
 func assign_party_role(role_id: String, hero_id: String) -> Dictionary:
 	if player == null:
 		return {"ok": false, "reason": "无有效战团"}
