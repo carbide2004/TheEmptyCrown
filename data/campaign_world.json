@@ -16,12 +16,30 @@
     "renown_per_extra_slot": 4,
     "base_prisoner_limit": 16,
     "payroll_interval_days": 7,
+    "payroll_arrears": {
+      "weekly_shortfall_morale_penalty": 15.0,
+      "daily_morale_penalty": 4.5,
+      "morale_floor": 5.0,
+      "desert_min_troops": 4,
+      "daily_desert_ratio_per_week_owed": 0.08,
+      "daily_desert_max": 4
+    },
+    "ai_lord_capture_prisoners": {
+      "min": 3,
+      "max": 7,
+      "max_tier": 3,
+      "prisoner_cap": 30,
+      "tier_weights": {"1": 3.0, "2": 2.4, "3": 1.0}
+    },
     "food_per_soldier_per_day": 0.22,
     "village_recruit_cost": 18,
     "garrison": {
       "initial": {"town": [240, 340], "castle": [140, 200]},
       "cap": {"town": 480, "castle": 260},
       "daily_regen": {"town": 5, "castle": 3},
+      "player_daily_regen": {"town": 2, "castle": 1},
+      "player_regen_cost_mult": 1.0,
+      "player_regen_min_gold_reserve": 200,
       "regen_cap_ratio": 0.72,
       "prisoner_cap": {"town": 90, "castle": 50},
       "daily_heal_ratio": 0.35,
@@ -48,6 +66,7 @@
     "conquest": {
       "prosperity_loss_on_capture": 0.25,
       "garrison_left_ratio": 0.3,
+      "player_capture_garrison_ratio": 0.0,
       "war_score_capture": {"town": 30, "castle": 18},
       "relation_penalty_capture": -15,
       "owner_pick": "attacker_lord_or_king"

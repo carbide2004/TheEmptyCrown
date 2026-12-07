@@ -121,9 +121,14 @@ func daily_tick(world: CampaignWorld, day: int) -> void:
 		if world.sieges.blocks_reinforcement(settlement.id):
 			continue
 		var room: int = floori(float(cap) * regen_ratio) - settlement.get_garrison_total()
-		var count: int = mini(room, int(regen.get(settlement.kind, 0)))
-		if count > 0:
-			_add_recruits(world, settlement, count, rng)
+		if room <= 0:
+			continue
+		if world.player != null and settlement.owner_lord_id == world.player.id:
+			_add_player_paid_recruits(world, settlement, room, cfg)
+		else:
+			var count: int = mini(room, int(regen.get(settlement.kind, 0)))
+			if count > 0:
+				_add_recruits(world, settlement, count, rng)
 
 
 func weekly_wage(world: CampaignWorld, settlement: CampaignSettlement) -> int:
@@ -439,11 +444,42 @@ func _transfer(world: CampaignWorld, settlement: CampaignSettlement, unit_id: St
 	if not is_deposit and world.player.get_total_troops() + count > world.player.get_party_limit(world.rules, world.get_player_modifiers()):
 		return _denied("战团空间不足。")
 	var wounded: int = mini(count, int(stack["wounded"]))
-	var xp: int = floori(float(int(stack["xp"])) * float(count) / float(available))
-	stack["xp"] = int(stack["xp"]) - xp
+	var old_xp: int = maxi(0, int(stack["xp"]))
+	var xp: int = floori(float(old_xp) * float(count) / float(available))
 	CampaignParty.remove_from_troop_stacks(source, unit_id, count)
+	if available > count:
+		var remaining_stack: Dictionary = CampaignParty.find_troop_stack(source, unit_id)
+		if not remaining_stack.is_empty():
+			remaining_stack["xp"] = maxi(0, old_xp - xp)
 	CampaignParty.add_to_troop_stacks(target, unit_id, count, wounded, xp)
 	return {"ok": true, "reason_zh": "", "count": count}
+
+
+func _add_player_paid_recruits(world: CampaignWorld, settlement: CampaignSettlement, room: int, cfg: Dictionary) -> void:
+	if world.player == null or room <= 0 or world.player.wage_arrears > 0:
+		return
+	var p_regen: Dictionary = cfg.get("player_daily_regen", {"town": 2, "castle": 1}) as Dictionary
+	var max_daily: int = int(p_regen.get(settlement.kind, 0))
+	if max_daily <= 0:
+		return
+	var base_cost: int = int(world.rules.get("village_recruit_cost", 18))
+	var cost_mult: float = float(cfg.get("player_regen_cost_mult", 1.0))
+	var unit_cost: int = maxi(1, roundi(float(base_cost) * cost_mult))
+	var min_reserve: int = maxi(0, int(cfg.get("player_regen_min_gold_reserve", 200)))
+	var spare_gold: int = maxi(0, world.player.gold - min_reserve)
+	var afford: int = spare_gold / unit_cost
+	var count: int = mini(room, mini(max_daily, afford))
+	if count <= 0:
+		return
+	var roster_factions: Dictionary = cfg.get("roster_factions", {}) as Dictionary
+	var faction: String = String(roster_factions.get(settlement.faction_id, settlement.faction_id))
+	var t1_uid: String = CampaignSettlement._find_faction_t1_unit(world.registry, faction)
+	if t1_uid.is_empty():
+		t1_uid = settlement.recruits_unit_id
+	if t1_uid.is_empty():
+		return
+	world.player.gold -= count * unit_cost
+	CampaignParty.add_to_troop_stacks(settlement.garrison_troops, t1_uid, count)
 
 
 func _add_recruits(world: CampaignWorld, settlement: CampaignSettlement, count: int, rng: RandomNumberGenerator) -> void:

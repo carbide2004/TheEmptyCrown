@@ -491,7 +491,12 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 	_last_cam_focus = cam_focus
 	_last_vision = vision
 
-	_set_stat(_lbl_gold, "%d" % p.gold, "第纳尔（金币）：%d\n用于招募兵员、购买军粮与支付周薪" % p.gold)
+	var gold_text: String = ("%d (欠%d)" % [p.gold, p.wage_arrears]) if p.wage_arrears > 0 else ("%d" % p.gold)
+	var gold_tip: String = "第纳尔（金币）：%d\n用于招募兵员、购买军粮与支付周薪" % p.gold
+	if p.wage_arrears > 0:
+		gold_tip += "\n⚠ 当前欠饷：%d 第纳尔（每日自动优先扣款，未清偿前持续掉士气并出现逃兵）" % p.wage_arrears
+	_set_stat(_lbl_gold, gold_text, gold_tip)
+	_lbl_gold.add_theme_color_override("font_color", UITheme.ACCENT_BAD if p.wage_arrears > 0 else UITheme.GOLD)
 
 	var siege: Dictionary = campaign.sieges.get_player_siege(campaign)
 	var food_days: float = p.get_food_days_remaining(campaign.rules, cat, mods, campaign.waiting_in_camp or not siege.is_empty())
@@ -529,11 +534,14 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 	var garrison_wage: int = campaign.garrison.player_weekly_wage(campaign)
 	var wage: int = p.get_weekly_wage(campaign.registry, campaign.rules, mods) + garrison_wage
 	var pay_days: int = campaign.get_days_until_payroll()
-	var payroll_tip: String = "每 7 天自动支付全军周薪；金币不足会拖欠，士气骤降"
+	var payroll_tip: String = "每 7 天自动支付全军周薪；金币不足将累计欠饷并持续损失士气与兵员"
 	if garrison_wage > 0:
 		payroll_tip += "\n其中驻军周薪 %d 第纳尔" % garrison_wage
-	_set_stat(_lbl_payroll, "发饷 %d 天后 · %d 金" % [pay_days, wage], payroll_tip)
-	_lbl_payroll.add_theme_color_override("font_color", Color(0.98, 0.45, 0.35) if wage > p.gold else UITheme.TEXT_MAIN)
+	if p.wage_arrears > 0:
+		payroll_tip += "\n当前欠饷 %d 第纳尔，金币回升时将优先扣还" % p.wage_arrears
+	var payroll_text: String = ("发饷 %d 天后 · %d 金（欠%d）" % [pay_days, wage, p.wage_arrears]) if p.wage_arrears > 0 else ("发饷 %d 天后 · %d 金" % [pay_days, wage])
+	_set_stat(_lbl_payroll, payroll_text, payroll_tip)
+	_lbl_payroll.add_theme_color_override("font_color", UITheme.ACCENT_BAD if (p.wage_arrears > 0 or wage + p.wage_arrears > p.gold) else UITheme.TEXT_MAIN)
 
 	if _lbl_drawer_troops != null:
 		_set_stat(
@@ -553,7 +561,7 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 		)
 
 	if _drawer_alert_dot != null:
-		var has_danger: bool = over_w or (wage > p.gold) or (food_days < 2.5)
+		var has_danger: bool = over_w or (p.wage_arrears > 0) or (wage + p.wage_arrears > p.gold) or (food_days < 2.5)
 		var has_warn: bool = near_w or (p.morale < 35.0)
 		_drawer_alert_dot.visible = has_danger or has_warn
 		_drawer_alert_dot.dot_color = Color(0.96, 0.34, 0.28, 1.0) if has_danger else Color(0.96, 0.76, 0.30, 1.0)

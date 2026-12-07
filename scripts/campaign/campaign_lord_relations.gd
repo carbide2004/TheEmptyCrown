@@ -172,10 +172,50 @@ func give_gift(world: CampaignWorld, lord_id: String) -> Dictionary:
 	return {"ok": true, "text_zh": response, "relation": delta}
 
 
+func _is_lord_on_operation(world: CampaignWorld, lord_id: String) -> bool:
+	if world.war_ai.has_mission(lord_id):
+		return true
+	if world.armies.is_assigned(lord_id) or not world.armies.army_for_party(lord_id).is_empty():
+		return true
+	if world.village_raids.has_mission(lord_id):
+		return true
+	for siege: Dictionary in world.sieges.active_sieges():
+		if (siege.get("attacker_party_ids", []) as Array).has(lord_id):
+			return true
+		if String(siege.get("defend_party_id", "")) == lord_id \
+			or String(siege.get("relief_candidate_id", "")) == lord_id \
+			or String(siege.get("relief_party_id", "")) == lord_id:
+			return true
+	return false
+
+
+func _lord_group_power(world: CampaignWorld, lord: CampaignParty) -> float:
+	var total: float = lord.get_combat_strength(world.registry, world.hero_rules)
+	var army: Dictionary = world.armies.army_for_party(lord.id)
+	if army.is_empty():
+		return total
+	var seen: Dictionary = {lord.id: true}
+	var ids: Array = [String(army.get("leader_party_id", ""))] + (army.get("member_party_ids", []) as Array)
+	for pid_var in ids:
+		var pid: String = String(pid_var)
+		if pid.is_empty() or seen.has(pid) or pid == world.player.id:
+			continue
+		seen[pid] = true
+		var member: CampaignParty = world.get_lord(pid)
+		if member != null and member.is_active_on_map() and member.faction_id == String(army.get("faction_id", lord.faction_id)):
+			total += member.get_combat_strength(world.registry, world.hero_rules)
+	return total
+
+
 func challenge_check(world: CampaignWorld, lord_id: String) -> Dictionary:
 	var check: Dictionary = _nearby_check(world, lord_id)
 	if not bool(check["ok"]):
 		return check
+	var lord: CampaignParty = world.get_lord(lord_id)
+	if world.is_party_hostile_to_player(lord):
+		return _denied("challenge_hostile")
+	if _is_lord_on_operation(world, lord_id):
+		return _denied("challenge_busy")
 	var intercept: Dictionary = world.get_intercept_check(lord_id)
 	var tip: String = String(intercept.get("reason", ""))
 	if bool(intercept.get("ok", false)) and bool(intercept.get("needs_force", false)):
@@ -188,8 +228,9 @@ func challenge(world: CampaignWorld, lord_id: String) -> Dictionary:
 	if not bool(check["ok"]):
 		return check
 	var lord: CampaignParty = world.get_lord(lord_id)
+	var was_neutral: bool = not world.is_party_hostile_to_player(lord)
 	var own_power: float = world.player.get_combat_strength(world.registry, world.hero_rules)
-	var their_power: float = lord.get_combat_strength(world.registry, world.hero_rules)
+	var their_power: float = _lord_group_power(world, lord)
 	var cfg: Dictionary = data["rules"] as Dictionary
 	var threshold: float = float(cfg["challenge_power_ratio"]) + float(_trait(lord_id, "valor")) * float(cfg["challenge_valor_factor"])
 	if own_power > their_power * threshold:
@@ -204,6 +245,8 @@ func challenge(world: CampaignWorld, lord_id: String) -> Dictionary:
 		world._set_lord_navigation_intent(lord, "patrol")
 		lord.ai_rethink_timer = 0.0
 		change_relation(lord_id, _value("challenge_relation"))
+		if was_neutral:
+			world.kingdom_ops._on_player_attacked_party(world, lord)
 		return {"ok": true, "fight": false, "text_zh": _text("responses", "challenge_yield")}
 	var order: Dictionary = world.order_intercept_party(lord_id, true)
 	return {"ok": bool(order.get("ok", false)), "fight": bool(order.get("engaged", false)),

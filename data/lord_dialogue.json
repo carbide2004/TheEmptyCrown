@@ -76,7 +76,7 @@
     "challenge_yield": "路让给你。今日的事，我也记下了。",
     "challenge_fight": "要走这条路，就拿剑来开道。",
     "exchange": "放回 {captive}，这 {gold} 第纳尔是约好的交换。",
-    "neutral_challenge": "若对方拒绝，让路争执将引发一次攻击。{intercept}",
+    "neutral_challenge": "强行要求中立领主让路将引发敌意（视同主动挑衅）。{intercept}",
     "vassal_captive": "交还贵族俘虏；本人及对方领主均记下这次交涉。"
   },
   "reasons": {
@@ -88,6 +88,8 @@
     "bond_max": "双方的私交已达到最高。",
     "gift_cooldown": "对方将在 {days} 天后再收礼。",
     "hostile_gift": "双方交战，领主只同意暂时交谈。",
+    "challenge_hostile": "交战敌将不会向你让路，唯有兵戎相见。",
+    "challenge_busy": "领主正率军执行军务，拒绝让路。",
     "no_captive": "你的营中没有这位领主所属王国的贵族俘虏。",
     "cannot_defect": "目前无法谈及改换效忠。",
     "ruler": "王国的统治者不会抛弃自己的王位。",

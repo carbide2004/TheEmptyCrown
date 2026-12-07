@@ -64,6 +64,7 @@ var prisoners: Array[Dictionary] = []
 
 # Player mercenary economy & strategic inventory (3 categories: food / trade / mount)
 var gold: int = 650
+var wage_arrears: int = 0
 var morale: float = 72.0
 var renown: int = 10
 ## Unified item inventory: item_id -> int quantity (whole packs/goods/animals)
@@ -360,8 +361,11 @@ static func remove_from_troop_stacks(stacks: Array[Dictionary], unit_id: String,
 		if new_c <= 0:
 			stacks.remove_at(i)
 		else:
+			var old_xp: int = maxi(0, int(st.get("xp", 0)))
+			var new_xp: int = floori(float(old_xp) * float(new_c) / float(cur_c))
 			st["count"] = new_c
 			st["wounded"] = clampi(new_w, 0, new_c)
+			st["xp"] = maxi(0, new_xp)
 			stacks[i] = st
 		return rem
 	return 0
@@ -380,16 +384,43 @@ func wound_troops(unit_id: String, count: int) -> int:
 	return 0
 
 
-func add_xp(unit_id: String, amount: int) -> void:
+static func get_unit_xp_req(unit_id: String, registry: DataRegistry, rules: Dictionary) -> int:
+	if registry == null or unit_id.is_empty():
+		return 0
+	var udef: Dictionary = registry.get_unit(unit_id)
+	if udef.is_empty():
+		return 0
+	var upgrades: Array = udef.get("upgrade_to", []) as Array
+	if upgrades.is_empty():
+		return 0
+	var tier_key: String = str(int(udef.get("tier", 1)))
+	var thresholds: Dictionary = rules.get("xp_upgrade_thresholds", {}) as Dictionary
+	return maxi(1, int(thresholds.get(tier_key, 100)))
+
+
+func clamp_troop_xp(unit_id: String, registry: DataRegistry, rules: Dictionary) -> void:
+	if registry == null or unit_id.is_empty():
+		return
+	var xp_req: int = get_unit_xp_req(unit_id, registry, rules)
+	for i in range(troops.size()):
+		if String(troops[i].get("unit_id", "")) == unit_id:
+			var cnt: int = maxi(0, int(troops[i].get("count", 0)))
+			troops[i]["xp"] = clampi(int(troops[i].get("xp", 0)), 0, cnt * xp_req)
+			return
+
+
+func add_xp(unit_id: String, amount: int, registry: DataRegistry = null, rules: Dictionary = {}) -> void:
 	if amount <= 0:
 		return
 	for i in range(troops.size()):
 		if String(troops[i].get("unit_id", "")) == unit_id:
 			troops[i]["xp"] = int(troops[i].get("xp", 0)) + amount
+			if registry != null:
+				clamp_troop_xp(unit_id, registry, rules)
 			return
 
 
-func add_prisoners(unit_id: String, count: int, max_prisoners: int) -> int:
+func add_prisoners(unit_id: String, count: int, max_prisoners: int, origin: String = "") -> int:
 	if unit_id.is_empty() or count <= 0:
 		return 0
 	var room: int = maxi(0, max_prisoners - get_total_prisoners())
@@ -397,28 +428,37 @@ func add_prisoners(unit_id: String, count: int, max_prisoners: int) -> int:
 	if add_n <= 0:
 		return 0
 	for i in range(prisoners.size()):
-		if String(prisoners[i].get("unit_id", "")) == unit_id:
+		if String(prisoners[i].get("unit_id", "")) == unit_id and String(prisoners[i].get("origin", "")) == origin:
 			prisoners[i]["count"] = int(prisoners[i].get("count", 0)) + add_n
 			return add_n
-	prisoners.append({"unit_id": unit_id, "count": add_n})
+	var row: Dictionary = {"unit_id": unit_id, "count": add_n}
+	if not origin.is_empty():
+		row["origin"] = origin
+	prisoners.append(row)
 	return add_n
 
 
 func remove_prisoners(unit_id: String, count: int) -> int:
 	if unit_id.is_empty() or count <= 0:
 		return 0
-	for i in range(prisoners.size()):
+	var remaining: int = count
+	var removed_total: int = 0
+	var i: int = 0
+	while i < prisoners.size() and remaining > 0:
 		if String(prisoners[i].get("unit_id", "")) != unit_id:
+			i += 1
 			continue
 		var cur_c: int = int(prisoners[i].get("count", 0))
-		var rem: int = mini(count, cur_c)
+		var rem: int = mini(remaining, cur_c)
 		var left: int = cur_c - rem
+		remaining -= rem
+		removed_total += rem
 		if left <= 0:
 			prisoners.remove_at(i)
 		else:
 			prisoners[i]["count"] = left
-		return rem
-	return 0
+			i += 1
+	return removed_total
 
 
 # =========================================================================
@@ -1093,7 +1133,7 @@ func upgrade_troop(
 		else:
 			st["count"] = new_c
 			st["wounded"] = cur_w
-			st["xp"] = new_xp
+			st["xp"] = mini(new_xp, new_c * xp_req)
 			troops[i] = st
 		break
 
@@ -1559,6 +1599,7 @@ func to_dict() -> Dictionary:
 		"troops": troops.duplicate(true),
 		"prisoners": prisoners.duplicate(true),
 		"gold": gold,
+		"wage_arrears": wage_arrears,
 		"morale": morale,
 		"renown": renown,
 		"inventory": inventory.duplicate(true),
@@ -1638,12 +1679,17 @@ static func from_dict(d: Dictionary) -> CampaignParty:
 		var pr: Dictionary = pr_var as Dictionary
 		var pcnt: int = int(pr.get("count", 0))
 		if pcnt > 0:
-			p.prisoners.append({
+			var pr_row: Dictionary = {
 				"unit_id": String(pr.get("unit_id", "")),
 				"count": pcnt,
-			})
+			}
+			var pr_origin: String = String(pr.get("origin", ""))
+			if not pr_origin.is_empty():
+				pr_row["origin"] = pr_origin
+			p.prisoners.append(pr_row)
 
 	p.gold = int(d.get("gold", 650))
+	p.wage_arrears = maxi(0, int(d.get("wage_arrears", 0)))
 	p.morale = clampf(float(d.get("morale", 72.0)), 0.0, 120.0)
 	p.renown = maxi(0, int(d.get("renown", 10)))
 

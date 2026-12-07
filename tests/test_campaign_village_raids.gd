@@ -105,8 +105,12 @@ func _test_interrupted_raid() -> void:
 	_world.village_raids.offer_nearby(_world)
 	_world.player.add_troops("aurelia_knight", 300)
 	var response: Dictionary = _world.lord_relations.challenge(_world, _raider.id)
-	_check(bool(response["ok"]) and not bool(response["fight"]) and not _world.village_raids.has_mission(_raider.id)
-		and _world.pending_encounter_bandit_id.is_empty(), "A challenge that forces retreat clears the raid and its pending encounter")
+	_check(not bool(response["ok"]) and _world.village_raids.has_mission(_raider.id)
+		and _world.pending_encounter_bandit_id == _raider.id,
+		"Hostile raider on active raid refuses passage challenge and keeps the raid active")
+	_world.clear_lord_campaign_operations(_raider.id)
+	_check(not _world.village_raids.has_mission(_raider.id) and _world.pending_encounter_bandit_id.is_empty(),
+		"Clearing campaign operations cancels the raid and its pending encounter")
 	_world.campaign_hours += float(_world.rules["village_raids"]["raid_hours"]) + 1.0
 	_world.village_raids.step_lord(_world, _raider, 0.1)
 	_check(not _world.is_settlement_raided(_village), "A repelled raider cannot burn the village from a distance")

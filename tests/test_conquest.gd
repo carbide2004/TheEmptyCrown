@@ -63,10 +63,14 @@ func _test_capture() -> void:
 		and world.get_faction_relation(OPPONENT) == treaty_relation + int(rules["relation_penalty_capture"]),
 		"Capture adds its configured war score and changes relations")
 	var new_income: Dictionary = world.get_standing_weekly_income()
-	_check(int(new_income["fief"]) > previous_income and int(new_income["garrison_wage"]) > 0,
-		"The new fiefs add tax income and the fortified fief adds a garrison wage")
-	world.player.morale = 40.0
+	_check(int(new_income["fief"]) > previous_income and fort.get_garrison_total() == 0 and int(new_income["garrison_wage"]) == 0,
+		"The new fiefs add tax income and player-captured fort starts with no free garrison")
 	world.player.pos = fort.pos
+	var dep_uid: String = String(world.player.troops[0]["unit_id"])
+	_check(bool(world.garrison.deposit(world, fort.id, dep_uid, 2).get("ok", false))
+		and int(world.get_standing_weekly_income()["garrison_wage"]) > 0,
+		"Depositing player troops into the captured fort adds a garrison wage")
+	world.player.morale = 40.0
 	world.start_resting_in_town(fort.id)
 	var proxy: CampaignParty = world.find_lord_for_settlement(fort)
 	var proxy_count: int = proxy.get_total_troops()

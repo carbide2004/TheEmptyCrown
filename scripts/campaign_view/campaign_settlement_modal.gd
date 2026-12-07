@@ -457,8 +457,12 @@ func _refresh() -> void:
 		_plaque_stats_hb.remove_child(ch)
 		ch.queue_free()
 
-	# Always populate workbench sub-tabs for fortified settlements so tab switching & tests work seamlessly
-	if s.kind != "village":
+	var is_hostile: bool = _campaign.is_faction_hostile_to_player(s.faction_id)
+	if is_hostile and _town_tab != "overview":
+		_town_tab = "overview"
+
+	# Always populate workbench sub-tabs for friendly/neutral fortified settlements
+	if s.kind != "village" and not is_hostile:
 		_populate_workbench_tabs()
 
 	var is_l1: bool = _is_layer1()
@@ -601,6 +605,8 @@ func _workspace_title_zh(tab_id: String) -> String:
 
 
 func _populate_workbench_tabs() -> void:
+	if _campaign != null and _settlement != null and _campaign.is_faction_hostile_to_player(_settlement.faction_id):
+		return
 	var tabs: Array[Array] = []
 	var court_lbl: String = ("王廷 ★" if _has_court_highlight() else "王廷") if _settlement.kind == "town" else ("要塞 ★" if _has_court_highlight() else "要塞")
 	if _settlement.kind == "town":
@@ -644,6 +650,23 @@ func _restore_market_scrolls(buy_v: int, sell_v: int) -> void:
 func _build_fortified_drawer_body() -> void:
 	var s: CampaignSettlement = _settlement
 	_build_siege_action(_drawer_body)
+
+	if _campaign.is_faction_hostile_to_player(s.faction_id):
+		var warn_card: PanelContainer = PanelContainer.new()
+		warn_card.name = "HostileSettlementNotice"
+		warn_card.add_theme_stylebox_override("panel", _make_section_card_style(Color(0.16, 0.10, 0.08, 0.92), UITheme.ACCENT_BAD, 12.0, 10.0, UITheme.ACCENT_BAD))
+		_drawer_body.add_child(warn_card)
+		var wvb: VBoxContainer = VBoxContainer.new()
+		wvb.add_theme_constant_override("separation", 5)
+		warn_card.add_child(wvb)
+		wvb.add_child(UITheme.make_label("城门紧闭 · 敌对势力", 14, UITheme.ACCENT_BAD))
+		var wbody: Label = UITheme.make_label(
+			"双方正处于敌对状态，此地的市场、酒馆、悬赏、王廷与商号均拒绝接待你的战团。你只能在此发动围城，或转身离去。",
+			12, UITheme.TEXT_MAIN
+		)
+		wbody.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		wvb.add_child(wbody)
+		return
 
 	var garrison_sub: String = _garrison_compact_label(s)
 	var dung_drawer_n: int = s.get_prisoner_total() + s.dungeon_lords.size()
@@ -743,6 +766,23 @@ func _build_fortified_drawer_body() -> void:
 func _build_village_drawer_body(mods: Dictionary) -> void:
 	var s: CampaignSettlement = _settlement
 	var p: CampaignParty = _campaign.player
+	if _campaign.is_faction_hostile_to_player(s.faction_id):
+		var hcard: PanelContainer = PanelContainer.new()
+		hcard.name = "HostileVillageNotice"
+		hcard.add_theme_stylebox_override("panel", _make_section_card_style(Color(0.16, 0.10, 0.08, 0.92), UITheme.ACCENT_BAD, 12.0, 10.0, UITheme.ACCENT_BAD))
+		_drawer_body.add_child(hcard)
+		var hvb: VBoxContainer = VBoxContainer.new()
+		hvb.add_theme_constant_override("separation", 5)
+		hcard.add_child(hvb)
+		hvb.add_child(UITheme.make_label("敌对村庄 · 拒绝募兵", 14, UITheme.ACCENT_BAD))
+		var hbody: Label = UITheme.make_label(
+			"此村归属敌对王国，村民紧闭门户，不会为你提供兵源或委托。",
+			12, UITheme.TEXT_MAIN
+		)
+		hbody.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		hvb.add_child(hbody)
+		_build_affairs_section(_drawer_body)
+		return
 	var udef: Dictionary = _campaign.registry.get_unit(s.recruits_unit_id)
 	var eff_cost: int = _campaign.get_effective_village_recruit_cost(s)
 	var cap: int = p.get_party_limit(_campaign.rules, mods)
@@ -846,6 +886,11 @@ func _can_manage_fief() -> bool:
 
 
 func _open_settlement_tab(id: String) -> void:
+	if id != "overview" and _campaign != null and _settlement != null and _campaign.is_faction_hostile_to_player(_settlement.faction_id):
+		_town_tab = "overview"
+		_set_feedback("敌对定居点城门紧闭，禁止城内事务。")
+		_refresh()
+		return
 	_town_tab = id
 	_set_feedback("")
 	_refresh()

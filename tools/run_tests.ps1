@@ -102,6 +102,7 @@ $standardSuites = @(
     "res://tests/test_v018_war_ecosystem.gd",
     "res://tests/test_multi_save_slots.gd",
     "res://tests/test_v0182_audit_regressions.gd",
+    "res://tests/test_v0186_audit_regressions.gd",
     "res://tests/test_ui_style_guard.gd",
     "res://tests/test_data_integrity.gd"
 )

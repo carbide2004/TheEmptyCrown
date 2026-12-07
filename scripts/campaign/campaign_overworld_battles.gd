@@ -208,9 +208,7 @@ func _finalize_overworld_battle(world: CampaignWorld, ob: OverworldBattle) -> vo
 		if pl.kind == "bandit" or pl.kind == "militia":
 			if lead_w != null and lead_w.kind == "lord":
 				world.encounter_bridge._loot_party_inventory(world, lead_w, pl, 0.55)
-				var b_uid: String = pl.get_leader_unit_id(world.registry)
-				if not b_uid.is_empty():
-					lead_w.add_prisoners(b_uid, world.rng.randi_range(2, 5), 30)
+				_capture_realistic_prisoners(world, pl, lead_w, 2, 5)
 			world.npc_sim._remove_bandit_by_id(world, pl.id)
 		else:
 			var stolen: Array[Dictionary] = _finish_npc_battle_defeat(world, pl, lead_w)
@@ -287,11 +285,81 @@ func _finish_npc_battle_defeat(world: CampaignWorld, party: CampaignParty, victo
 		if victor != null:
 			world.encounter_bridge._loot_party_inventory(world, victor, party, 0.45)
 			if victor.kind == "lord":
-				var l_uid: String = party.get_leader_unit_id(world.registry)
-				if not l_uid.is_empty():
-					victor.add_prisoners(l_uid, world.rng.randi_range(4, 9), 30)
+				var cap_cfg: Dictionary = world.rules.get("ai_lord_capture_prisoners", {}) as Dictionary
+				_capture_realistic_prisoners(
+					world,
+					party,
+					victor,
+					int(cap_cfg.get("min", 3)),
+					int(cap_cfg.get("max", 7))
+				)
 		_defeat_lord(world, party, hero_already_ko)
 	return stolen
+
+
+func _capture_realistic_prisoners(
+	world: CampaignWorld,
+	defeated: CampaignParty,
+	victor: CampaignParty,
+	min_count: int,
+	max_count: int
+) -> void:
+	if defeated == null or victor == null:
+		return
+	var cap_cfg: Dictionary = world.rules.get("ai_lord_capture_prisoners", {}) as Dictionary
+	var max_tier: int = int(cap_cfg.get("max_tier", 3))
+	var pris_cap: int = int(cap_cfg.get("prisoner_cap", 30))
+	var tier_weights: Dictionary = cap_cfg.get("tier_weights", {"1": 3.0, "2": 2.4, "3": 1.0}) as Dictionary
+
+	var unit_ids: Array[String] = []
+	var weights: PackedFloat32Array = PackedFloat32Array()
+	for st in defeated.troops:
+		var cnt: int = int(st.get("count", 0))
+		if cnt <= 0:
+			continue
+		var uid: String = String(st.get("unit_id", ""))
+		var udef: Dictionary = world.registry.get_unit(uid)
+		if udef.is_empty():
+			continue
+		var tier: int = int(udef.get("tier", 1))
+		if tier > max_tier:
+			continue
+		var tw: float = float(tier_weights.get(str(tier), 0.5))
+		if tw > 0.0:
+			unit_ids.append(uid)
+			weights.append(float(cnt) * tw)
+
+	if unit_ids.is_empty() and not defeated.lord_retinue_pool.is_empty():
+		for rp in defeated.lord_retinue_pool:
+			var uid: String = String(rp.get("unit_id", ""))
+			var udef: Dictionary = world.registry.get_unit(uid)
+			if udef.is_empty():
+				continue
+			var tier: int = int(udef.get("tier", 1))
+			if tier > max_tier:
+				continue
+			var tw: float = float(tier_weights.get(str(tier), 0.5))
+			var rw: float = maxf(0.1, float(rp.get("weight", 1.0))) * tw
+			if rw > 0.0:
+				unit_ids.append(uid)
+				weights.append(rw)
+
+	if unit_ids.is_empty():
+		for udef in world.registry.get_units_by_faction(defeated.faction_id):
+			var tier: int = int(udef.get("tier", 1))
+			if tier <= mini(2, max_tier):
+				var uid: String = String(udef.get("id", ""))
+				if not uid.is_empty():
+					unit_ids.append(uid)
+					weights.append(float(tier_weights.get(str(tier), 1.0)))
+
+	if unit_ids.is_empty():
+		return
+	var take_total: int = world.rng.randi_range(maxi(1, min_count), maxi(min_count, max_count))
+	for _i in range(take_total):
+		var pick_idx: int = world.rng.rand_weighted(weights)
+		if pick_idx >= 0 and pick_idx < unit_ids.size():
+			victor.add_prisoners(unit_ids[pick_idx], 1, pris_cap)
 
 
 func _ensure_surviving_caravan_escort(world: CampaignWorld, caravan: CampaignParty) -> void:

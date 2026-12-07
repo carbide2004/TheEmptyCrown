@@ -150,7 +150,7 @@ func retreat_with_rearguard(world: CampaignWorld, bandit_id: String) -> Dictiona
 		var take: int = mini(int(o["ready"]), need - lost)
 		var removed: int = world.player.remove_troops(uid2, take, true)
 		if removed > 0:
-			b.add_prisoners(uid2, removed, 40)
+			b.add_prisoners(uid2, removed, 40, "player")
 			lost += removed
 			parts.append("%s ×%d" % [String(world.registry.get_unit(uid2).get("name_zh", uid2)), removed])
 	var rr: Dictionary = world.rules.get("retreat", {}) as Dictionary
@@ -1244,7 +1244,7 @@ func _apply_troop_battle_results(
 			if captured_u + deserted_u > 0:
 				world.player.remove_troops(uid, captured_u + deserted_u, true)
 			if captured_u > 0 and bandit_party != null:
-				bandit_party.add_prisoners(uid, captured_u, 40)
+				bandit_party.add_prisoners(uid, captured_u, 40, "player")
 			if breakout_wounded > 0:
 				wounded_n += world.player.wound_troops(uid, breakout_wounded)
 		elif player_retreated and avail_for_loss > 0:
@@ -1260,10 +1260,10 @@ func _apply_troop_battle_results(
 			if captured_u + deserted_u > 0:
 				world.player.remove_troops(uid, captured_u + deserted_u, true)
 			if captured_u > 0 and bandit_party != null:
-				bandit_party.add_prisoners(uid, captured_u, 40)
+				bandit_party.add_prisoners(uid, captured_u, 40, "player")
 
 		if xp_gain > 0:
-			world.player.add_xp(uid, xp_gain)
+			world.player.add_xp(uid, xp_gain, world.registry, world.rules)
 
 		total_killed += killed_n
 		total_wounded += wounded_n
@@ -1305,7 +1305,7 @@ func _apply_troop_battle_results(
 				total_captured_by_enemy += camp_cap
 				total_deserted += camp_des
 				if camp_cap > 0 and bandit_party != null:
-					bandit_party.add_prisoners(r_uid, camp_cap, 40)
+					bandit_party.add_prisoners(r_uid, camp_cap, 40, "player")
 	return {
 		"killed": total_killed, "wounded": total_wounded,
 		"captured": total_captured_by_enemy, "deserted": total_deserted,
@@ -1387,18 +1387,39 @@ func _apply_enemy_battle_results(
 			defeated.append(bandit_party)
 
 		var p_cap: int = world.player.get_party_limit(world.rules, mods)
+		var released_rescued: int = 0
+		var released_hostile_prisoners: int = 0
 		for ep in defeated:
 			if ep.prisoners.is_empty():
 				continue
 			for pr in ep.prisoners:
 				var pr_uid: String = String(pr.get("unit_id", ""))
 				var pr_cnt: int = int(pr.get("count", 0))
-				var free_slots: int = maxi(0, p_cap - world.player.get_total_troops())
-				var rescue_n: int = mini(pr_cnt, free_slots)
-				if rescue_n > 0:
-					world.player.add_troops(pr_uid, rescue_n, 0, 0)
-					rescued_troops += rescue_n
+				if pr_uid.is_empty() or pr_cnt <= 0:
+					continue
+				var pr_origin: String = String(pr.get("origin", ""))
+				var pr_udef: Dictionary = world.registry.get_unit(pr_uid)
+				var pr_faction: String = String(pr_udef.get("faction", ""))
+				var is_hostile_captive: bool = (pr_origin != "player") and (
+					pr_faction == "outlaws" or world.is_faction_hostile_to_player(pr_faction)
+				)
+				if is_hostile_captive:
+					var taken_p: int = world.player.add_prisoners(pr_uid, pr_cnt, max_pris)
+					captured_prisoners += taken_p
+					released_hostile_prisoners += maxi(0, pr_cnt - taken_p)
+				else:
+					var free_slots: int = maxi(0, p_cap - world.player.get_total_troops())
+					var rescue_n: int = mini(pr_cnt, free_slots)
+					if rescue_n > 0:
+						world.player.clamp_troop_xp(pr_uid, world.registry, world.rules)
+						world.player.add_troops(pr_uid, rescue_n, 0, 0)
+						rescued_troops += rescue_n
+					released_rescued += maxi(0, pr_cnt - rescue_n)
 			ep.prisoners.clear()
+		if released_rescued > 0:
+			world._log_event("战团编制已满，另有 %d 名获救士兵就地遣返离去。" % released_rescued, "info")
+		if released_hostile_prisoners > 0:
+			world._log_event("俘虏押解上限已满，另有 %d 名敌方俘虏就地释放。" % released_hostile_prisoners, "info")
 
 		# v0.10.0+: Battle victory awards direct gold; in allied join battles share spoils fairly with allies
 		var p_str_ctx: float = maxf(40.0, float(ctx.get("player_strength", 100.0)))

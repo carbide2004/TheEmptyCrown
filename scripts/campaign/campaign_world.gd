@@ -1254,6 +1254,7 @@ func _process_daily_tick(day_idx: int) -> void:
 		var add_tr_xp: int = int(floor(xp_per_man * float(ready_n)))
 		if add_tr_xp > 0:
 			st["xp"] = int(st.get("xp", 0)) + add_tr_xp
+			player.clamp_troop_xp(uid, registry, rules)
 			total_drilled_xp += add_tr_xp
 	if total_drilled_xp > 0:
 		_grant_party_skill_xp("drill", clampf(2.0 + float(total_drilled_xp) * 0.025, 2.0, 12.0))
@@ -1327,7 +1328,8 @@ func _process_daily_tick(day_idx: int) -> void:
 				if not forage_id.is_empty():
 					b.add_item(forage_id, 1)
 
-	# 6. Weekly payroll check (every 7 days)
+	# 6. Daily wage arrears settlement & weekly payroll check (every 7 days)
+	_process_daily_wage_arrears(mods)
 	var interval: int = maxi(1, int(rules.get("payroll_interval_days", 7)))
 	if day_idx > 0 and (day_idx - last_payroll_day) >= interval:
 		last_payroll_day = day_idx
@@ -1341,28 +1343,78 @@ func _process_daily_tick(day_idx: int) -> void:
 	village_raids.daily_tick(self)
 
 
+func _process_daily_wage_arrears(mods: Dictionary) -> void:
+	if player == null or player.wage_arrears <= 0:
+		return
+	var acfg: Dictionary = rules.get("payroll_arrears", {}) as Dictionary
+	if player.gold > 0:
+		var repay: int = mini(player.gold, player.wage_arrears)
+		player.gold -= repay
+		player.wage_arrears -= repay
+		if player.wage_arrears <= 0:
+			player.wage_arrears = 0
+			_log_event("已补清全部拖欠军饷（-%d 第纳尔），军心渐稳。" % repay, "gold")
+			return
+		_log_event("已先行偿还部分欠饷 -%d 第纳尔（仍欠 %d 第纳尔）。" % [repay, player.wage_arrears], "warn")
+	var daily_pen: float = float(acfg.get("daily_morale_penalty", 4.5))
+	var morale_floor: float = float(acfg.get("morale_floor", 5.0))
+	player.morale = _morale_after_penalty(daily_pen, morale_floor)
+	var min_troops: int = int(acfg.get("desert_min_troops", 4))
+	var total_troops: int = player.get_total_troops()
+	var removable: int = maxi(0, total_troops - min_troops)
+	if removable > 0:
+		var ref_wage: int = maxi(100, player.get_weekly_wage(registry, rules, mods) + garrison.player_weekly_wage(self))
+		var weeks_owed: float = float(player.wage_arrears) / float(ref_wage)
+		var ratio_per_wk: float = float(acfg.get("daily_desert_ratio_per_week_owed", 0.08))
+		var max_daily: int = maxi(1, int(acfg.get("daily_desert_max", 4)))
+		var want_desert: int = clampi(ceili(float(total_troops) * ratio_per_wk * weeks_owed), 1, mini(max_daily, removable))
+		var deserted_n: int = 0
+		var last_name: String = ""
+		for _i in range(want_desert):
+			var dname: String = _desert_one_troop()
+			if dname.is_empty():
+				break
+			deserted_n += 1
+			last_name = dname
+		if deserted_n > 0:
+			_log_event("⚠ 仍拖欠军饷 %d 第纳尔！士气下滑，%d 名士兵（含 %s）弃队逃亡！" % [player.wage_arrears, deserted_n, last_name], "danger")
+			return
+	_log_event("⚠ 仍拖欠军饷 %d 第纳尔！全军士气持续下滑。" % player.wage_arrears, "danger")
+
+
 func _process_weekly_payroll() -> void:
 	armies.weekly_income(self)
 	fief_economy.weekly_tick(self)
 	_process_kingdom_payroll()
 	garrison.record_weekly_payroll(self)
 	var mods: Dictionary = get_player_modifiers()
+	var acfg: Dictionary = rules.get("payroll_arrears", {}) as Dictionary
 	var wage: int = player.get_weekly_wage(registry, rules, mods) + garrison.player_weekly_wage(self)
-	if wage <= 0:
+	var prev_arrears: int = maxi(0, player.wage_arrears)
+	var total_due: int = wage + prev_arrears
+	if total_due <= 0:
 		return
 	var morale_cap: float = get_player_morale_cap(mods)
-	if player.gold >= wage:
-		player.gold -= wage
+	if player.gold >= total_due:
+		player.gold -= total_due
+		player.wage_arrears = 0
 		player.morale = clampf(player.morale + float(mods.get("payroll_morale_bonus", 2.0)), 0.0, morale_cap)
 		_grant_skill_xp_with_log(player.get_role_holder("quartermaster"), "steward", 5.0)
-		_log_event("周薪发放日：支付了 %d 第纳尔军饷（剩余 %d 第纳尔）。" % [wage, player.gold], "gold")
+		if prev_arrears > 0:
+			_log_event("周薪发放日：结清本周军饷 %d 与旧欠 %d（合计 %d 第纳尔，剩余 %d 第纳尔）。" % [wage, prev_arrears, total_due, player.gold], "gold")
+		else:
+			_log_event("周薪发放日：支付了 %d 第纳尔军饷（剩余 %d 第纳尔）。" % [wage, player.gold], "gold")
 	else:
-		var paid: int = player.gold
-		var shortfall: int = wage - paid
+		var paid: int = maxi(0, player.gold)
+		var shortfall: int = total_due - paid
 		player.gold = 0
-		player.morale = _morale_after_penalty(15.0, 5.0)
-		_log_event("⚠ 军饷拖欠！仅支付 %d / %d 第纳尔（欠 %d），全军士气骤降！" % [paid, wage, shortfall], "danger")
-		if player.morale <= 30.0 and player.get_total_troops() > 4:
+		player.wage_arrears = shortfall
+		var pen: float = float(acfg.get("weekly_shortfall_morale_penalty", 15.0))
+		var morale_floor: float = float(acfg.get("morale_floor", 5.0))
+		player.morale = _morale_after_penalty(pen, morale_floor)
+		_log_event("⚠ 军饷拖欠！仅支付 %d / %d 第纳尔（累计欠饷 %d），全军士气骤降！" % [paid, total_due, shortfall], "danger")
+		var min_troops: int = int(acfg.get("desert_min_troops", 4))
+		if player.morale <= 30.0 and player.get_total_troops() > min_troops:
 			var deserted: String = _desert_one_troop()
 			if not deserted.is_empty():
 				_log_event("⚠ 因拖欠军饷，1 名 %s 弃队离去！" % deserted, "danger")
@@ -1653,7 +1705,9 @@ func recruit_from_village(settlement_id: String, requested_count: int) -> Dictio
 	s.recruits_available -= do_n
 	player.gold -= do_n * cost_u
 	var start_xp: int = int(mods.get("recruit_start_xp", 0)) * do_n
+	player.clamp_troop_xp(s.recruits_unit_id, registry, rules)
 	player.add_troops(s.recruits_unit_id, do_n, 0, start_xp)
+	player.clamp_troop_xp(s.recruits_unit_id, registry, rules)
 	_grant_party_skill_xp("leadership", float(do_n) * 1.4)
 
 	var udef: Dictionary = registry.get_unit(s.recruits_unit_id)
@@ -1666,6 +1720,8 @@ func buy_item_from_town(settlement_id: String, item_id: String, requested_count:
 	var s: CampaignSettlement = get_settlement(settlement_id)
 	if s == null or s.kind != "town":
 		return {"ok": false, "reason": "只能在城镇市场购买物资"}
+	if is_faction_hostile_to_player(s.faction_id):
+		return {"ok": false, "reason": "敌对城镇禁止你的战团进入市场交易"}
 	if requested_count <= 0:
 		return {"ok": false, "reason": "购买数量无效"}
 	var spec: Dictionary = item_catalog.get_item(item_id)
@@ -1707,6 +1763,8 @@ func sell_item_to_town(settlement_id: String, item_id: String, requested_count: 
 	var s: CampaignSettlement = get_settlement(settlement_id)
 	if s == null or s.kind != "town":
 		return {"ok": false, "reason": "只能在城镇市场出售物资"}
+	if is_faction_hostile_to_player(s.faction_id):
+		return {"ok": false, "reason": "敌对城镇禁止你的战团进入市场交易"}
 	if requested_count <= 0:
 		return {"ok": false, "reason": "出售数量无效"}
 	var spec: Dictionary = item_catalog.get_item(item_id)
@@ -1756,6 +1814,8 @@ func ransom_all_prisoners_at_town(settlement_id: String) -> Dictionary:
 	var s: CampaignSettlement = get_settlement(settlement_id)
 	if s == null or s.kind != "town":
 		return {"ok": false, "reason": "只能在城镇酒馆赎卖俘虏"}
+	if is_faction_hostile_to_player(s.faction_id):
+		return {"ok": false, "reason": "敌对城镇拒绝接待你的战团，无法赎卖俘虏"}
 	var p_total: int = player.get_total_prisoners()
 	if p_total <= 0:
 		return {"ok": false, "reason": "当前没有押解的俘虏"}
@@ -1793,6 +1853,7 @@ func recruit_prisoner_troop(unit_id: String, requested_count: int = 1) -> Dictio
 		player.prisoners.remove_at(stack_idx)
 	else:
 		player.prisoners[stack_idx]["count"] = rem
+	player.clamp_troop_xp(unit_id, registry, rules)
 	player.add_troops(unit_id, actual)
 	var morale_hit: float = 2.0 * float(actual)
 	# Recruiting never pushes morale below 10, but must not RAISE already-low morale either,
@@ -1808,6 +1869,8 @@ func hire_tavern_mercenary(settlement_id: String, offer_index: int, count: int) 
 	var s: CampaignSettlement = get_settlement(settlement_id)
 	if s == null or s.kind != "town":
 		return {"ok": false, "reason": "只能在城镇酒馆雇佣佣兵"}
+	if is_faction_hostile_to_player(s.faction_id):
+		return {"ok": false, "reason": "敌对城镇戒备森严，无法在酒馆募兵"}
 	if count <= 0:
 		return {"ok": false, "reason": "雇佣数量无效"}
 	if offer_index < 0 or offer_index >= s.tavern_mercenaries.size():
@@ -1827,7 +1890,9 @@ func hire_tavern_mercenary(settlement_id: String, offer_index: int, count: int) 
 	var uid: String = String(offer.get("unit_id", ""))
 	player.gold -= do_n * cost_u
 	var start_xp: int = int(mods.get("recruit_start_xp", 0)) * do_n
+	player.clamp_troop_xp(uid, registry, rules)
 	player.add_troops(uid, do_n, 0, start_xp)
+	player.clamp_troop_xp(uid, registry, rules)
 	offer["count"] = avail - do_n
 	if int(offer["count"]) <= 0:
 		s.tavern_mercenaries.remove_at(offer_index)
@@ -1845,6 +1910,8 @@ func hire_tavern_companion(settlement_id: String, hero_id: String) -> Dictionary
 	var s: CampaignSettlement = get_settlement(settlement_id)
 	if s == null or s.kind != "town":
 		return {"ok": false, "reason": "只能在城镇酒馆招募英雄同伴"}
+	if is_faction_hostile_to_player(s.faction_id):
+		return {"ok": false, "reason": "敌对城镇戒备森严，无法在酒馆招募同伴"}
 	var found_idx: int = -1
 	for i in range(s.tavern_companions.size()):
 		if s.tavern_companions[i].id == hero_id:
@@ -1902,6 +1969,8 @@ func accept_town_bounty(settlement_id: String) -> Dictionary:
 	var s: CampaignSettlement = get_settlement(settlement_id)
 	if s == null or s.kind != "town":
 		return {"ok": false, "reason": "无效城镇"}
+	if is_faction_hostile_to_player(s.faction_id):
+		return {"ok": false, "reason": "敌对城镇不会向你发布悬赏委托"}
 	if not active_bounty.is_empty():
 		return {"ok": false, "reason": "你已有正在执行中的清剿悬赏令"}
 	if s.offered_bounty.is_empty():
@@ -1918,6 +1987,11 @@ func accept_town_bounty(settlement_id: String) -> Dictionary:
 
 
 func turn_in_bounty(settlement_id: String) -> Dictionary:
+	var s: CampaignSettlement = get_settlement(settlement_id)
+	if s == null or s.kind != "town":
+		return {"ok": false, "reason": "无效城镇"}
+	if is_faction_hostile_to_player(s.faction_id):
+		return {"ok": false, "reason": "敌对城镇拒绝兑付悬赏赏金"}
 	if active_bounty.is_empty():
 		return {"ok": false, "reason": "当前无悬赏令"}
 	if String(active_bounty.get("issuer_settlement_id", "")) != settlement_id:
@@ -1937,9 +2011,7 @@ func turn_in_bounty(settlement_id: String) -> Dictionary:
 	var issuer_name: String = String(active_bounty.get("issuer_name_zh", "城镇"))
 	active_bounty.clear()
 
-	var s: CampaignSettlement = get_settlement(settlement_id)
-	if s != null:
-		s.offered_bounty = _generate_town_bounty(s)
+	s.offered_bounty = _generate_town_bounty(s)
 	_log_event("完成 %s 悬赏令！获得 +%d 第纳尔，+%d 声望！" % [issuer_name, reward_g, reward_r], "gold")
 	return {"ok": true, "gold_earned": reward_g, "renown_earned": reward_r}
 
