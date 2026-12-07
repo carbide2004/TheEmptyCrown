@@ -1,12 +1,17 @@
 shader_type canvas_item;
 
-// Living hand-painted title screen shader for The Empty Crown.
-// Motion mask channels (assets/ui/main_menu_bg_motion_mask.png):
-//   R = Warlord banner & marching pennants wind amplitude
-//   G = Warlord crimson cloak & warhorse tail cloth amplitude
-//   B = Highland valley mist drift zone
-//   A = Crepuscular sunbeam shimmer zone
+// Two-layer zero-bleed living hand-painted title screen shader for The Empty Crown.
+//   TEXTURE      = assets/ui/main_menu_bg_clean.jpg (100% rigid background: sky, castle, knight, horse)
+//   cloth_layer  = assets/ui/main_menu_bg_cloth_layer.png (RGBA cutout: warlord banner + crimson cloak ONLY)
+//   motion_mask  = assets/ui/main_menu_bg_motion_mask.png
+//                  R = banner wind amplitude (0 at lance pole -> 1 at tail tips)
+//                  G = cloak wind amplitude (0 at shoulder -> 1 at tattered hem)
+//                  B = valley mist drift zone
+//                  A = crepuscular sunbeam shimmer zone
+// Because ONLY `cloth_layer` is UV-displaced while `TEXTURE` stays strictly unwarped,
+// the sky, clouds, lance pole, armor, and horse legs NEVER distort or bend!
 
+uniform sampler2D cloth_layer : source_color, filter_linear, repeat_disable;
 uniform sampler2D motion_mask : filter_linear, repeat_disable;
 uniform float anim_time = 0.0;
 uniform vec2 parallax_offset = vec2(0.0, 0.0);
@@ -41,7 +46,7 @@ float fbm(vec2 p) {
 }
 
 float torch_glow(vec2 uv, vec2 pos, float radius, float t, float seed) {
-	vec2 d = (uv - pos) * vec2(1.78, 1.0); // aspect-corrected circle for 16:9
+	vec2 d = (uv - pos) * vec2(1.78, 1.0);
 	float dist = length(d);
 	if (dist > radius * 2.5) {
 		return 0.0;
@@ -57,64 +62,35 @@ float torch_glow(vec2 uv, vec2 pos, float radius, float t, float seed) {
 void fragment() {
 	float t = anim_time;
 
-	// 1. Gentle Ken Burns breathing zoom + smooth cursor parallax (safe margin keeps edges clean)
+	// 1. Subtle parallax + very gentle breathing zoom (applies uniformly to both layers -> zero seam)
 	vec2 focus = vec2(0.62, 0.44);
-	float zoom = 1.018 + 0.006 * sin(t * 0.42);
+	float zoom = 1.016 + 0.004 * sin(t * 0.40);
 	vec2 base_uv = (UV - focus) / zoom + focus + parallax_offset;
 	base_uv = clamp(base_uv, vec2(0.002), vec2(0.998));
 
+	// 2. Sample 100% UNWARPED static background (sky, castle, lance, knight, horse stay rock-solid!)
+	vec4 bg_col = texture(TEXTURE, base_uv);
 	vec4 mask = texture(motion_mask, base_uv);
 
-	// 2. Highland wind gust envelope (organic surging breeze)
-	float gust = (0.82 + 0.24 * sin(t * 0.78) + 0.12 * sin(t * 1.87 + 1.1)) * wind_strength;
-
-	// 3. Banner & valley pennants travelling cloth wave (Red channel)
-	float b_amp = mask.r;
-	float b_phase1 = base_uv.x * 28.0 - t * 4.3 + base_uv.y * 5.0;
-	float b_phase2 = base_uv.x * 54.0 - t * 7.6 - base_uv.y * 12.0;
-	vec2 banner_disp = vec2(
-		(cos(b_phase1) * 0.0022 + cos(b_phase2) * 0.0009),
-		(sin(b_phase1) * 0.0082 + sin(b_phase2) * 0.0030)
-	) * b_amp * gust;
-	float banner_fold = (cos(b_phase1) * 0.65 + cos(b_phase2) * 0.35) * b_amp * gust;
-
-	// 4. Warlord crimson cloak & horse tail billow (Green channel)
-	float c_amp = mask.g;
-	float c_phase1 = base_uv.y * 18.0 - base_uv.x * 11.0 - t * 2.85;
-	float c_phase2 = base_uv.y * 35.0 - base_uv.x * 19.0 - t * 5.1;
-	vec2 cloak_disp = vec2(
-		(sin(c_phase1) * 0.0066 + sin(c_phase2) * 0.0024),
-		(cos(c_phase1) * 0.0025 + sin(c_phase2) * 0.0011)
-	) * c_amp * gust;
-	float cloak_fold = (cos(c_phase1) * 0.7 + cos(c_phase2) * 0.3) * c_amp * gust;
-
-	vec2 warped_uv = clamp(base_uv - banner_disp - cloak_disp, vec2(0.001), vec2(0.999));
-	vec4 col = texture(TEXTURE, warped_uv);
-
-	// 5. Dynamic 2.5D cloth fold lighting so moving ripples catch sunlight & cast soft troughs
-	col.rgb *= (1.0 + banner_fold * 0.095 + cloak_fold * 0.075);
-
-	// 6. Slow drifting highland valley mist (Blue channel)
+	// 3. Drifting highland valley mist (Blue channel) on background layer
 	if (mask.b > 0.005) {
 		float m1 = fbm(vec2(base_uv.x * 5.5 - t * 0.042, base_uv.y * 8.5 + sin(t * 0.25) * 0.08));
 		float m2 = fbm(vec2(base_uv.x * 9.2 - t * 0.072 + 4.3, base_uv.y * 12.0 - t * 0.012));
 		float mist_density = smoothstep(0.32, 0.78, m1 * 0.62 + m2 * 0.38);
-		vec3 mist_col = vec3(0.68, 0.73, 0.76);
-		col.rgb = mix(col.rgb, mist_col, mist_density * mask.b * 0.16);
+		bg_col.rgb = mix(bg_col.rgb, vec3(0.68, 0.73, 0.76), mist_density * mask.b * 0.16);
 	}
 
-	// 7. Breathing crepuscular golden sunbeams (Alpha channel)
+	// 4. Breathing crepuscular golden sunbeams (Alpha channel) on background layer
 	if (mask.a > 0.005) {
-		// Aligned with the painting's ~33 deg down-left sunbeams from the cloud break
 		float ray_axis = base_uv.x * 0.84 + base_uv.y * 0.54;
 		float r1 = sin(ray_axis * 42.0 - t * 0.55) * 0.5 + 0.5;
 		float r2 = sin(ray_axis * 74.0 + t * 0.38 + 2.1) * 0.5 + 0.5;
 		float ray_pulse = 0.65 + 0.35 * sin(t * 0.62);
 		float rays = pow(r1 * 0.65 + r2 * 0.35, 2.0) * ray_pulse * mask.a;
-		col.rgb += vec3(1.0, 0.82, 0.48) * rays * 0.125;
+		bg_col.rgb += vec3(1.0, 0.82, 0.48) * rays * 0.125;
 	}
 
-	// 8. Marching warband flickering torches along the valley road
+	// 5. Marching warband flickering torches along the valley road
 	float tg = 0.0;
 	tg += torch_glow(base_uv, vec2(0.487, 0.786), 0.018, t, 1.0) * 1.00;
 	tg += torch_glow(base_uv, vec2(0.587, 0.762), 0.015, t, 2.3) * 0.88;
@@ -122,7 +98,43 @@ void fragment() {
 	tg += torch_glow(base_uv, vec2(0.545, 0.735), 0.011, t, 4.9) * 0.55;
 	tg += torch_glow(base_uv, vec2(0.565, 0.748), 0.011, t, 6.2) * 0.55;
 	tg += torch_glow(base_uv, vec2(0.512, 0.710), 0.010, t, 7.5) * 0.48;
-	col.rgb += vec3(1.0, 0.58, 0.18) * tg * 0.36;
+	bg_col.rgb += vec3(1.0, 0.58, 0.18) * tg * 0.36;
 
-	COLOR = vec4(col.rgb, col.a);
+	// 6. Independent Cloth Overlay Layer (ONLY banner & crimson cloak UV-displaced!)
+	float gust = (0.82 + 0.24 * sin(t * 0.78) + 0.12 * sin(t * 1.87 + 1.1)) * wind_strength;
+
+	// Banner travelling wave (pinned strictly at lance pole where mask.r == 0)
+	float b_amp = mask.r;
+	float b_phase1 = base_uv.x * 26.0 - t * 4.2 + base_uv.y * 5.0;
+	float b_phase2 = base_uv.x * 52.0 - t * 7.4 - base_uv.y * 12.0;
+	vec2 banner_disp = vec2(
+		(cos(b_phase1) * 0.0020 + cos(b_phase2) * 0.0008),
+		(sin(b_phase1) * 0.0085 + sin(b_phase2) * 0.0032)
+	) * b_amp * gust;
+	float banner_fold = (cos(b_phase1) * 0.65 + cos(b_phase2) * 0.35) * b_amp * gust;
+
+	// Warlord crimson cloak billow (pinned strictly at shoulder where mask.g == 0)
+	float c_amp = mask.g;
+	float c_phase1 = base_uv.y * 17.0 - base_uv.x * 10.0 - t * 2.75;
+	float c_phase2 = base_uv.y * 34.0 - base_uv.x * 18.0 - t * 4.9;
+	vec2 cloak_disp = vec2(
+		(sin(c_phase1) * 0.0062 + sin(c_phase2) * 0.0022),
+		(cos(c_phase1) * 0.0022 + sin(c_phase2) * 0.0010)
+	) * c_amp * gust;
+	float cloak_fold = (cos(c_phase1) * 0.7 + cos(c_phase2) * 0.3) * c_amp * gust;
+
+	vec2 cloth_uv = clamp(base_uv - banner_disp - cloak_disp, vec2(0.001), vec2(0.999));
+	vec4 cloth_col = texture(cloth_layer, cloth_uv);
+
+	// Subtle soft shadow cast by the swaying lower cloak onto the misty valley & ground behind it
+	if (c_amp > 0.05) {
+		float sh_a = texture(cloth_layer, clamp(cloth_uv - vec2(0.004, 0.004), vec2(0.001), vec2(0.999))).a;
+		bg_col.rgb *= (1.0 - sh_a * c_amp * 0.16);
+	}
+
+	// Dynamic cloth-fold lighting so ripples catch golden sunlight
+	vec3 lit_cloth = cloth_col.rgb * (1.0 + banner_fold * 0.10 + cloak_fold * 0.08);
+	vec3 final_rgb = mix(bg_col.rgb, lit_cloth, cloth_col.a);
+
+	COLOR = vec4(final_rgb, 1.0);
 }

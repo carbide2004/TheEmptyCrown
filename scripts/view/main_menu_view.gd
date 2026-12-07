@@ -10,6 +10,8 @@ const CAMPAIGN_SCENE_PATH: String = "res://scenes/campaign.tscn"
 const BATTLE_SCENE_PATH: String = "res://scenes/battle.tscn"
 const INTRO_SCENE_PATH: String = "res://scenes/campaign_intro.tscn"
 const MENU_BG_PATH: String = "res://assets/ui/main_menu_bg.jpg"
+const MENU_BG_CLEAN_PATH: String = "res://assets/ui/main_menu_bg_clean.jpg"
+const MENU_BG_CLOTH_PATH: String = "res://assets/ui/main_menu_bg_cloth_layer.png"
 const MENU_BG_MASK_PATH: String = "res://assets/ui/main_menu_bg_motion_mask.png"
 const MENU_BG_SHADER_PATH: String = "res://assets/shaders/main_menu_living_bg.gdshader"
 const PRELOAD_PATHS: Array[String] = [
@@ -360,12 +362,16 @@ func _build_menu_ui() -> void:
 	bg_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if ResourceLoader.exists(MENU_BG_PATH):
 		bg_art.texture = load(MENU_BG_PATH) as Texture2D
-	if _is_interactive_gui() and ResourceLoader.exists(MENU_BG_SHADER_PATH) and ResourceLoader.exists(MENU_BG_MASK_PATH):
+	if _is_interactive_gui() and ResourceLoader.exists(MENU_BG_SHADER_PATH) and ResourceLoader.exists(MENU_BG_MASK_PATH) and ResourceLoader.exists(MENU_BG_CLEAN_PATH) and ResourceLoader.exists(MENU_BG_CLOTH_PATH):
 		var sh: Shader = load(MENU_BG_SHADER_PATH) as Shader
 		var mtex: Texture2D = load(MENU_BG_MASK_PATH) as Texture2D
-		if sh != null and mtex != null:
+		var clean_tex: Texture2D = load(MENU_BG_CLEAN_PATH) as Texture2D
+		var cloth_tex: Texture2D = load(MENU_BG_CLOTH_PATH) as Texture2D
+		if sh != null and mtex != null and clean_tex != null and cloth_tex != null:
+			bg_art.texture = clean_tex
 			_bg_shader_mat = ShaderMaterial.new()
 			_bg_shader_mat.shader = sh
+			_bg_shader_mat.set_shader_parameter("cloth_layer", cloth_tex)
 			_bg_shader_mat.set_shader_parameter("motion_mask", mtex)
 			_bg_shader_mat.set_shader_parameter("anim_time", 0.0)
 			_bg_shader_mat.set_shader_parameter("parallax_offset", Vector2.ZERO)
