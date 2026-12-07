@@ -239,6 +239,7 @@ func accept(world: CampaignWorld, settlement_id: String, day: int) -> Dictionary
 		q["party_id"] = b.id
 	offers.erase(settlement_id)
 	active.append(q)
+	world.hints.notify("quest_accepted", {"title": String(q["title_zh"]), "days": str(int(q["days"]))}, world)
 	world._log_event("接取委托「%s」：%s（%d 天内）" % [String(q["title_zh"]), String(q["desc_zh"]), int(q["days"])], "info")
 	return {"ok": true, "quest": q}
 

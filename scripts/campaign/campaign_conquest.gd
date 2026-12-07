@@ -35,6 +35,7 @@ func initialize_owners(world: CampaignWorld) -> void:
 func grant_player_fief(world: CampaignWorld, settlement: CampaignSettlement) -> void:
 	settlement.owner_lord_id = world.player.id
 	world.diplomacy.add_fief(settlement.id)
+	world.hints.notify("fief_granted", {"settlement": settlement.name_zh, "settlement_id": settlement.id}, world)
 
 
 func release_player_fiefs(world: CampaignWorld) -> void:

@@ -10,15 +10,18 @@ signal save_load_requested()
 signal main_menu_requested()
 signal force_main_menu_requested()
 signal battle_size_changed(limit: int)
+signal hints_prefs_changed()
 
 const VIEW_MAIN: String = "main"
 const VIEW_AUDIO: String = "audio"
 const VIEW_VIDEO: String = "video"
+const VIEW_GAMEPLAY: String = "gameplay"
 
 var _campaign: CampaignWorld = null
 var _current_view: String = VIEW_MAIN
 var _main_menu_armed: bool = false
 var _main_menu_force_armed: bool = false
+var _hints_reset_armed: bool = false
 var _syncing_controls: bool = false
 
 var _panel: PanelContainer
@@ -29,6 +32,7 @@ var _lbl_status: Label
 var _main_box: VBoxContainer
 var _audio_box: VBoxContainer
 var _video_box: VBoxContainer
+var _gameplay_box: VBoxContainer
 
 var _btn_main_menu: Button
 
@@ -48,6 +52,10 @@ var _opt_resolution: OptionButton
 var _chk_vsync: CheckBox
 var _opt_fps: OptionButton
 var _opt_battle_size: OptionButton
+
+# Gameplay / Hints controls
+var _chk_hints_enabled: CheckBox
+var _btn_hints_reset: Button
 
 
 func _ready() -> void:
@@ -74,7 +82,9 @@ func open_modal(campaign: CampaignWorld) -> void:
 func close_modal() -> void:
 	_main_menu_armed = false
 	_main_menu_force_armed = false
+	_hints_reset_armed = false
 	_update_main_menu_button_label()
+	_update_hints_reset_button_label()
 	visible = false
 	closed.emit()
 
@@ -136,13 +146,17 @@ func _switch_view(view_id: String) -> void:
 	_current_view = view_id
 	_main_menu_armed = false
 	_main_menu_force_armed = false
+	_hints_reset_armed = false
 	_update_main_menu_button_label()
+	_update_hints_reset_button_label()
 	if _main_box != null:
 		_main_box.visible = (view_id == VIEW_MAIN)
 	if _audio_box != null:
 		_audio_box.visible = (view_id == VIEW_AUDIO)
 	if _video_box != null:
 		_video_box.visible = (view_id == VIEW_VIDEO)
+	if _gameplay_box != null:
+		_gameplay_box.visible = (view_id == VIEW_GAMEPLAY)
 	match view_id:
 		VIEW_MAIN:
 			_lbl_title.text = "战役菜单"
@@ -155,6 +169,10 @@ func _switch_view(view_id: String) -> void:
 			_lbl_title.text = "视频与画质设置"
 			_panel.custom_minimum_size = Vector2(540.0, 0.0)
 			_sync_video_controls()
+		VIEW_GAMEPLAY:
+			_lbl_title.text = "游戏与提示设置"
+			_panel.custom_minimum_size = Vector2(500.0, 0.0)
+			_sync_gameplay_controls()
 
 
 func _build_ui() -> void:
@@ -207,6 +225,7 @@ func _build_ui() -> void:
 	_build_main_view(root_vb)
 	_build_audio_view(root_vb)
 	_build_video_view(root_vb)
+	_build_gameplay_view(root_vb)
 
 
 func _build_main_view(parent: VBoxContainer) -> void:
@@ -246,6 +265,10 @@ func _build_main_view(parent: VBoxContainer) -> void:
 	var btn_video: Button = UITheme.make_menu_nav_button("视频设置", "显示模式、分辨率、垂直同步、帧率与同屏规模", Vector2(376.0, 50.0))
 	btn_video.pressed.connect(func() -> void: _switch_view(VIEW_VIDEO))
 	_main_box.add_child(btn_video)
+
+	var btn_gameplay: Button = UITheme.make_menu_nav_button("游戏设置", "新手情境提示开关与已读提示记录管理", Vector2(376.0, 50.0))
+	btn_gameplay.pressed.connect(func() -> void: _switch_view(VIEW_GAMEPLAY))
+	_main_box.add_child(btn_gameplay)
 
 	_main_box.add_child(UITheme.make_divider(340.0, 12.0))
 
@@ -551,4 +574,105 @@ func _sync_video_controls() -> void:
 	_opt_fps.selected = maxi(0, fps_idx)
 	var bsz_idx: int = GameSession.BATTLE_SIZE_PRESETS.find(GameSettings.battle_size_limit)
 	_opt_battle_size.selected = maxi(0, bsz_idx)
+	_syncing_controls = false
+
+
+func _build_gameplay_view(parent: VBoxContainer) -> void:
+	_gameplay_box = VBoxContainer.new()
+	_gameplay_box.add_theme_constant_override("separation", 12)
+	_gameplay_box.visible = false
+	parent.add_child(_gameplay_box)
+
+	var card: PanelContainer = PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 2, 16.0, 14.0))
+	_gameplay_box.add_child(card)
+
+	var cvb: VBoxContainer = VBoxContainer.new()
+	cvb.add_theme_constant_override("separation", 12)
+	card.add_child(cvb)
+
+	_chk_hints_enabled = CheckBox.new()
+	_chk_hints_enabled.name = "HintsEnabledCheckBox"
+	_chk_hints_enabled.text = "新手提示"
+	_chk_hints_enabled.focus_mode = Control.FOCUS_NONE
+	_chk_hints_enabled.tooltip_text = "在大地图与城镇中首次遇到关键机制时弹出简短情境提示"
+	_chk_hints_enabled.toggled.connect(func(on: bool) -> void:
+		if _syncing_controls or _campaign == null:
+			return
+		_campaign.hints.enabled = on
+		HintPrefsStore.save_prefs(_campaign.hints.export_prefs())
+		hints_prefs_changed.emit()
+		_set_status("新手提示已%s。" % ("开启" if on else "关闭"))
+	)
+	cvb.add_child(_chk_hints_enabled)
+
+	var desc: Label = UITheme.make_label(
+		"首次遇到俘虏、超重、断粮、兵种进阶等机制时，右侧将弹出简短情境提示卡，可一键查阅对应百科或定位城镇。",
+		11, UITheme.TEXT_DIM
+	)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cvb.add_child(desc)
+
+	var reset_hb: HBoxContainer = HBoxContainer.new()
+	reset_hb.add_theme_constant_override("separation", 10)
+	cvb.add_child(reset_hb)
+
+	_btn_hints_reset = UITheme.make_button("重置已读提示", Vector2(180.0, 34.0), 13)
+	_btn_hints_reset.name = "HintsResetButton"
+	_btn_hints_reset.pressed.connect(_on_hints_reset_pressed)
+	reset_hb.add_child(_btn_hints_reset)
+
+	var foot: HBoxContainer = HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 10)
+	_gameplay_box.add_child(foot)
+
+	var sp: Control = Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(sp)
+
+	var btn_back: Button = UITheme.make_button("返回菜单 (Esc)", Vector2(138.0, 34.0), 13)
+	UITheme.apply_button_plaque(btn_back, Color(1.06, 0.94, 0.72, 0.98), UITheme.GOLD, 12.0, 4.0)
+	btn_back.add_theme_color_override("font_color", Color(1.0, 0.94, 0.78))
+	btn_back.pressed.connect(func() -> void: _switch_view(VIEW_MAIN))
+	foot.add_child(btn_back)
+
+
+func _on_hints_reset_pressed() -> void:
+	if _campaign == null:
+		return
+	if not _hints_reset_armed:
+		_hints_reset_armed = true
+		_update_hints_reset_button_label()
+		var conf: String = _campaign.hints.get_micro_hint("settings_hints_reset_confirm", {})
+		_set_status(conf if not conf.is_empty() else "确认清空所有已读与屏蔽的提示记录？")
+		return
+	_hints_reset_armed = false
+	_campaign.hints.reset_all()
+	HintPrefsStore.save_prefs(_campaign.hints.export_prefs())
+	_update_hints_reset_button_label()
+	hints_prefs_changed.emit()
+	_set_status("已清空所有已读与屏蔽的提示记录。")
+
+
+func _update_hints_reset_button_label() -> void:
+	if _btn_hints_reset == null:
+		return
+	var base_lbl: String = _campaign.hints.get_micro_hint("settings_hints_reset", {}) if _campaign != null else ""
+	if base_lbl.is_empty():
+		base_lbl = "重置已读提示"
+	if _hints_reset_armed:
+		_btn_hints_reset.text = "确认%s？" % base_lbl
+		_btn_hints_reset.add_theme_color_override("font_color", Color(1.0, 0.66, 0.50))
+	else:
+		_btn_hints_reset.text = base_lbl
+		_btn_hints_reset.add_theme_color_override("font_color", UITheme.TEXT_MAIN)
+
+
+func _sync_gameplay_controls() -> void:
+	_syncing_controls = true
+	if _chk_hints_enabled != null and _campaign != null:
+		var tog_lbl: String = _campaign.hints.get_micro_hint("settings_hints_toggle", {})
+		_chk_hints_enabled.text = tog_lbl if not tog_lbl.is_empty() else "新手提示"
+		_chk_hints_enabled.button_pressed = _campaign.hints.enabled
+	_update_hints_reset_button_label()
 	_syncing_controls = false

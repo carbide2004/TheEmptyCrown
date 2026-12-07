@@ -195,6 +195,7 @@ func _test_scene_load_and_lifecycle() -> void:
 		_test_encyclopedia_modal(cv)
 		_test_encyclopedia_jumps(cv, town_s, label_screen)
 		_test_campaign_pause_menu(cv)
+		_test_contextual_hints_ui(cv)
 
 		var groups: Array[Dictionary] = cv.campaign.get_initial_battle_groups_for_player()
 		var setup_locked_check: BattleSetup = cv.campaign.prepare_encounter_battle(b0.id, groups)
@@ -748,3 +749,90 @@ func _test_campaign_pause_menu(cv: CampaignView) -> void:
 			str(save_opened), str(save_closed_pm_kept), str(pm_closed),
 		]
 	)
+
+
+func _test_contextual_hints_ui(cv: CampaignView) -> void:
+	var hud: CampaignHUD = cv.hud
+	var cw: CampaignWorld = cv.campaign
+	var orig_prefs: Dictionary = cw.hints.export_prefs()
+	cw.hints.enabled = true
+	cw.hints.reset_all()
+
+	# 1. Core HUD anchors registered and speed breakdown tooltip populated
+	var core_anchors: Array[String] = [
+		"btn_party", "btn_character", "btn_quests", "btn_kingdom",
+		"btn_encyclopedia", "speed_label", "food_label", "gold_label",
+	]
+	var anchors_ok: bool = true
+	for aid: String in core_anchors:
+		if hud.get_anchor(aid) == null:
+			anchors_ok = false
+	hud.refresh_hud(cw, cv.cam_rig.focus_xz)
+	var spd_tip_ok: bool = (
+		hud._lbl_speed != null
+		and hud._lbl_speed.tooltip_text.find("行军速度") != -1
+		and hud._lbl_drawer_speed != null
+		and hud._lbl_drawer_speed.tooltip_text.find("行军速度") != -1
+	)
+	_check("CampaignHUD registers core hint anchors and speed breakdown tooltips", anchors_ok and spd_tip_ok, "anchors=%s spd_tip=%s" % [str(anchors_ok), str(spd_tip_ok)])
+
+	# 2. Settlement inline banner + village/tavern/market hooks + anchors
+	var vil: CampaignSettlement = cw.get_settlement("valgard_vil_1")
+	hud.settlement_modal.open_for_settlement(cw, vil, cv._unit_textures)
+	var vil_queued: bool = cw.hints.is_queued("village_recruit")
+	var vil_anchor_ok: bool = hud.get_anchor("settlement.recruit_card") != null
+	cv._poll_contextual_hints(true)
+	var inline_shown: bool = hud.settlement_modal.has_active_inline_hint()
+	if inline_shown:
+		hud.settlement_modal._hint_banner._btn_dismiss.pressed.emit()
+	var vil_seen_ok: bool = cw.hints.seen.has("village_recruit")
+	hud.settlement_modal.close_modal()
+
+	var town: CampaignSettlement = cw.get_settlement("valgard_harbor")
+	hud.settlement_modal.open_for_settlement(cw, town, cv._unit_textures)
+	hud.settlement_modal._open_settlement_tab("tavern")
+	var tav_ok: bool = cw.hints.is_queued("tavern_first") and hud.get_anchor("settlement.tavern_ransom") != null
+	hud.settlement_modal._open_settlement_tab("market")
+	var mkt_ok: bool = cw.hints.is_queued("market_first")
+	hud.settlement_modal.close_modal()
+	_check(
+		"Settlement modal hooks village/tavern/market hints, anchors, and inline banner",
+		vil_queued and vil_anchor_ok and inline_shown and vil_seen_ok and tav_ok and mkt_ok,
+		"vq=%s va=%s inl=%s vs=%s tav=%s mkt=%s" % [str(vil_queued), str(vil_anchor_ok), str(inline_shown), str(vil_seen_ok), str(tav_ok), str(mkt_ok)]
+	)
+
+	# 3. Party upgrade anchor & lord dialogue hook
+	hud.party_modal.open_modal(cw, cv._unit_textures)
+	var party_up_anchor_ok: bool = hud.get_anchor("party.upgrade_button") != null
+	hud.party_modal.close_modal()
+	var lord: CampaignParty = cw.get_lord("lord_aurelia_1")
+	hud.lord_dialogue_modal.open_for_lord(cw, lord, {})
+	var lord_hook_ok: bool = cw.hints.is_queued("lord_met_first")
+	hud.lord_dialogue_modal.close_modal()
+	_check("Party modal upgrade anchor and Lord Dialogue hint hook work", party_up_anchor_ok and lord_hook_ok, "up=%s lord=%s" % [str(party_up_anchor_ok), str(lord_hook_ok)])
+
+	# 4. H-key panel recent hints + Pause menu gameplay toggle & 2-step reset
+	hud.toggle_controls_hint()
+	var h_has_recent: bool = hud._recent_hints_vbox != null and hud._recent_hints_vbox.get_child_count() >= 1
+	hud.close_controls_hint()
+
+	var pm: CampaignPauseMenuModal = hud.pause_menu_modal
+	pm.open_modal(cw)
+	pm._switch_view(CampaignPauseMenuModal.VIEW_GAMEPLAY)
+	var gp_view_ok: bool = pm.get_current_view() == CampaignPauseMenuModal.VIEW_GAMEPLAY
+	pm._chk_hints_enabled.button_pressed = false
+	var toggled_off: bool = not cw.hints.enabled
+	pm._chk_hints_enabled.button_pressed = true
+	pm._btn_hints_reset.pressed.emit() # Step 1: arm
+	var armed_still_seen: bool = cw.hints.seen.has("village_recruit")
+	pm._btn_hints_reset.pressed.emit() # Step 2: confirm reset
+	var reset_cleared: bool = cw.hints.seen.is_empty() and cw.hints.muted_groups.is_empty()
+	pm.close_modal()
+	_check(
+		"H-key recent hints & Pause Menu Gameplay hints toggle / 2-step reset work",
+		h_has_recent and gp_view_ok and toggled_off and armed_still_seen and reset_cleared,
+		"h=%s gp=%s off=%s arm=%s clr=%s" % [str(h_has_recent), str(gp_view_ok), str(toggled_off), str(armed_still_seen), str(reset_cleared)]
+	)
+
+	# Restore original hint prefs without leaving test artifacts
+	cw.hints.apply_prefs(orig_prefs)

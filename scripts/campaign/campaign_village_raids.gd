@@ -101,6 +101,8 @@ func step_lord(world: CampaignWorld, lord: CampaignParty, hours: float) -> bool:
 		lord.is_moving = false
 		record["deadline"] = world.campaign_hours + float(cfg["raid_hours"])
 		world._log_event("%s 开始劫掠 %s；附近战团可以驰援。" % [lord.name_zh, village.name_zh], "warn")
+		if village.faction_id == world.diplomacy.player_liege or world.is_party_spotted(lord):
+			world.hints.notify("village_raided_seen", {"village": village.name_zh, "village_id": village.id, "raider": lord.name_zh}, world)
 	else:
 		world._set_lord_navigation_intent(lord, "raid_march", village.id)
 		lord.target_pos = village.pos
@@ -132,6 +134,7 @@ func offer_nearby(world: CampaignWorld) -> void:
 		world.encounter_initiator = "ai"
 		world.pending_settlement_id = ""
 		world.stop_player()
+		world.hints.notify("village_raided_seen", {"village": village.name_zh, "village_id": village.id, "raider": lord.name_zh}, world)
 		return
 
 

@@ -98,6 +98,7 @@ $standardSuites = @(
     "res://tests/run_balance_sim.gd",
     "res://tests/test_v010_skills_items.gd",
     "res://tests/test_encyclopedia.gd",
+    "res://tests/test_campaign_hints.gd",
     "res://tests/test_player_colors.gd",
     "res://tests/test_v018_war_ecosystem.gd",
     "res://tests/test_multi_save_slots.gd",

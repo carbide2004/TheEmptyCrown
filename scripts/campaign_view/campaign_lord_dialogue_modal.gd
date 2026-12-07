@@ -263,6 +263,8 @@ func open_for_lord(campaign: CampaignWorld, lord: CampaignParty, unit_textures: 
 	_speech.text = campaign.lord_relations.greeting(campaign, lord)
 	_refresh()
 	show()
+	var lord_name_zh: String = hero.name_zh if hero != null else lord.name_zh
+	campaign.hints.notify("lord_dialogue_opened", {"lord": lord_name_zh}, campaign)
 	for key: String in ["rumors", "gift", "challenge", "exchange", "follow", "invite", "leave"]:
 		var btn: Button = _choices[key]
 		if btn.visible and not btn.disabled:

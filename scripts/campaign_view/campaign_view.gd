@@ -50,6 +50,11 @@ var _tut_cam_init_focus: Vector2 = Vector2.ZERO
 var _tut_cam_init_yaw: float = 0.0
 var _tut_cam_init_dist: float = 54.0
 var _autosave_path_override: String = ""
+var _idle_not_camping_sec: float = 0.0
+var _idle_hint_eval_done: bool = false
+var _hint_pause_active: bool = false
+var _hint_saved_paused: bool = false
+var _in_battle_transition: bool = false
 
 
 func _ready() -> void:
@@ -66,6 +71,10 @@ func _ready() -> void:
 			return
 		GameSession.start_campaign_mode(campaign)
 	campaign.set_battle_size_limit(GameSession.get_battle_size_limit())
+	_in_battle_transition = false
+	campaign.hints.apply_prefs(HintPrefsStore.load_prefs())
+	_sync_hints_with_tutorial(false)
+	hud.configure_hint_labels(campaign.hints.micro_hints)
 
 	_preload_unit_textures()
 	map_mesh.build_world_map(campaign)
@@ -112,12 +121,14 @@ func _notification(what: int) -> void:
 
 
 func _apply_battle_return() -> void:
+	_in_battle_transition = false
 	campaign.set_battle_size_limit(GameSession.get_battle_size_limit())
 	var battle_return: Dictionary = GameSession.consume_battle_return()
 	var battle_result: BattleResult = battle_return.get("result") as BattleResult
 	var battle_retreated: bool = bool(battle_return.get("retreated", false))
 	var battle_won: bool = (not battle_retreated) and battle_result != null and battle_result.winner_team == 0
 	GameSession.tutorial.on_return_to_campaign_from_battle(battle_won, battle_retreated)
+	_sync_hints_with_tutorial(true)
 	var pos_before: Vector2 = campaign.player.pos
 	var debrief: Dictionary = campaign.apply_battle_result(battle_result, battle_retreated)
 	if bool(debrief.get("regrouped", false)) or campaign.player.pos.distance_to(pos_before) > 8.0:
@@ -260,6 +271,19 @@ func _setup_scene_nodes() -> void:
 	hud.bounty_abandon_requested.connect(_on_bounty_abandon_requested)
 	if hud.ending_modal != null:
 		hud.ending_modal.finished.connect(_on_ending_modal_finished)
+	if hud.hint_card != null:
+		hud.hint_card.encyclopedia_requested.connect(_on_hint_encyclopedia_requested)
+		hud.hint_card.action_requested.connect(_on_hint_action_requested)
+		hud.hint_card.dismissed.connect(_on_hint_dismissed)
+		hud.hint_card.muted.connect(_on_hint_muted)
+		hud.hint_card.pause_state_requested.connect(_on_hint_pause_state_requested)
+	if hud.settlement_modal != null:
+		hud.settlement_modal.hint_encyclopedia_requested.connect(_on_hint_encyclopedia_requested)
+		hud.settlement_modal.hint_action_requested.connect(_on_hint_action_requested)
+		hud.settlement_modal.hint_dismissed.connect(_on_hint_dismissed)
+		hud.settlement_modal.hint_muted.connect(_on_hint_muted)
+	if hud.pause_menu_modal != null:
+		hud.pause_menu_modal.hints_prefs_changed.connect(_on_hints_prefs_changed)
 
 
 func _on_ending_modal_finished() -> void:
@@ -297,6 +321,11 @@ func _process(delta: float) -> void:
 		campaign.step(delta)
 		_check_pending_campaign_triggers()
 		_poll_tutorial_camera_action()
+		_update_idle_hint_tracker(delta)
+	elif hud.hint_card != null and hud.hint_card.is_expanded():
+		hud.hint_card.collapse_to_bookmark()
+
+	_poll_contextual_hints(hud.is_any_modal_open())
 
 	_anim_clock += delta * (campaign.time_speed if campaign.is_time_flowing() else 0.35)
 	if not full_modal_open:
@@ -1342,6 +1371,7 @@ func _update_day_night_lighting() -> void:
 # =========================================================================
 
 func _on_pause_toggled() -> void:
+	_hint_pause_active = false
 	campaign.time_paused = not campaign.time_paused
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
 
@@ -1443,6 +1473,7 @@ func _save_tutorial_slot(save_path: String = CampaignWorld.TUTORIAL_SAVE_PATH) -
 	if campaign == null:
 		return false
 	if campaign.save_to_file(save_path):
+		campaign.hints.record_activity("manual_saved", true)
 		hud.show_callout("教程进度已保存至独立教程存档槽（未改动正式档）！", Color(0.60, 0.95, 0.62), 2.6)
 		if hud.pause_menu_modal != null and hud.pause_menu_modal.visible:
 			hud.pause_menu_modal.set_status_message("教程进度已保存至独立教程存档槽！")
@@ -1461,6 +1492,7 @@ func _save_campaign_manual(save_path: String = CampaignWorld.DEFAULT_SAVE_PATH) 
 	if campaign.is_tutorial_campaign:
 		prev_tut = campaign.promote_tutorial_to_formal()
 	if campaign.save_to_file(save_path):
+		campaign.hints.record_activity("manual_saved", true)
 		hud.show_callout("战役进度已保存！", Color(0.60, 0.95, 0.62), 2.2)
 		if hud.pause_menu_modal != null and hud.pause_menu_modal.visible:
 			hud.pause_menu_modal.set_status_message("战役进度已快速保存！")
@@ -1513,6 +1545,7 @@ func _on_save_to_slot_requested(slot_id: String, note_zh: String) -> void:
 	var res: Dictionary = CampaignSaveStore.save_world_to_slot(campaign, slot_id, note_zh)
 	var title_zh: String = CampaignSaveStore.get_slot_title_zh(slot_id)
 	if bool(res.get("ok", false)):
+		campaign.hints.record_activity("manual_saved", true)
 		hud.save_load_modal.clear_note_input()
 		hud.save_load_modal.refresh_slots("已保存至 %s！" % title_zh)
 		hud.show_callout("已保存至 %s！" % title_zh, Color(0.60, 0.95, 0.62), 2.4)
@@ -1761,6 +1794,9 @@ func _on_join_battle_fight(
 
 
 func _enter_tactical_battle() -> void:
+	_in_battle_transition = true
+	if hud != null and hud.hint_card != null and hud.hint_card.is_expanded():
+		hud.hint_card.collapse_to_bookmark()
 	if _space_camp_held:
 		_space_camp_held = false
 		campaign.set_waiting_in_camp(false)
@@ -1844,6 +1880,7 @@ func _report_tutorial_action(action_id: String) -> void:
 	var res: Dictionary = GameSession.tutorial.report_action(action_id)
 	if bool(res.get("matched", false)):
 		hud.tutorial_panel.notify_action_result(res)
+		_sync_hints_with_tutorial(true)
 
 
 func _on_tutorial_toggle() -> void:
@@ -1915,4 +1952,248 @@ func _on_tutorial_helper(action_id: String) -> void:
 
 
 func _on_tutorial_finished(_track: String) -> void:
+	_sync_hints_with_tutorial(true)
 	hud.show_callout("恭喜完成新手引导！现在可以自由驰骋穹下六国沙盘！", Color(0.66, 0.98, 0.68), 3.8)
+
+
+# =========================================================================
+# Just-in-Time Contextual Hints Integration
+# =========================================================================
+
+func _sync_hints_with_tutorial(save_if_changed: bool = true) -> void:
+	if campaign == null:
+		return
+	var before_n: int = campaign.hints.seen.size()
+	campaign.hints.sync_tutorial_steps(GameSession.tutorial.completed_steps)
+	if save_if_changed and campaign.hints.seen.size() != before_n:
+		HintPrefsStore.save_prefs(campaign.hints.export_prefs())
+
+
+func _update_idle_hint_tracker(delta: float) -> void:
+	if campaign == null or campaign.player == null:
+		return
+	var moving_or_resting: bool = campaign.player.is_moving or campaign.waiting_in_camp or not campaign.resting_settlement_id.is_empty()
+	if moving_or_resting:
+		if _idle_not_camping_sec > 0.0:
+			_idle_not_camping_sec = 0.0
+			_idle_hint_eval_done = false
+			campaign.hints.record_activity("idle_not_camping_sec", 0.0)
+		return
+	if campaign.time_paused:
+		return
+	_idle_not_camping_sec += maxf(0.0, delta)
+	campaign.hints.record_activity("idle_not_camping_sec", _idle_not_camping_sec)
+	var idle_req: float = campaign.hints.get_rule_float("camp_idle_sec", 30.0)
+	if not _idle_hint_eval_done and _idle_not_camping_sec >= idle_req:
+		_idle_hint_eval_done = true
+		campaign.hints.evaluate_state(campaign)
+
+
+func _has_pending_campaign_triggers() -> bool:
+	if campaign == null:
+		return false
+	if not campaign.crown.ending.is_empty() and not campaign.crown.ending_seen:
+		return true
+	if not campaign.pending_join_battle_id.is_empty():
+		return true
+	if not campaign.pending_encounter_bandit_id.is_empty():
+		return true
+	if not campaign.lord_relations.pending_lord_id.is_empty():
+		return true
+	if not campaign.pending_settlement_id.is_empty():
+		return true
+	return false
+
+
+func _poll_contextual_hints(modal_open: bool) -> void:
+	if campaign == null or hud == null or _in_battle_transition:
+		return
+	if not campaign.hints.enabled:
+		return
+	if _has_pending_campaign_triggers():
+		return
+	var tut_active: bool = GameSession.tutorial.active and GameSession.tutorial.track == "campaign"
+	if tut_active:
+		return
+	if (
+		(hud.ending_modal != null and hud.ending_modal.visible)
+		or (hud.pause_menu_modal != null and hud.pause_menu_modal.visible)
+		or (hud.battle_group_modal != null and hud.battle_group_modal.visible)
+		or (hud.lord_dialogue_modal != null and hud.lord_dialogue_modal.visible)
+		or (hud.save_load_modal != null and hud.save_load_modal.visible)
+		or (hud.encyclopedia_modal != null and hud.encyclopedia_modal.visible)
+		or hud.is_debrief_open()
+		or hud.is_save_confirm_open()
+	):
+		return
+
+	var ctx: String = ""
+	if hud.settlement_modal != null and hud.settlement_modal.visible:
+		ctx = "settlement"
+	elif hud.party_modal != null and hud.party_modal.visible:
+		ctx = "party_modal"
+	elif not modal_open:
+		ctx = "map"
+	if ctx.is_empty():
+		return
+
+	var now_ms: int = Time.get_ticks_msec()
+	if ctx == "settlement":
+		if hud.settlement_modal.has_active_inline_hint():
+			return
+		var s_hint: Dictionary = campaign.hints.pop_ready(now_ms, ctx, campaign, tut_active)
+		if not s_hint.is_empty():
+			hud.settlement_modal.present_inline_hint(s_hint)
+			var s_hl: String = String(s_hint.get("highlight", ""))
+			if not s_hl.is_empty():
+				hud.call_deferred("pulse_hint_anchor", s_hl)
+		return
+
+	if hud.hint_card == null or hud.hint_card.is_expanded():
+		return
+	var m_hint: Dictionary = campaign.hints.pop_ready(now_ms, ctx, campaign, tut_active)
+	if not m_hint.is_empty():
+		var auto_hide: float = campaign.hints.get_rule_float("card_auto_hide_sec", 14.0)
+		hud.hint_card.present(m_hint, auto_hide)
+		var m_hl: String = String(m_hint.get("highlight", ""))
+		if not m_hl.is_empty() and m_hl != "party.upgrade_button":
+			hud.call_deferred("pulse_hint_anchor", m_hl)
+
+
+func _dismiss_hint_and_save(hint_id: String) -> void:
+	if campaign == null or hint_id.is_empty():
+		return
+	campaign.hints.dismiss(hint_id, campaign.get_current_day())
+	HintPrefsStore.save_prefs(campaign.hints.export_prefs())
+
+
+func _restore_hint_pause_if_needed() -> void:
+	if not _hint_pause_active or campaign == null:
+		return
+	_hint_pause_active = false
+	campaign.time_paused = _hint_saved_paused
+	hud.refresh_hud(campaign, cam_rig.focus_xz)
+
+
+func _on_hint_pause_state_requested(should_pause: bool) -> void:
+	if campaign == null:
+		return
+	if should_pause:
+		if not _hint_pause_active:
+			_hint_saved_paused = campaign.time_paused
+			_hint_pause_active = true
+			campaign.time_paused = true
+			hud.refresh_hud(campaign, cam_rig.focus_xz)
+	else:
+		_restore_hint_pause_if_needed()
+
+
+func _on_hint_encyclopedia_requested(concept_key: String, hint_id: String) -> void:
+	_dismiss_hint_and_save(hint_id)
+	_restore_hint_pause_if_needed()
+	if not concept_key.is_empty():
+		if campaign != null:
+			campaign.hints.record_activity("opened_encyclopedia", true)
+		hud.open_encyclopedia(concept_key)
+		hud.sync_tutorial_overlay()
+
+
+func _on_hint_action_requested(action: Dictionary, highlight_id: String, hint_id: String) -> void:
+	_dismiss_hint_and_save(hint_id)
+	_restore_hint_pause_if_needed()
+	if campaign == null:
+		return
+	var act_type: String = String(action.get("type", "none"))
+	var act_arg: String = String(action.get("arg", ""))
+	match act_type:
+		"open_encyclopedia":
+			if not act_arg.is_empty():
+				campaign.hints.record_activity("opened_encyclopedia", true)
+				hud.open_encyclopedia(act_arg)
+				hud.sync_tutorial_overlay()
+		"focus_nearest":
+			var kind: String = act_arg if not act_arg.is_empty() else "town"
+			var target_s: CampaignSettlement = _find_nearest_settlement_of_kind(kind)
+			if target_s != null:
+				cam_rig.focus_on(target_s.pos)
+				hud.show_callout("已定位最近据点「%s」" % target_s.name_zh, UITheme.GOLD, 2.4)
+		"focus_settlement":
+			var specific_s: CampaignSettlement = _resolve_settlement_target(act_arg)
+			if specific_s != null:
+				cam_rig.focus_on(specific_s.pos)
+				hud.show_callout("已定位「%s」" % specific_s.name_zh, UITheme.GOLD, 2.4)
+		"open_party":
+			if not hud.are_management_screens_blocked():
+				hud.switch_management_screen(CampaignTopNav.TAB_PARTY)
+			if not highlight_id.is_empty():
+				hud.call_deferred("pulse_hint_anchor", highlight_id)
+				return
+		"open_character":
+			if not hud.are_management_screens_blocked():
+				hud.switch_management_screen(CampaignTopNav.TAB_CHARACTER)
+		"open_quests":
+			if not hud.are_management_screens_blocked():
+				hud.switch_management_screen(CampaignTopNav.TAB_JOURNAL)
+		"open_kingdom":
+			if not hud.are_management_screens_blocked():
+				hud.switch_management_screen(CampaignTopNav.TAB_KINGDOM)
+		_:
+			pass
+	if not highlight_id.is_empty():
+		hud.call_deferred("pulse_hint_anchor", highlight_id)
+
+
+func _on_hint_dismissed(hint_id: String) -> void:
+	_dismiss_hint_and_save(hint_id)
+	_restore_hint_pause_if_needed()
+
+
+func _on_hint_muted(group_id: String, hint_id: String) -> void:
+	if campaign != null and not group_id.is_empty():
+		campaign.hints.mute(group_id)
+	_dismiss_hint_and_save(hint_id)
+	_restore_hint_pause_if_needed()
+
+
+func _on_hints_prefs_changed() -> void:
+	if campaign == null or hud == null:
+		return
+	if not campaign.hints.enabled:
+		if hud.hint_card != null:
+			hud.hint_card.clear_without_dismiss()
+		if hud.settlement_modal != null:
+			hud.settlement_modal.clear_inline_hint()
+
+
+func _find_nearest_settlement_of_kind(kind: String) -> CampaignSettlement:
+	if campaign == null or campaign.player == null:
+		return null
+	var best: CampaignSettlement = null
+	var best_d: float = INF
+	var fallback: CampaignSettlement = null
+	var fb_d: float = INF
+	for s: CampaignSettlement in campaign.settlements:
+		if s.kind != kind:
+			continue
+		var d: float = s.pos.distance_squared_to(campaign.player.pos)
+		if d < fb_d:
+			fb_d = d
+			fallback = s
+		if not campaign.is_faction_hostile_to_player(s.faction_id) and d < best_d:
+			best_d = d
+			best = s
+	return best if best != null else fallback
+
+
+func _resolve_settlement_target(arg: String) -> CampaignSettlement:
+	if campaign == null:
+		return null
+	if not arg.is_empty():
+		var by_id: CampaignSettlement = campaign.get_settlement(arg)
+		if by_id != null:
+			return by_id
+		for s: CampaignSettlement in campaign.settlements:
+			if s.name_zh == arg:
+				return s
+	var nearest_v: CampaignSettlement = _find_nearest_settlement_of_kind("village")
+	return nearest_v if nearest_v != null else _find_nearest_settlement_of_kind("town")

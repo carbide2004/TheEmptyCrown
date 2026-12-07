@@ -47,15 +47,26 @@ func _run_seed(seed: int, faction: String, n_actions: int) -> void:
 		_fails.append("seed %d: start_new_campaign failed" % seed)
 		return
 	cw.player.gold += 4000 # enough to exercise trade / recruit / upgrade paths
+	var hints_shown_count: int = 0
+	var hint_clock_ms: int = 100000
 	for i in range(n_actions):
 		var tag: String = "seed %d act %d" % [seed, i]
 		var act: String = _do_random_action(cw)
 		_spend_hero_progression(cw)
+		hint_clock_ms += 45000
+		var popped_hint: Dictionary = cw.hints.pop_ready(hint_clock_ms, "map", cw, false)
+		if not popped_hint.is_empty():
+			hints_shown_count += 1
+			_bump("hints_shown")
+			cw.hints.dismiss(String(popped_hint.get("id", "")), cw.get_current_day())
 		_check(cw, "%s [%s]" % [tag, act])
 		if i % 50 == 49:
 			_check_roundtrip(cw, tag)
 		if cw.player.troops.is_empty() and cw.player.gold < 100:
 			cw.player.gold += 1500 # keep the run alive after a wipe
+	var max_day_cap: int = maxi(1, cw.get_current_day()) * cw.hints.get_rule_int("max_per_game_day", 3)
+	if hints_shown_count > max_day_cap:
+		_fails.append("seed %d: hints shown %d exceeded days(%d) * max_per_game_day (%d)" % [seed, hints_shown_count, cw.get_current_day(), max_day_cap])
 
 
 func _do_random_action(cw: CampaignWorld) -> String:

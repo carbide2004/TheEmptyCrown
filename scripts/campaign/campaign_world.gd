@@ -100,6 +100,8 @@ var npc_sim: CampaignNpcSim = CampaignNpcSim.new()
 var overworld_battle_sim: CampaignOverworldBattles = CampaignOverworldBattles.new()
 var encounter_bridge: CampaignEncounterBridge = CampaignEncounterBridge.new()
 var kingdom_ops: CampaignKingdomOps = CampaignKingdomOps.new()
+var hints: CampaignHints = CampaignHints.new()
+var _last_hint_eval_hour: int = -1
 var welcome_shown: bool = false # the one-time map welcome tip has been shown for this campaign
 var intercept_target_id: String = "" # lord / caravan the player ordered to attack (bandits are always attackable)
 var _aggression_applied_for: String = "" # transient: party id whose attack penalty was already applied this encounter
@@ -169,6 +171,8 @@ func load_static_data(p_registry: DataRegistry = null) -> bool:
 		return false
 	if not quests.load_data():
 		return false
+	if registry != null and not registry.hints_data.is_empty():
+		hints.setup(registry.hints_data)
 	return lord_relations.load_data(lord_templates) and fief_economy.load_data() and crown.load_data()
 
 
@@ -246,6 +250,8 @@ func start_new_campaign(
 	_aggression_applied_for = ""
 	join_side_override = ""
 	welcome_shown = false
+	hints.reset_campaign_state()
+	_last_hint_eval_hour = int(floor(campaign_hours))
 	faction_relations.clear()
 	for fid_var in registry.get_all_faction_ids():
 		faction_relations[String(fid_var)] = 0
@@ -954,6 +960,11 @@ func step(real_dt: float) -> void:
 		last_daily_tick_day += 1
 		_process_daily_tick(last_daily_tick_day)
 
+	var cur_hour_int: int = int(floor(campaign_hours))
+	if cur_hour_int > _last_hint_eval_hour:
+		_last_hint_eval_hour = cur_hour_int
+		hints.evaluate_state(self)
+
 
 func _step_player_movement(dh: float) -> void:
 	if not player.target_battle_id.is_empty():
@@ -1012,6 +1023,10 @@ func _step_player_movement(dh: float) -> void:
 			var sid: String = player.target_settlement_id
 			stop_player()
 			pending_settlement_id = sid
+			if bool(sieges.start_check(self, sid).get("ok", false)):
+				var fort_s: CampaignSettlement = get_settlement(sid)
+				if fort_s != null:
+					hints.notify("siege_available", {"settlement": fort_s.name_zh, "settlement_id": fort_s.id}, self)
 			return
 
 	var moved_dist: float = 0.0
@@ -1078,6 +1093,8 @@ func _step_player_movement(dh: float) -> void:
 			var arr_sid: String = arr_s.id
 			stop_player()
 			pending_settlement_id = arr_sid
+			if bool(sieges.start_check(self, arr_sid).get("ok", false)):
+				hints.notify("siege_available", {"settlement": arr_s.name_zh, "settlement_id": arr_s.id}, self)
 			return
 
 
@@ -1223,6 +1240,7 @@ func _remove_overworld_battle_by_id(battle_id: String) -> void:
 
 
 func _process_daily_tick(day_idx: int) -> void:
+	hints.on_new_day()
 	var mods: Dictionary = get_player_modifiers()
 	var camping: bool = waiting_in_camp or not sieges.get_player_siege(self).is_empty()
 
@@ -1811,6 +1829,7 @@ func recruit_from_village(settlement_id: String, requested_count: int) -> Dictio
 
 	var udef: Dictionary = registry.get_unit(s.recruits_unit_id)
 	var uname: String = String(udef.get("name_zh", s.recruits_unit_id))
+	hints.record_activity("last_recruit_day", get_current_day())
 	_log_event("在 %s 招募了 %d 名 %s（-%d 第纳尔）。" % [s.name_zh, do_n, uname, do_n * cost_u], "good")
 	return {"ok": true, "recruited": do_n, "gold_spent": do_n * cost_u, "unit_name_zh": uname}
 
@@ -2001,6 +2020,7 @@ func hire_tavern_mercenary(settlement_id: String, offer_index: int, count: int) 
 	_grant_party_skill_xp("leadership", float(do_n) * 2.0)
 	var udef: Dictionary = registry.get_unit(uid)
 	var uname: String = String(udef.get("name_zh", uid))
+	hints.record_activity("last_recruit_day", get_current_day())
 	_log_event("在 %s 酒馆雇佣了 %d 名 %s（-%d 第纳尔）。" % [s.name_zh, do_n, uname, do_n * cost_u], "good")
 	return {"ok": true, "hired": do_n, "gold_spent": do_n * cost_u, "unit_name_zh": uname}
 
@@ -2029,6 +2049,7 @@ func hire_tavern_companion(settlement_id: String, hero_id: String) -> Dictionary
 	_log_event("%s（%s，Lv.%d）在 %s 酒馆加入了战团（-%d 第纳尔）！可按 C 任命为斥候/军需官/医官/工程师。" % [
 		h.name_zh, h.title_zh, h.level, s.name_zh, h.hire_cost
 	], "gold")
+	hints.notify("companion_hired", {"name": h.name_zh, "title": h.title_zh}, self)
 	if not h.ally_id.is_empty():
 		var ally_h: CampaignHero = player.get_hero(h.ally_id)
 		if ally_h != null and ally_h.alive:

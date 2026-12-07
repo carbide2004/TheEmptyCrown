@@ -86,6 +86,7 @@ func start(world: CampaignWorld, settlement_id: String) -> Dictionary:
 	var note: String = "战团在%s城外扎营，开始打造攻城梯。" % fort.name_zh
 	world._log_event(note, "warn")
 	_record_siege(world, siege, "siege_started", note)
+	world.hints.notify("siege_available", {"settlement": fort.name_zh, "settlement_id": fort.id}, world)
 	return {"ok": true, "reason_zh": "", "siege_id": String(siege["id"])}
 
 
@@ -129,6 +130,7 @@ func join(world: CampaignWorld, siege_id: String) -> Dictionary:
 	(siege["attacker_party_ids"] as Array).append(world.player.id)
 	_enter_camp(world, fort)
 	world._log_event("战团加入了%s的围城。" % fort.name_zh, "info")
+	world.hints.notify("siege_available", {"settlement": fort.name_zh, "settlement_id": fort.id}, world)
 	return {"ok": true, "reason_zh": "", "siege_id": siege_id}
 
 

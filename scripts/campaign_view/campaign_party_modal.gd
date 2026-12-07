@@ -8,8 +8,11 @@ signal party_changed()
 signal open_character_requested(hero_id: String)
 signal encyclopedia_requested(entry_key: String)
 signal screen_switch_requested(tab_id: String)
+signal anchor_registered(anchor_id: String, ctrl: Control)
 
 var _campaign: CampaignWorld = null
+var _first_enabled_upgrade_btn: Button = null
+var _first_any_upgrade_btn: Button = null
 var _unit_textures: Dictionary = {}
 var _inv_filter_cat: String = "all" # "all" | "food" | "trade" | "mount"
 var _right_tab: String = "inventory" # "inventory" | "prisoners"
@@ -357,8 +360,9 @@ func _refresh() -> void:
 	var used_w: float = p.get_inventory_weight(cat)
 	var max_w: float = p.get_carry_capacity(cat, mods)
 	var over_w: bool = used_w > max_w + 0.01
-	var feat: Dictionary = _campaign.terrain.get_terrain_features(p.pos.x, p.pos.y)
-	var spd: float = p.get_map_speed(reg, float(feat["move_speed_mult"]), cat, mods, feat, _campaign.rules)
+	var spd_info: Dictionary = CampaignHUD.build_speed_tooltip_info(_campaign, p, mods)
+	var spd: float = float(spd_info.get("total", 5.0))
+	var spd_tip: String = String(spd_info.get("tooltip", "当前大地图行军速度：%.1f" % spd))
 	var total_t: int = p.get_total_troops()
 	var lim_t: int = p.get_party_limit(rules, mods)
 	var wnd_t: int = p.get_wounded_troops()
@@ -387,7 +391,7 @@ func _refresh() -> void:
 	)
 	_set_capsule("renown", "%d" % p.renown, "战团声望：%d" % p.renown, UITheme.GOLD)
 	_set_capsule("wage", "周薪%d" % wage, "战团常规周薪：%d 第纳尔" % wage, Color(0.98, 0.46, 0.38) if wage > p.gold else UITheme.TEXT_DIM)
-	_set_capsule("speed", "%.1f" % spd, "当前大地图行军速度：%.1f" % spd, UITheme.TEXT_MAIN)
+	_set_capsule("speed", "%.1f" % spd, spd_tip, UITheme.TEXT_MAIN)
 
 	_refresh_banner_color_row()
 
@@ -433,11 +437,15 @@ func _refresh() -> void:
 			_add_hero_row(h)
 
 	# Troop rows
+	_first_enabled_upgrade_btn = null
+	_first_any_upgrade_btn = null
 	if p.troops.is_empty():
 		_troops_vbox.add_child(UITheme.make_label("当前战团暂无士兵，请前往附近村庄招募！", 14, UITheme.TEXT_DIM))
 	else:
 		for st in p.troops:
 			_add_troop_row(st, mods)
+	var up_anchor: Control = _first_enabled_upgrade_btn if _first_enabled_upgrade_btn != null else _first_any_upgrade_btn
+	anchor_registered.emit("party.upgrade_button", up_anchor)
 
 	# Inventory Category Filter Pills
 	var tab_specs: Array[Array] = [
@@ -582,6 +590,12 @@ func _populate_prisoners_and_bounty(p: CampaignParty, reg: DataRegistry, rules: 
 		pvb.add_child(UITheme.make_label("押解俘虏：%d / %d（总赎金估价 +%d 金）" % [
 			p.get_total_prisoners(), p.get_prisoner_limit(rules, mods), total_val
 		], 13, UITheme.GOLD))
+		if total_val > 0:
+			var pris_micro: String = _campaign.hints.get_micro_hint("prisoners_ransom", {"value": str(total_val)})
+			if not pris_micro.is_empty():
+				var pm_lbl: Label = UITheme.make_label(pris_micro, 11, UITheme.TEXT_DIM)
+				pm_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				pvb.add_child(pm_lbl)
 		for pr in p.prisoners:
 			var uid: String = String(pr.get("unit_id", ""))
 			var cnt: int = int(pr.get("count", 0))
@@ -889,6 +903,10 @@ func _add_troop_row(st: Dictionary, mods: Dictionary) -> void:
 					_set_feedback(String(res.get("reason", "晋升失败")))
 			)
 			up_hb.add_child(btn_up)
+			if _first_any_upgrade_btn == null:
+				_first_any_upgrade_btn = btn_up
+			if _first_enabled_upgrade_btn == null and not btn_up.disabled:
+				_first_enabled_upgrade_btn = btn_up
 
 
 static func resolve_upgrade_batch_count(can_up: int, ctrl_held: bool, shift_held: bool) -> int:

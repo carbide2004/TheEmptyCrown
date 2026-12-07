@@ -149,7 +149,9 @@ func announce_war(world: CampaignWorld, aggressor: String, defender: String, why
 	var liege: String = world.diplomacy.player_liege
 	if liege == aggressor or liege == defender:
 		var foe_n: String = dn if liege == aggressor else an
+		var kingdom_n: String = an if liege == aggressor else dn
 		msg += " 你效忠的王国已与%s开战，其领主与商队现为你的敌人。" % foe_n
+		world.hints.notify("faction_war_involving_player", {"kingdom": kingdom_n, "enemy": foe_n}, world)
 	world._log_event(msg, "danger")
 
 
@@ -352,9 +354,12 @@ func sign_mercenary_contract(world: CampaignWorld, fid: String) -> Dictionary:
 	var enemies: PackedStringArray = PackedStringArray()
 	for e in world.diplomacy.get_enemies(fid):
 		enemies.append(String(world.registry.get_faction(e).get("name_zh", e)))
+	var fname_k: String = String(world.registry.get_faction(fid).get("name_zh", fid))
 	world._log_event("与%s签订雇佣合同！按周领取军饷与战功赏金。当前敌国：%s。" % [
-		String(world.registry.get_faction(fid).get("name_zh", fid)), "、".join(enemies) if not enemies.is_empty() else "无"
+		fname_k, "、".join(enemies) if not enemies.is_empty() else "无"
 	], "gold")
+	if not enemies.is_empty():
+		world.hints.notify("faction_war_involving_player", {"kingdom": fname_k, "enemy": String(enemies[0])}, world)
 	return {"ok": true}
 
 

@@ -55,6 +55,9 @@ var battle_group_modal: CampaignBattleGroupModal
 var pause_menu_modal: CampaignPauseMenuModal
 var save_load_modal: CampaignSaveLoadModal
 var tutorial_panel: TutorialGuidePanel
+var hint_card: CampaignHintCard
+var _hint_pulse_layer: CanvasLayer
+var _anchors: Dictionary = {}
 
 var _root: Control
 var _time_dial: _TimeDialWidget
@@ -62,11 +65,14 @@ var _lbl_time: Label
 var _lbl_status: Label
 var _lbl_gold: Label
 var _lbl_food: Label
+var _lbl_speed: Label
 var _lbl_weight: Label
 var _lbl_morale: Label
 var _lbl_party: Label
 var _lbl_payroll: Label
 var _lbl_drawer_troops: Label
+var _lbl_drawer_prisoner_hint: Label
+var _lbl_drawer_food_hint: Label
 var _lbl_drawer_speed: Label
 var _lbl_drawer_realm: Label
 var _btn_pause: Button
@@ -118,6 +124,8 @@ var _callout_timer: float = 0.0
 var _hint_wrap: CenterContainer
 var _hint_panel: PanelContainer
 var _hint_timer: float = 0.0 # Hidden by default; H or Help button toggles
+var _recent_hints_title: Label
+var _recent_hints_vbox: VBoxContainer
 var _log_panel: PanelContainer
 var _log_expanded: bool = false
 var _last_log_sig: String = ""
@@ -264,7 +272,42 @@ func are_management_screens_blocked() -> bool:
 
 func open_encyclopedia(entry_key: String = "") -> void:
 	if _last_campaign != null:
+		_last_campaign.hints.record_activity("opened_encyclopedia", true)
 		encyclopedia_modal.open_modal(_last_campaign, entry_key, not are_management_screens_blocked())
+
+
+func register_anchor(anchor_id: String, ctrl: Control) -> void:
+	if anchor_id.is_empty():
+		return
+	if ctrl == null or not is_instance_valid(ctrl):
+		_anchors.erase(anchor_id)
+		return
+	_anchors[anchor_id] = ctrl
+
+
+func get_anchor(anchor_id: String) -> Control:
+	if not _anchors.has(anchor_id):
+		return null
+	var ctrl: Variant = _anchors[anchor_id]
+	if ctrl is Control and is_instance_valid(ctrl):
+		return ctrl as Control
+	_anchors.erase(anchor_id)
+	return null
+
+
+func configure_hint_labels(micro_hints: Dictionary) -> void:
+	if hint_card != null:
+		hint_card.configure_labels(micro_hints)
+	if settlement_modal != null:
+		settlement_modal.configure_hint_labels(micro_hints)
+
+
+func pulse_hint_anchor(anchor_id: String) -> void:
+	if hint_card == null or anchor_id.is_empty():
+		return
+	var target: Control = get_anchor(anchor_id)
+	if target != null and target.is_visible_in_tree():
+		hint_card.pulse_anchor(target, _hint_pulse_layer)
 
 
 func _close_other_management_screens(keep: String) -> void:
@@ -406,11 +449,53 @@ func toggle_controls_hint() -> void:
 	if _hint_panel != null:
 		_hint_panel.visible = not _hint_panel.visible
 		_hint_timer = 0.0
+		if _hint_panel.visible:
+			_refresh_recent_hints_section()
+
+
+func _refresh_recent_hints_section() -> void:
+	if _recent_hints_vbox == null:
+		return
+	if _recent_hints_title != null and _last_campaign != null:
+		var t_lbl: String = _last_campaign.hints.get_micro_hint("recent_hints_title", {})
+		_recent_hints_title.text = t_lbl if not t_lbl.is_empty() else "最近提示"
+	for ch: Node in _recent_hints_vbox.get_children():
+		_recent_hints_vbox.remove_child(ch)
+		ch.queue_free()
+	var recents: Array[Dictionary] = _last_campaign.hints.get_recent_shown() if _last_campaign != null else []
+	if recents.is_empty():
+		_recent_hints_vbox.add_child(UITheme.make_label("暂无", 11, UITheme.TEXT_DIM))
+		return
+	var count: int = mini(5, recents.size())
+	for i: int in range(count):
+		var entry: Dictionary = recents[i]
+		var title_s: String = String(entry.get("title_zh", entry.get("id", "")))
+		var concept_s: String = String(entry.get("concept", ""))
+		var day_n: int = int(entry.get("day", 1))
+		var btn: Button = UITheme.make_button("[第%d天] %s" % [day_n, title_s], Vector2(0.0, 24.0), 11)
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if concept_s.is_empty():
+			btn.disabled = true
+			btn.tooltip_text = "本条提示无关联百科条目"
+		else:
+			btn.add_theme_color_override("font_color", UITheme.GOLD.lightened(0.12))
+			btn.tooltip_text = "点击打开百科条目"
+			var cap_concept: String = concept_s
+			btn.pressed.connect(func() -> void:
+				close_controls_hint()
+				open_encyclopedia(cap_concept)
+			)
+		_recent_hints_vbox.add_child(btn)
 
 
 func _set_stat(lbl: Label, text: String, tip: String) -> void:
 	lbl.text = text
 	lbl.tooltip_text = tip
+	var p_ctrl: Node = lbl.get_parent()
+	if p_ctrl is Control and p_ctrl.has_meta("chip_label"):
+		(p_ctrl as Control).tooltip_text = tip
 
 
 func is_callout_visible() -> bool:
@@ -582,13 +667,29 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 		)
 		_lbl_drawer_troops.add_theme_color_override("font_color", Color(0.98, 0.78, 0.42) if wounded_n > 0 else UITheme.TEXT_DIM)
 
+	if _lbl_drawer_prisoner_hint != null:
+		var pris_val: int = p.get_total_prisoner_ransom(campaign.registry, campaign.rules, mods) if pris_n > 0 else 0
+		var pris_hint_txt: String = campaign.hints.get_micro_hint("prisoners_ransom", {"value": str(pris_val)}) if pris_val > 0 else ""
+		_lbl_drawer_prisoner_hint.text = pris_hint_txt
+		_lbl_drawer_prisoner_hint.visible = not pris_hint_txt.is_empty()
+
+	if _lbl_drawer_food_hint != null:
+		var food_hint_txt: String = campaign.hints.get_micro_hint("food_market", {})
+		_lbl_drawer_food_hint.text = food_hint_txt
+		_lbl_drawer_food_hint.visible = not food_hint_txt.is_empty()
+
+	var spd_info: Dictionary = build_speed_tooltip_info(campaign, p, mods)
+	var map_spd: float = float(spd_info.get("total", 5.0))
+	var spd_tip: String = String(spd_info.get("tooltip", ""))
+	if _lbl_speed != null:
+		_set_stat(_lbl_speed, "%.1f" % map_spd, spd_tip)
+		_lbl_speed.add_theme_color_override("font_color", Color(0.98, 0.72, 0.36) if map_spd < 3.6 else UITheme.TEXT_MAIN)
+
 	if _lbl_drawer_speed != null:
-		var terrain_mult: float = campaign.terrain.get_move_speed_mult(p.pos.x, p.pos.y)
-		var map_spd: float = p.get_map_speed(campaign.registry, terrain_mult, cat, mods, {}, campaign.rules)
 		_set_stat(
 			_lbl_drawer_speed,
 			"行军速度 %.1f · 声望 %d" % [map_spd, p.renown],
-			"当前大地图行军速度（受骑兵比例、地形、负重与向导技能影响）及战团声望"
+			spd_tip
 		)
 
 	if _drawer_alert_dot != null:
@@ -710,12 +811,14 @@ func _refresh_event_log(campaign: CampaignWorld) -> void:
 
 
 func sync_tutorial_overlay() -> void:
+	var top_off: float = 90.0 if _minimap_collapsed else 254.0
+	if _minimap_panel != null and _minimap_panel.size.y > 10.0:
+		top_off = clampf(_minimap_panel.position.y + _minimap_panel.size.y + 8.0, 86.0, 264.0)
+	if hint_card != null:
+		hint_card.set_top_offset(top_off)
 	if tutorial_panel != null:
-		var tut_top: float = 90.0 if _minimap_collapsed else 254.0
-		if _minimap_panel != null and _minimap_panel.size.y > 10.0:
-			tut_top = clampf(_minimap_panel.position.y + _minimap_panel.size.y + 8.0, 86.0, 264.0)
 		var modal_open: bool = is_any_modal_open()
-		tutorial_panel.set_top_offset(tut_top)
+		tutorial_panel.set_top_offset(top_off)
 		tutorial_panel.set_modal_overlay_active(modal_open)
 		tutorial_panel.set_compact_mode(modal_open)
 		tutorial_panel.refresh()
@@ -892,6 +995,7 @@ func _build_ui() -> void:
 	party_modal.open_character_requested.connect(func(hid: String) -> void: character_modal_requested.emit(hid))
 	party_modal.encyclopedia_requested.connect(open_encyclopedia)
 	party_modal.screen_switch_requested.connect(_switch_management_screen)
+	party_modal.anchor_registered.connect(register_anchor)
 	_root.add_child(party_modal)
 
 	character_modal = CampaignCharacterModal.new()
@@ -921,6 +1025,7 @@ func _build_ui() -> void:
 	settlement_modal.closed.connect(func() -> void: modal_state_changed.emit())
 	settlement_modal.rest_started.connect(func(sid: String) -> void: settlement_rest_started.emit(sid))
 	settlement_modal.encyclopedia_requested.connect(open_encyclopedia)
+	settlement_modal.anchor_registered.connect(register_anchor)
 	_root.add_child(settlement_modal)
 
 	battle_group_modal = CampaignBattleGroupModal.new()
@@ -975,6 +1080,15 @@ func _build_ui() -> void:
 	ending_modal.finished.connect(func() -> void: modal_state_changed.emit())
 	_root.add_child(ending_modal)
 
+	# Contextual Hint Card layer (non-modal, below callout/tutorial/encyclopedia)
+	var hint_layer: CanvasLayer = CanvasLayer.new()
+	hint_layer.name = "CampaignHintLayer"
+	hint_layer.layer = 12
+	add_child(hint_layer)
+	hint_card = CampaignHintCard.new()
+	hint_card.set_top_offset(254.0)
+	hint_layer.add_child(hint_card)
+
 	# Tutorial overlay on a higher CanvasLayer so compact guidance stays visible above modals
 	var tut_layer: CanvasLayer = CanvasLayer.new()
 	tut_layer.name = "CampaignTutorialLayer"
@@ -1001,6 +1115,11 @@ func _build_ui() -> void:
 	encyclopedia_modal.visibility_changed.connect(func() -> void: modal_state_changed.emit())
 	encyclopedia_modal.screen_switch_requested.connect(_switch_management_screen)
 	encyclopedia_layer.add_child(encyclopedia_modal)
+
+	_hint_pulse_layer = CanvasLayer.new()
+	_hint_pulse_layer.name = "CampaignHintPulseLayer"
+	_hint_pulse_layer.layer = 17
+	add_child(_hint_pulse_layer)
 
 
 func _build_settlement_hover() -> void:
@@ -1344,6 +1463,16 @@ func _build_controls_hint_card() -> void:
 	body.add_theme_constant_override("line_spacing", 3)
 	vb.add_child(body)
 
+	vb.add_child(UITheme.make_divider(400.0, 10.0))
+
+	_recent_hints_title = UITheme.make_label("最近提示", 12, UITheme.GOLD)
+	vb.add_child(_recent_hints_title)
+
+	_recent_hints_vbox = VBoxContainer.new()
+	_recent_hints_vbox.add_theme_constant_override("separation", 3)
+	vb.add_child(_recent_hints_vbox)
+	_recent_hints_vbox.add_child(UITheme.make_label("暂无", 11, UITheme.TEXT_DIM))
+
 
 func _build_callout_banner() -> void:
 	var callout_layer: CanvasLayer = CanvasLayer.new()
@@ -1470,6 +1599,12 @@ func _build_bottom_left_wing_and_log() -> void:
 	btn_encyclopedia.tooltip_text = "查阅人物、王国、兵种树与战役史料 (N)"
 	btn_encyclopedia.pressed.connect(func() -> void: encyclopedia_requested.emit(""))
 	btn_hb.add_child(btn_encyclopedia)
+
+	register_anchor("btn_character", _btn_character)
+	register_anchor("btn_party", _btn_party)
+	register_anchor("btn_kingdom", btn_kingdom)
+	register_anchor("btn_quests", btn_journal)
+	register_anchor("btn_encyclopedia", btn_encyclopedia)
 
 
 func _attach_notif_dot(parent_btn: Control, col: Color) -> UITheme.NotifDot:
@@ -1626,6 +1761,16 @@ func _build_bottom_right_wing_and_drawer() -> void:
 	troop_row.add_child(_lbl_drawer_troops)
 	d_vb.add_child(troop_row)
 
+	_lbl_drawer_prisoner_hint = UITheme.make_label("", 10, UITheme.TEXT_DIM)
+	_lbl_drawer_prisoner_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lbl_drawer_prisoner_hint.visible = false
+	d_vb.add_child(_lbl_drawer_prisoner_hint)
+
+	_lbl_drawer_food_hint = UITheme.make_label("", 10, UITheme.TEXT_DIM)
+	_lbl_drawer_food_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lbl_drawer_food_hint.visible = false
+	d_vb.add_child(_lbl_drawer_food_hint)
+
 	var spd_row: HBoxContainer = HBoxContainer.new()
 	spd_row.add_theme_constant_override("separation", 6)
 	spd_row.add_child(UIIcon.create("morale", 13.0, UITheme.TEXT_DIM))
@@ -1665,7 +1810,12 @@ func _build_bottom_right_wing_and_drawer() -> void:
 	_lbl_food = _add_hud_stat_chip(r_hb, "food", "14天", 13, UITheme.TEXT_MAIN, Color(0.84, 0.72, 0.42))
 	_lbl_party = _add_hud_stat_chip(r_hb, "troops", "20/40", 13, UITheme.TEXT_MAIN, Color(0.80, 0.78, 0.72))
 	_lbl_morale = _add_hud_stat_chip(r_hb, "morale", "75", 13, UITheme.TEXT_MAIN, Color(0.86, 0.66, 0.36))
+	_lbl_speed = _add_hud_stat_chip(r_hb, "fast", "5.0", 13, UITheme.TEXT_MAIN, Color(0.76, 0.86, 0.94))
 	_lbl_standing = _add_hud_stat_chip(r_hb, "crown", "自由佣兵", 12, UITheme.GOLD, UITheme.GOLD)
+
+	register_anchor("gold_label", _lbl_gold.get_parent() as Control)
+	register_anchor("food_label", _lbl_food.get_parent() as Control)
+	register_anchor("speed_label", _lbl_speed.get_parent() as Control)
 
 	_btn_drawer_toggle = UITheme.make_icon_button("chevron_up", "", Vector2(28.0, 32.0), 11, 13.0, UITheme.GOLD)
 	_btn_drawer_toggle.tooltip_text = "展开 / 收起后勤抽屉（发饷、负重、伤兵、俘虏、行军速度）"
@@ -1991,6 +2141,74 @@ class CampaignMinimapWidget extends Control:
 		var u: float = (xz.x + _half_x) / (2.0 * _half_x)
 		var v: float = (xz.y + _half_z) / (2.0 * _half_z)
 		return Vector2(clampf(u, 0.0, 1.0) * size.x, clampf(v, 0.0, 1.0) * size.y)
+
+
+static func _describe_terrain_zh(feat: Dictionary) -> String:
+	var on_road: bool = bool(feat.get("on_road", false))
+	var h: float = float(feat.get("height", 0.0))
+	var forest: float = float(feat.get("forest_density", 0.0))
+	var biome: String = String(feat.get("biome", "temperate"))
+	var tags: PackedStringArray = PackedStringArray()
+	if h > 5.8:
+		tags.append("高山")
+	elif h > 4.2:
+		tags.append("山地")
+	if forest > 0.58 and not on_road:
+		tags.append("森林")
+	if biome == "snow":
+		tags.append("雪原")
+	elif biome == "desert":
+		tags.append("沙漠")
+	if on_road:
+		tags.insert(0, "大道")
+	if tags.is_empty():
+		return "平原"
+	return "·".join(tags)
+
+
+static func build_speed_tooltip_info(campaign: CampaignWorld, p: CampaignParty, mods: Dictionary) -> Dictionary:
+	var feat: Dictionary = campaign.terrain.get_terrain_features(p.pos.x, p.pos.y)
+	var bd: Dictionary = p.get_map_speed_breakdown(
+		campaign.registry,
+		float(feat.get("move_speed_mult", 1.0)),
+		campaign.item_catalog,
+		mods,
+		feat,
+		campaign.rules
+	)
+	var total_t: int = 0
+	var mounted_n: int = 0
+	for st: Dictionary in p.troops:
+		var cnt_st: int = int(st.get("count", 0))
+		total_t += cnt_st
+		var udef: Dictionary = campaign.registry.get_unit(String(st.get("unit_id", "")))
+		if bool(udef.get("mounted", false)):
+			mounted_n += cnt_st
+	var living_h: int = 0
+	var mounted_h: int = 0
+	for h: CampaignHero in p.heroes:
+		if h.alive:
+			living_h += 1
+			if h.mounted:
+				mounted_h += 1
+	var eff_total: int = total_t + living_h
+	var cav_pct: int = int(round(float(mounted_n + mounted_h) / float(maxi(1, eff_total)) * 100.0))
+	var mnt_sum: Dictionary = p.get_mount_summary(campaign.registry, campaign.item_catalog)
+	var foot_mounts: int = int(mnt_sum.get("mounted_foot_soldiers", 0))
+	var tooltip: String = CampaignHints.format_speed_breakdown(
+		bd,
+		campaign.hints.get_speed_labels(),
+		_describe_terrain_zh(feat),
+		cav_pct,
+		foot_mounts,
+		int(round(p.morale)),
+		eff_total,
+		p.get_total_prisoners()
+	)
+	return {
+		"total": float(bd.get("total", 0.0)),
+		"tooltip": tooltip,
+	}
 
 
 func _refresh_standing_label(campaign: CampaignWorld) -> void:

@@ -366,6 +366,7 @@ static func serialize_world(world: CampaignWorld) -> Dictionary:
 		"retreat_failed_bandit_id": world.retreat_failed_bandit_id,
 		"encounter_initiator": world.encounter_initiator if (not world.pending_encounter_bandit_id.is_empty() or not world.retreat_failed_bandit_id.is_empty()) else "player",
 		"welcome_shown": world.welcome_shown,
+		"hints_state": world.hints.to_dict(),
 	}
 
 
@@ -877,6 +878,9 @@ static func deserialize_world(
 	world.intel.load_from_dict(world, d.get("campaign_intel"), world.encyclopedia_rules)
 	world.chronicle.load_from_dict(d.get("campaign_chronicle"), world.encyclopedia_rules, world.is_encyclopedia_ref)
 	world.restore_encyclopedia_bookmarks(d.get("encyclopedia_bookmarks"))
+	var hs_var: Variant = d.get("hints_state", {})
+	world.hints.load_from_dict(hs_var as Dictionary if hs_var is Dictionary else {})
+	world._last_hint_eval_hour = int(floor(world.campaign_hours))
 	if migrated_living:
 		world._log_event("旧版存档已平滑升级：六国领主大军与跨城商队已启程驰骋穹下大陆！", "gold")
 	elif coords_shifted or migrated_v011_world:

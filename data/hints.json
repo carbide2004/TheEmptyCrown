@@ -1,0 +1,714 @@
+{
+  "schema_version": 1,
+  "rules": {
+    "global_cooldown_sec": 40,
+    "max_per_game_day": 3,
+    "card_auto_hide_sec": 14,
+    "min_day_for_state_hints": 1,
+    "camp_idle_sec": 30
+  },
+  "speed_labels": {
+    "header": "行军速度 {total}",
+    "base": "基础",
+    "cavalry_bonus": "骑兵比例 ({pct}%)",
+    "cavalry_bonus_plain": "骑兵比例",
+    "foot_mount_bonus": "步兵骑乘 ({count} 匹)",
+    "foot_mount_bonus_plain": "步兵骑乘",
+    "scouting_bonus": "向导技能",
+    "morale_bonus": "士气 {morale}",
+    "morale_bonus_plain": "士气",
+    "size_penalty": "兵力 {count} 人",
+    "size_penalty_plain": "兵力规模",
+    "prisoner_penalty": "俘虏 {count} 人",
+    "prisoner_penalty_plain": "俘虏拖累",
+    "wound_penalty": "伤员",
+    "overweight_penalty": "超重",
+    "herd_penalty": "牲口群",
+    "terrain_mult": "地形：{terrain}",
+    "terrain_mult_plain": "地形修正",
+    "separator": "─────────────",
+    "worst_drag_tag": "← 最大拖累",
+    "footer": "详见百科：战团职务与负重",
+    "cause_names": {
+      "size_penalty": "兵力规模",
+      "prisoner_penalty": "俘虏过多",
+      "wound_penalty": "伤员较多",
+      "overweight_penalty": "行囊超重",
+      "herd_penalty": "牲口群过大",
+      "morale_penalty": "士气低迷"
+    }
+  },
+  "micro_hints": {
+    "prisoners_ransom": "可在城镇酒馆赎卖，约值 {value} 第纳尔",
+    "food_market": "城镇市场可购买军粮",
+    "village_recruit": "志愿兵每日补充 3–6 名，达到名额上限后停止补充",
+    "recent_hints_title": "最近提示",
+    "hint_card_btn_encyclopedia": "查看百科",
+    "hint_card_btn_dismiss": "知道了",
+    "hint_card_btn_mute": "不再提示此类",
+    "hint_bookmark_prefix": "💡",
+    "settings_hints_toggle": "新手提示",
+    "settings_hints_reset": "重置已读提示",
+    "settings_hints_reset_confirm": "确认清空所有已读与屏蔽的提示记录？"
+  },
+  "hints": [
+    {
+      "id": "food_low",
+      "group": "supply",
+      "priority": 100,
+      "kind": "state",
+      "trigger": "food_low",
+      "params": {
+        "max_days": 2.0
+      },
+      "once": false,
+      "repeat_cooldown_days": 5,
+      "context": "map",
+      "pause": true,
+      "title_zh": "军粮即将告罄",
+      "text_zh": "军粮只够吃 {days} 天了。断粮会让士气暴跌、士兵逃跑。最近的市场在 {town}。",
+      "concept": "concept:wages_supply",
+      "action": {
+        "type": "focus_nearest",
+        "arg": "town",
+        "label_zh": "最近的城镇"
+      },
+      "highlight": "food_label",
+      "suppress_if_tutorial_step": "",
+      "skip_in_tutorial_campaign": false
+    },
+    {
+      "id": "payday_short",
+      "group": "supply",
+      "priority": 98,
+      "kind": "state",
+      "trigger": "payday_short",
+      "params": {
+        "max_days": 2
+      },
+      "once": false,
+      "repeat_cooldown_days": 7,
+      "context": "map",
+      "pause": true,
+      "title_zh": "发饷日临近且资金不足",
+      "text_zh": "{days} 天后发饷需要 {wage} 第纳尔，你只有 {gold}。欠饷会持续掉士气并出现逃兵。",
+      "concept": "concept:wages_supply",
+      "action": {
+        "type": "none",
+        "arg": "",
+        "label_zh": ""
+      },
+      "highlight": "gold_label",
+      "suppress_if_tutorial_step": "",
+      "skip_in_tutorial_campaign": false
+    },
+    {
+      "id": "prisoners_first",
+      "group": "prisoners",
+      "priority": 90,
+      "kind": "event",
+      "trigger": "prisoners_gained",
+      "params": {},
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "map",
+      "pause": false,
+      "title_zh": "抓到了俘虏",
+      "text_zh": "你押解着 {count} 名俘虏，他们会拖慢行军。带到任意城镇的酒馆可以赎卖，约值 {value} 第纳尔。",
+      "concept": "concept:captivity_ransom",
+      "action": {
+        "type": "focus_nearest",
+        "arg": "town",
+        "label_zh": "最近的城镇"
+      },
+      "highlight": "",
+      "suppress_if_tutorial_step": "",
+      "skip_in_tutorial_campaign": false
+    },
+    {
+      "id": "prisoners_heavy",
+      "group": "prisoners",
+      "priority": 88,
+      "kind": "state",
+      "trigger": "prisoners_heavy",
+      "params": {
+        "capacity_ratio": 0.7,
+        "min_penalty": 0.5
+      },
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "map",
+      "pause": false,
+      "title_zh": "俘虏拖慢了行军",
+      "text_zh": "俘虏已经让行军速度掉了 {pen}。去 {town} 的酒馆赎卖，或在部队面板释放一部分。",
+      "concept": "concept:captivity_ransom",
+      "action": {
+        "type": "focus_nearest",
+        "arg": "town",
+        "label_zh": "最近的城镇"
+      },
+      "highlight": "speed_label",
+      "suppress_if_tutorial_step": "",
+      "skip_in_tutorial_campaign": false
+    },
+    {
+      "id": "village_recruit",
+      "group": "recruiting",
+      "priority": 86,
+      "kind": "ui",
+      "trigger": "settlement_village",
+      "params": {},
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "settlement",
+      "pause": false,
+      "title_zh": "村庄可招募志愿兵",
+      "text_zh": "村庄是新兵的主要来源：这里有 {n} 名志愿兵可招。不同王国的村庄出不同兵种。",
+      "concept": "concept:recruiting",
+      "action": {
+        "type": "none",
+        "arg": "",
+        "label_zh": ""
+      },
+      "highlight": "settlement.recruit_card",
+      "suppress_if_tutorial_step": "camp_settlement",
+      "skip_in_tutorial_campaign": false
+    },
+    {
+      "id": "speed_slow",
+      "group": "logistics",
+      "priority": 85,
+      "kind": "state",
+      "trigger": "speed_slow",
+      "params": {
+        "ratio_threshold": 0.75,
+        "min_drag": 0.5
+      },
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "map",
+      "pause": false,
+      "title_zh": "行军速度明显下降",
+      "text_zh": "行军变慢了，主要原因是 {cause}（-{value}）。把鼠标停在行军速度上可以看到全部明细。",
+      "concept": "concept:party_roles_and_load",
+      "action": {
+        "type": "none",
+        "arg": "",
+        "label_zh": ""
+      },
+      "highlight": "speed_label",
+      "suppress_if_tutorial_step": "",
+      "skip_in_tutorial_campaign": false
+    },
+    {
+      "id": "overweight",
+      "group": "logistics",
+      "priority": 84,
+      "kind": "state",
+      "trigger": "overweight",
+      "params": {
+        "min_penalty": 0.01
+      },
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "map",
+      "pause": false,
+      "title_zh": "行囊超重减速",
+      "text_zh": "行囊超重，行军速度 -{pen}。卖掉多余货物，或在城镇市场买驮马扩大负重。",
+      "concept": "concept:party_roles_and_load",
+      "action": {
+        "type": "open_party",
+        "arg": "",
+        "label_zh": "打开部队面板"
+      },
+      "highlight": "btn_party",
+      "suppress_if_tutorial_step": "",
+      "skip_in_tutorial_campaign": false
+    },
+    {
+      "id": "morale_low",
+      "group": "morale",
+      "priority": 82,
+      "kind": "state",
+      "trigger": "morale_low",
+      "params": {
+        "max_morale": 40.0
+      },
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "map",
+      "pause": false,
+      "title_zh": "战团士气低落",
+      "text_zh": "士气只有 {morale}。打胜仗、吃多样的军粮、按时发饷都能提高士气；低于 30 会有逃兵。",
+      "concept": "concept:morale",
+      "action": {
+        "type": "none",
+        "arg": "",
+        "label_zh": ""
+      },
+      "highlight": "",
+      "suppress_if_tutorial_step": "",
+      "skip_in_tutorial_campaign": false
+    },
+    {
+      "id": "wounded_first",
+      "group": "medical",
+      "priority": 80,
+      "kind": "event",
+      "trigger": "battle_returned",
+      "params": {
+        "min_wounded_ratio": 0.25
+      },
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "map",
+      "pause": false,
+      "title_zh": "伤员需要休整恢复",
+      "text_zh": "{n} 名士兵受伤，暂时不能上阵。按住 Space 扎营，或到城镇旅店休养，可以加快恢复。",
+      "concept": "concept:wounded_troops",
+      "action": {
+        "type": "none",
+        "arg": "",
+        "label_zh": ""
+      },
+      "highlight": "",
+      "suppress_if_tutorial_step": "",
+      "skip_in_tutorial_campaign": false
+    },
+    {
+      "id": "troops_low",
+      "group": "recruiting",
+      "priority": 78,
+      "kind": "state",
+      "trigger": "troops_low",
+      "params": {
+        "min_day": 2,
+        "max_ready_troops": 12,
+        "min_recruits_affordable": 5,
+        "no_recruit_days": 7
+      },
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "map",
+      "pause": false,
+      "title_zh": "战团人手偏少",
+      "text_zh": "你的战团只有 {n} 人，很容易被土匪吃掉。附近的 {village} 可以招募志愿兵。",
+      "concept": "concept:recruiting",
+      "action": {
+        "type": "focus_settlement",
+        "arg": "{village_id}",
+        "label_zh": "定位该村"
+      },
+      "highlight": "",
+      "suppress_if_tutorial_step": "",
+      "skip_in_tutorial_campaign": false
+    },
+    {
+      "id": "upgrade_ready",
+      "group": "progression",
+      "priority": 76,
+      "kind": "state",
+      "trigger": "upgrade_ready",
+      "params": {
+        "min_count": 1
+      },
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "map",
+      "pause": false,
+      "title_zh": "士兵可以进阶",
+      "text_zh": "有 {n} 名士兵攒够经验可以进阶了。按 P 打开部队面板，点兵种旁的升级按钮。",
+      "concept": "concept:recruiting",
+      "action": {
+        "type": "open_party",
+        "arg": "",
+        "label_zh": "打开部队面板"
+      },
+      "highlight": "party.upgrade_button",
+      "suppress_if_tutorial_step": "",
+      "demote_priority_if_tutorial_step": "camp_party",
+      "demoted_priority": 20,
+      "skip_in_tutorial_campaign": false
+    },
+    {
+      "id": "levelup_points",
+      "group": "progression",
+      "priority": 74,
+      "kind": "state",
+      "trigger": "levelup_points",
+      "params": {},
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "map",
+      "pause": false,
+      "title_zh": "英雄有未分配点数",
+      "text_zh": "主角升到了 {level} 级，有 {n} 点属性或专注可分配。按 C 打开角色界面加点。",
+      "concept": "concept:party_roles_and_load",
+      "action": {
+        "type": "open_character",
+        "arg": "",
+        "label_zh": "打开角色界面"
+      },
+      "highlight": "btn_character",
+      "suppress_if_tutorial_step": "",
+      "skip_in_tutorial_campaign": false
+    },
+    {
+      "id": "strong_enemy_chasing",
+      "group": "combat",
+      "priority": 68,
+      "kind": "state",
+      "trigger": "strong_enemy_chasing",
+      "params": {
+        "min_strength_ratio": 2.0,
+        "max_distance": 16.0
+      },
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "map",
+      "pause": false,
+      "title_zh": "强敌正在逼近",
+      "text_zh": "{enemy} 实力超过你两倍，正在追近。骑兵多跑得更快，被追上也可留后卫断后。",
+      "concept": "concept:disengaging",
+      "action": {
+        "type": "open_encyclopedia",
+        "arg": "concept:disengaging",
+        "label_zh": "了解脱离与断后"
+      },
+      "highlight": "",
+      "suppress_if_tutorial_step": "",
+      "skip_in_tutorial_campaign": false
+    },
+    {
+      "id": "war_involved",
+      "group": "kingdom",
+      "priority": 66,
+      "kind": "event",
+      "trigger": "faction_war_involving_player",
+      "params": {},
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "map",
+      "pause": false,
+      "title_zh": "所属王国进入战时",
+      "text_zh": "{kingdom} 与 {enemy} 开战了。敌国部队会主动攻击你，可按 K 查看战况或加入军团。",
+      "concept": "concept:influence_armies",
+      "action": {
+        "type": "open_kingdom",
+        "arg": "",
+        "label_zh": "打开王国面板"
+      },
+      "highlight": "btn_kingdom",
+      "suppress_if_tutorial_step": "",
+      "skip_in_tutorial_campaign": true
+    },
+    {
+      "id": "siege_first",
+      "group": "kingdom",
+      "priority": 64,
+      "kind": "event",
+      "trigger": "siege_available",
+      "params": {},
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "map",
+      "pause": false,
+      "title_zh": "围城攻坚战已开启",
+      "text_zh": "在 {settlement} 外围城须先造好攻城梯，守军与城墙决定耗时，留意敌方援军解围。",
+      "concept": "concept:siege",
+      "action": {
+        "type": "open_encyclopedia",
+        "arg": "concept:siege",
+        "label_zh": "了解围城"
+      },
+      "highlight": "",
+      "suppress_if_tutorial_step": "",
+      "skip_in_tutorial_campaign": true
+    },
+    {
+      "id": "fief_first",
+      "group": "kingdom",
+      "priority": 62,
+      "kind": "event",
+      "trigger": "fief_granted",
+      "params": {},
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "map",
+      "pause": false,
+      "title_zh": "获得了封地",
+      "text_zh": "你获得了封地 {settlement}。封地可建工坊与设施并带来每周税收，在王国面板管理。",
+      "concept": "concept:fief_economy",
+      "action": {
+        "type": "open_kingdom",
+        "arg": "",
+        "label_zh": "打开王国面板"
+      },
+      "highlight": "btn_kingdom",
+      "suppress_if_tutorial_step": "",
+      "skip_in_tutorial_campaign": true
+    },
+    {
+      "id": "village_raided_first",
+      "group": "kingdom",
+      "priority": 60,
+      "kind": "event",
+      "trigger": "village_raided_seen",
+      "params": {},
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "map",
+      "pause": false,
+      "title_zh": "村庄正遭劫掠",
+      "text_zh": "{village} 正遭敌军劫掠，被焚后会停产且无法募兵。靠近村庄可加入民兵救援。",
+      "concept": "concept:village_raids",
+      "action": {
+        "type": "focus_settlement",
+        "arg": "{village_id}",
+        "label_zh": "定位村庄"
+      },
+      "highlight": "",
+      "suppress_if_tutorial_step": "",
+      "skip_in_tutorial_campaign": true
+    },
+    {
+      "id": "tavern_first",
+      "group": "settlement",
+      "priority": 58,
+      "kind": "ui",
+      "trigger": "tavern",
+      "params": {},
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "settlement",
+      "pause": false,
+      "title_zh": "城镇酒馆功能",
+      "text_zh": "{town} 酒馆可雇佣佣兵、招募演义同伴，也是把押解的俘虏赎卖换取第纳尔的地方。",
+      "concept": "concept:captivity_ransom",
+      "action": {
+        "type": "none",
+        "arg": "",
+        "label_zh": ""
+      },
+      "highlight": "settlement.tavern_ransom",
+      "suppress_if_tutorial_step": "camp_settlement",
+      "skip_in_tutorial_campaign": false
+    },
+    {
+      "id": "market_first",
+      "group": "settlement",
+      "priority": 56,
+      "kind": "ui",
+      "trigger": "market",
+      "params": {},
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "settlement",
+      "pause": false,
+      "title_zh": "城镇市场与跨城贸易",
+      "text_zh": "{town} 市场物价随供需波动，留意商品产地标注，低买高卖可赚差价并补充多样军粮。",
+      "concept": "concept:caravan_trade",
+      "action": {
+        "type": "none",
+        "arg": "",
+        "label_zh": ""
+      },
+      "highlight": "",
+      "suppress_if_tutorial_step": "camp_settlement",
+      "skip_in_tutorial_campaign": false
+    },
+    {
+      "id": "quests_first",
+      "group": "quests",
+      "priority": 54,
+      "kind": "event",
+      "trigger": "quest_accepted",
+      "params": {},
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "any",
+      "pause": false,
+      "title_zh": "已接取委托任务",
+      "text_zh": "你接下了「{title}」，限期 {days} 天。按 J 查看任务日志，完成后可获赏金、声望与关系。",
+      "concept": "concept:bounties_and_commissions",
+      "action": {
+        "type": "open_quests",
+        "arg": "",
+        "label_zh": "打开任务日志"
+      },
+      "highlight": "btn_quests",
+      "suppress_if_tutorial_step": "",
+      "skip_in_tutorial_campaign": false
+    },
+    {
+      "id": "companion_first",
+      "group": "companions",
+      "priority": 52,
+      "kind": "event",
+      "trigger": "companion_hired",
+      "params": {},
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "any",
+      "pause": false,
+      "title_zh": "招募了首位同伴",
+      "text_zh": "{name} 加入了你的战团。同伴既能率队出战，也可在 C 界面担任斥候、军需官、医官或工程官。",
+      "concept": "concept:party_roles_and_load",
+      "action": {
+        "type": "open_character",
+        "arg": "",
+        "label_zh": "分配职务"
+      },
+      "highlight": "btn_character",
+      "suppress_if_tutorial_step": "",
+      "skip_in_tutorial_campaign": false
+    },
+    {
+      "id": "roles_unassigned",
+      "group": "companions",
+      "priority": 50,
+      "kind": "state",
+      "trigger": "roles_unassigned",
+      "params": {
+        "min_day": 5,
+        "min_companions": 1
+      },
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "map",
+      "pause": false,
+      "title_zh": "同伴职务尚未分配",
+      "text_zh": "队内有 {n} 名同伴尚未担任职务。按 C 任命斥候、军需官或医官，可提升速度、负重与恢复。",
+      "concept": "concept:party_roles_and_load",
+      "action": {
+        "type": "open_character",
+        "arg": "",
+        "label_zh": "打开角色界面"
+      },
+      "highlight": "btn_character",
+      "suppress_if_tutorial_step": "",
+      "skip_in_tutorial_campaign": false
+    },
+    {
+      "id": "renown_contract",
+      "group": "kingdom",
+      "priority": 48,
+      "kind": "state",
+      "trigger": "renown_contract",
+      "params": {},
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "map",
+      "pause": false,
+      "title_zh": "声望已达佣兵门槛",
+      "text_zh": "你的声望已达 {renown}，足够签下雇佣合同。按 K 查看参战王国，效力可领周薪与战功赏金。",
+      "concept": "concept:renown_fealty",
+      "action": {
+        "type": "open_kingdom",
+        "arg": "",
+        "label_zh": "打开王国面板"
+      },
+      "highlight": "btn_kingdom",
+      "suppress_if_tutorial_step": "",
+      "skip_in_tutorial_campaign": true
+    },
+    {
+      "id": "lord_met_first",
+      "group": "kingdom",
+      "priority": 46,
+      "kind": "event",
+      "trigger": "lord_dialogue_opened",
+      "params": {},
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "any",
+      "pause": false,
+      "title_zh": "领主交涉与私人关系",
+      "text_zh": "与 {lord} 等领主交谈可打听军情与性格。私人关系影响委托、招募和日后召集军团。",
+      "concept": "concept:relations_personality",
+      "action": {
+        "type": "open_encyclopedia",
+        "arg": "concept:relations_personality",
+        "label_zh": "了解私交与性格"
+      },
+      "highlight": "",
+      "suppress_if_tutorial_step": "",
+      "skip_in_tutorial_campaign": true
+    },
+    {
+      "id": "alt_click_encyclopedia",
+      "group": "tips",
+      "priority": 25,
+      "kind": "state",
+      "trigger": "alt_click_encyclopedia",
+      "params": {
+        "min_day": 3
+      },
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "map",
+      "pause": false,
+      "title_zh": "快捷查阅地图百科",
+      "text_zh": "第 {day} 天了，按住 Alt + 左键点击地图上的人物或据点，可直接打开对应百科条目。",
+      "concept": "concept:encyclopedia_intelligence",
+      "action": {
+        "type": "open_encyclopedia",
+        "arg": "concept:encyclopedia_intelligence",
+        "label_zh": "打开百科"
+      },
+      "highlight": "btn_encyclopedia",
+      "suppress_if_tutorial_step": "",
+      "skip_in_tutorial_campaign": false
+    },
+    {
+      "id": "camp_speedup",
+      "group": "tips",
+      "priority": 22,
+      "kind": "state",
+      "trigger": "camp_speedup",
+      "params": {
+        "idle_sec": 30.0
+      },
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "map",
+      "pause": false,
+      "title_zh": "按住 Space 原地扎营",
+      "text_zh": "你已在原地停留 {sec} 秒。按住 Space 原地扎营，时间会加速流逝，并加快伤员恢复。",
+      "concept": "concept:wounded_troops",
+      "action": {
+        "type": "none",
+        "arg": "",
+        "label_zh": ""
+      },
+      "highlight": "",
+      "suppress_if_tutorial_step": "",
+      "skip_in_tutorial_campaign": false
+    },
+    {
+      "id": "save_reminder",
+      "group": "tips",
+      "priority": 18,
+      "kind": "state",
+      "trigger": "save_reminder",
+      "params": {
+        "min_day": 5
+      },
+      "once": true,
+      "repeat_cooldown_days": 0,
+      "context": "map",
+      "pause": false,
+      "title_zh": "记得随时存档",
+      "text_zh": "战役已进行到第 {day} 天。按 F5 可快速存档，Esc 菜单里还有 6 个存档位。",
+      "concept": "",
+      "action": {
+        "type": "none",
+        "arg": "",
+        "label_zh": ""
+      },
+      "highlight": "",
+      "suppress_if_tutorial_step": "",
+      "skip_in_tutorial_campaign": false
+    }
+  ]
+}

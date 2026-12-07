@@ -10,6 +10,11 @@ signal closed()
 signal state_changed()
 signal rest_started(settlement_id: String)
 signal encyclopedia_requested(entry_key: String)
+signal hint_encyclopedia_requested(concept_key: String, hint_id: String)
+signal hint_action_requested(action: Dictionary, highlight_id: String, hint_id: String)
+signal hint_dismissed(hint_id: String)
+signal hint_muted(group_id: String, hint_id: String)
+signal anchor_registered(anchor_id: String, ctrl: Control)
 
 var _campaign: CampaignWorld = null
 var _settlement: CampaignSettlement = null
@@ -36,6 +41,7 @@ var _drawer_kind_lbl: Label
 var _drawer_title_lbl: Label
 var _drawer_desc_lbl: Label
 var _drawer_body: VBoxContainer
+var _drawer_hint_slot: VBoxContainer
 var _drawer_feedback_slot: VBoxContainer
 var _drawer_footer: HBoxContainer
 
@@ -47,9 +53,11 @@ var _lbl_subtitle: Label
 var _workbench_tabs_hb: HBoxContainer
 var _workbench_res_hb: HBoxContainer
 var _workbench_actions_hb: HBoxContainer
+var _workbench_hint_slot: VBoxContainer
 var _workbench_feedback_slot: VBoxContainer
 var _body_container: VBoxContainer
 
+var _hint_banner: CampaignHintCard.InlineBanner
 var _lbl_feedback: Label
 var _btn_encyclopedia: Button
 var _btn_leave: Button
@@ -73,6 +81,9 @@ func open_for_settlement(campaign: CampaignWorld, settlement: CampaignSettlement
 	_settlement = settlement
 	_unit_textures = unit_textures
 	_set_feedback("")
+	clear_inline_hint()
+	if _campaign != null:
+		configure_hint_labels(_campaign.hints.micro_hints)
 	_town_tab = "overview"
 	_garrison_subtab = "troops"
 	_market_cat = "all"
@@ -80,6 +91,33 @@ func open_for_settlement(campaign: CampaignWorld, settlement: CampaignSettlement
 	_saved_sell_scroll_v = 0
 	_refresh()
 	visible = true
+	if _campaign != null and _settlement != null and _settlement.kind == "village" and not _campaign.is_faction_hostile_to_player(_settlement.faction_id):
+		_campaign.hints.notify_ui("settlement_village", {
+			"n": str(_settlement.recruits_available),
+			"village": _settlement.name_zh,
+		}, _campaign)
+
+
+func configure_hint_labels(micro_hints: Dictionary) -> void:
+	if _hint_banner != null:
+		_hint_banner.configure_labels(micro_hints)
+
+
+func present_inline_hint(hint: Dictionary) -> void:
+	if _hint_banner == null or hint.is_empty():
+		return
+	if _campaign != null:
+		_hint_banner.configure_labels(_campaign.hints.micro_hints)
+	_hint_banner.present(hint)
+
+
+func clear_inline_hint() -> void:
+	if _hint_banner != null:
+		_hint_banner.clear_banner()
+
+
+func has_active_inline_hint() -> bool:
+	return _hint_banner != null and _hint_banner.has_active_hint()
 
 
 func _set_feedback(text: String) -> void:
@@ -90,6 +128,7 @@ func _set_feedback(text: String) -> void:
 
 
 func close_modal() -> void:
+	clear_inline_hint()
 	visible = false
 	closed.emit()
 
@@ -197,6 +236,12 @@ func _build_ui() -> void:
 	add_child(_backdrop)
 
 	# Shared interactive controls (always single-instance, reparented between Layer 1 and Layer 2)
+	_hint_banner = CampaignHintCard.InlineBanner.new()
+	_hint_banner.encyclopedia_requested.connect(func(ck: String, hid: String) -> void: hint_encyclopedia_requested.emit(ck, hid))
+	_hint_banner.action_requested.connect(func(act: Dictionary, hl: String, hid: String) -> void: hint_action_requested.emit(act, hl, hid))
+	_hint_banner.dismissed.connect(func(hid: String) -> void: hint_dismissed.emit(hid))
+	_hint_banner.muted.connect(func(grp: String, hid: String) -> void: hint_muted.emit(grp, hid))
+
 	_lbl_feedback = UITheme.make_label("", 12, Color(0.96, 0.84, 0.36))
 	_lbl_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_lbl_feedback.visible = false
@@ -312,6 +357,10 @@ func _build_ui() -> void:
 
 	drawer_vb.add_child(UITheme.make_divider(340.0, 14.0))
 
+	_drawer_hint_slot = VBoxContainer.new()
+	_drawer_hint_slot.add_theme_constant_override("separation", 4)
+	drawer_vb.add_child(_drawer_hint_slot)
+
 	var drawer_scroll: ScrollContainer = ScrollContainer.new()
 	drawer_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	drawer_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -391,6 +440,10 @@ func _build_ui() -> void:
 	wb_line.color = Color(0.68, 0.54, 0.32, 0.42)
 	wb_vb.add_child(wb_line)
 
+	_workbench_hint_slot = VBoxContainer.new()
+	_workbench_hint_slot.add_theme_constant_override("separation", 4)
+	wb_vb.add_child(_workbench_hint_slot)
+
 	_workbench_feedback_slot = VBoxContainer.new()
 	_workbench_feedback_slot.add_theme_constant_override("separation", 2)
 	wb_vb.add_child(_workbench_feedback_slot)
@@ -401,6 +454,7 @@ func _build_ui() -> void:
 	wb_vb.add_child(_body_container)
 
 	# Place shared controls initially in Layer 1
+	_reparent_control(_hint_banner, _drawer_hint_slot)
 	_reparent_control(_lbl_feedback, _drawer_feedback_slot)
 	_reparent_control(_btn_encyclopedia, _drawer_footer)
 	_reparent_control(_btn_leave, _drawer_footer)
@@ -530,6 +584,7 @@ func _refresh() -> void:
 		_btn_encyclopedia.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_btn_leave.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_btn_leave.text = "离开定居点 (Esc)"
+		_reparent_control(_hint_banner, _drawer_hint_slot)
 		_reparent_control(_lbl_feedback, _drawer_feedback_slot)
 		_reparent_control(_btn_encyclopedia, _drawer_footer)
 		_reparent_control(_btn_leave, _drawer_footer)
@@ -554,6 +609,7 @@ func _refresh() -> void:
 		_btn_encyclopedia.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		_btn_leave.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		_btn_leave.text = "离开 (Esc)"
+		_reparent_control(_hint_banner, _workbench_hint_slot)
 		_reparent_control(_lbl_feedback, _workbench_feedback_slot)
 		_reparent_control(_btn_encyclopedia, _workbench_actions_hb)
 		_reparent_control(_btn_leave, _workbench_actions_hb)
@@ -790,6 +846,7 @@ func _build_village_drawer_body(mods: Dictionary) -> void:
 	var card: PanelContainer = PanelContainer.new()
 	card.add_theme_stylebox_override("panel", _make_section_card_style(UITheme.BG_PANEL, UITheme.GOLD.darkened(0.18), 12.0, 12.0, UITheme.GOLD))
 	_drawer_body.add_child(card)
+	anchor_registered.emit("settlement.recruit_card", card)
 
 	var card_vb: VBoxContainer = VBoxContainer.new()
 	card_vb.add_theme_constant_override("separation", 10)
@@ -819,6 +876,11 @@ func _build_village_drawer_body(mods: Dictionary) -> void:
 		"T%d %s" % [int(udef.get("tier", 1)), String(udef.get("name_zh", s.recruits_unit_id))],
 		17, UITheme.GOLD
 	))
+	var v_micro: String = _campaign.hints.get_micro_hint("village_recruit", {})
+	if not v_micro.is_empty():
+		var v_micro_lbl: Label = UITheme.make_label(v_micro, 10, UITheme.TEXT_DIM)
+		v_micro_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info_vb.add_child(v_micro_lbl)
 	info_vb.add_child(UITheme.make_label(
 		"可招志愿兵：%d / %d 人  ·  招募 %d 金/人" % [s.recruits_available, s.recruits_max, eff_cost],
 		12, UITheme.TEXT_MAIN
@@ -893,6 +955,11 @@ func _open_settlement_tab(id: String) -> void:
 		return
 	_town_tab = id
 	_set_feedback("")
+	if _campaign != null and _settlement != null:
+		if id == "tavern":
+			_campaign.hints.notify_ui("tavern", {"town": _settlement.name_zh}, _campaign)
+		elif id == "market":
+			_campaign.hints.notify_ui("market", {"town": _settlement.name_zh}, _campaign)
 	_refresh()
 
 
@@ -1638,6 +1705,7 @@ func _build_town_tavern_tab(mods: Dictionary) -> void:
 		_refresh()
 	)
 	c1_vb.add_child(btn_ransom)
+	anchor_registered.emit("settlement.tavern_ransom", btn_ransom)
 
 	var rest_cost: int = _campaign.get_effective_town_rest_cost()
 	var free_charity: bool = _campaign.is_free_charity_rest_eligible()

@@ -10,6 +10,7 @@ var formations: Dictionary = {}
 var battle_rules: Dictionary = {}
 var units: Dictionary = {}
 var ai_profiles: Dictionary = {}
+var hints_data: Dictionary = {}
 var _loaded: bool = false
 var _static_source: DataRegistry
 
@@ -20,12 +21,16 @@ func load_all(base_dir: String = "res://data") -> bool:
 	battle_rules.clear()
 	units.clear()
 	ai_profiles.clear()
+	hints_data.clear()
 	_loaded = false
 
 	var factions_root: Dictionary = _load_json_dict(base_dir.path_join("factions.json"))
 	var formations_root: Dictionary = _load_json_dict(base_dir.path_join("formations.json"))
 	var units_root: Dictionary = _load_json_dict(base_dir.path_join("units.json"))
 	var ai_root: Dictionary = _load_json_dict(base_dir.path_join("ai_profiles.json"))
+	var hints_path: String = base_dir.path_join("hints.json")
+	if FileAccess.file_exists(hints_path):
+		hints_data = _load_json_dict(hints_path)
 
 	if factions_root.has("factions") and factions_root["factions"] is Dictionary:
 		factions = factions_root["factions"]
@@ -60,6 +65,7 @@ func with_runtime_faction(faction: Dictionary) -> DataRegistry:
 	scoped.battle_rules = battle_rules
 	scoped.units = units
 	scoped.ai_profiles = ai_profiles
+	scoped.hints_data = hints_data
 	scoped._loaded = _loaded
 	scoped._static_source = static_source()
 	return scoped

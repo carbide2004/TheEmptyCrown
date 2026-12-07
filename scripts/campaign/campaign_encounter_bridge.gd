@@ -725,6 +725,7 @@ func apply_battle_result(world: CampaignWorld, result: BattleResult, player_retr
 	var army_battle: bool = bool(ctx.get("army_battle", false))
 	var mods: Dictionary = world.get_player_modifiers()
 	var bandit_party: CampaignParty = world.get_ai_party(String(ctx.get("bandit_id", "")))
+	var prisoners_before: int = world.player.get_total_prisoners() if world.player != null else 0
 	world._battle_notes.clear()
 	var player_won: bool = result.winner_team == 0 and not player_retreated
 	var is_draw: bool = (result.winner_team == -1) and not player_retreated
@@ -812,6 +813,19 @@ func apply_battle_result(world: CampaignWorld, result: BattleResult, player_retr
 		"still_engaged": still_engaged,
 	}
 	world.crown.check_ending(world)
+	if world.player != null:
+		var prisoners_after: int = world.player.get_total_prisoners()
+		if prisoners_before == 0 and prisoners_after > 0:
+			var ransom_val: int = world.player.get_total_prisoner_ransom(world.registry, world.rules, mods_after)
+			world.hints.notify("prisoners_gained", {"count": str(prisoners_after), "value": str(ransom_val)}, world)
+		var total_after: int = world.player.get_total_troops()
+		var wounded_after: int = world.player.get_wounded_troops()
+		var wounded_ratio: float = float(wounded_after) / float(maxi(1, total_after)) if total_after > 0 else 0.0
+		world.hints.notify("battle_returned", {
+			"n": str(wounded_after),
+			"total": str(total_after),
+			"wounded_ratio": wounded_ratio,
+		}, world)
 	return world.last_debrief
 
 
