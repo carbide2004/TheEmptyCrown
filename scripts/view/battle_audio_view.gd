@@ -380,7 +380,7 @@ func update_continuous(world: BattleWorld, cam_dist: float, paused: bool, dt: fl
 
 
 func play_3d(category: String, world_pos: Vector3, base_db: float = -6.0, pitch_jitter: float = 0.08) -> void:
-	if muted:
+	if muted or not GameSettings.is_sfx_audible():
 		return
 	if not _can_trigger(category):
 		return
@@ -400,13 +400,13 @@ func play_3d(category: String, world_pos: Vector3, base_db: float = -6.0, pitch_
 		_next_3d = (_next_3d + 1) % n3
 	p.global_position = world_pos
 	p.stream = stream
-	p.volume_db = base_db + _rng.randf_range(-1.5, 1.0)
+	p.volume_db = base_db + GameSettings.get_sfx_volume_db_offset() + _rng.randf_range(-1.5, 1.0)
 	p.pitch_scale = 1.0 + _rng.randf_range(-pitch_jitter, pitch_jitter)
 	p.play()
 
 
 func play_2d(category: String, base_db: float = -8.0, pitch_jitter: float = 0.04) -> void:
-	if muted:
+	if muted or not GameSettings.is_sfx_audible():
 		return
 	if not _can_trigger(category):
 		return
@@ -425,7 +425,7 @@ func play_2d(category: String, base_db: float = -8.0, pitch_jitter: float = 0.04
 		p = _pool_2d[_next_2d]
 		_next_2d = (_next_2d + 1) % n2
 	p.stream = stream
-	p.volume_db = base_db + _rng.randf_range(-0.8, 0.8)
+	p.volume_db = base_db + GameSettings.get_sfx_volume_db_offset() + _rng.randf_range(-0.8, 0.8)
 	p.pitch_scale = 1.0 + _rng.randf_range(-pitch_jitter, pitch_jitter)
 	p.play()
 

@@ -61,6 +61,7 @@ func _ready() -> void:
 	_registry = DataRegistry.new()
 	_registry.load_all()
 	GameSession.tutorial.ensure_prefs_loaded()
+	GameSettings.ensure_loaded_and_applied(get_tree())
 
 	_build_menu_ui()
 	_build_transition_curtain()

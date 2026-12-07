@@ -14,6 +14,7 @@ var _streams: Array[AudioStream] = []
 var _pool: Array[AudioStreamPlayer] = []
 var _next_player: int = 0
 var _last_play_ms: int = -99999
+var _sfx_volume_linear: float = 0.85
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
@@ -41,8 +42,16 @@ func _exit_tree() -> void:
 	_streams.clear()
 
 
+func set_sfx_volume_linear(vol: float) -> void:
+	_sfx_volume_linear = clampf(vol, 0.0, 1.0)
+
+
+func get_sfx_volume_linear() -> float:
+	return _sfx_volume_linear
+
+
 func play_click() -> void:
-	if _streams.is_empty() or _pool.is_empty():
+	if _streams.is_empty() or _pool.is_empty() or _sfx_volume_linear <= 0.001:
 		return
 	var now_ms: int = Time.get_ticks_msec()
 	if now_ms - _last_play_ms < CLICK_COOLDOWN_MS:
@@ -52,7 +61,7 @@ func play_click() -> void:
 	var p: AudioStreamPlayer = _pool[_next_player]
 	_next_player = (_next_player + 1) % _pool.size()
 	p.stream = _streams[_rng.randi_range(0, _streams.size() - 1)]
-	p.volume_db = BASE_VOLUME_DB + _rng.randf_range(-0.6, 0.5)
+	p.volume_db = BASE_VOLUME_DB + linear_to_db(_sfx_volume_linear) + _rng.randf_range(-0.6, 0.5)
 	p.pitch_scale = 1.0 + _rng.randf_range(-PITCH_JITTER, PITCH_JITTER)
 	p.play()
 

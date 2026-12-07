@@ -178,6 +178,7 @@ func _test_scene_load_and_lifecycle() -> void:
 
 		_test_encyclopedia_modal(cv)
 		_test_encyclopedia_jumps(cv, town_s, label_screen)
+		_test_campaign_pause_menu(cv)
 
 		var groups: Array[Dictionary] = cv.campaign.get_initial_battle_groups_for_player()
 		var setup_locked_check: BattleSetup = cv.campaign.prepare_encounter_battle(b0.id, groups)
@@ -667,3 +668,58 @@ func _test_character_session_undo(cv: CampaignView) -> void:
 	ph.focus_points = orig_foc_pts
 	ph.skills["prowess"] = orig_prow_lv
 	cm._refresh()
+
+
+func _test_campaign_pause_menu(cv: CampaignView) -> void:
+	var pm: CampaignPauseMenuModal = cv.hud.pause_menu_modal
+	if pm == null:
+		_check("CampaignPauseMenuModal exists", false, "pause_menu_modal is null")
+		return
+	var k_esc: InputEventKey = InputEventKey.new()
+	k_esc.keycode = KEY_ESCAPE
+	k_esc.pressed = true
+
+	# 1. Esc on open overworld opens Pause Menu on main view
+	cv._unhandled_input(k_esc)
+	var opened_main: bool = pm.visible and pm.get_current_view() == CampaignPauseMenuModal.VIEW_MAIN and cv.hud.is_any_modal_open()
+
+	# 2. Audio sub-view: adjust master/sfx & Esc steps back to main view
+	pm._switch_view(CampaignPauseMenuModal.VIEW_AUDIO)
+	var in_audio: bool = pm.get_current_view() == CampaignPauseMenuModal.VIEW_AUDIO
+	pm._sl_master.value = 72.0
+	pm._sl_sfx.value = 64.0
+	var audio_updated: bool = is_equal_approx(GameSettings.master_volume, 0.72) and is_equal_approx(GameSettings.sfx_volume, 0.64)
+	cv._unhandled_input(k_esc)
+	var audio_esc_back: bool = pm.visible and pm.get_current_view() == CampaignPauseMenuModal.VIEW_MAIN
+
+	# 3. Video sub-view: change battle size limit -> syncs campaign & Esc steps back to main view
+	var prev_bsz: int = cv.campaign.get_battle_size_limit()
+	pm._switch_view(CampaignPauseMenuModal.VIEW_VIDEO)
+	var in_video: bool = pm.get_current_view() == CampaignPauseMenuModal.VIEW_VIDEO
+	pm._opt_battle_size.item_selected.emit(2) # 800
+	var video_updated: bool = cv.campaign.get_battle_size_limit() == 800 and GameSettings.battle_size_limit == 800
+	cv._unhandled_input(k_esc)
+	var video_esc_back: bool = pm.visible and pm.get_current_view() == CampaignPauseMenuModal.VIEW_MAIN
+
+	# 4. Save/Load modal opens cleanly from Pause Menu; Esc closes Save/Load first, then next Esc closes Pause Menu
+	pm.save_load_requested.emit()
+	var save_opened: bool = cv.hud.save_load_modal != null and cv.hud.save_load_modal.visible and pm.visible
+	cv._unhandled_input(k_esc)
+	var save_closed_pm_kept: bool = (not cv.hud.save_load_modal.visible) and pm.visible
+	cv._unhandled_input(k_esc)
+	var pm_closed: bool = not pm.visible
+
+	# Restore defaults so later tests run untouched
+	GameSettings.reset_audio_defaults(cv.get_tree())
+	GameSettings.set_battle_size_limit(prev_bsz, cv.get_tree())
+	cv.campaign.set_battle_size_limit(prev_bsz)
+
+	_check(
+		"Overworld Esc opens CampaignPauseMenuModal with Audio/Video settings, Save/Load, and layered Esc",
+		opened_main and in_audio and audio_updated and audio_esc_back and in_video and video_updated and video_esc_back and save_opened and save_closed_pm_kept and pm_closed,
+		"open=%s aud=%s/%s/%s vid=%s/%s/%s save=%s/%s close=%s" % [
+			str(opened_main), str(in_audio), str(audio_updated), str(audio_esc_back),
+			str(in_video), str(video_updated), str(video_esc_back),
+			str(save_opened), str(save_closed_pm_kept), str(pm_closed),
+		]
+	)

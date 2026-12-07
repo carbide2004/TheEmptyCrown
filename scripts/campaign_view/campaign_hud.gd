@@ -18,6 +18,8 @@ signal load_from_slot_requested(slot_id: String)
 signal delete_save_slot_requested(slot_id: String)
 signal tutorial_save_slot_confirmed()
 signal tutorial_save_formal_confirmed()
+signal pause_menu_requested()
+signal battle_size_changed(limit: int)
 signal main_menu_requested()
 signal minimap_clicked(world_xz: Vector2)
 signal encounter_fight_requested(bandit_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
@@ -49,6 +51,7 @@ var ending_modal: CampaignEndingModal
 var _lbl_standing: Label
 var settlement_modal: CampaignSettlementModal
 var battle_group_modal: CampaignBattleGroupModal
+var pause_menu_modal: CampaignPauseMenuModal
 var save_load_modal: CampaignSaveLoadModal
 var tutorial_panel: TutorialGuidePanel
 
@@ -260,6 +263,8 @@ func _close_other_management_screens(keep: String) -> void:
 		settlement_modal.visible = false
 	if lord_dialogue_modal != null and lord_dialogue_modal.visible:
 		lord_dialogue_modal.visible = false
+	if pause_menu_modal != null and pause_menu_modal.visible:
+		pause_menu_modal.close_modal()
 	if save_load_modal != null and save_load_modal.visible:
 		save_load_modal.close_modal()
 
@@ -330,6 +335,7 @@ func is_any_modal_open() -> bool:
 		or (ending_modal != null and ending_modal.visible)
 		or (settlement_modal != null and settlement_modal.visible)
 		or (battle_group_modal != null and battle_group_modal.visible)
+		or (pause_menu_modal != null and pause_menu_modal.visible)
 		or (save_load_modal != null and save_load_modal.visible)
 		or (_debrief_backdrop != null and _debrief_backdrop.visible)
 		or (_save_confirm_backdrop != null and _save_confirm_backdrop.visible)
@@ -348,6 +354,7 @@ func is_full_screen_modal_open() -> bool:
 		or (party_modal != null and party_modal.visible)
 		or (character_modal != null and character_modal.visible)
 		or (kingdom_modal != null and kingdom_modal.visible)
+		or (pause_menu_modal != null and pause_menu_modal.visible)
 		or (save_load_modal != null and save_load_modal.visible)
 		or (ending_modal != null and ending_modal.visible)
 		or settle_layer2
@@ -560,7 +567,7 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 		UITheme.GOLD if campaign.time_paused else UITheme.TEXT_MAIN,
 		Color(0.62, 0.94, 0.62) if campaign.time_paused else UITheme.GOLD
 	)
-	_btn_pause.tooltip_text = "继续时间流动 (Esc)" if campaign.time_paused else "暂停时间 (Esc)"
+	_btn_pause.tooltip_text = "继续时间流动" if campaign.time_paused else "暂停时间"
 
 	var fast_on: bool = campaign.time_speed > 1.5
 	UITheme.set_icon_button_state(
@@ -891,6 +898,15 @@ func _build_ui() -> void:
 	_root.add_child(battle_group_modal)
 
 	_build_save_confirm_modal()
+	pause_menu_modal = CampaignPauseMenuModal.new()
+	pause_menu_modal.name = "CampaignPauseMenuModal"
+	pause_menu_modal.closed.connect(func() -> void: modal_state_changed.emit())
+	pause_menu_modal.quick_save_requested.connect(func() -> void: save_requested.emit())
+	pause_menu_modal.save_load_requested.connect(func() -> void: save_load_modal_requested.emit())
+	pause_menu_modal.main_menu_requested.connect(func() -> void: main_menu_requested.emit())
+	pause_menu_modal.battle_size_changed.connect(func(lim: int) -> void: battle_size_changed.emit(lim))
+	_root.add_child(pause_menu_modal)
+
 	save_load_modal = CampaignSaveLoadModal.new()
 	save_load_modal.name = "CampaignSaveLoadModal"
 	save_load_modal.closed.connect(func() -> void: modal_state_changed.emit())
@@ -1169,11 +1185,6 @@ func _build_top_right_system_and_minimap() -> void:
 	btn_focus.pressed.connect(func() -> void: focus_player_requested.emit())
 	sys_hb.add_child(btn_focus)
 
-	var btn_save: Button = UITheme.make_icon_button("save", "存档 F5", Vector2(72.0, 26.0), 11, 13.0, UITheme.GOLD)
-	btn_save.tooltip_text = "打开 6 槽位存档 / 读档管理器（按 F5 快速存档）"
-	btn_save.pressed.connect(func() -> void: save_load_modal_requested.emit())
-	sys_hb.add_child(btn_save)
-
 	_btn_tutorial = UITheme.make_icon_button("tutorial", "教程", Vector2(56.0, 26.0), 11, 13.0, UITheme.GOLD)
 	_btn_tutorial.tooltip_text = "开启或关闭大世界战役新手实操指引"
 	_btn_tutorial.pressed.connect(func() -> void: tutorial_toggle_requested.emit())
@@ -1184,15 +1195,10 @@ func _build_top_right_system_and_minimap() -> void:
 	btn_help.pressed.connect(toggle_controls_hint)
 	sys_hb.add_child(btn_help)
 
-	_btn_bgm_mute = UITheme.make_icon_button("", "音乐", Vector2(44.0, 26.0), 11, 13.0, UITheme.GOLD)
-	_btn_bgm_mute.name = "BgmMuteButton"
-	_btn_bgm_mute.tooltip_text = "切换背景音乐静音 / 开启"
-	_btn_bgm_mute.pressed.connect(_on_bgm_mute_pressed)
-	sys_hb.add_child(_btn_bgm_mute)
-
-	var btn_menu: Button = UITheme.make_icon_button("menu", "菜单", Vector2(56.0, 26.0), 11, 13.0, UITheme.TEXT_DIM)
-	btn_menu.tooltip_text = "自动存档并返回主菜单"
-	btn_menu.pressed.connect(func() -> void: main_menu_requested.emit())
+	var btn_menu: Button = UITheme.make_icon_button("menu", "菜单 Esc", Vector2(78.0, 26.0), 11, 13.0, UITheme.GOLD)
+	btn_menu.name = "PauseMenuButton"
+	btn_menu.tooltip_text = "打开战役菜单：存档/读档、音量设置、视频设置、返回主菜单 (Esc)"
+	btn_menu.pressed.connect(func() -> void: pause_menu_requested.emit())
 	sys_hb.add_child(btn_menu)
 
 	# 2. Collapsible Strategic Minimap directly below System Capsule
@@ -1284,7 +1290,7 @@ func _build_controls_hint_card() -> void:
 		+ "· 左键短按：停止行军   · 左键拖拽或 Q/E：360°旋转   · WASD / 滚轮：平移缩放\n"
 		+ "· Alt+左键：查阅百科   · Alt+右键：与领主交涉   · Ctrl+右键：强攻中立方\n"
 		+ "· Space（长按）：扎营休整   · C / P / K / J / N：角色 / 部队 / 王国 / 任务 / 百科\n"
-		+ "· F：视角回中   · F5：快速存档   · Esc：暂停或关闭界面   · H：收起本速查卡",
+		+ "· F：视角回中   · F5：快速存档   · Esc：战役菜单 / 关闭界面   · H：收起本速查卡",
 		11, UITheme.TEXT_MAIN
 	)
 	body.add_theme_constant_override("line_spacing", 3)
@@ -1499,7 +1505,7 @@ func _build_bottom_center_time_dial() -> void:
 	dial_vb.add_child(ctrl_hb)
 
 	_btn_pause = UITheme.make_icon_button("pause", "", Vector2(38.0, 24.0), 11, 12.0, UITheme.GOLD)
-	_btn_pause.tooltip_text = "暂停 / 继续时间 (Esc)"
+	_btn_pause.tooltip_text = "暂停 / 继续时间"
 	_btn_pause.pressed.connect(func() -> void: pause_toggled.emit())
 	ctrl_hb.add_child(_btn_pause)
 

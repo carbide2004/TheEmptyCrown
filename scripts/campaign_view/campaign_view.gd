@@ -52,6 +52,7 @@ var _tut_cam_init_dist: float = 54.0
 
 
 func _ready() -> void:
+	GameSettings.ensure_loaded_and_applied(get_tree())
 	_setup_environment()
 	_setup_scene_nodes()
 
@@ -229,6 +230,11 @@ func _setup_scene_nodes() -> void:
 	hud.delete_save_slot_requested.connect(_on_delete_save_slot_requested)
 	hud.tutorial_save_slot_confirmed.connect(_on_tutorial_save_slot_confirmed)
 	hud.tutorial_save_formal_confirmed.connect(_on_tutorial_save_formal_confirmed)
+	hud.pause_menu_requested.connect(_open_pause_menu)
+	hud.battle_size_changed.connect(func(lim: int) -> void:
+		if campaign != null:
+			campaign.set_battle_size_limit(lim)
+	)
 	hud.main_menu_requested.connect(_on_main_menu_requested)
 	hud.minimap_clicked.connect(func(xz: Vector2) -> void: cam_rig.focus_on(xz))
 	hud.encounter_fight_requested.connect(_on_encounter_fight)
@@ -359,6 +365,7 @@ func _can_use_management_hotkeys() -> bool:
 		or (hud.lord_dialogue_modal != null and hud.lord_dialogue_modal.visible)
 		or (hud.battle_group_modal != null and hud.battle_group_modal.visible)
 		or (hud.ending_modal != null and hud.ending_modal.visible)
+		or (hud.pause_menu_modal != null and hud.pause_menu_modal.visible)
 		or (hud.save_load_modal != null and hud.save_load_modal.visible)
 		or hud.is_debrief_open()
 		or hud.is_save_confirm_open()
@@ -381,7 +388,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if not kev.pressed or kev.echo:
 			return
-		# Esc always follows visual Z-order: confirm/save -> top overlay (encyclopedia/ending) -> active modals -> HUD callouts/hints -> pause.
+		# Esc always follows visual Z-order: confirm/save -> top overlay (encyclopedia/ending) -> pause menu -> active modals/hints -> open pause menu.
 		if kev.keycode == KEY_ESCAPE:
 			if hud.is_save_confirm_open():
 				hud.close_tutorial_save_confirm()
@@ -391,8 +398,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				hud.encyclopedia_modal.close_modal()
 			elif hud.ending_modal.visible:
 				hud.ending_modal.continue_campaign()
-			elif hud.is_callout_visible():
-				hud.dismiss_callout()
+			elif hud.pause_menu_modal != null and hud.pause_menu_modal.visible:
+				hud.pause_menu_modal.handle_escape()
 			elif hud.is_controls_hint_open():
 				hud.close_controls_hint()
 			elif hud.lord_dialogue_modal.visible:
@@ -410,13 +417,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif hud.is_debrief_open():
 				hud.close_debrief()
 			elif not hud.is_any_modal_open():
-				_on_pause_toggled()
+				hud.dismiss_callout()
+				_open_pause_menu()
 			get_viewport().set_input_as_handled()
 			return
 
 		if _is_text_input_focused():
 			return
-		if hud.ending_modal.visible or (hud.save_load_modal != null and hud.save_load_modal.visible) or hud.is_save_confirm_open():
+		if hud.ending_modal.visible or (hud.pause_menu_modal != null and hud.pause_menu_modal.visible) or (hud.save_load_modal != null and hud.save_load_modal.visible) or hud.is_save_confirm_open():
 			return
 
 		var plain_key: bool = not kev.alt_pressed and not kev.ctrl_pressed and not kev.meta_pressed
@@ -1426,14 +1434,27 @@ func _save_campaign_manual(save_path: String = CampaignWorld.DEFAULT_SAVE_PATH) 
 		prev_tut = campaign.promote_tutorial_to_formal()
 	if campaign.save_to_file(save_path):
 		hud.show_callout("战役进度已保存！", Color(0.60, 0.95, 0.62), 2.2)
+		if hud.pause_menu_modal != null and hud.pause_menu_modal.visible:
+			hud.pause_menu_modal.set_status_message("战役进度已快速保存！")
 		hud.refresh_hud(campaign, cam_rig.focus_xz)
 		return true
 	if not prev_tut.is_empty():
 		campaign.rollback_tutorial_promotion(prev_tut)
 	var detail: String = ("（%s）" % campaign.last_save_error) if not campaign.last_save_error.is_empty() else "（请检查目录写入权限）"
 	hud.show_callout("⚠ 存档写入失败%s" % detail, Color(0.98, 0.50, 0.40), 3.0)
+	if hud.pause_menu_modal != null and hud.pause_menu_modal.visible:
+		hud.pause_menu_modal.set_status_message("⚠ 存档写入失败%s" % detail, true)
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
 	return false
+
+
+func _open_pause_menu() -> void:
+	if campaign == null or hud == null or hud.pause_menu_modal == null:
+		return
+	if hud.is_any_modal_open():
+		return
+	hud.pause_menu_modal.open_modal(campaign)
+	hud.sync_tutorial_overlay()
 
 
 func _on_save_requested() -> void:
@@ -1448,12 +1469,12 @@ func _on_save_requested() -> void:
 func _on_save_load_modal_requested() -> void:
 	if campaign == null:
 		return
-	if hud.is_any_modal_open():
+	var from_pause_menu: bool = hud.pause_menu_modal != null and hud.pause_menu_modal.visible
+	if hud.is_any_modal_open() and not from_pause_menu:
 		return
 	if campaign.is_tutorial_campaign:
 		_on_save_requested()
 		return
-	campaign.stop_player()
 	hud.save_load_modal.open_modal(CampaignSaveLoadModal.MODE_SAVE_LOAD, campaign.registry, campaign)
 	hud.sync_tutorial_overlay()
 
@@ -1493,6 +1514,8 @@ func _on_load_from_slot_requested(slot_id: String) -> void:
 		return
 	loaded_cw.set_battle_size_limit(GameSession.get_battle_size_limit())
 	hud.save_load_modal.close_modal()
+	if hud.pause_menu_modal != null and hud.pause_menu_modal.visible:
+		hud.pause_menu_modal.close_modal()
 	GameSession.tutorial.stop_tutorial(false)
 	GameSession.start_campaign_mode(loaded_cw)
 	get_tree().change_scene_to_file("res://scenes/campaign.tscn")
