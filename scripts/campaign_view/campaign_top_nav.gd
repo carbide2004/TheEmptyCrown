@@ -131,3 +131,20 @@ func set_tab_badge(tab_id: String, show_badge: bool, color: Color = Color(0.36, 
 	dot.dot_color = color
 	if dot.visible != show_badge:
 		dot.visible = show_badge
+
+
+func set_management_tabs_visible(show_tabs: bool) -> void:
+	for tid: String in [TAB_CHARACTER, TAB_PARTY, TAB_KINGDOM, TAB_JOURNAL]:
+		if _tab_buttons.has(tid):
+			var btn: Button = _tab_buttons[tid]
+			btn.visible = show_tabs
+			btn.disabled = not show_tabs
+
+
+func are_management_tabs_visible() -> bool:
+	for tid: String in [TAB_CHARACTER, TAB_PARTY, TAB_KINGDOM, TAB_JOURNAL]:
+		if _tab_buttons.has(tid):
+			var btn: Button = _tab_buttons[tid]
+			if btn.visible and not btn.disabled:
+				return true
+	return false

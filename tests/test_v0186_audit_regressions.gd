@@ -1,5 +1,5 @@
 extends SceneTree
-## Regression suite verifying v0.18.6 Batch A audit fixes (P0-1 through P0-6).
+## Regression suite verifying v0.18.6 Batch A (P0-1 ~ P0-6) & Batch B (P0-7, P1-14 ~ P1-16, P2-5 ~ P2-8) audit fixes.
 
 var _passed: int = 0
 var _failed: int = 0
@@ -18,6 +18,11 @@ func _process(_delta: float) -> bool:
 	if _ran:
 		return false
 	_ran = true
+	_run_suite()
+	return false
+
+
+func _run_suite() -> void:
 	var reg: DataRegistry = DataRegistry.new()
 	reg.load_all()
 
@@ -28,9 +33,12 @@ func _process(_delta: float) -> bool:
 	_test_p0_5_player_settlement_garrison(reg)
 	_test_p0_6_hostile_town_services_blocked(reg)
 
+	await _test_p0_7_and_p2_5_tutorial_campaign_flow(reg)
+	_test_batch_b_overworld_ui_regressions(reg)
+
+	GameSession.clear_all()
 	print("=== SUMMARY: test_v0186_audit_regressions: %d passed, %d failed ===" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
-	return true
 
 
 func _test_p0_1_lord_challenge_guards(reg: DataRegistry) -> void:
@@ -442,3 +450,342 @@ func _test_p0_6_hostile_town_services_blocked(reg: DataRegistry) -> void:
 	var has_vil_notice: bool = modal._drawer_body.find_child("HostileVillageNotice", true, false) != null
 	_check(has_vil_notice, "P0-6: Hostile village modal displays hostile notice instead of recruit form")
 	modal.queue_free()
+
+
+func _make_key(keycode: Key, pressed: bool = true) -> InputEventKey:
+	var ev: InputEventKey = InputEventKey.new()
+	ev.keycode = keycode
+	ev.pressed = pressed
+	return ev
+
+
+func _find_first_button_with_text(root_node: Node, exact_text: String) -> Button:
+	if root_node is Button and (root_node as Button).text == exact_text and not (root_node as Button).disabled:
+		return root_node as Button
+	for ch in root_node.get_children():
+		var found: Button = _find_first_button_with_text(ch, exact_text)
+		if found != null:
+			return found
+	return null
+
+
+func _test_p0_7_and_p2_5_tutorial_campaign_flow(reg: DataRegistry) -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_tutorial_campaign(reg)
+	GameSession.tutorial.start_full_tutorial()
+	GameSession.start_campaign_mode(cw)
+
+	var camp_packed: PackedScene = load("res://scenes/campaign.tscn") as PackedScene
+	var cv: CampaignView = camp_packed.instantiate() as CampaignView
+	root.add_child(cv)
+	current_scene = cv
+	await process_frame
+
+	# P2-5: Quick Save from Pause Menu in tutorial campaign shows confirm dialog ABOVE pause menu
+	cv._open_pause_menu()
+	_check(cv.hud.pause_menu_modal.visible, "P2-5: Pause menu opens in tutorial campaign")
+	cv.hud.pause_menu_modal.quick_save_requested.emit()
+	var confirm_open: bool = cv.hud.is_save_confirm_open()
+	var confirm_above_pause: bool = (
+		confirm_open
+		and cv.hud._save_confirm_backdrop.get_parent() == cv.hud.pause_menu_modal.get_parent()
+		and cv.hud._save_confirm_backdrop.get_index() > cv.hud.pause_menu_modal.get_index()
+	)
+	_check(confirm_above_pause,
+		"P2-5: Tutorial quick-save confirm dialog renders strictly above Pause Menu",
+		"open=%s confirm_idx=%d pause_idx=%d" % [
+			str(confirm_open),
+			cv.hud._save_confirm_backdrop.get_index(),
+			cv.hud.pause_menu_modal.get_index(),
+		])
+	cv._unhandled_input(_make_key(KEY_ESCAPE, true))
+	var esc_closed_confirm_first: bool = (not cv.hud.is_save_confirm_open()) and cv.hud.pause_menu_modal.visible
+	cv._unhandled_input(_make_key(KEY_ESCAPE, true))
+	_check(esc_closed_confirm_first and not cv.hud.pause_menu_modal.visible,
+		"P2-5: Esc closes save confirm dialog first, then closes Pause Menu")
+
+	# P1-16 (tutorial exit check): _try_autosave() still returns true for tutorial campaigns
+	_check(cv._try_autosave(), "P1-16: Tutorial campaign _try_autosave() returns true cleanly")
+
+	# P0-7: Step 6 helper does NOT enter standalone tutorial skirmish dead-end
+	var step6_def: Dictionary = TutorialState.get_campaign_steps()[5]
+	_check(String(step6_def.get("helper_id", "")) == "launch_battle_tutorial"
+		and String(step6_def.get("helper_label", "")) != "直接进入3D演练场",
+		"P0-7: Step 6 tutorial helper label updated away from standalone skirmish dead-end",
+		str(step6_def.get("helper_label", "")))
+
+	GameSession.tutorial.step_index = 5 # camp_prebattle_group
+	var tb: CampaignParty = cv.campaign.get_bandit("tutorial_bandits")
+	cv.campaign.pending_encounter_bandit_id = ""
+	if tb != null:
+		tb.encounter_cooldown = 15.0
+	cv._on_tutorial_helper("launch_battle_tutorial")
+	_check(
+		(not GameSession.is_tutorial_skirmish)
+		and GameSession.mode == "campaign"
+		and cv.hud.battle_group_modal.visible
+		and cv.campaign.pending_encounter_bandit_id == "tutorial_bandits"
+		and tb != null and is_equal_approx(tb.encounter_cooldown, 0.0),
+		"P0-7: Step 6 helper re-opens battle group modal for tutorial_bandits after retreat instead of skirmish dead-end",
+		"skirmish=%s mode=%s modal=%s pending=%s" % [
+			str(GameSession.is_tutorial_skirmish),
+			GameSession.mode,
+			str(cv.hud.battle_group_modal.visible),
+			cv.campaign.pending_encounter_bandit_id,
+		]
+	)
+
+	# P0-7 fallback: even if all bandits are gone, Step 6 helper spawns tutorial_bandits & opens modal
+	cv.hud.battle_group_modal.close_modal()
+	cv.campaign.pending_encounter_bandit_id = ""
+	cv.campaign.bandits.clear()
+	cv.campaign.bandit_by_id.clear()
+	cv._on_tutorial_helper("launch_battle_tutorial")
+	var tb_respawned: CampaignParty = cv.campaign.get_bandit("tutorial_bandits")
+	_check(
+		tb_respawned != null and cv.hud.battle_group_modal.visible and cv.campaign.pending_encounter_bandit_id == "tutorial_bandits",
+		"P0-7: Step 6 helper spawns tutorial_bandits nearby if no bandits exist and opens battle group modal"
+	)
+
+	# P0-7 end-to-end: entering battle from Step 6 parks CampaignView via CampaignSceneFlow & returns to camp_debrief
+	var flow: CampaignSceneFlow = root.get_node_or_null("CampaignFlow") as CampaignSceneFlow
+	var groups: Array[Dictionary] = cv.campaign.get_initial_battle_groups_for_player()
+	cv._on_encounter_fight(tb_respawned.id, groups)
+	await process_frame
+	await process_frame
+	var parked_ok: bool = (
+		flow != null
+		and flow._parked_map == cv
+		and current_scene is BattleView
+		and not GameSession.is_tutorial_skirmish
+		and GameSession.tutorial.awaiting_campaign_debrief
+		and GameSession.tutorial.track == "battle"
+	)
+	_check(parked_ok,
+		"P0-7: Entering battle from Step 6 helper parks overworld in CampaignSceneFlow and preserves campaign battle track",
+		"parked=%s cur=%s skirmish=%s awaiting=%s track=%s" % [
+			str(flow != null and flow._parked_map == cv),
+			str(current_scene),
+			str(GameSession.is_tutorial_skirmish),
+			str(GameSession.tutorial.awaiting_campaign_debrief),
+			GameSession.tutorial.track,
+		])
+	if current_scene is BattleView:
+		var bv: BattleView = current_scene as BattleView
+		var bres: BattleResult = bv.world.build_result()
+		bres.finished = true
+		bres.winner_team = 0
+		GameSession.complete_campaign_battle(bres, false)
+		CampaignSceneFlow.return_to_map(self)
+		await process_frame
+		await process_frame
+	_check(
+		current_scene == cv
+		and GameSession.tutorial.active
+		and GameSession.tutorial.track == "campaign"
+		and GameSession.tutorial.get_current_step_id() == "camp_debrief"
+		and cv.hud.is_debrief_open(),
+		"P0-7: Post-battle returns to parked CampaignView and advances tutorial cleanly to camp_debrief",
+		"cur_same=%s active=%s track=%s step=%s debrief=%s" % [
+			str(current_scene == cv),
+			str(GameSession.tutorial.active),
+			GameSession.tutorial.track,
+			GameSession.tutorial.get_current_step_id(),
+			str(cv.hud.is_debrief_open()),
+		]
+	)
+	if is_instance_valid(current_scene):
+		current_scene.free()
+	current_scene = null
+	GameSession.clear_all()
+
+
+func _test_batch_b_overworld_ui_regressions(reg: DataRegistry) -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("aurelia", "界面回归团", 18620, reg)
+	GameSession.start_campaign_mode(cw)
+
+	var camp_packed: PackedScene = load("res://scenes/campaign.tscn") as PackedScene
+	var cv: CampaignView = camp_packed.instantiate() as CampaignView
+	root.add_child(cv)
+
+	# --- P1-14: Opening C / P / K must NOT clear marching destination or pursuit target ---
+	var dest: Vector2 = cw.terrain.clamp_to_passable(cw.player.pos + Vector2(14.0, 6.0))
+	var b0: CampaignParty = cw.bandits[0]
+	cw.player.is_moving = true
+	cw.player.target_pos = dest
+	cw.player.nav_path.assign([dest])
+	cw.player.target_party_id = b0.id
+
+	cv._open_party_modal()
+	var p_kept: bool = cw.player.is_moving and cw.player.target_pos == dest and cw.player.target_party_id == b0.id and not cw.player.nav_path.is_empty()
+	cv.hud.party_modal.close_modal()
+
+	cv._open_character_modal()
+	var c_kept: bool = cw.player.is_moving and cw.player.target_pos == dest and cw.player.target_party_id == b0.id and not cw.player.nav_path.is_empty()
+	cv.hud.character_modal.close_modal()
+
+	cv._open_kingdom_modal()
+	var k_kept: bool = cw.player.is_moving and cw.player.target_pos == dest and cw.player.target_party_id == b0.id and not cw.player.nav_path.is_empty()
+	cv.hud.kingdom_modal.close_modal()
+
+	_check(p_kept and c_kept and k_kept,
+		"P1-14: Opening Party (P), Character (C), and Kingdom (K) modals preserves active march & pursuit orders",
+		"P=%s C=%s K=%s" % [str(p_kept), str(c_kept), str(k_kept)])
+	cw.stop_player()
+
+	# --- P1-15: Encyclopedia opened over Settlement or Lord Dialogue locks management tabs & cannot silently hide them ---
+	var town: CampaignSettlement = cw.get_kingdom_capital("aurelia")
+	cv.hud.settlement_modal.open_for_settlement(cw, town, cv._unit_textures)
+	cv.hud.open_encyclopedia("settlement:" + town.id)
+	var enc: CampaignEncyclopediaModal = cv.hud.encyclopedia_modal
+	var tabs_hidden_on_town: bool = enc.visible and (not enc.are_management_tabs_allowed()) and (not enc._top_nav.are_management_tabs_visible())
+	# Attempt programmatic switch to Party / Character / Kingdom -> must be blocked and settlement_modal must remain visible!
+	enc._top_nav.tab_selected.emit(CampaignTopNav.TAB_PARTY)
+	cv.hud.switch_management_screen(CampaignTopNav.TAB_CHARACTER)
+	cv.hud.switch_management_screen(CampaignTopNav.TAB_KINGDOM)
+	var town_preserved: bool = cv.hud.settlement_modal.visible and (not cv.hud.party_modal.visible) and (not cv.hud.character_modal.visible) and (not cv.hud.kingdom_modal.visible)
+	enc.close_modal()
+	cv.hud.settlement_modal.close_modal()
+	_check(tabs_hidden_on_town and town_preserved,
+		"P1-15: Encyclopedia over Settlement modal hides management tabs and blocks bypassing settlement lock",
+		"hidden=%s preserved=%s" % [str(tabs_hidden_on_town), str(town_preserved)])
+
+	var lord: CampaignParty = cw.get_lord("lord_aurelia_1")
+	cv.hud.lord_dialogue_modal.open_for_lord(cw, lord, cv._unit_textures)
+	cv.hud.open_encyclopedia("hero:" + lord.id)
+	var tabs_hidden_on_lord: bool = enc.visible and (not enc.are_management_tabs_allowed()) and (not enc._top_nav.are_management_tabs_visible())
+	cv.hud.switch_management_screen(CampaignTopNav.TAB_PARTY)
+	var lord_preserved: bool = cv.hud.lord_dialogue_modal.visible and (not cv.hud.party_modal.visible)
+	enc.close_modal()
+	cv.hud.lord_dialogue_modal.close_modal()
+	_check(tabs_hidden_on_lord and lord_preserved,
+		"P1-15: Encyclopedia over Lord Dialogue modal hides management tabs and blocks bypassing dialogue lock",
+		"hidden=%s preserved=%s" % [str(tabs_hidden_on_lord), str(lord_preserved)])
+
+	# Opening Encyclopedia cleanly from overworld re-enables management tabs
+	cv.hud.open_encyclopedia("")
+	var tabs_restored: bool = enc.visible and enc.are_management_tabs_allowed() and enc._top_nav.are_management_tabs_visible()
+	enc.close_modal()
+	_check(tabs_restored, "P1-15: Encyclopedia opened on free overworld restores management navigation tabs")
+
+	# --- P1-16: Failed autosave on Return to Main Menu stays on Pause Menu and arms force-quit confirmation ---
+	var pm: CampaignPauseMenuModal = cv.hud.pause_menu_modal
+	cv._autosave_path_override = "res://__nonexistent_dir__/cannot_write_autosave.json"
+	cv._open_pause_menu()
+	# Click 1: arm normal confirmation
+	pm._btn_main_menu.pressed.emit()
+	# Click 2: attempts autosave -> fails -> stays on pause menu with error & force-quit armed
+	pm._btn_main_menu.pressed.emit()
+	var stayed_with_error: bool = (
+		pm.visible
+		and pm.is_force_main_menu_armed()
+		and pm._lbl_status.visible
+		and pm._lbl_status.text.contains("自动存档失败")
+	)
+	var force_btn_title: Label = pm._btn_main_menu.get_meta("nav_title", null) as Label
+	var force_label_ok: bool = force_btn_title != null and force_btn_title.text.contains("仍然退出")
+	# Switching view or closing resets force-armed state
+	var force_box: Array[bool] = [false]
+	var on_force: Callable = func() -> void: force_box[0] = true
+	pm.force_main_menu_requested.connect(on_force)
+	# Verify Quick Save resets force-armed state cleanly
+	pm._switch_view(CampaignPauseMenuModal.VIEW_AUDIO)
+	var reset_on_view_switch: bool = not pm.is_force_main_menu_armed()
+	pm._switch_view(CampaignPauseMenuModal.VIEW_MAIN)
+	# Re-arm via failed autosave and confirm third click emits force_main_menu_requested (disconnect CampaignView scene change first)
+	cv._on_main_menu_requested(false)
+	var rearmed_ok: bool = pm.is_force_main_menu_armed()
+	# Disconnect hud -> cv force handler momentarily so unit test doesn't trigger change_scene_to_file
+	var force_conns: Array = cv.hud.force_main_menu_requested.get_connections()
+	for c_var in force_conns:
+		var c: Dictionary = c_var as Dictionary
+		cv.hud.force_main_menu_requested.disconnect(c["callable"] as Callable)
+	pm._btn_main_menu.pressed.emit()
+	pm.force_main_menu_requested.disconnect(on_force)
+	for c_var in force_conns:
+		var c: Dictionary = c_var as Dictionary
+		cv.hud.force_main_menu_requested.connect(c["callable"] as Callable)
+	cv._autosave_path_override = ""
+	var force_signal_fired: bool = force_box[0]
+	_check(
+		stayed_with_error and force_label_ok and reset_on_view_switch and rearmed_ok and force_signal_fired and not pm.visible,
+		"P1-16: Failed autosave on Return to Main Menu keeps Pause Menu open, shows error, and requires force-quit confirmation",
+		"stayed=%s lbl=%s reset=%s rearm=%s forced=%s pm_vis=%s" % [
+			str(stayed_with_error), str(force_label_ok), str(reset_on_view_switch),
+			str(rearmed_ok), str(force_signal_fired), str(pm.visible),
+		]
+	)
+
+	# --- P2-6: Holding Space while time_paused unpauses time so waiting advances time ---
+	cw.time_paused = true
+	cw.set_waiting_in_camp(false)
+	cv._unhandled_input(_make_key(KEY_SPACE, true))
+	var space_unpaused: bool = (not cw.time_paused) and cw.waiting_in_camp and cw.is_time_flowing()
+	var hours_before: float = cw.campaign_hours
+	cw.step(0.5)
+	var time_advanced: bool = cw.campaign_hours > hours_before
+	cv._input(_make_key(KEY_SPACE, false))
+	var space_released: bool = (not cw.waiting_in_camp) and (not cv._space_camp_held)
+	_check(space_unpaused and time_advanced and space_released,
+		"P2-6: Holding Space while time_paused unpauses time and advances campaign_hours cleanly",
+		"unpaused=%s advanced=%s released=%s" % [str(space_unpaused), str(time_advanced), str(space_released)])
+
+	# --- P2-7: Post-battle result modal allows P and C hotkeys matching button labels ---
+	var sample_debrief: Dictionary = {
+		"won": true,
+		"retreated": false,
+		"enemy_name": "测试匪帮",
+		"kills": 5,
+		"casualties": 0,
+		"wounded": 0,
+		"loot_gold": 120,
+		"renown_gain": 4,
+		"has_upgrades": true,
+		"has_hero_points": true,
+		"per_unit": [],
+		"hero_reports": [],
+	}
+	cv.hud.show_post_battle_debrief(sample_debrief)
+	cv._unhandled_input(_make_key(KEY_P, true))
+	var p_from_debrief: bool = (not cv.hud.is_debrief_open()) and cv.hud.party_modal.visible
+	cv.hud.party_modal.close_modal()
+
+	cv.hud.show_post_battle_debrief(sample_debrief)
+	cv._unhandled_input(_make_key(KEY_C, true))
+	var c_from_debrief: bool = (not cv.hud.is_debrief_open()) and cv.hud.character_modal.visible
+	cv.hud.character_modal.close_modal()
+
+	# K must still stay blocked while debrief is open
+	cv.hud.show_post_battle_debrief(sample_debrief)
+	cv._unhandled_input(_make_key(KEY_K, true))
+	var k_still_blocked: bool = cv.hud.is_debrief_open() and (not cv.hud.kingdom_modal.visible)
+	cv.hud.close_debrief()
+
+	_check(p_from_debrief and c_from_debrief and k_still_blocked,
+		"P2-7: Post-battle debrief modal allows P (Party) and C (Character) hotkeys while keeping K blocked",
+		"P=%s C=%s K_blocked=%s" % [str(p_from_debrief), str(c_from_debrief), str(k_still_blocked)])
+
+	# --- P2-8: Returning from Encyclopedia to already-open Character modal preserves session undo stack ---
+	var cm: CampaignCharacterModal = cv.hud.character_modal
+	var ph: CampaignHero = cw.player.get_player_hero()
+	if ph != null:
+		ph.attribute_points += 1
+		cv._open_character_modal(ph.id)
+		var btn_attr: Button = _find_first_button_with_text(cm._skills_vbox, "+1 属性")
+		if btn_attr != null:
+			btn_attr.pressed.emit()
+		var undo_before_enc: int = cm.get_session_undo_count(ph.id)
+		# Open encyclopedia on top of already-open character modal, then switch back via TopNav TAB_CHARACTER
+		cv.hud.open_encyclopedia("hero:" + ph.id)
+		var enc_over_char: bool = enc.visible and cm.visible
+		cv.hud.switch_management_screen(CampaignTopNav.TAB_CHARACTER)
+		var undo_after_return: int = cm.get_session_undo_count(ph.id)
+		var returned_cleanly: bool = (not enc.visible) and cm.visible and undo_before_enc == 1 and undo_after_return == 1
+		var undo_still_works: bool = cm.undo_last_session_edit()
+		cm.close_modal()
+		_check(enc_over_char and returned_cleanly and undo_still_works,
+			"P2-8: Returning from Encyclopedia to already-open Character modal preserves session undo stack",
+			"over=%s before=%d after=%d undo_ok=%s" % [str(enc_over_char), undo_before_enc, undo_after_return, str(undo_still_works)])
+
+	cv.queue_free()

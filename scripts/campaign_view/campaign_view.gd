@@ -49,6 +49,7 @@ var _faction_sec_colors: Dictionary = {} # faction_id -> Color
 var _tut_cam_init_focus: Vector2 = Vector2.ZERO
 var _tut_cam_init_yaw: float = 0.0
 var _tut_cam_init_dist: float = 54.0
+var _autosave_path_override: String = ""
 
 
 func _ready() -> void:
@@ -236,6 +237,7 @@ func _setup_scene_nodes() -> void:
 			campaign.set_battle_size_limit(lim)
 	)
 	hud.main_menu_requested.connect(_on_main_menu_requested)
+	hud.force_main_menu_requested.connect(func() -> void: _on_main_menu_requested(true))
 	hud.minimap_clicked.connect(func(xz: Vector2) -> void: cam_rig.focus_on(xz))
 	hud.encounter_fight_requested.connect(_on_encounter_fight)
 	hud.encounter_auto_requested.connect(_on_encounter_auto_resolve)
@@ -360,15 +362,20 @@ func _is_text_input_focused() -> bool:
 
 
 func _can_use_management_hotkeys() -> bool:
-	return not (
-		(hud.settlement_modal != null and hud.settlement_modal.visible)
-		or (hud.lord_dialogue_modal != null and hud.lord_dialogue_modal.visible)
-		or (hud.battle_group_modal != null and hud.battle_group_modal.visible)
-		or (hud.ending_modal != null and hud.ending_modal.visible)
-		or (hud.pause_menu_modal != null and hud.pause_menu_modal.visible)
-		or (hud.save_load_modal != null and hud.save_load_modal.visible)
-		or hud.is_debrief_open()
-		or hud.is_save_confirm_open()
+	return not hud.are_management_screens_blocked()
+
+
+func _is_debrief_only_blocking_modal() -> bool:
+	return (
+		hud.is_debrief_open()
+		and not hud.encyclopedia_modal.visible
+		and not (hud.settlement_modal != null and hud.settlement_modal.visible)
+		and not (hud.lord_dialogue_modal != null and hud.lord_dialogue_modal.visible)
+		and not (hud.battle_group_modal != null and hud.battle_group_modal.visible)
+		and not (hud.ending_modal != null and hud.ending_modal.visible)
+		and not (hud.pause_menu_modal != null and hud.pause_menu_modal.visible)
+		and not (hud.save_load_modal != null and hud.save_load_modal.visible)
+		and not hud.is_save_confirm_open()
 	)
 
 
@@ -382,9 +389,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			if kev.pressed and not kev.echo:
 				_space_camp_held = true
 				campaign.set_waiting_in_camp(true)
+				campaign.time_paused = false
+				hud.refresh_hud(campaign, cam_rig.focus_xz)
 			elif not kev.pressed and _space_camp_held:
 				_space_camp_held = false
 				campaign.set_waiting_in_camp(false)
+				hud.refresh_hud(campaign, cam_rig.focus_xz)
 			return
 		if not kev.pressed or kev.echo:
 			return
@@ -433,6 +443,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				if plain_key:
 					if hud.party_modal.visible and not hud.encyclopedia_modal.visible:
 						hud.party_modal.close_modal()
+					elif _is_debrief_only_blocking_modal():
+						hud.close_debrief()
+						hud.switch_management_screen(CampaignTopNav.TAB_PARTY)
 					elif _can_use_management_hotkeys():
 						hud.switch_management_screen(CampaignTopNav.TAB_PARTY)
 					get_viewport().set_input_as_handled()
@@ -440,6 +453,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				if plain_key:
 					if hud.character_modal.visible and not hud.encyclopedia_modal.visible:
 						hud.character_modal.close_modal()
+					elif _is_debrief_only_blocking_modal():
+						hud.close_debrief()
+						hud.switch_management_screen(CampaignTopNav.TAB_CHARACTER)
 					elif _can_use_management_hotkeys():
 						hud.switch_management_screen(CampaignTopNav.TAB_CHARACTER)
 					get_viewport().set_input_as_handled()
@@ -1346,14 +1362,12 @@ func _on_stop_rest_requested() -> void:
 
 
 func _open_party_modal() -> void:
-	campaign.stop_player()
 	hud.party_modal.open_modal(campaign, _unit_textures)
 	_report_tutorial_action("camp_party")
 	hud.sync_tutorial_overlay()
 
 
 func _open_kingdom_modal(tab: String = CampaignKingdomModal.TAB_REALM) -> void:
-	campaign.stop_player()
 	hud.kingdom_modal.open_modal(campaign, tab)
 	hud.sync_tutorial_overlay()
 
@@ -1395,7 +1409,6 @@ func _open_map_encyclopedia(pos: Vector2) -> void:
 
 
 func _open_character_modal(hero_id: String = "") -> void:
-	campaign.stop_player()
 	hud.character_modal.open_modal(campaign, _unit_textures, hero_id)
 	hud.sync_tutorial_overlay()
 
@@ -1408,7 +1421,8 @@ func _focus_on_player() -> void:
 func _try_autosave() -> bool:
 	if campaign == null or campaign.is_tutorial_campaign:
 		return true
-	if campaign.save_to_file():
+	var save_path: String = _autosave_path_override if not _autosave_path_override.is_empty() else CampaignWorld.DEFAULT_SAVE_PATH
+	if campaign.save_to_file(save_path):
 		return true
 	var detail: String = ("：%s" % campaign.last_save_error) if not campaign.last_save_error.is_empty() else ""
 	hud.show_callout("⚠ 自动存档写入失败%s" % detail, Color(0.98, 0.50, 0.40), 3.4)
@@ -1420,10 +1434,14 @@ func _save_tutorial_slot(save_path: String = CampaignWorld.TUTORIAL_SAVE_PATH) -
 		return false
 	if campaign.save_to_file(save_path):
 		hud.show_callout("教程进度已保存至独立教程存档槽（未改动正式档）！", Color(0.60, 0.95, 0.62), 2.6)
+		if hud.pause_menu_modal != null and hud.pause_menu_modal.visible:
+			hud.pause_menu_modal.set_status_message("教程进度已保存至独立教程存档槽！")
 		hud.refresh_hud(campaign, cam_rig.focus_xz)
 		return true
 	var detail: String = ("：%s" % campaign.last_save_error) if not campaign.last_save_error.is_empty() else ""
 	hud.show_callout("⚠ 教程存档写入失败%s" % detail, Color(0.98, 0.50, 0.40), 3.0)
+	if hud.pause_menu_modal != null and hud.pause_menu_modal.visible:
+		hud.pause_menu_modal.set_status_message("⚠ 教程存档写入失败%s" % detail, true)
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
 	return false
 
@@ -1535,8 +1553,16 @@ func _on_tutorial_save_formal_confirmed() -> void:
 	_save_campaign_manual(CampaignWorld.DEFAULT_SAVE_PATH)
 
 
-func _on_main_menu_requested() -> void:
-	_try_autosave()
+func _on_main_menu_requested(force_without_save: bool = false) -> void:
+	if not force_without_save and not _try_autosave():
+		var err_detail: String = campaign.last_save_error if campaign != null else ""
+		if hud != null and hud.pause_menu_modal != null:
+			if not hud.pause_menu_modal.visible:
+				hud.pause_menu_modal.open_modal(campaign)
+			hud.pause_menu_modal.arm_force_main_menu(err_detail)
+		return
+	if hud != null and hud.pause_menu_modal != null and hud.pause_menu_modal.visible:
+		hud.pause_menu_modal.close_modal()
 	get_tree().change_scene_to_file(MAIN_MENU_SCENE_PATH)
 
 
@@ -1843,9 +1869,39 @@ func _on_tutorial_helper(action_id: String) -> void:
 			else:
 				hud.show_callout("⚠ 附近暂无盗匪，可先按住 Space 扎营推进时间等待刷新。", UITheme.TEXT_MAIN, 2.4)
 		"launch_battle_tutorial":
-			_try_autosave()
-			GameSession.start_tutorial_skirmish_mode()
-			get_tree().change_scene_to_file(BATTLE_SCENE_PATH)
+			if hud.battle_group_modal != null and hud.battle_group_modal.visible:
+				hud.show_callout("已处于战前编组界面，点击底部「亲自指挥 · 进入 3D 战场！」即可开战！", UITheme.GOLD, 2.8)
+				return
+			if hud.is_any_modal_open():
+				return
+			var pending_b: CampaignParty = campaign.get_ai_party(campaign.pending_encounter_bandit_id) if not campaign.pending_encounter_bandit_id.is_empty() else null
+			if pending_b != null:
+				hud.battle_group_modal.open_encounter(campaign, pending_b, _unit_textures)
+				hud.sync_tutorial_overlay()
+				return
+			var target_b: CampaignParty = campaign.find_nearest_weak_bandit(campaign.player.pos)
+			if target_b == null or (campaign.is_tutorial_campaign and target_b.id != "tutorial_bandits" and target_b.pos.distance_to(campaign.player.pos) > 24.0):
+				var spawned_b: CampaignParty = campaign._spawn_tutorial_bandit_near_player()
+				if spawned_b != null:
+					target_b = spawned_b
+					_sync_all_overworld_tokens(0.0)
+			if target_b == null:
+				hud.show_callout("⚠ 附近暂无可迎战盗匪，请先按住 Space 扎营推进时间等待刷新。", UITheme.TEXT_MAIN, 2.6)
+				return
+			target_b.encounter_cooldown = 0.0
+			if target_b.id == "tutorial_bandits" or target_b.pos.distance_to(campaign.player.pos) <= 24.0:
+				campaign.stop_player()
+				campaign.pending_encounter_bandit_id = target_b.id
+				cam_rig.focus_on(target_b.pos)
+				hud.battle_group_modal.open_encounter(campaign, target_b, _unit_textures)
+				hud.sync_tutorial_overlay()
+				hud.show_callout("已为你打开「%s」战前编组——点击「亲自指挥 · 进入 3D 战场！」即可开战！" % target_b.name_zh, UITheme.GOLD, 3.0)
+			else:
+				campaign.order_intercept_bandit(target_b.id)
+				campaign.time_paused = false
+				cam_rig.focus_on(target_b.pos)
+				hud.show_callout("已下令追击「%s」（%d人），接触后即可在战前编组亲自指挥！" % [target_b.name_zh, target_b.get_total_troops()], UITheme.GOLD, 3.0)
+				_check_pending_campaign_triggers()
 
 
 func _on_tutorial_finished(_track: String) -> void:

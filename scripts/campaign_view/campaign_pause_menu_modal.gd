@@ -8,6 +8,7 @@ signal closed()
 signal quick_save_requested()
 signal save_load_requested()
 signal main_menu_requested()
+signal force_main_menu_requested()
 signal battle_size_changed(limit: int)
 
 const VIEW_MAIN: String = "main"
@@ -17,6 +18,7 @@ const VIEW_VIDEO: String = "video"
 var _campaign: CampaignWorld = null
 var _current_view: String = VIEW_MAIN
 var _main_menu_armed: bool = false
+var _main_menu_force_armed: bool = false
 var _syncing_controls: bool = false
 
 var _panel: PanelContainer
@@ -58,6 +60,7 @@ func _ready() -> void:
 func open_modal(campaign: CampaignWorld) -> void:
 	_campaign = campaign
 	_main_menu_armed = false
+	_main_menu_force_armed = false
 	GameSettings.ensure_loaded(get_tree())
 	GameSettings.battle_size_limit = GameSession.get_battle_size_limit()
 	if _campaign != null:
@@ -70,6 +73,8 @@ func open_modal(campaign: CampaignWorld) -> void:
 
 func close_modal() -> void:
 	_main_menu_armed = false
+	_main_menu_force_armed = false
+	_update_main_menu_button_label()
 	visible = false
 	closed.emit()
 
@@ -89,6 +94,21 @@ func get_current_view() -> String:
 
 func set_status_message(text: String, is_error: bool = false) -> void:
 	_set_status(text, is_error)
+
+
+func arm_force_main_menu(error_detail: String = "") -> void:
+	if _current_view != VIEW_MAIN:
+		_switch_view(VIEW_MAIN)
+	_main_menu_armed = false
+	_main_menu_force_armed = true
+	_update_main_menu_button_label()
+	var suffix: String = ("（%s）" % error_detail) if not error_detail.is_empty() else ""
+	_set_status("⚠ 自动存档失败%s！为防进度丢失已中止退出；可先尝试手动存档，或再次点击下方按钮强行退出。" % suffix, true)
+	visible = true
+
+
+func is_force_main_menu_armed() -> bool:
+	return _main_menu_force_armed
 
 
 func _set_status(text: String, is_error: bool = false) -> void:
@@ -115,6 +135,7 @@ func _refresh_header() -> void:
 func _switch_view(view_id: String) -> void:
 	_current_view = view_id
 	_main_menu_armed = false
+	_main_menu_force_armed = false
 	_update_main_menu_button_label()
 	if _main_box != null:
 		_main_box.visible = (view_id == VIEW_MAIN)
@@ -179,6 +200,7 @@ func _build_ui() -> void:
 
 	_lbl_status = UITheme.make_label("", 12, Color(0.76, 0.94, 0.72))
 	_lbl_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_lbl_status.visible = false
 	root_vb.add_child(_lbl_status)
 
@@ -202,6 +224,7 @@ func _build_main_view(parent: VBoxContainer) -> void:
 	var btn_qsave: Button = UITheme.make_menu_nav_button("快速存档", "立即写入自动存档槽 (快捷键 F5)", Vector2(376.0, 50.0))
 	btn_qsave.pressed.connect(func() -> void:
 		_main_menu_armed = false
+		_main_menu_force_armed = false
 		_update_main_menu_button_label()
 		quick_save_requested.emit()
 	)
@@ -210,6 +233,7 @@ func _build_main_view(parent: VBoxContainer) -> void:
 	var btn_saveload: Button = UITheme.make_menu_nav_button("存档 / 读档", "管理 6 个战役存档槽、备注与读档", Vector2(376.0, 50.0))
 	btn_saveload.pressed.connect(func() -> void:
 		_main_menu_armed = false
+		_main_menu_force_armed = false
 		_update_main_menu_button_label()
 		save_load_requested.emit()
 	)
@@ -231,13 +255,19 @@ func _build_main_view(parent: VBoxContainer) -> void:
 
 
 func _on_main_menu_pressed() -> void:
+	if _main_menu_force_armed:
+		_main_menu_force_armed = false
+		_main_menu_armed = false
+		close_modal()
+		force_main_menu_requested.emit()
+		return
 	if not _main_menu_armed:
 		_main_menu_armed = true
 		_update_main_menu_button_label()
 		_set_status("再次点击「确认返回主菜单」即可退出当前战役。")
 		return
 	_main_menu_armed = false
-	close_modal()
+	_update_main_menu_button_label()
 	main_menu_requested.emit()
 
 
@@ -246,7 +276,13 @@ func _update_main_menu_button_label() -> void:
 		return
 	var title_lbl: Label = _btn_main_menu.get_meta("nav_title", null) as Label
 	var sub_lbl: Label = _btn_main_menu.get_meta("nav_subtitle", null) as Label
-	if _main_menu_armed:
+	if _main_menu_force_armed:
+		if title_lbl != null:
+			title_lbl.text = "自动存档失败，仍然退出至主菜单"
+			title_lbl.add_theme_color_override("font_color", Color(1.0, 0.44, 0.36))
+		if sub_lbl != null:
+			sub_lbl.text = "警告：未保存的战役进度将会丢失！点击确认强制退出"
+	elif _main_menu_armed:
 		if title_lbl != null:
 			title_lbl.text = "确认返回主菜单？"
 			title_lbl.add_theme_color_override("font_color", Color(1.0, 0.66, 0.50))

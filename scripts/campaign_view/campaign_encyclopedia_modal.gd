@@ -37,6 +37,7 @@ var _chronicle_year: int = -1
 var _chronicle_kingdom: String = ""
 var _back: Array[Dictionary] = []
 var _forward: Array[Dictionary] = []
+var _allow_management_tabs: bool = true
 
 var _modal_panel: PanelContainer
 var _top_nav: CampaignTopNav
@@ -69,9 +70,10 @@ func _ready() -> void:
 	set_process_input(false)
 
 
-func open_modal(world: CampaignWorld, key: String = "") -> void:
+func open_modal(world: CampaignWorld, key: String = "", allow_management_tabs: bool = true) -> void:
 	if world == null or world.registry == null:
 		return
+	_allow_management_tabs = allow_management_tabs
 	if not visible:
 		var focus: Control = get_viewport().gui_get_focus_owner()
 		_previous_focus = weakref(focus) if focus != null and not is_ancestor_of(focus) else null
@@ -105,6 +107,7 @@ func open_modal(world: CampaignWorld, key: String = "") -> void:
 		var vp: Vector2 = get_viewport().get_visible_rect().size
 		_modal_panel.custom_minimum_size = CampaignTopNav.compute_shell_size(vp)
 	if _top_nav != null:
+		_top_nav.set_management_tabs_visible(_allow_management_tabs)
 		_top_nav.set_active_tab(CampaignTopNav.TAB_ENCYCLOPEDIA)
 	if world.player != null:
 		var mods: Dictionary = world.get_player_modifiers()
@@ -134,6 +137,10 @@ func close_modal() -> void:
 	_previous_focus = null
 	if is_instance_valid(previous) and previous.is_visible_in_tree():
 		previous.grab_focus()
+
+
+func are_management_tabs_allowed() -> bool:
+	return _allow_management_tabs
 
 
 func is_text_input_focused() -> bool:
@@ -219,7 +226,11 @@ func _build_ui() -> void:
 
 	_top_nav = CampaignTopNav.new()
 	_top_nav.set_active_tab(CampaignTopNav.TAB_ENCYCLOPEDIA)
-	_top_nav.tab_selected.connect(func(tid: String) -> void: screen_switch_requested.emit(tid))
+	_top_nav.tab_selected.connect(func(tid: String) -> void:
+		if not _allow_management_tabs and tid != CampaignTopNav.TAB_ENCYCLOPEDIA:
+			return
+		screen_switch_requested.emit(tid)
+	)
 	_top_nav.close_requested.connect(close_modal)
 	shell_vb.add_child(_top_nav)
 

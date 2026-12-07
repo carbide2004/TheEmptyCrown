@@ -76,7 +76,7 @@ static func get_campaign_steps() -> Array[Dictionary]:
 			"body": "• 在战前编组界面可自由配置初始最多 6 支战术小队（高阶战术可扩展至 8 支）：\n  - 上方勾选出战演义英雄（最多 3 人）并指定主帅\n  - 右侧可拆分/合并小队并预设初始阵型（方阵/盾墙/散阵/楔形）\n• 点击底部「亲自指挥 · 进入 3D 战场！」开启实战引导！",
 			"objective": "在遭遇界面点击「亲自指挥 · 进入 3D 战场！」进入 3D 战场",
 			"helper_id": "launch_battle_tutorial",
-			"helper_label": "直接进入3D演练场",
+			"helper_label": "重新打开战前编组",
 		},
 		{
 			"id": "camp_debrief",

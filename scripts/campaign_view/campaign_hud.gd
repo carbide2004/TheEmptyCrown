@@ -21,6 +21,7 @@ signal tutorial_save_formal_confirmed()
 signal pause_menu_requested()
 signal battle_size_changed(limit: int)
 signal main_menu_requested()
+signal force_main_menu_requested()
 signal minimap_clicked(world_xz: Vector2)
 signal encounter_fight_requested(bandit_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
 signal encounter_auto_requested(bandit_id: String, groups: Array[Dictionary], hero_ids: Array[String], commander_hero_id: String)
@@ -232,6 +233,9 @@ func open_tutorial_save_confirm(has_formal_save: bool) -> void:
 		)
 		_btn_save_formal.text = "保存为正式战役存档"
 	_save_confirm_backdrop.visible = true
+	_save_confirm_backdrop.move_to_front()
+	if _callout_wrap != null:
+		_callout_wrap.move_to_front()
 	modal_state_changed.emit()
 
 
@@ -245,9 +249,22 @@ func is_save_confirm_open() -> bool:
 	return _save_confirm_backdrop != null and _save_confirm_backdrop.visible
 
 
+func are_management_screens_blocked() -> bool:
+	return (
+		(settlement_modal != null and settlement_modal.visible)
+		or (lord_dialogue_modal != null and lord_dialogue_modal.visible)
+		or (battle_group_modal != null and battle_group_modal.visible)
+		or (ending_modal != null and ending_modal.visible)
+		or (pause_menu_modal != null and pause_menu_modal.visible)
+		or (save_load_modal != null and save_load_modal.visible)
+		or is_debrief_open()
+		or is_save_confirm_open()
+	)
+
+
 func open_encyclopedia(entry_key: String = "") -> void:
 	if _last_campaign != null:
-		encyclopedia_modal.open_modal(_last_campaign, entry_key)
+		encyclopedia_modal.open_modal(_last_campaign, entry_key, not are_management_screens_blocked())
 
 
 func _close_other_management_screens(keep: String) -> void:
@@ -259,10 +276,6 @@ func _close_other_management_screens(keep: String) -> void:
 		character_modal.visible = false
 	if kingdom_modal != null and kingdom_modal.visible and keep != CampaignTopNav.TAB_KINGDOM and keep != CampaignTopNav.TAB_JOURNAL:
 		kingdom_modal.visible = false
-	if settlement_modal != null and settlement_modal.visible:
-		settlement_modal.visible = false
-	if lord_dialogue_modal != null and lord_dialogue_modal.visible:
-		lord_dialogue_modal.visible = false
 	if pause_menu_modal != null and pause_menu_modal.visible:
 		pause_menu_modal.close_modal()
 	if save_load_modal != null and save_load_modal.visible:
@@ -274,24 +287,42 @@ func switch_management_screen(target_tab: String) -> void:
 
 
 func _switch_management_screen(target_tab: String) -> void:
+	if target_tab != CampaignTopNav.TAB_ENCYCLOPEDIA and are_management_screens_blocked():
+		return
 	match target_tab:
 		CampaignTopNav.TAB_CHARACTER:
-			if character_modal != null and character_modal.visible and (encyclopedia_modal == null or not encyclopedia_modal.visible):
+			if character_modal != null and character_modal.visible:
+				if encyclopedia_modal != null and encyclopedia_modal.visible:
+					_close_other_management_screens(CampaignTopNav.TAB_CHARACTER)
+					_sync_top_nav_badges()
+					modal_state_changed.emit()
 				return
 			_close_other_management_screens(CampaignTopNav.TAB_CHARACTER)
 			character_modal_requested.emit("")
 		CampaignTopNav.TAB_PARTY:
-			if party_modal != null and party_modal.visible and (encyclopedia_modal == null or not encyclopedia_modal.visible):
+			if party_modal != null and party_modal.visible:
+				if encyclopedia_modal != null and encyclopedia_modal.visible:
+					_close_other_management_screens(CampaignTopNav.TAB_PARTY)
+					_sync_top_nav_badges()
+					modal_state_changed.emit()
 				return
 			_close_other_management_screens(CampaignTopNav.TAB_PARTY)
 			party_modal_requested.emit()
 		CampaignTopNav.TAB_KINGDOM:
-			if kingdom_modal != null and kingdom_modal.visible and (encyclopedia_modal == null or not encyclopedia_modal.visible) and kingdom_modal.current_tab() != CampaignKingdomModal.TAB_JOURNAL:
+			if kingdom_modal != null and kingdom_modal.visible and kingdom_modal.current_tab() != CampaignKingdomModal.TAB_JOURNAL:
+				if encyclopedia_modal != null and encyclopedia_modal.visible:
+					_close_other_management_screens(CampaignTopNav.TAB_KINGDOM)
+					_sync_top_nav_badges()
+					modal_state_changed.emit()
 				return
 			_close_other_management_screens(CampaignTopNav.TAB_KINGDOM)
 			kingdom_modal_requested.emit(CampaignKingdomModal.TAB_REALM)
 		CampaignTopNav.TAB_JOURNAL:
-			if kingdom_modal != null and kingdom_modal.visible and (encyclopedia_modal == null or not encyclopedia_modal.visible) and kingdom_modal.current_tab() == CampaignKingdomModal.TAB_JOURNAL:
+			if kingdom_modal != null and kingdom_modal.visible and kingdom_modal.current_tab() == CampaignKingdomModal.TAB_JOURNAL:
+				if encyclopedia_modal != null and encyclopedia_modal.visible:
+					_close_other_management_screens(CampaignTopNav.TAB_JOURNAL)
+					_sync_top_nav_badges()
+					modal_state_changed.emit()
 				return
 			_close_other_management_screens(CampaignTopNav.TAB_JOURNAL)
 			kingdom_modal_requested.emit(CampaignKingdomModal.TAB_JOURNAL)
@@ -905,13 +936,13 @@ func _build_ui() -> void:
 	battle_group_modal.siege_auto_requested.connect(siege_auto_requested.emit)
 	_root.add_child(battle_group_modal)
 
-	_build_save_confirm_modal()
 	pause_menu_modal = CampaignPauseMenuModal.new()
 	pause_menu_modal.name = "CampaignPauseMenuModal"
 	pause_menu_modal.closed.connect(func() -> void: modal_state_changed.emit())
 	pause_menu_modal.quick_save_requested.connect(func() -> void: save_requested.emit())
 	pause_menu_modal.save_load_requested.connect(func() -> void: save_load_modal_requested.emit())
 	pause_menu_modal.main_menu_requested.connect(func() -> void: main_menu_requested.emit())
+	pause_menu_modal.force_main_menu_requested.connect(func() -> void: force_main_menu_requested.emit())
 	pause_menu_modal.battle_size_changed.connect(func(lim: int) -> void: battle_size_changed.emit(lim))
 	_root.add_child(pause_menu_modal)
 
@@ -928,6 +959,7 @@ func _build_ui() -> void:
 		delete_save_slot_requested.emit(slot_id)
 	)
 	_root.add_child(save_load_modal)
+	_build_save_confirm_modal()
 	# Keep global callout banner above all modals so save errors and notices are never occluded
 	_build_callout_banner()
 	ending_modal = CampaignEndingModal.new()
