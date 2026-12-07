@@ -105,8 +105,11 @@ var _last_elev_pill_text: String = ""
 
 # Cached reusable StyleBoxes (eliminates per-frame StyleBoxFlat allocations & layout invalidation)
 var _style_form_normal: StyleBox
+var _style_form_normal_hover: StyleBox
 var _style_form_active: StyleBox
+var _style_form_active_hover: StyleBox
 var _style_card_normal: StyleBox
+var _style_card_hover: StyleBox
 var _style_card_selected: StyleBox
 var _style_card_routing: StyleBox
 var _style_card_dead: StyleBox
@@ -149,9 +152,14 @@ func _ready() -> void:
 	layer = 10
 	_style_form_normal = _make_uniform_box_style(COLOR_BG_PANEL, COLOR_BORDER_MUTED, 1, 10.0, 4.0)
 	_style_form_normal.framed = false
+	_style_form_normal_hover = _make_uniform_box_style(COLOR_BG_PANEL.lightened(0.08), COLOR_BORDER_GOLD.darkened(0.15), 1, 10.0, 4.0)
+	_style_form_normal_hover.framed = false
 	_style_form_active = _make_uniform_box_style(Color(0.32, 0.25, 0.14, 0.96), COLOR_BORDER_GOLD, 2, 10.0, 4.0, COLOR_BORDER_GOLD)
 	_style_form_active.framed = false
+	_style_form_active_hover = _make_uniform_box_style(Color(0.38, 0.30, 0.17, 0.98), COLOR_BORDER_GOLD.lightened(0.14), 2, 10.0, 4.0, COLOR_BORDER_GOLD.lightened(0.14))
+	_style_form_active_hover.framed = false
 	_style_card_normal = _make_uniform_box_style(COLOR_BG_PANEL, COLOR_BORDER_MUTED, 1, 10.0, 7.0)
+	_style_card_hover = _make_uniform_box_style(Color(0.22, 0.18, 0.13, 0.96), COLOR_BORDER_GOLD.darkened(0.16), 2, 10.0, 7.0)
 	_style_card_selected = _make_uniform_box_style(Color(0.28, 0.22, 0.13, 0.98), COLOR_BORDER_GOLD, 2, 10.0, 7.0, COLOR_BORDER_GOLD.lightened(0.16))
 	_style_card_routing = _make_uniform_box_style(Color(0.28, 0.14, 0.14, 0.94), Color(0.92, 0.88, 0.82, 0.95), 2, 10.0, 7.0, Color(0.92, 0.88, 0.82, 0.90))
 	_style_card_dead = _make_uniform_box_style(Color(0.10, 0.09, 0.09, 0.65), COLOR_BORDER_MUTED, 1, 10.0, 7.0)
@@ -577,7 +585,9 @@ func _refresh_action_bar(world: BattleWorld, selected_ids: Array[int]) -> void:
 		_last_active_form = active_form
 		for fid in _form_buttons.keys():
 			var btn: Button = _form_buttons[fid] as Button
-			btn.add_theme_stylebox_override("normal", _style_form_active if String(fid) == active_form else _style_form_normal)
+			var is_act: bool = String(fid) == active_form
+			btn.add_theme_stylebox_override("normal", _style_form_active if is_act else _style_form_normal)
+			btn.add_theme_stylebox_override("hover", _style_form_active_hover if is_act else _style_form_normal_hover)
 
 
 func _refresh_squad_cards(world: BattleWorld, selected_ids: Array[int]) -> void:
@@ -640,7 +650,8 @@ func _refresh_squad_cards(world: BattleWorld, selected_ids: Array[int]) -> void:
 			w["last_stam_col"] = stam_col_key
 			bar_stamina.add_theme_stylebox_override("fill", _style_stamina_exhausted if stam_col_key == 2 else (_style_stamina_tired if stam_col_key == 1 else _style_stamina_fresh))
 
-		var visual_state: int = 3 if alive_n <= 0 else (2 if is_routing else (1 if selected_ids.has(sq_id) else 0))
+		var is_hovered: bool = bool(w.get("hovered", false))
+		var visual_state: int = 3 if alive_n <= 0 else (2 if is_routing else (1 if selected_ids.has(sq_id) else (4 if is_hovered else 0)))
 		if visual_state != int(w.get("last_state", -1)):
 			w["last_state"] = visual_state
 			match visual_state:
@@ -652,6 +663,9 @@ func _refresh_squad_cards(world: BattleWorld, selected_ids: Array[int]) -> void:
 					panel.modulate = Color.WHITE
 				1:
 					panel.add_theme_stylebox_override("panel", _style_card_selected)
+					panel.modulate = Color.WHITE
+				4:
+					panel.add_theme_stylebox_override("panel", _style_card_hover)
 					panel.modulate = Color.WHITE
 				_:
 					panel.add_theme_stylebox_override("panel", _style_card_normal)
@@ -1171,10 +1185,27 @@ func _create_squad_card(
 	var panel: PanelContainer = PanelContainer.new()
 	panel.custom_minimum_size = Vector2(card_width, 164.0)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	panel.add_theme_stylebox_override("panel", _style_card_normal)
 	_cards_hbox.add_child(panel)
 
 	var sq_id: int = sq.id
+	panel.mouse_entered.connect(func() -> void:
+		if _card_widgets.has(sq_id):
+			var cw_d: Dictionary = _card_widgets[sq_id] as Dictionary
+			cw_d["hovered"] = true
+			if int(cw_d.get("last_state", 0)) == 0:
+				cw_d["last_state"] = 4
+				panel.add_theme_stylebox_override("panel", _style_card_hover)
+	)
+	panel.mouse_exited.connect(func() -> void:
+		if _card_widgets.has(sq_id):
+			var cw_d: Dictionary = _card_widgets[sq_id] as Dictionary
+			cw_d["hovered"] = false
+			if int(cw_d.get("last_state", 0)) == 4:
+				cw_d["last_state"] = 0
+				panel.add_theme_stylebox_override("panel", _style_card_normal)
+	)
 	panel.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton:
 			var mb: InputEventMouseButton = ev as InputEventMouseButton

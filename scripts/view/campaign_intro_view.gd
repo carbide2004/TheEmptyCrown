@@ -50,6 +50,7 @@ var _skip_hold: float = 0.0
 var _ending: bool = false
 var _end_time: float = 0.0
 var _done: bool = false
+var _booting_cut0: bool = false
 var _preparation: CutPreparation
 var _prepare_thread: Thread
 var _prepare_index: int = -1
@@ -197,9 +198,6 @@ func _ready() -> void:
 	add_child(camera)
 	camera.make_current()
 
-	_hall = CinematicSets.build_throne_hall(HALL_BANNERS)
-	_hall.visible = false
-	add_child(_hall)
 	_shot_root = Node3D.new()
 	_shot_root.name = "ShotProps"
 	add_child(_shot_root)
@@ -210,8 +208,23 @@ func _ready() -> void:
 	if cuts.is_empty():
 		_finish_now()
 		return
-	_begin_cut(0)
-	_apply_frame(0.0)
+	var cut0_kind: String = String(cuts[0].get("type", "battle"))
+	if DisplayServer.get_name() != "headless" and cut0_kind != "hall" and cut0_kind != "title":
+		# Keep black curtain seamless from Main Menu while Cut 0 simulates & bakes terrain off the main thread.
+		_fade_rect.color.a = 1.0
+		_booting_cut0 = true
+		_queue_cut_preparation(0)
+	else:
+		_begin_cut(0)
+		_apply_frame(0.0)
+
+
+func _ensure_hall() -> Node3D:
+	if _hall == null:
+		_hall = CinematicSets.build_throne_hall(HALL_BANNERS)
+		_hall.visible = false
+		add_child(_hall)
+	return _hall
 
 
 func _exit_tree() -> void:
@@ -376,11 +389,14 @@ func _begin_cut(index: int) -> void:
 	var cut: Dictionary = cuts[index]
 	var kind: String = String(cut.get("type", "battle"))
 	var is_hall: bool = kind == "hall" or kind == "title"
-	_hall.visible = is_hall
 	if is_hall:
+		var hall: Node3D = _ensure_hall()
+		hall.visible = true
 		view.set_cinematic_active(false)
-		_collect_flicker(_hall)
+		_collect_flicker(hall)
 	else:
+		if _hall != null:
+			_hall.visible = false
 		_start_battle_for(cut, _take_preparation(index))
 	_queue_next_battle(index)
 	_apply_mood(_mood(String(cut.get("mood", "temperate_day"))), is_hall)
@@ -443,21 +459,27 @@ func _make_preparation(index: int) -> CutPreparation:
 	return prep
 
 
+func _queue_cut_preparation(index: int) -> void:
+	if index < 0 or index >= cuts.size():
+		return
+	if _prepare_index == index:
+		return
+	_cancel_preparation()
+	var prep: CutPreparation = _make_preparation(index)
+	if prep != null:
+		var worker: Thread = Thread.new()
+		if worker.start(prep.prepare) == OK:
+			_preparation = prep
+			_prepare_thread = worker
+			_prepare_index = index
+
+
 func _queue_next_battle(index: int) -> void:
 	for i in range(index + 1, cuts.size()):
 		var kind: String = String(cuts[i].get("type", "battle"))
 		if kind == "hall" or kind == "title":
 			continue
-		if _prepare_index == i:
-			return
-		_cancel_preparation()
-		var prep: CutPreparation = _make_preparation(i)
-		if prep != null:
-			var worker: Thread = Thread.new()
-			if worker.start(prep.prepare) == OK:
-				_preparation = prep
-				_prepare_thread = worker
-				_prepare_index = i
+		_queue_cut_preparation(i)
 		return
 	_cancel_preparation()
 
@@ -584,11 +606,18 @@ func _process(delta: float) -> void:
 			skip_all()
 	else:
 		_skip_hold = maxf(0.0, _skip_hold - delta * 2.5)
+	if _booting_cut0:
+		if _prepare_thread != null and _prepare_thread.is_alive():
+			return
+		_booting_cut0 = false
+		_begin_cut(0)
+		_apply_frame(0.0)
+		return
 	advance_time(delta, true)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _done or _ending:
+	if _done or _ending or _booting_cut0:
 		return
 	var go_next: bool = false
 	if event is InputEventKey:
@@ -808,10 +837,11 @@ func _resolve_target(target: String, cam: Dictionary) -> Vector3:
 
 
 func _hall_point(v: Variant) -> Vector3:
+	var hall: Node3D = _ensure_hall()
 	if typeof(v) == TYPE_STRING and String(v) == "hall:crown":
-		return (_hall.get_meta("crown") as Node3D).global_position + Vector3(0.0, 0.12, 0.0)
+		return (hall.get_meta("crown") as Node3D).global_position + Vector3(0.0, 0.12, 0.0)
 	var a: Array = v as Array
-	return _hall.global_transform * Vector3(float(a[0]), float(a[1]), float(a[2]))
+	return hall.global_transform * Vector3(float(a[0]), float(a[1]), float(a[2]))
 
 
 func _update_camera(cut: Dictionary, t: float, delta: float) -> void:

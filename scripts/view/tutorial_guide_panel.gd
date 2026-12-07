@@ -49,7 +49,9 @@ var _btn_compact_next: Button
 var _style_obj_pending: StyleBox
 var _style_obj_done: StyleBox
 var _style_next_default: StyleBox
+var _style_next_default_hover: StyleBox
 var _style_next_ready: StyleBox
+var _style_next_ready_hover: StyleBox
 
 
 func _ready() -> void:
@@ -62,9 +64,11 @@ func _ready() -> void:
 	_style_obj_done = UITheme.make_parchment_style(12.0, 8.0, OBJ_DONE_INK, 2)
 	(_style_obj_done as PaintedPanelStyle).bg_color = Color(0.94, 1.0, 0.82, 1.0)
 	_style_next_ready = UITheme.make_panel_style(Color(0.32, 0.24, 0.10, 0.98), UITheme.GOLD, 2, 3, 10.0, 4.0)
+	_style_next_ready_hover = UITheme.make_panel_style(Color(0.40, 0.30, 0.14, 0.99), UITheme.GOLD.lightened(0.14), 2, 3, 10.0, 4.0)
 
 	_build_ui()
 	_style_next_default = _btn_next.get_theme_stylebox("normal")
+	_style_next_default_hover = _btn_next.get_theme_stylebox("hover")
 	_apply_layout_positions()
 	if _state != null:
 		refresh()
@@ -169,8 +173,10 @@ func refresh() -> void:
 		_btn_compact_next.add_theme_color_override("font_color", UITheme.GOLD if step_done else UITheme.TEXT_MAIN)
 		if step_done and _style_next_ready != null:
 			_btn_compact_next.add_theme_stylebox_override("normal", _style_next_ready)
+			_btn_compact_next.add_theme_stylebox_override("hover", _style_next_ready_hover)
 		elif _style_next_default != null:
 			_btn_compact_next.add_theme_stylebox_override("normal", _style_next_default)
+			_btn_compact_next.add_theme_stylebox_override("hover", _style_next_default_hover)
 		return
 
 	if _state.collapsed:
@@ -216,16 +222,19 @@ func refresh() -> void:
 		_btn_next.add_theme_color_override("font_color", UITheme.ACCENT_GOOD)
 		if _style_next_ready != null:
 			_btn_next.add_theme_stylebox_override("normal", _style_next_ready)
+			_btn_next.add_theme_stylebox_override("hover", _style_next_ready_hover)
 	elif step_done:
 		_btn_next.text = "下一步 ▶"
 		_btn_next.add_theme_color_override("font_color", UITheme.GOLD)
 		if _style_next_ready != null:
 			_btn_next.add_theme_stylebox_override("normal", _style_next_ready)
+			_btn_next.add_theme_stylebox_override("hover", _style_next_ready_hover)
 	else:
 		_btn_next.text = "跳过此步 ▶"
 		_btn_next.add_theme_color_override("font_color", UITheme.TEXT_MAIN)
 		if _style_next_default != null:
 			_btn_next.add_theme_stylebox_override("normal", _style_next_default)
+			_btn_next.add_theme_stylebox_override("hover", _style_next_default_hover)
 
 	var layout_key: String = "%s|%d|%s|%s" % [_state.track, _state.step_index, str(step_done), sub_h]
 	if layout_key != _last_card_layout_key:

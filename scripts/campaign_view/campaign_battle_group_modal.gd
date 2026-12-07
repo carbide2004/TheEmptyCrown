@@ -64,6 +64,8 @@ var _heroes_hbox: HBoxContainer
 var _lbl_deploy_summary: Label
 var _detail_box: VBoxContainer
 var _lbl_groups_header: Label
+var _pool_scroll: ScrollContainer
+var _groups_scroll: ScrollContainer
 var _pool_vbox: VBoxContainer
 var _groups_vbox: VBoxContainer
 var _lbl_retreat_info: Label
@@ -439,6 +441,7 @@ func _build_ui() -> void:
 	pool_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	pool_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left_vb.add_child(pool_scroll)
+	_pool_scroll = pool_scroll
 	_pool_vbox = VBoxContainer.new()
 	_pool_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_pool_vbox.add_theme_constant_override("separation", 4)
@@ -461,6 +464,7 @@ func _build_ui() -> void:
 	grp_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	grp_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_vb.add_child(grp_scroll)
+	_groups_scroll = grp_scroll
 	_groups_vbox = VBoxContainer.new()
 	_groups_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_groups_vbox.add_theme_constant_override("separation", 4)
@@ -577,6 +581,8 @@ func _refresh() -> void:
 		return
 	var p: CampaignParty = _campaign.player
 	var reg: DataRegistry = _campaign.registry
+	var saved_pool_v: int = _pool_scroll.scroll_vertical if _pool_scroll != null else 0
+	var saved_grp_v: int = _groups_scroll.scroll_vertical if _groups_scroll != null else 0
 
 	_groups = p.validate_battle_groups(_groups, reg, _max_squads)
 	if _groups.is_empty():
@@ -881,6 +887,11 @@ func _refresh() -> void:
 		for i: int in range(_groups.size()):
 			var g: Dictionary = _groups[i]
 			_add_group_row(i, g, assigned)
+
+	if _pool_scroll != null:
+		_pool_scroll.set_deferred("scroll_vertical", saved_pool_v)
+	if _groups_scroll != null:
+		_groups_scroll.set_deferred("scroll_vertical", saved_grp_v)
 
 
 func _set_odds(ours: float, theirs: float, ours_label: String, our_col: Color = Color(0.46, 0.62, 0.36), enemy_col: Color = Color(0.68, 0.28, 0.22)) -> void:

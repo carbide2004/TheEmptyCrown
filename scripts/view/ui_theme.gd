@@ -547,7 +547,7 @@ static func make_menu_nav_button(
 	hover_sb.framed = false
 	hover_sb.accent_bar_color = GOLD.lightened(0.14)
 	hover_sb.accent_bar_width = 4.5
-	hover_sb.content_margin_left = 20.0
+	hover_sb.content_margin_left = 18.0
 	hover_sb.content_margin_right = 14.0
 	hover_sb.content_margin_top = 6.0
 	hover_sb.content_margin_bottom = 6.0
@@ -561,7 +561,7 @@ static func make_menu_nav_button(
 	pressed_sb.inset = true
 	pressed_sb.accent_bar_color = GOLD.lightened(0.22)
 	pressed_sb.accent_bar_width = 4.5
-	pressed_sb.content_margin_left = 20.0
+	pressed_sb.content_margin_left = 18.0
 	pressed_sb.content_margin_right = 14.0
 	pressed_sb.content_margin_top = 6.0
 	pressed_sb.content_margin_bottom = 6.0
@@ -774,7 +774,7 @@ static func get_global_theme() -> Theme:
 	th.set_color("font_outline_color", "CheckBox", Color(0.03, 0.02, 0.015, 0.85))
 	var cb_normal: StyleBoxEmpty = StyleBoxEmpty.new()
 	cb_normal.content_margin_left = 6.0
-	cb_normal.content_margin_right = 8.0
+	cb_normal.content_margin_right = 6.0
 	cb_normal.content_margin_top = 3.0
 	cb_normal.content_margin_bottom = 3.0
 	var cb_hover: PaintedPanelStyle = make_pill_style(Color(0.24, 0.19, 0.125, 0.42), BORDER_MUTED, 6.0, 3.0)

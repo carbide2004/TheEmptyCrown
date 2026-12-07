@@ -24,6 +24,10 @@ var _lbl_pill_focus: Label
 var _pill_perk: PanelContainer
 var _lbl_pill_perk: Label
 var _lbl_feedback: Label
+var _hero_scroll: ScrollContainer
+var _roles_scroll: ScrollContainer
+var _skills_scroll: ScrollContainer
+var _detail_scroll: ScrollContainer
 var _hero_list_vbox: VBoxContainer
 var _roles_vbox: VBoxContainer
 var _skills_vbox: VBoxContainer
@@ -137,6 +141,7 @@ func _build_ui() -> void:
 	h_scroll.size_flags_stretch_ratio = 1.08
 	h_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	left_vb.add_child(h_scroll)
+	_hero_scroll = h_scroll
 	_hero_list_vbox = VBoxContainer.new()
 	_hero_list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hero_list_vbox.add_theme_constant_override("separation", 5)
@@ -157,6 +162,7 @@ func _build_ui() -> void:
 	r_scroll.size_flags_stretch_ratio = 0.95
 	r_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	left_vb.add_child(r_scroll)
+	_roles_scroll = r_scroll
 	_roles_vbox = VBoxContainer.new()
 	_roles_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_roles_vbox.add_theme_constant_override("separation", 5)
@@ -184,6 +190,7 @@ func _build_ui() -> void:
 	s_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	s_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	center_vb.add_child(s_scroll)
+	_skills_scroll = s_scroll
 	_skills_vbox = VBoxContainer.new()
 	_skills_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_skills_vbox.add_theme_constant_override("separation", 7)
@@ -205,6 +212,7 @@ func _build_ui() -> void:
 	d_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	d_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	right_vb.add_child(d_scroll)
+	_detail_scroll = d_scroll
 	_detail_vbox = VBoxContainer.new()
 	_detail_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_detail_vbox.add_theme_constant_override("separation", 8)
@@ -284,6 +292,11 @@ func _refresh() -> void:
 			sel_hero = living[0]
 		_selected_hero_id = sel_hero.id if sel_hero != null else ""
 
+	var saved_h_v: int = _hero_scroll.scroll_vertical if _hero_scroll != null else 0
+	var saved_r_v: int = _roles_scroll.scroll_vertical if _roles_scroll != null else 0
+	var saved_s_v: int = _skills_scroll.scroll_vertical if _skills_scroll != null else 0
+	var saved_d_v: int = _detail_scroll.scroll_vertical if _detail_scroll != null else 0
+
 	for ch in _hero_list_vbox.get_children():
 		_hero_list_vbox.remove_child(ch)
 		ch.queue_free()
@@ -342,6 +355,15 @@ func _refresh() -> void:
 	var can_up: bool = p.has_any_upgradable_troops(_campaign.registry, _campaign.rules, mods)
 	var has_h_pts: bool = p.has_any_hero_progression_pending(_campaign.skill_data)
 	set_nav_badges(can_up, has_h_pts)
+
+	if _hero_scroll != null:
+		_hero_scroll.set_deferred("scroll_vertical", saved_h_v)
+	if _roles_scroll != null:
+		_roles_scroll.set_deferred("scroll_vertical", saved_r_v)
+	if _skills_scroll != null:
+		_skills_scroll.set_deferred("scroll_vertical", saved_s_v)
+	if _detail_scroll != null:
+		_detail_scroll.set_deferred("scroll_vertical", saved_d_v)
 
 
 func _build_hero_selector(living: Array[CampaignHero], sel_hero: CampaignHero) -> void:

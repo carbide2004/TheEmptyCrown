@@ -10,6 +10,12 @@ const CAMPAIGN_SCENE_PATH: String = "res://scenes/campaign.tscn"
 const BATTLE_SCENE_PATH: String = "res://scenes/battle.tscn"
 const INTRO_SCENE_PATH: String = "res://scenes/campaign_intro.tscn"
 const MENU_BG_PATH: String = "res://assets/ui/main_menu_bg.jpg"
+const PRELOAD_PATHS: Array[String] = [
+	INTRO_SCENE_PATH,
+	CAMPAIGN_SCENE_PATH,
+	CampaignIntroView.GRADE_SHADER_PATH,
+]
+const TRANSITION_FADE_SEC: float = 0.22
 
 var _registry: DataRegistry
 var _selected_faction: String = "aurelia"
@@ -36,6 +42,19 @@ var _save_load_modal: CampaignSaveLoadModal
 var _lbl_feedback: Label
 var _btn_bgm_mute: Button
 var _launching: bool = false
+var _preloads_started: bool = false
+var _transition_layer: CanvasLayer
+var _transition_curtain: ColorRect
+var _transition_label: Label
+var _transition_active: bool = false
+var _transition_elapsed: float = 0.0
+var _pending_scene_path: String = ""
+var _pending_new_campaign_save_path: String = ""
+var _pending_new_campaign_play_intro: bool = false
+var _pending_new_campaign_cw: CampaignWorld = null
+var _pending_new_campaign_ok: bool = false
+var _campaign_build_thread: Thread = null
+var _pending_continue_path: String = ""
 
 
 func _ready() -> void:
@@ -44,6 +63,7 @@ func _ready() -> void:
 	GameSession.tutorial.ensure_prefs_loaded()
 
 	_build_menu_ui()
+	_build_transition_curtain()
 	var bgm: Node = _get_bgm()
 	if bgm != null:
 		if not _launching:
@@ -51,12 +71,164 @@ func _ready() -> void:
 		if not bgm.is_connected("bgm_mute_changed", _on_bgm_mute_changed):
 			bgm.connect("bgm_mute_changed", _on_bgm_mute_changed)
 	_sync_bgm_mute_button()
+	if _is_interactive_gui():
+		call_deferred("_start_background_preloads")
 
 
 func _exit_tree() -> void:
+	if _campaign_build_thread != null:
+		if _campaign_build_thread.is_started():
+			_campaign_build_thread.wait_to_finish()
+		_campaign_build_thread = null
 	var bgm: Node = _get_bgm()
 	if bgm != null and bgm.is_connected("bgm_mute_changed", _on_bgm_mute_changed):
 		bgm.disconnect("bgm_mute_changed", _on_bgm_mute_changed)
+
+
+static func _is_interactive_gui() -> bool:
+	return DisplayServer.get_name() != "headless"
+
+
+func _start_background_preloads() -> void:
+	if _preloads_started or not _is_interactive_gui():
+		return
+	_preloads_started = true
+	for p: String in PRELOAD_PATHS:
+		var st: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(p)
+		if st == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE or st == ResourceLoader.THREAD_LOAD_FAILED:
+			ResourceLoader.load_threaded_request(p)
+
+
+func _build_transition_curtain() -> void:
+	_transition_layer = CanvasLayer.new()
+	_transition_layer.name = "TransitionCurtainLayer"
+	_transition_layer.layer = 120
+	add_child(_transition_layer)
+
+	_transition_curtain = ColorRect.new()
+	_transition_curtain.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_transition_curtain.color = Color(0.025, 0.020, 0.016, 1.0)
+	_transition_curtain.modulate.a = 0.0
+	_transition_curtain.visible = false
+	_transition_curtain.mouse_filter = Control.MOUSE_FILTER_STOP
+	_transition_layer.add_child(_transition_curtain)
+
+	var cc: CenterContainer = CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_transition_curtain.add_child(cc)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 10)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cc.add_child(vb)
+
+	var crown: TextureRect = UITheme.make_crown_emblem(Vector2(84.0, 78.0))
+	vb.add_child(crown)
+
+	_transition_label = UITheme.make_label("序章启幕 · 《空冕》", 16, UITheme.GOLD)
+	_transition_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_transition_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(_transition_label)
+
+
+func _begin_transition_curtain(scene_path: String, label_text: String) -> void:
+	_transition_active = true
+	_transition_elapsed = 0.0
+	_pending_scene_path = scene_path
+	if _transition_label != null:
+		_transition_label.text = label_text
+	if _transition_curtain != null:
+		_transition_curtain.visible = true
+		_transition_curtain.modulate.a = 0.0
+	var bgm: Node = _get_bgm()
+	if bgm != null and scene_path == INTRO_SCENE_PATH:
+		bgm.call("stop_bgm", 0.35)
+	if not scene_path.is_empty():
+		var st: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(scene_path)
+		if st == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE or st == ResourceLoader.THREAD_LOAD_FAILED:
+			ResourceLoader.load_threaded_request(scene_path)
+
+
+func _cancel_transition_curtain() -> void:
+	_transition_active = false
+	_transition_elapsed = 0.0
+	_pending_scene_path = ""
+	_pending_new_campaign_save_path = ""
+	_pending_new_campaign_cw = null
+	_pending_continue_path = ""
+	_launching = false
+	if _transition_curtain != null:
+		_transition_curtain.visible = false
+		_transition_curtain.modulate.a = 0.0
+
+
+func _process(delta: float) -> void:
+	if not _transition_active:
+		return
+	_transition_elapsed += delta
+	var t: float = clampf(_transition_elapsed / TRANSITION_FADE_SEC, 0.0, 1.0)
+	if _transition_curtain != null:
+		_transition_curtain.modulate.a = t * t * (3.0 - 2.0 * t)
+	if t < 1.0:
+		return
+
+	# 1. Wait for background CampaignWorld build if launching a new campaign
+	if _campaign_build_thread != null:
+		if _campaign_build_thread.is_alive():
+			return
+		_campaign_build_thread.wait_to_finish()
+		_campaign_build_thread = null
+		var cw: CampaignWorld = _pending_new_campaign_cw
+		var save_path: String = _pending_new_campaign_save_path
+		var play_intro: bool = _pending_new_campaign_play_intro
+		_pending_new_campaign_cw = null
+		if not _pending_new_campaign_ok or cw == null:
+			_cancel_transition_curtain()
+			_show_new_campaign_error("战役初始化失败！")
+			return
+		if not cw.save_to_file(save_path):
+			var detail: String = ("（%s）" % cw.last_save_error) if not cw.last_save_error.is_empty() else ""
+			_cancel_transition_curtain()
+			_show_new_campaign_error("⚠ 初始存档写入失败%s，请检查磁盘空间或权限。" % detail)
+			return
+		if _chk_new_campaign_tutorial != null and _chk_new_campaign_tutorial.button_pressed:
+			GameSession.tutorial.start_full_tutorial()
+		else:
+			GameSession.tutorial.stop_tutorial(false)
+		GameSession.start_campaign_mode(cw)
+		GameSession.intro_replay = false
+		_pending_scene_path = INTRO_SCENE_PATH if play_intro else CAMPAIGN_SCENE_PATH
+
+	# 2. Load saved campaign after fade-to-black so click SFX never stutters
+	if not _pending_continue_path.is_empty():
+		var load_path: String = _pending_continue_path
+		_pending_continue_path = ""
+		var cw_load: CampaignWorld = CampaignWorld.new()
+		if not cw_load.load_from_file(load_path, _registry):
+			_cancel_transition_curtain()
+			_lbl_feedback.text = "正式战役存档及备份均已损坏，无法读取。"
+			return
+		GameSession.start_campaign_mode(cw_load)
+		_pending_scene_path = CAMPAIGN_SCENE_PATH
+
+	if _pending_scene_path.is_empty():
+		return
+
+	# 3. Wait for preloaded PackedScene if still loading on worker thread, then swap instantaneously
+	var status: ResourceLoader.ThreadLoadStatus = ResourceLoader.load_threaded_get_status(_pending_scene_path)
+	if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		return
+	var target_path: String = _pending_scene_path
+	_transition_active = false
+	_pending_scene_path = ""
+	if status == ResourceLoader.THREAD_LOAD_LOADED:
+		var packed: PackedScene = ResourceLoader.load_threaded_get(target_path) as PackedScene
+		if packed != null:
+			get_tree().change_scene_to_packed(packed)
+			return
+	get_tree().change_scene_to_file(target_path)
 
 
 func _get_bgm() -> Node:
@@ -439,6 +611,7 @@ func _build_new_campaign_card(parent: Control) -> void:
 	_input_company_name.add_theme_color_override("font_color", UITheme.TEXT_MAIN)
 	_input_company_name.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color(0.09, 0.075, 0.06, 0.96), UITheme.BORDER_MUTED, 1, 2, 10.0, 5.0))
 	_input_company_name.add_theme_stylebox_override("focus", UITheme.make_panel_style(Color(0.115, 0.094, 0.072, 0.98), UITheme.GOLD, 1, 2, 10.0, 5.0))
+	_input_company_name.text_submitted.connect(func(_t: String) -> void: _input_company_name.release_focus())
 	name_row.add_child(_input_company_name)
 
 	vb.add_child(UITheme.make_label("选择启程王国（将携该国 20 名初始部曲与 650 第纳尔在王都外启程）：", 13, UITheme.TEXT_DIM))
@@ -719,6 +892,14 @@ func _on_load_slot_from_menu(slot_id: String) -> void:
 	if _launching:
 		return
 	var slot_path: String = CampaignSaveStore.get_slot_path(slot_id)
+	if slot_path.is_empty():
+		return
+	if _is_interactive_gui():
+		_launching = true
+		GameSession.tutorial.stop_tutorial(false)
+		_pending_continue_path = slot_path
+		_begin_transition_curtain(CAMPAIGN_SCENE_PATH, "正在载入存档……")
+		return
 	var cw: CampaignWorld = CampaignWorld.new()
 	if cw.load_from_file(slot_path, _registry):
 		_launching = true
@@ -838,13 +1019,47 @@ func _on_launch_new_campaign() -> void:
 		_overwrite_confirm_card.visible = true
 		_sync_modal_dim()
 		return
-	_commit_launch_new_campaign()
+	if _is_interactive_gui():
+		_launch_new_campaign_async(CampaignWorld.DEFAULT_SAVE_PATH)
+	else:
+		_commit_launch_new_campaign()
 
 
 func _on_confirm_overwrite_new_campaign() -> void:
 	if _overwrite_confirm_card != null:
 		_overwrite_confirm_card.visible = false
-	_commit_launch_new_campaign()
+	if _is_interactive_gui():
+		_launch_new_campaign_async(CampaignWorld.DEFAULT_SAVE_PATH)
+	else:
+		_commit_launch_new_campaign()
+
+
+func _launch_new_campaign_async(save_path: String = CampaignWorld.DEFAULT_SAVE_PATH) -> void:
+	if _launching:
+		return
+	_launching = true
+	var cname: String = _input_company_name.text.strip_edges()
+	if cname.is_empty():
+		cname = "穹下自由佣兵团"
+	var seed_val: int = int(Time.get_unix_time_from_system()) % 899999 + 100000
+	var fac_id: String = _selected_faction
+	var col_hex: String = _selected_color_hex
+	var play_intro: bool = _chk_new_campaign_intro == null or _chk_new_campaign_intro.button_pressed
+	var target_scene: String = INTRO_SCENE_PATH if play_intro else CAMPAIGN_SCENE_PATH
+	var cw: CampaignWorld = CampaignWorld.new()
+	_pending_new_campaign_cw = cw
+	_pending_new_campaign_ok = false
+	_pending_new_campaign_save_path = save_path
+	_pending_new_campaign_play_intro = play_intro
+	_begin_transition_curtain(target_scene, "序章启幕 · 《空冕》" if play_intro else "正在展开六国沙盘……")
+	var worker: Thread = Thread.new()
+	var err: Error = worker.start(func() -> void:
+		_pending_new_campaign_ok = cw.start_new_campaign(fac_id, cname, seed_val, _registry, col_hex)
+	)
+	if err == OK:
+		_campaign_build_thread = worker
+	else:
+		_pending_new_campaign_ok = cw.start_new_campaign(fac_id, cname, seed_val, _registry, col_hex)
 
 
 func _commit_launch_new_campaign(save_path: String = CampaignWorld.DEFAULT_SAVE_PATH) -> bool:
@@ -889,7 +1104,10 @@ func _on_watch_intro() -> void:
 		return
 	_launching = true
 	GameSession.intro_replay = true
-	get_tree().change_scene_to_file(INTRO_SCENE_PATH)
+	if _is_interactive_gui():
+		_begin_transition_curtain(INTRO_SCENE_PATH, "序章启幕 · 《空冕》")
+	else:
+		get_tree().change_scene_to_file(INTRO_SCENE_PATH)
 
 
 func _on_continue_campaign() -> void:
@@ -900,6 +1118,11 @@ func _on_continue_campaign() -> void:
 	var has_disk_save: bool = not latest.is_empty() or CampaignSaveStore.has_any_formal_save()
 	if not latest.is_empty():
 		var latest_path: String = String(latest.get("path", CampaignWorld.DEFAULT_SAVE_PATH))
+		if _is_interactive_gui():
+			_launching = true
+			_pending_continue_path = latest_path
+			_begin_transition_curtain(CAMPAIGN_SCENE_PATH, "正在重返六国沙盘……")
+			return
 		var cw: CampaignWorld = CampaignWorld.new()
 		if cw.load_from_file(latest_path, _registry):
 			_launching = true
@@ -907,6 +1130,11 @@ func _on_continue_campaign() -> void:
 			get_tree().change_scene_to_file(CAMPAIGN_SCENE_PATH)
 			return
 	if CampaignWorld.has_save_file(CampaignWorld.DEFAULT_SAVE_PATH):
+		if _is_interactive_gui():
+			_launching = true
+			_pending_continue_path = CampaignWorld.DEFAULT_SAVE_PATH
+			_begin_transition_curtain(CAMPAIGN_SCENE_PATH, "正在重返六国沙盘……")
+			return
 		var cw_def: CampaignWorld = CampaignWorld.new()
 		if cw_def.load_from_file(CampaignWorld.DEFAULT_SAVE_PATH, _registry):
 			_launching = true
@@ -923,7 +1151,10 @@ func _on_continue_campaign() -> void:
 		mem_cw.stop_player()
 		_launching = true
 		GameSession.start_campaign_mode(mem_cw)
-		get_tree().change_scene_to_file(CAMPAIGN_SCENE_PATH)
+		if _is_interactive_gui():
+			_begin_transition_curtain(CAMPAIGN_SCENE_PATH, "正在重返六国沙盘……")
+		else:
+			get_tree().change_scene_to_file(CAMPAIGN_SCENE_PATH)
 		return
 	if has_disk_save:
 		GameSession.clear_active_campaign()
@@ -937,4 +1168,7 @@ func _on_custom_skirmish() -> void:
 	_launching = true
 	GameSession.tutorial.stop_tutorial(false)
 	GameSession.start_skirmish_mode()
-	get_tree().change_scene_to_file(BATTLE_SCENE_PATH)
+	if _is_interactive_gui():
+		_begin_transition_curtain(BATTLE_SCENE_PATH, "正在整备会战沙盘……")
+	else:
+		get_tree().change_scene_to_file(BATTLE_SCENE_PATH)

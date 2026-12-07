@@ -51,6 +51,7 @@ var _team_ui: Dictionary = {} # team -> Dictionary
 
 # Reusable styles
 var _style_btn_normal: StyleBox
+var _style_btn_hover: StyleBox
 var _style_btn_active: StyleBox
 var _style_row: StyleBox
 
@@ -60,6 +61,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
 	_style_btn_normal = _make_box(COLOR_PANEL, COLOR_BORDER_MUTED, 1)
+	_style_btn_hover = _make_box(COLOR_PANEL.lightened(0.08), COLOR_GOLD.darkened(0.15), 1)
 	_style_btn_active = _make_box(Color(0.32, 0.25, 0.14, 0.96), COLOR_GOLD, 2)
 	var row_sb: PaintedPanelStyle = _make_box(COLOR_ROW, Color(0.32, 0.28, 0.22, 0.80), 1) as PaintedPanelStyle
 	row_sb.framed = false
@@ -840,6 +842,7 @@ func _make_label(text: String, font_size: int, color: Color) -> Label:
 func _make_button(text: String, min_size: Vector2, font_size: int) -> Button:
 	var btn: Button = UITheme.make_button(text, min_size, font_size)
 	btn.add_theme_stylebox_override("normal", _style_btn_normal)
+	btn.add_theme_stylebox_override("hover", _style_btn_hover)
 	btn.add_theme_stylebox_override("pressed", _style_btn_active)
 	return btn
 

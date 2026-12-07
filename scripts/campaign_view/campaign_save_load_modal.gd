@@ -197,6 +197,7 @@ func _build_ui() -> void:
 	_input_note.add_theme_color_override("font_placeholder_color", UITheme.TEXT_DIM)
 	_input_note.add_theme_stylebox_override("normal", UITheme.make_panel_style(Color(0.09, 0.075, 0.06, 0.96), UITheme.BORDER_MUTED, 1, 2, 10.0, 5.0))
 	_input_note.add_theme_stylebox_override("focus", UITheme.make_panel_style(Color(0.115, 0.094, 0.072, 0.98), UITheme.GOLD, 1, 2, 10.0, 5.0))
+	_input_note.text_submitted.connect(func(_t: String) -> void: _input_note.release_focus())
 	note_hb.add_child(_input_note)
 
 	var hint_lbl: Label = UITheme.make_label("F5 随时快速存入「自动/快速存档」", 11, UITheme.TEXT_DIM)

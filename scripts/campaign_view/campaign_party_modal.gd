@@ -24,6 +24,9 @@ var _color_buttons: Dictionary = {}
 var _stat_labels: Dictionary = {} # key -> Label
 var _lbl_feedback: Label
 var _hero_scroll: ScrollContainer
+var _troop_scroll: ScrollContainer
+var _sup_scroll: ScrollContainer
+var _pris_scroll: ScrollContainer
 var _heroes_vbox: VBoxContainer
 var _troops_vbox: VBoxContainer
 var _btn_tab_inv: Button
@@ -166,6 +169,7 @@ func _build_ui() -> void:
 	troop_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	troop_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	left_vb.add_child(troop_scroll)
+	_troop_scroll = troop_scroll
 	_troops_vbox = VBoxContainer.new()
 	_troops_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_troops_vbox.add_theme_constant_override("separation", 6)
@@ -214,6 +218,7 @@ func _build_ui() -> void:
 	sup_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sup_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_inv_pane.add_child(sup_scroll)
+	_sup_scroll = sup_scroll
 	_supplies_vbox = VBoxContainer.new()
 	_supplies_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_supplies_vbox.add_theme_constant_override("separation", 5)
@@ -230,6 +235,7 @@ func _build_ui() -> void:
 	pris_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	pris_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_pris_pane.add_child(pris_scroll)
+	_pris_scroll = pris_scroll
 	_prisoners_vbox = VBoxContainer.new()
 	_prisoners_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_prisoners_vbox.add_theme_constant_override("separation", 6)
@@ -394,6 +400,11 @@ func _refresh() -> void:
 	UITheme.set_icon_button_state(_btn_tab_pris, pris_tab_txt, "troops")
 	_refresh_right_tab_state()
 
+	var saved_hero_v: int = _hero_scroll.scroll_vertical if _hero_scroll != null else 0
+	var saved_troop_v: int = _troop_scroll.scroll_vertical if _troop_scroll != null else 0
+	var saved_sup_v: int = _sup_scroll.scroll_vertical if _sup_scroll != null else 0
+	var saved_pris_v: int = _pris_scroll.scroll_vertical if _pris_scroll != null else 0
+
 	for ch in _heroes_vbox.get_children():
 		_heroes_vbox.remove_child(ch)
 		ch.queue_free()
@@ -451,6 +462,15 @@ func _refresh() -> void:
 	var can_up: bool = p.has_any_upgradable_troops(reg, rules, mods)
 	var has_h_pts: bool = p.has_any_hero_progression_pending(_campaign.skill_data)
 	set_nav_badges(can_up, has_h_pts)
+
+	if _hero_scroll != null:
+		_hero_scroll.set_deferred("scroll_vertical", saved_hero_v)
+	if _troop_scroll != null:
+		_troop_scroll.set_deferred("scroll_vertical", saved_troop_v)
+	if _sup_scroll != null:
+		_sup_scroll.set_deferred("scroll_vertical", saved_sup_v)
+	if _pris_scroll != null:
+		_pris_scroll.set_deferred("scroll_vertical", saved_pris_v)
 
 
 func _populate_inventory_panel(
