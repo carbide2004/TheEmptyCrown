@@ -245,7 +245,13 @@ func _build_realm() -> void:
 				int(dip.served_days.get(dip.player_liege, 0)), dip.total_merit, dip.merit,
 				int(inc["pay"]) + int(inc["fief"]) + int(inc["merit_gold"])])
 		if dip.player_status == "mercenary":
-			lines.append("雇佣合同剩余 %d 天（到期自动续约，可在王廷随时解约）。雇佣兵随军助战；成为封臣后才能主动截击敌国领主与商队。" % maxi(0, dip.contract_until_day - day))
+			var mc_cfg: Dictionary = dip.rank_cfg("mercenary")
+			var grace_days: int = maxi(0, int(mc_cfg.get("contract_renewal_grace_days", 3)))
+			if day >= dip.contract_until_day:
+				var grace_left: int = maxi(1, dip.contract_until_day + grace_days - day)
+				lines.append("当前处于雇佣合同期满宽限期（剩余 %d 天，可在王廷无损解约；期满后将自动续约）。雇佣兵可参战、截击敌军与劫掠敌村以赚取酬金与声望，但无封地权（攻下的城池归王国议会分配）。" % grace_left)
+			else:
+				lines.append("雇佣合同剩余 %d 天（期满后有 %d 天无损解约宽限期，之后自动续约）。雇佣兵可参战、截击敌军与劫掠敌村以赚取酬金与声望，但无封地权（攻下的城池归王国议会分配）。" % [maxi(0, dip.contract_until_day - day), grace_days])
 		else:
 			var estates: PackedStringArray = PackedStringArray()
 			for sid in dip.fief_ids:

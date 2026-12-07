@@ -72,11 +72,23 @@ func transfer_settlement(
 	var old_faction: String = fort.faction_id
 	var new_owner: String = _owner_for(world, new_faction, new_owner_lord_id)
 	var cfg: Dictionary = world.rules["conquest"] as Dictionary
-	# Undeployed defenders and the wounded leave with their own lord, retaining headcount and experience.
+	# Undeployed defenders and the wounded only evacuate with their own lord if that lord is nearby, capped to target_troop_count.
 	var former_lord: CampaignParty = world.find_lord_for_settlement(fort)
-	if fort.owner_lord_id != world.player.id and former_lord != null and former_lord.is_active_on_map():
+	var evacuate_radius: float = float(cfg.get("lord_evacuate_radius", 4.5))
+	if fort.owner_lord_id != world.player.id and former_lord != null and former_lord.is_active_on_map() \
+			and former_lord.pos.distance_to(fort.pos) <= evacuate_radius:
+		var cap_room: int = maxi(0, former_lord.target_troop_count - former_lord.get_total_troops())
 		for stack in fort.garrison_troops:
-			former_lord.add_troops(String(stack["unit_id"]), int(stack["count"]), int(stack["wounded"]), int(stack["xp"]))
+			if cap_room <= 0:
+				break
+			var scount: int = int(stack["count"])
+			if scount <= 0:
+				continue
+			var take: int = mini(scount, cap_room)
+			var swound: int = mini(int(stack["wounded"]), take)
+			var sxp: int = int(round(float(int(stack["xp"])) * float(take) / float(scount)))
+			former_lord.add_troops(String(stack["unit_id"]), take, swound, sxp)
+			cap_room -= take
 
 	_take_ownership(world, fort, new_faction, new_owner)
 	fort.last_capture_day = world.get_current_day()
@@ -226,6 +238,7 @@ func _eliminate(world: CampaignWorld, fid: String, conqueror: String) -> void:
 	if foe != null and foe.faction_id == fid:
 		world.pending_encounter_bandit_id = ""
 		world.retreat_failed_bandit_id = ""
+		world.encounter_initiator = "player"
 	world.sieges.cancel_for_kingdom(world, fid)
 	world.village_raids.cancel_invalid(world)
 	world.quests.cancel_invalid(world, world.get_current_day())

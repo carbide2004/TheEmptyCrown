@@ -1962,17 +1962,26 @@ func _build_affairs_section(parent: VBoxContainer = null) -> void:
 			var mchk: Dictionary = cw.get_rank_check("mercenary", s.faction_id)
 			var mc: Dictionary = dip.rank_cfg("mercenary")
 			_add_affair_button(row, "签订雇佣合同", bool(mchk.get("ok", false)),
-				String(mchk.get("reason", "")) if not bool(mchk.get("ok", false)) else "每周军饷 %d + 每名士兵 %d，另按战功结算赏金；可随时解约" % [int(mc.get("weekly_base_pay", 60)), int(mc.get("weekly_pay_per_soldier", 6))],
+				String(mchk.get("reason", "")) if not bool(mchk.get("ok", false)) else "每周军饷 %d + 每名士兵 %d，另按战功结算赏金；可参战、截击敌军与劫掠敌村，但无封地权（攻下的城池归王国议会分配）" % [int(mc.get("weekly_base_pay", 60)), int(mc.get("weekly_pay_per_soldier", 6))],
 				func() -> void: _after_affair(cw.sign_mercenary_contract(s.faction_id), "已成为%s的雇佣兵！" % fname), true)
 		if not dip.has_fief_rights():
 			var vchk: Dictionary = cw.get_rank_check("vassal", s.faction_id)
 			_add_affair_button(row, "宣誓效忠（成为封臣）", bool(vchk.get("ok", false)),
-				String(vchk.get("reason", "")) if not bool(vchk.get("ok", false)) else "获得采邑收入与扩编；可主动截击敌国领主/商队并俘虏领主",
+				String(vchk.get("reason", "")) if not bool(vchk.get("ok", false)) else "获得封地权、采邑税收、扩编上限与更高领主俘虏赎金",
 				func() -> void: _after_affair(cw.swear_vassal_oath(s.faction_id), "你已宣誓效忠%s！" % fname), true)
 		if is_liege and dip.player_status == "mercenary":
+			var mc_cfg: Dictionary = dip.rank_cfg("mercenary")
+			var grace_days: int = maxi(0, int(mc_cfg.get("contract_renewal_grace_days", 3)))
 			var early: bool = day < dip.contract_until_day
-			_add_affair_button(row, "解除雇佣合同", true,
-				("合同还剩 %d 天，提前解约关系 -%d" % [dip.contract_until_day - day, int(dip.rank_cfg("mercenary").get("cancel_relation_penalty", 5))]) if early else "合同已满，可无损解约",
+			var cancel_tip: String = ""
+			if early:
+				cancel_tip = "合同还剩 %d 天，提前解约关系 -%d（期满后有 %d 天无损宽限期）" % [
+					dip.contract_until_day - day, int(mc_cfg.get("cancel_relation_penalty", 5)), grace_days
+				]
+			else:
+				var grace_left: int = maxi(1, dip.contract_until_day + grace_days - day)
+				cancel_tip = "当前处于期满宽限期（剩余 %d 天），可无损解约" % grace_left
+			_add_affair_button(row, "解除雇佣合同", true, cancel_tip,
 				func() -> void: _after_affair(cw.end_mercenary_contract(), "已解除雇佣合同。"))
 		if is_liege and dip.player_status == "vassal":
 			_add_affair_button(row, "背弃誓言", true, "交还采邑，关系 -%d" % int(dip.rank_cfg("vassal").get("renounce_relation_penalty", 20)),

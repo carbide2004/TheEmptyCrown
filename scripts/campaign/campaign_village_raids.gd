@@ -129,6 +129,7 @@ func offer_nearby(world: CampaignWorld) -> void:
 			continue
 		offered_lord_id = lord_id
 		world.pending_encounter_bandit_id = lord_id
+		world.encounter_initiator = "ai"
 		world.pending_settlement_id = ""
 		world.stop_player()
 		return
@@ -140,6 +141,7 @@ func decline(world: CampaignWorld, lord_id: String) -> bool:
 	(_active[lord_id] as Dictionary)["ignored"] = true
 	offered_lord_id = ""
 	world.pending_encounter_bandit_id = ""
+	world.encounter_initiator = "player"
 	world._log_event("战团选择不驰援，村民仍在抵抗。", "warn")
 	return true
 

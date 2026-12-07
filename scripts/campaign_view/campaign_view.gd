@@ -102,6 +102,7 @@ func _ready() -> void:
 
 	var init_bgm: String = "crown_triumph" if (hud != null and hud.ending_modal != null and hud.ending_modal.visible) else "campaign_field"
 	_play_bgm_context(init_bgm, 1.5)
+	_check_pending_campaign_triggers()
 
 
 func _notification(what: int) -> void:

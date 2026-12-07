@@ -24,6 +24,20 @@
       "daily_desert_ratio_per_week_owed": 0.08,
       "daily_desert_max": 4
     },
+    "party_over_cap": {
+      "daily_morale_penalty_per_troop": 0.6,
+      "daily_morale_penalty_max": 12.0,
+      "morale_floor": 10.0,
+      "daily_desert_ratio": 0.15,
+      "min_desert_per_day": 1,
+      "max_desert_per_day": 6
+    },
+    "bailout": {
+      "cooldown_days": 7,
+      "min_gold": 120,
+      "troop_count": 4,
+      "troop_wounded": 2
+    },
     "ai_lord_capture_prisoners": {
       "min": 3,
       "max": 7,
@@ -61,12 +75,15 @@
       "assault_defender_bonus": {"morale": 10},
       "max_assault_defenders": 300,
       "auto_resolve_defender_mult": 1.4,
-      "failed_assault_prep_ratio": 0.5
+      "failed_assault_prep_ratio": 0.5,
+      "ai_assault_wait_player_hours": 12.0,
+      "ai_camp_max_hours": 96.0
     },
     "conquest": {
       "prosperity_loss_on_capture": 0.25,
       "garrison_left_ratio": 0.3,
       "player_capture_garrison_ratio": 0.0,
+      "lord_evacuate_radius": 4.5,
       "war_score_capture": {"town": 30, "castle": 18},
       "relation_penalty_capture": -15,
       "owner_pick": "attacker_lord_or_king"

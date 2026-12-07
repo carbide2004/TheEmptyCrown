@@ -10,6 +10,7 @@ var faction: Dictionary = {}
 var ending: Dictionary = {}
 var ending_seen: bool = false
 var battle_count: int = 0
+var pre_war_relations: Dictionary = {}
 
 
 func load_data() -> bool:
@@ -23,6 +24,7 @@ func reset() -> void:
 	ending.clear()
 	ending_seen = false
 	battle_count = 0
+	pre_war_relations.clear()
 
 
 func founding_check(world: CampaignWorld) -> Dictionary:
@@ -184,8 +186,13 @@ func set_war(world: CampaignWorld, other: String, at_war: bool) -> Dictionary:
 	if at_war:
 		if world.diplomacy.truce_days_left(REALM_ID, other, day) > 0:
 			return _denied("停战尚未到期。")
+		var rel_before: int = world.get_faction_relation(other)
 		if not world.diplomacy.declare_war(REALM_ID, other, day, "新王国宣战"):
 			return _denied("双方已经交战。")
+		pre_war_relations[other] = rel_before
+		var war_pen: int = maxi(0, int(world.diplomacy.cfg("diplomacy").get("declare_war_relation_penalty", 20)))
+		if war_pen > 0:
+			world.change_faction_relation(other, -war_pen)
 		world.announce_war(REALM_ID, other, "新王国宣战")
 	else:
 		var terms: Dictionary = world.diplomacy.propose_royal_peace(other, day, world.player.gold)
@@ -196,8 +203,13 @@ func set_war(world: CampaignWorld, other: String, at_war: bool) -> Dictionary:
 		var relation: int = world.get_faction_relation(other)
 		var threshold: int = int(world.diplomacy.cfg("player_hostility")["hostile_relation"])
 		var floor: int = threshold + int(world.diplomacy.cfg("diplomacy")["royal_truce_relation_margin"])
-		if relation < floor:
-			world.change_faction_relation(other, floor - relation)
+		var has_baseline: bool = pre_war_relations.has(other)
+		var baseline: int = int(pre_war_relations.get(other, floor))
+		pre_war_relations.erase(other)
+		if (not has_baseline) or baseline > threshold:
+			var target_floor: int = mini(floor, baseline) if has_baseline else floor
+			if relation < target_floor:
+				world.change_faction_relation(other, target_floor - relation)
 		world.announce_peace(REALM_ID, other, terms)
 	return {"ok": true, "message_zh": "已宣战。" if at_war else "已达成停战。"}
 
@@ -273,7 +285,13 @@ func note_lord_victory(lord: CampaignParty) -> void:
 
 
 func to_dict() -> Dictionary:
-	return {"faction": faction.duplicate(), "ending": ending.duplicate(), "ending_seen": ending_seen, "battle_count": battle_count}
+	return {
+		"faction": faction.duplicate(),
+		"ending": ending.duplicate(),
+		"ending_seen": ending_seen,
+		"battle_count": battle_count,
+		"pre_war_relations": pre_war_relations.duplicate(true),
+	}
 
 
 func load_from_dict(world: CampaignWorld, saved: Dictionary) -> void:
@@ -282,6 +300,10 @@ func load_from_dict(world: CampaignWorld, saved: Dictionary) -> void:
 	ending = (saved.get("ending", {}) as Dictionary).duplicate()
 	ending_seen = bool(saved.get("ending_seen", false))
 	battle_count = int(saved.get("battle_count", 0))
+	var raw_pre: Variant = saved.get("pre_war_relations", {})
+	if raw_pre is Dictionary:
+		for k_var in (raw_pre as Dictionary).keys():
+			pre_war_relations[String(k_var)] = int((raw_pre as Dictionary)[k_var])
 	if not faction.is_empty():
 		_install_faction(world)
 

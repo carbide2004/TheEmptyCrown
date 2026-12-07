@@ -764,7 +764,7 @@ func _refresh() -> void:
 				_lbl_enemy_intel.text += "\n⚠ 强行攻击中立方：%s关系 -%d，可能被视为敌人。" % [
 					fn_e, int(_campaign.diplomacy.cfg("player_hostility").get("attack_neutral_relation_penalty", 25))
 				]
-			elif _bandit.kind == "lord" and _campaign.diplomacy.has_fief_rights():
+			elif _bandit.kind == "lord" and (_campaign.diplomacy.has_fief_rights() or (_campaign.diplomacy.player_status == "mercenary" and _campaign.diplomacy.is_at_war(_campaign.diplomacy.player_liege, _bandit.faction_id))):
 				_lbl_enemy_intel.text += "\n★ 击败领主有机会将其俘虏（索取赎金或释放换取好感）"
 		elif _bandit.kind == "militia":
 			_lbl_title.text = "劫掠村庄 · %s（%d 人）" % [_bandit.name_zh, enemy_total_n]

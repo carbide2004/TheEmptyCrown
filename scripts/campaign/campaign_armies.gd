@@ -155,7 +155,7 @@ func step_lord(world: CampaignWorld, lord: CampaignParty, hours: float, target: 
 				world._join_party_to_overworld_battle(battle, lord, battle.get_side_of(leader.id))
 				return true
 	var gathering: bool = not world._is_directly_reachable(lord.pos, destination, join_radius)
-	if target != null and world._is_directly_reachable(leader.pos, target.pos, float(world.rules["siege"]["camp_radius"])):
+	if target != null and world._is_directly_reachable(leader.pos, target.pos, float(world.rules["siege"]["camp_radius"]) + 0.1):
 		destination = target.pos
 		gathering = not world._is_directly_reachable(lord.pos, destination, float(world.rules["siege"]["camp_radius"]))
 	var state: String = "army_gather" if gathering else "army_follow"

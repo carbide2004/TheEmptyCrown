@@ -833,8 +833,9 @@ func _show_live_hero(sections: Array[Dictionary], page: Dictionary, world: Campa
 	if party != null and (group == "lord" or group == "player"):
 		if group == "player":
 			_add_field(fields, key, "兵力", "%d 人" % party.get_ready_troops())
-		var army: Dictionary = world.armies.army_for_party(party.id)
-		_add_field(fields, key, "所在军团", "", _party_hero_key(world, String(army.get("leader_party_id", ""))), world)
+		if exact:
+			var army: Dictionary = world.armies.army_for_party(party.id)
+			_add_field(fields, key, "所在军团", "", _party_hero_key(world, String(army.get("leader_party_id", ""))), world)
 		for site: CampaignSettlement in world.settlements:
 			if site.owner_lord_id == party.id:
 				_add_field(fields, key, "封地", site.name_zh, "settlement:" + site.id, world)
@@ -869,11 +870,14 @@ func _show_live_kingdom(sections: Array[Dictionary], page: Dictionary, world: Ca
 					army_size += world.player.get_ready_troops()
 			_add_field(fields, key, "总兵力", "%d 人" % army_size if _same_realm(world, faction) else UNKNOWN_INTEL)
 			var seen_armies: Dictionary[String, bool] = {}
+			var known_realm: bool = _same_realm(world, faction)
 			for lord: CampaignParty in world.lords:
-				if lord.faction_id == faction:
+				if lord.faction_id == faction and (known_realm or _party_is_known(world, lord)):
 					_add_army_field(fields, key, world, lord.id, seen_armies)
-			if world.player != null and _same_realm(world, faction):
+			if world.player != null and known_realm:
 				_add_army_field(fields, key, world, world.player.id, seen_armies)
+			if not known_realm and seen_armies.is_empty():
+				_add_field(fields, key, "军团情报", "未目击 / 情报不足")
 			var current_day: int = world.get_current_day()
 			for other: String in world.diplomacy.kingdoms:
 				if other == faction or world.diplomacy.is_extinct(other):

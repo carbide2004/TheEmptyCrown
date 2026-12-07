@@ -366,11 +366,12 @@ func _refresh() -> void:
 
 	_lbl_warband_name.text = p.name_zh
 	_set_capsule("gold", "%d" % p.gold, "第纳尔（金币）：%d" % p.gold, Color(0.98, 0.86, 0.48))
+	var over_cap: bool = total_t > lim_t
 	_set_capsule(
 		"troops",
-		"%d/%d%s" % [total_t, lim_t, (" (伤%d)" % wnd_t) if wnd_t > 0 else ""],
-		"战团兵力：%d / %d（伤兵 %d）" % [total_t, lim_t, wnd_t],
-		Color(0.98, 0.78, 0.42) if wnd_t > 0 else UITheme.TEXT_MAIN
+		"%d/%d%s%s" % [total_t, lim_t, (" (伤%d)" % wnd_t) if wnd_t > 0 else "", " ⚠超编" if over_cap else ""],
+		"战团兵力：%d / %d（伤兵 %d）%s" % [total_t, lim_t, wnd_t, "\n⚠ 战团已超编，每日将掉士气并发生逃兵！" if over_cap else ""],
+		Color(0.98, 0.44, 0.36) if over_cap else (Color(0.98, 0.78, 0.42) if wnd_t > 0 else UITheme.TEXT_MAIN)
 	)
 	_set_capsule(
 		"weight",
@@ -712,23 +713,46 @@ func _add_hero_row(h: CampaignHero) -> void:
 
 	if not h.is_player:
 		var is_armed: bool = (_dismiss_armed_hero_id == hid_cap)
+		var proj_lim: int = _campaign.preview_party_limit_after_dismiss_companion(hid_cap)
+		var cur_troops_n: int = _campaign.player.get_total_troops()
+		var drops_over_cap: bool = cur_troops_n > proj_lim
 		var btn_dis: Button = UITheme.make_button("确认离队?" if is_armed else "离队", Vector2(72.0 if is_armed else 46.0, 27.0), 11)
 		if is_armed:
 			btn_dis.add_theme_color_override("font_color", Color(0.98, 0.44, 0.38))
-		btn_dis.tooltip_text = "再次点击确认遣散该同伴（将返回其常驻城镇酒馆，需重新雇佣）" if is_armed else "遣散同伴返回酒馆（需二次点击确认）"
+		var cap_tip: String = ("\n⚠ 注意：解雇后编制上限将降至 %d（当前 %d 人，超编将导致每日逃兵）" % [proj_lim, cur_troops_n]) if drops_over_cap else ""
+		btn_dis.tooltip_text = ("再次点击确认遣散该同伴（将返回其常驻城镇酒馆，需重新雇佣）" if is_armed else "遣散同伴返回酒馆（需二次点击确认）") + cap_tip
 		btn_dis.pressed.connect(func() -> void:
 			if _dismiss_armed_hero_id != hid_cap:
 				_dismiss_armed_hero_id = hid_cap
-				_set_feedback("再次点击「确认离队?」将遣散 %s 返回其常驻城镇酒馆。" % h.name_zh)
+				var arm_lim: int = _campaign.preview_party_limit_after_dismiss_companion(hid_cap)
+				var arm_troops: int = _campaign.player.get_total_troops()
+				if arm_troops > arm_lim:
+					_set_feedback("⚠ 警告：遣散 %s 后编制上限将降至 %d（当前 %d 人，超编 %d 人，每日掉士气并逃兵）！再次点击「确认离队?」确认。" % [
+						h.name_zh, arm_lim, arm_troops, arm_troops - arm_lim
+					])
+				else:
+					_set_feedback("再次点击「确认离队?」将遣散 %s 返回其常驻城镇酒馆。" % h.name_zh)
 				_refresh()
 				return
 			_dismiss_armed_hero_id = ""
 			var res: Dictionary = _campaign.dismiss_companion(hid_cap)
-			_set_feedback(("已辞别同伴 %s。" % String(res.get("hero_name_zh", ""))) if bool(res.get("ok", false)) else String(res.get("reason", "")))
+			if bool(res.get("ok", false)):
+				var warn_s: String = String(res.get("over_cap_warning_zh", ""))
+				_set_feedback(("已辞别同伴 %s。%s" % [String(res.get("hero_name_zh", "")), warn_s]) if not warn_s.is_empty() else ("已辞别同伴 %s。" % String(res.get("hero_name_zh", ""))))
+			else:
+				_set_feedback(String(res.get("reason", "")))
 			party_changed.emit()
 			_refresh()
 		)
 		top_hb.add_child(btn_dis)
+		if is_armed and drops_over_cap:
+			var dis_warn: Label = UITheme.make_label(
+				"⚠ 遣散 %s 后编制上限将降至 %d（当前 %d 人，每日将扣士气并逃兵）" % [h.name_zh, proj_lim, cur_troops_n],
+				11, Color(0.98, 0.50, 0.38)
+			)
+			dis_warn.name = "OverCapDismissWarning"
+			dis_warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			info_vb.add_child(dis_warn)
 
 
 func _add_troop_row(st: Dictionary, mods: Dictionary) -> void:

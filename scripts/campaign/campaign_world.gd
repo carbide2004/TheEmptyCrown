@@ -41,6 +41,7 @@ var _battle_size_overridden: bool = false
 var campaign_hours: float = 8.0
 var last_daily_tick_day: int = 0
 var last_payroll_day: int = 0
+var last_bailout_day: int = -999
 var time_paused: bool = false
 var time_speed: float = 1.0 # 1.0 or 2.5
 var waiting_in_camp: bool = false
@@ -68,7 +69,8 @@ var active_bounty: Dictionary = {}
 
 # Pending UI triggers (consumed by CampaignView)
 var pending_encounter_bandit_id: String = ""
-var retreat_failed_bandit_id: String = "" # transient: the enemy already caught us in this encounter
+var retreat_failed_bandit_id: String = "" # saved with encounter: the enemy already caught us in this encounter
+var encounter_initiator: String = "player" # "player" or "ai" (skip aggression penalty when AI ambushed player)
 var pending_join_battle_id: String = ""
 var pending_settlement_id: String = ""
 var active_battle_context: Dictionary = {}
@@ -212,6 +214,7 @@ func start_new_campaign(
 	campaign_hours = 8.0
 	last_daily_tick_day = 0
 	last_payroll_day = 0
+	last_bailout_day = -999
 	time_paused = false
 	time_speed = 1.0
 	waiting_in_camp = false
@@ -220,6 +223,7 @@ func start_new_campaign(
 	_scout_travel_accum = 0.0
 	pending_encounter_bandit_id = ""
 	retreat_failed_bandit_id = ""
+	encounter_initiator = "player"
 	pending_join_battle_id = ""
 	pending_settlement_id = ""
 	active_battle_context.clear()
@@ -696,8 +700,6 @@ func get_intercept_check(party_id: String) -> Dictionary:
 	if is_tutorial_campaign:
 		return {"ok": false, "reason": "演练模式中不能攻击王国部队"}
 	if is_party_hostile_to_player(p):
-		if kingdom_ops._is_war_hostility_only(self, p.faction_id) and not diplomacy.has_fief_rights():
-			return {"ok": false, "reason": "雇佣兵只随军助战：宣誓成为封臣后才能主动截击敌国领主与商队"}
 		return {"ok": true, "hostile": true}
 	if not diplomacy.player_liege.is_empty() and p.faction_id == diplomacy.player_liege:
 		return {"ok": false, "reason": "不能攻击自己效忠的王国"}
@@ -737,6 +739,7 @@ func order_intercept_party(party_id: String, force: bool = false) -> Dictionary:
 	if _is_directly_reachable(player.pos, b.pos, enc_r):
 		stop_player()
 		pending_encounter_bandit_id = b.id
+		encounter_initiator = "player"
 		return {"ok": true, "engaged": true}
 	player.target_party_id = b.id
 	player.target_settlement_id = ""
@@ -978,6 +981,7 @@ func _step_player_movement(dh: float) -> void:
 					var bid_pre: String = chasing_party.id
 					stop_player()
 					pending_encounter_bandit_id = bid_pre
+					encounter_initiator = "player"
 					return
 			else:
 				following_friendly = true
@@ -1056,6 +1060,7 @@ func _step_player_movement(dh: float) -> void:
 			var bid_post: String = chasing_party.id
 			stop_player()
 			pending_encounter_bandit_id = bid_post
+			encounter_initiator = "player"
 			return
 	if not player.target_settlement_id.is_empty():
 		var arr_s: CampaignSettlement = get_settlement(player.target_settlement_id)
@@ -1328,7 +1333,8 @@ func _process_daily_tick(day_idx: int) -> void:
 				if not forage_id.is_empty():
 					b.add_item(forage_id, 1)
 
-	# 6. Daily wage arrears settlement & weekly payroll check (every 7 days)
+	# 6. Daily over-cap attrition, wage arrears settlement & weekly payroll check (every 7 days)
+	_process_daily_party_over_cap(mods)
 	_process_daily_wage_arrears(mods)
 	var interval: int = maxi(1, int(rules.get("payroll_interval_days", 7)))
 	if day_idx > 0 and (day_idx - last_payroll_day) >= interval:
@@ -1341,6 +1347,40 @@ func _process_daily_tick(day_idx: int) -> void:
 	armies.daily_tick(self)
 	war_ai.daily_tick(self)
 	village_raids.daily_tick(self)
+
+
+func _process_daily_party_over_cap(mods: Dictionary) -> void:
+	if player == null:
+		return
+	var limit: int = player.get_party_limit(rules, mods)
+	var total: int = player.get_total_troops()
+	var excess: int = total - limit
+	if excess <= 0:
+		return
+	var cfg: Dictionary = rules.get("party_over_cap", {}) as Dictionary
+	var per_troop_pen: float = float(cfg.get("daily_morale_penalty_per_troop", 0.6))
+	var max_pen: float = float(cfg.get("daily_morale_penalty_max", 12.0))
+	var morale_floor: float = float(cfg.get("morale_floor", 10.0))
+	var morale_pen: float = minf(max_pen, float(excess) * per_troop_pen)
+	player.morale = _morale_after_penalty(morale_pen, morale_floor)
+	var ratio: float = float(cfg.get("daily_desert_ratio", 0.15))
+	var min_des: int = maxi(1, int(cfg.get("min_desert_per_day", 1)))
+	var max_des: int = maxi(min_des, int(cfg.get("max_desert_per_day", 6)))
+	var want_desert: int = clampi(ceili(float(excess) * ratio), min_des, mini(max_des, excess))
+	var deserted_n: int = 0
+	var last_name: String = ""
+	for _i in range(want_desert):
+		var dname: String = _desert_one_troop()
+		if dname.is_empty():
+			break
+		deserted_n += 1
+		last_name = dname
+	if deserted_n > 0:
+		_log_event("⚠ 战团超编（%d/%d）！士气 -%.1f，%d 名士兵（含 %s）擅自离队！" % [
+			total, limit, morale_pen, deserted_n, last_name
+		], "danger")
+	else:
+		_log_event("⚠ 战团超编（%d/%d）！全军士气 -%.1f。" % [total, limit, morale_pen], "warn")
 
 
 func _process_daily_wage_arrears(mods: Dictionary) -> void:
@@ -1502,6 +1542,37 @@ func undo_hero_perk(hero_id: String, skill_id: String, tier: int, perk_id: Strin
 	return {"ok": true, "hero_name_zh": h.name_zh, "skill_id": skill_id, "tier": tier, "perk_id": perk_id}
 
 
+func preview_party_limit_after_role(role_id: String, hero_id: String) -> int:
+	if player == null:
+		return 0
+	var prev_roles: Dictionary = player.party_roles.duplicate(true)
+	var changed: bool = player.set_party_role(role_id, hero_id)
+	var lim: int = player.get_party_limit(rules, get_player_modifiers())
+	if changed:
+		player.party_roles = prev_roles
+	return lim
+
+
+func preview_party_limit_after_dismiss_companion(hero_id: String) -> int:
+	if player == null:
+		return 0
+	var idx: int = -1
+	for i in range(player.heroes.size()):
+		if player.heroes[i].id == hero_id:
+			idx = i
+			break
+	if idx < 0 or player.heroes[idx].is_player:
+		return player.get_party_limit(rules, get_player_modifiers())
+	var saved_hero: CampaignHero = player.heroes[idx]
+	var prev_roles: Dictionary = player.party_roles.duplicate(true)
+	player.heroes.remove_at(idx)
+	player.clear_roles_for_hero(hero_id)
+	var lim: int = player.get_party_limit(rules, get_player_modifiers())
+	player.heroes.insert(idx, saved_hero)
+	player.party_roles = prev_roles
+	return lim
+
+
 func assign_party_role(role_id: String, hero_id: String) -> Dictionary:
 	if player == null:
 		return {"ok": false, "reason": "无有效战团"}
@@ -1509,11 +1580,20 @@ func assign_party_role(role_id: String, hero_id: String) -> Dictionary:
 		return {"ok": false, "reason": "无效职务或英雄不可用"}
 	var rdef: Dictionary = SkillSystem.get_party_role_def(skill_data, role_id)
 	var holder: CampaignHero = player.get_role_holder(role_id)
+	var new_limit: int = player.get_party_limit(rules, get_player_modifiers())
+	var cur_troops: int = player.get_total_troops()
+	var warn_zh: String = ""
+	if cur_troops > new_limit:
+		warn_zh = "⚠ 编制上限已降至 %d（当前 %d 人，超编 %d 人），每日将扣士气并逃兵！" % [
+			new_limit, cur_troops, cur_troops - new_limit
+		]
 	return {
 		"ok": true,
 		"role_id": role_id,
 		"role_name_zh": String(rdef.get("name_zh", role_id)),
 		"holder_name_zh": holder.name_zh if holder != null else "团长",
+		"new_party_limit": new_limit,
+		"over_cap_warning_zh": warn_zh,
 	}
 
 
@@ -1961,7 +2041,14 @@ func dismiss_companion(hero_id: String) -> Dictionary:
 			if home_town != null:
 				home_town.tavern_companions.append(h)
 		_log_event("已与同伴 %s 分道扬镳。" % h.name_zh, "info")
-		return {"ok": true, "hero_name_zh": h.name_zh}
+		var new_limit: int = player.get_party_limit(rules, get_player_modifiers())
+		var cur_troops: int = player.get_total_troops()
+		var warn_zh: String = ""
+		if cur_troops > new_limit:
+			warn_zh = "⚠ 编制上限已降至 %d（当前 %d 人，超编 %d 人），每日将扣士气并逃兵！" % [
+				new_limit, cur_troops, cur_troops - new_limit
+			]
+		return {"ok": true, "hero_name_zh": h.name_zh, "new_party_limit": new_limit, "over_cap_warning_zh": warn_zh}
 	return {"ok": false, "reason": "未找到该同伴"}
 
 

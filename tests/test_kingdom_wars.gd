@@ -195,7 +195,9 @@ func _test_mercenary_contract() -> void:
 	var f: CampaignParty = _first_lord(cw, "frostmarch")
 	_check("Enemy lords are hostile to a mercenary", cw.is_party_hostile_to_player(f))
 	_check("Own-side lords are not hostile", not cw.is_party_hostile_to_player(_first_lord(cw, "aurelia")))
-	_check("Mercenary cannot initiate attacks on enemy lords (vassal-only)", not bool(cw.get_intercept_check(f.id).get("ok", true)))
+	var merc_chk: Dictionary = cw.get_intercept_check(f.id)
+	_check("Mercenary can actively intercept warring enemy lords (without fief rights)",
+		bool(merc_chk.get("ok", false)) and bool(merc_chk.get("hostile", false)) and not cw.diplomacy.has_fief_rights(), str(merc_chk))
 	cw.diplomacy.merit = 10
 	var g0: int = cw.player.gold
 	cw._process_kingdom_payroll()

@@ -539,16 +539,29 @@ func _build_party_roles(p: CampaignParty, living: Array[CampaignHero]) -> void:
 		var opt: OptionButton = OptionButton.new()
 		opt.focus_mode = Control.FOCUS_NONE
 		opt.add_theme_font_size_override("font_size", 11)
+		var cur_troops: int = p.get_total_troops()
 		var ids: Array[String] = [""]
 		var ph_lv: int = ph.get_skill(sk_id) if ph != null else 0
-		opt.add_item("默认：主角兼任 (%s%d)" % [sk_name, ph_lv])
+		var default_lbl: String = "默认：主角兼任 (%s%d)" % [sk_name, ph_lv]
+		if rid == "quartermaster":
+			var lim_def: int = _campaign.preview_party_limit_after_role(rid, "")
+			if cur_troops > lim_def:
+				default_lbl += " [⚠上限降至%d·超编]" % lim_def
+		opt.add_item(default_lbl)
 		var assigned_id: String = String(p.party_roles.get(rid, ""))
 		var sel_idx: int = 0
+		var any_option_over_cap: bool = (rid == "quartermaster" and cur_troops > _campaign.preview_party_limit_after_role(rid, ""))
 		for h in living:
 			if h.is_player:
 				continue
 			ids.append(h.id)
-			opt.add_item("%s (%s%d)" % [h.name_zh, sk_name, h.get_skill(sk_id)])
+			var h_lbl: String = "%s (%s%d)" % [h.name_zh, sk_name, h.get_skill(sk_id)]
+			if rid == "quartermaster":
+				var lim_h: int = _campaign.preview_party_limit_after_role(rid, h.id)
+				if cur_troops > lim_h:
+					h_lbl += " [⚠上限降至%d·超编]" % lim_h
+					any_option_over_cap = true
+			opt.add_item(h_lbl)
 			if h.id == assigned_id:
 				sel_idx = ids.size() - 1
 		opt.selected = sel_idx
@@ -558,11 +571,26 @@ func _build_party_roles(p: CampaignParty, living: Array[CampaignHero]) -> void:
 			if idx >= 0 and idx < ids_cap.size():
 				var res: Dictionary = _campaign.assign_party_role(rid_cap, ids_cap[idx])
 				if bool(res.get("ok", false)):
-					_set_feedback("已任命 %s 担任战团「%s」！" % [String(res["holder_name_zh"]), String(res["role_name_zh"])])
+					var warn_s: String = String(res.get("over_cap_warning_zh", ""))
+					if not warn_s.is_empty():
+						_set_feedback("已任命 %s 担任「%s」。%s" % [String(res["holder_name_zh"]), String(res["role_name_zh"]), warn_s])
+					else:
+						_set_feedback("已任命 %s 担任战团「%s」！" % [String(res["holder_name_zh"]), String(res["role_name_zh"])])
 					character_changed.emit()
 					_refresh()
 		)
 		vb.add_child(opt)
+		if rid == "quartermaster":
+			var cur_lim: int = p.get_party_limit(_campaign.rules, _campaign.get_player_modifiers())
+			if cur_troops > cur_lim or any_option_over_cap:
+				var qm_warn: Label = UITheme.make_label(
+					("⚠ 当前已超编（%d/%d），每日扣士气并逃兵！" % [cur_troops, cur_lim]) if cur_troops > cur_lim
+					else ("⚠ 更换低管理军需官会使编制上限低于当前兵力（%d 人），每日将扣士气并逃兵" % cur_troops),
+					11, Color(0.98, 0.56, 0.40)
+				)
+				qm_warn.name = "OverCapRoleWarning"
+				qm_warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				vb.add_child(qm_warn)
 
 
 func _build_attribute_skill_matrix(h: CampaignHero) -> void:

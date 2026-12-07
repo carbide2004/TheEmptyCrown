@@ -206,8 +206,19 @@ func _step_operation(world: CampaignWorld, siege: Dictionary, hours: float) -> v
 				if not world._is_directly_reachable(lord.pos, fort.pos, radius) or lord.is_in_overworld_battle():
 					return
 			siege["state"] = "camp"
+			siege["camp_elapsed_hours"] = 0.0
+			siege["assault_ready_hours"] = 0.0
 			_announce_ai_camp(world, siege, fort)
 			state = "camp"
+		if state in ["camp", "assault_ready"]:
+			siege["camp_elapsed_hours"] = float(siege.get("camp_elapsed_hours", 0.0)) + hours
+			var camp_max: float = float(cfg.get("ai_camp_max_hours", 96.0))
+			if camp_max > 0.0 and float(siege["camp_elapsed_hours"]) >= camp_max:
+				if state == "assault_ready":
+					_launch_timed_out_ai_assault(world, siege, fort, player_here)
+				else:
+					_end_siege(world, siege, "围城久攻不下，粮草消耗殆尽，围城军撤围而去。")
+				return
 		for lord in parties:
 			if lord.is_in_overworld_battle() or not world._is_directly_reachable(lord.pos, fort.pos, radius + 0.5):
 				return
@@ -220,10 +231,19 @@ func _step_operation(world: CampaignWorld, siege: Dictionary, hours: float) -> v
 		if float(siege["prep_progress"]) < needed:
 			return
 		siege["state"] = "assault_ready"
+		siege["assault_ready_hours"] = 0.0
 		if player_here:
 			world._log_event("攻城梯已造好，可向%s发起总攻。" % fort.name_zh, "good")
-	if ai_led and not player_here:
-		_resolve_ai_assault(world, siege, fort)
+			if ai_led:
+				return
+	if ai_led:
+		if not player_here:
+			_resolve_ai_assault(world, siege, fort)
+		else:
+			siege["assault_ready_hours"] = float(siege.get("assault_ready_hours", 0.0)) + hours
+			var wait_hours: float = float(cfg.get("ai_assault_wait_player_hours", 12.0))
+			if float(siege["assault_ready_hours"]) >= wait_hours:
+				_launch_timed_out_ai_assault(world, siege, fort, true)
 
 
 func try_start_ai_relief(world: CampaignWorld, siege: Dictionary, defender: CampaignParty, attacker: CampaignParty) -> bool:
@@ -273,6 +293,7 @@ func _try_player_relief(world: CampaignWorld, siege: Dictionary, fort: CampaignS
 			world.stop_player()
 			world.set_waiting_in_camp(false)
 			world.pending_encounter_bandit_id = lord.id
+			world.encounter_initiator = "ai"
 			world._log_event("%s率军赶来解救%s，围城营地遭到袭击！" % [lord.name_zh, fort.name_zh], "danger")
 			return true
 	return false
@@ -374,6 +395,7 @@ func detach_lord(world: CampaignWorld, lord_id: String) -> void:
 				if field == "relief_party_id" and world.pending_encounter_bandit_id == lord_id:
 					world.pending_encounter_bandit_id = ""
 					world.retreat_failed_bandit_id = ""
+					world.encounter_initiator = "player"
 	world.war_ai.release_lord(world, lord_id)
 
 
@@ -475,6 +497,16 @@ func _build_assault_setup(world: CampaignWorld, siege: Dictionary, fort: Campaig
 		for wave_var: Variant in BattleSetup.chunk_reinforcement_specs(prepared_res, 140):
 			setup.add_reinforcement_wave(1, wave_var as Array[Dictionary])
 	return setup
+
+
+func _launch_timed_out_ai_assault(world: CampaignWorld, siege: Dictionary, fort: CampaignSettlement, detach_player: bool) -> void:
+	if detach_player and world.player != null:
+		(siege["attacker_party_ids"] as Array).erase(world.player.id)
+		world.war_ai.release_lord(world, world.player.id, String(siege["id"]))
+		var faction: String = String(siege["attacker_faction"])
+		var fname: String = String(world.registry.get_faction(faction).get("name_zh", faction))
+		world._log_event("等待超时，%s围城主将自行向%s发起总攻（你的战团已退出本次总攻）。" % [fname, fort.name_zh], "warn")
+	_resolve_ai_assault(world, siege, fort)
 
 
 func _resolve_ai_assault(world: CampaignWorld, siege: Dictionary, fort: CampaignSettlement) -> void:
@@ -613,11 +645,15 @@ func load_from_dict(world: CampaignWorld, saved: Dictionary) -> void:
 			var battle: OverworldBattle = world.get_overworld_battle(String(siege.get("relief_battle_id", "")))
 			if battle == null or not battle.side_a_ids.has(leader):
 				siege["relief_battle_id"] = ""
-			_end_siege(world, siege, "已清除失效的围城。")
+			_end_siege(world, siege, "", true)
+			if fort != null and fort.kind != "village":
+				_records[id] = siege
 			continue
 		if fort == null or fort.kind == "village" or (_is_active(siege) and not get_for_settlement(fort.id).is_empty()):
 			continue
 		siege["started_hour"] = float(siege.get("started_hour", world.campaign_hours))
+		siege["camp_elapsed_hours"] = maxf(0.0, float(siege.get("camp_elapsed_hours", 0.0)))
+		siege["assault_ready_hours"] = maxf(0.0, float(siege.get("assault_ready_hours", 0.0)))
 		var hours: float = float(siege.get("prep_hours_required", 0.0))
 		siege["prep_hours_required"] = hours if hours > 0.0 else prep_hours(world, fort)
 		siege["prep_progress"] = clampf(float(siege.get("prep_progress", 0.0)), 0.0, float(siege["prep_hours_required"]))
@@ -640,6 +676,7 @@ func restore_player_relief(world: CampaignWorld) -> void:
 	var relief_id: String = String(active.get("relief_party_id", ""))
 	if not relief_id.is_empty():
 		world.pending_encounter_bandit_id = relief_id
+		world.encounter_initiator = "ai"
 
 
 func _restore_attackers(world: CampaignWorld, siege: Dictionary, source: Array) -> Array[String]:
@@ -670,7 +707,7 @@ func _assault_check(world: CampaignWorld, siege: Dictionary, fort: CampaignSettl
 	if not String(siege.get("relief_battle_id", "")).is_empty():
 		return _denied("营地正在进行解围战。")
 	for lord in _attacking_lords(world, siege):
-		if lord.is_in_overworld_battle() or lord.pos.distance_to(fort.pos) > float(_rules(world)["camp_radius"]) + 0.5:
+		if lord.is_in_overworld_battle() or not _is_lord_in_siege_range(world, siege, fort, lord):
 			return _denied("等待友军返回围城营地。")
 	if not world.pending_encounter_bandit_id.is_empty() or not world.pending_join_battle_id.is_empty():
 		return _denied("先处理眼前的战斗。")
@@ -744,20 +781,35 @@ func _build_attacking_lords(world: CampaignWorld, siege: Dictionary) -> Array[Di
 	return world.armies.build_entries(world, _local_attacking_lords(world, siege), world.get_max_battle_squads(), true)
 
 
+func _is_lord_in_siege_range(world: CampaignWorld, siege: Dictionary, fort: CampaignSettlement, lord: CampaignParty) -> bool:
+	if fort == null or lord == null:
+		return false
+	if lord.pos.distance_to(fort.pos) <= float(_rules(world)["camp_radius"]) + 0.5:
+		return true
+	if _is_player_leader(world, siege) and world.player != null:
+		return world._is_directly_reachable(lord.pos, world.player.pos, float(world.rules["ai_battle_join_radius"]))
+	return false
+
+
 func _local_attacking_lords(world: CampaignWorld, siege: Dictionary) -> Array[CampaignParty]:
 	var lords: Array[CampaignParty] = []
 	var fort: CampaignSettlement = world.get_settlement(String(siege["settlement_id"]))
 	for lord in _attacking_lords(world, siege):
-		if not lord.is_in_overworld_battle() and lord.pos.distance_to(fort.pos) <= float(_rules(world)["camp_radius"]) + 0.5:
+		if not lord.is_in_overworld_battle() and _is_lord_in_siege_range(world, siege, fort, lord):
 			lords.append(lord)
 	return lords
 
 
 func _sync_player_army(world: CampaignWorld, siege: Dictionary, fort: CampaignSettlement) -> void:
 	var members: Array[String] = [world.player.id]
-	for lord in world.armies.nearby_lords(world, world.player, fort.pos):
-		if lord.pos.distance_to(fort.pos) <= float(_rules(world)["camp_radius"]) + 0.5:
-			members.append(lord.id)
+	var seen: Dictionary[String, bool] = {world.player.id: true}
+	for origin: Vector2 in [fort.pos, world.player.pos]:
+		for lord in world.armies.nearby_lords(world, world.player, origin):
+			if seen.has(lord.id):
+				continue
+			if _is_lord_in_siege_range(world, siege, fort, lord):
+				seen[lord.id] = true
+				members.append(lord.id)
 	for id: String in (siege["attacker_party_ids"] as Array):
 		if not members.has(id):
 			world.war_ai.release_lord(world, id, String(siege["id"]))
@@ -829,12 +881,12 @@ func _is_active(siege: Dictionary) -> bool:
 	return String(siege.get("state", "")) in ["march", "camp", "assault_ready", "assaulting"]
 
 
-func _end_siege(world: CampaignWorld, siege: Dictionary, message: String) -> void:
+func _end_siege(world: CampaignWorld, siege: Dictionary, message: String, silent: bool = false) -> void:
 	var fort: CampaignSettlement = world.get_settlement(String(siege.get("settlement_id", "")))
-	if String(siege.get("state", "")) != "march":
+	if not silent and String(siege.get("state", "")) != "march":
 		_record_siege(world, siege, "siege_lifted", "%s：%s" % [fort.name_zh, message] if fort != null else message)
 	siege["state"] = "lifted"
-	siege["ended_hour"] = world.campaign_hours
+	siege["ended_hour"] = float(siege.get("ended_hour", world.campaign_hours)) if silent else world.campaign_hours
 	var battle: OverworldBattle = world.get_overworld_battle(String(siege.get("relief_battle_id", "")))
 	if battle != null:
 		for party_id: String in battle.side_a_ids + battle.side_b_ids:
@@ -860,9 +912,10 @@ func _end_siege(world: CampaignWorld, siege: Dictionary, message: String) -> voi
 	if not relief_id.is_empty() and relief_id == world.pending_encounter_bandit_id:
 		world.pending_encounter_bandit_id = ""
 		world.retreat_failed_bandit_id = ""
+		world.encounter_initiator = "player"
 	siege["relief_party_id"] = ""
 	world.war_ai.release_operation(world, siege)
-	if (siege["attacker_party_ids"] as Array).has(world.player.id) or message.ends_with("围城军退去。"):
+	if not silent and ((siege["attacker_party_ids"] as Array).has(world.player.id) or message.ends_with("围城军退去。")):
 		world._log_event(message, "warn")
 
 
@@ -903,7 +956,8 @@ func _create_record(world: CampaignWorld, fort: CampaignSettlement, attacker: St
 		"id": id, "settlement_id": fort.id, "attacker_faction": attacker, "defender_faction": fort.faction_id,
 		"attacker_party_ids": attackers.duplicate(), "started_hour": world.campaign_hours,
 		"prep_hours_required": prep_hours(world, fort),
-		"prep_progress": 0.0, "state": state, "relief_party_id": "", "relief_battle_id": "",
+		"prep_progress": 0.0, "camp_elapsed_hours": 0.0, "assault_ready_hours": 0.0,
+		"state": state, "relief_party_id": "", "relief_battle_id": "",
 	}
 	_records[id] = siege
 	return siege

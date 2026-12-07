@@ -91,7 +91,13 @@ func _step_lords(world: CampaignWorld, dh: float) -> void:
 			continue
 		if world.war_ai.step_lord(world, l, dh) or world.village_raids.step_lord(world, l, dh):
 			continue
-		if world.armies.step_lord(world, l, dh):
+		var army_target: CampaignSettlement = null
+		var lord_army: Dictionary = world.armies.army_for_party(l.id)
+		if not lord_army.is_empty() and String(lord_army.get("leader_party_id", "")) == world.player.id:
+			var p_siege: Dictionary = world.sieges.get_player_siege(world)
+			if not p_siege.is_empty():
+				army_target = world.get_settlement(String(p_siege.get("settlement_id", "")))
+		if world.armies.step_lord(world, l, dh, army_target):
 			continue
 
 		# Resting & recruiting at own faction settlement
@@ -126,6 +132,7 @@ func _step_lords(world: CampaignWorld, dh: float) -> void:
 							world.stop_player()
 							world.waiting_in_camp = false
 							world.pending_encounter_bandit_id = l.id
+							world.encounter_initiator = "ai"
 							world.sieges.note_lord_attack(world, l)
 							world._log_event("⚠ %s 向我军发起攻击！" % l.name_zh, "danger")
 							return
@@ -248,6 +255,7 @@ func _step_lords(world: CampaignWorld, dh: float) -> void:
 									world.stop_player()
 									world.waiting_in_camp = false
 									world.pending_encounter_bandit_id = l.id
+									world.encounter_initiator = "ai"
 									world.sieges.note_lord_attack(world, l)
 									world._log_event("⚠ %s 向我军发起攻击！" % l.name_zh, "danger")
 									return
@@ -668,6 +676,7 @@ func _step_bandits(world: CampaignWorld, dh: float) -> void:
 			world.stop_player()
 			world.waiting_in_camp = false
 			world.pending_encounter_bandit_id = b.id
+			world.encounter_initiator = "player" if is_ordered_bandit else "ai"
 			return
 
 		var prev_b_state: String = b.ai_state

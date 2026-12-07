@@ -204,15 +204,24 @@ func _process_kingdom_daily(world: CampaignWorld) -> void:
 			_free_captive(world, i, 30.0, true)
 			world._log_event("被俘的 %s 趁夜色逃出了营地！" % String(c.get("name_zh", "领主")), "warn")
 
-	# Standing upkeep: served days, contract renewal
+	# Standing upkeep: served days, contract renewal (with penalty-free grace window)
 	if world.diplomacy.player_status != "free" and not world.diplomacy.player_liege.is_empty():
 		var lg: String = world.diplomacy.player_liege
 		world.diplomacy.served_days[lg] = int(world.diplomacy.served_days.get(lg, 0)) + 1
-		if world.diplomacy.player_status == "mercenary" and day >= world.diplomacy.contract_until_day:
-			world.diplomacy.contract_until_day = day + int(world.diplomacy.rank_cfg("mercenary").get("contract_days", 30))
-			world._log_event("与%s的雇佣合同自动续约 %d 天。" % [
-				String(world.registry.get_faction(lg).get("name_zh", lg)), int(world.diplomacy.rank_cfg("mercenary").get("contract_days", 30))
-			], "info")
+		if world.diplomacy.player_status == "mercenary":
+			var mc: Dictionary = world.diplomacy.rank_cfg("mercenary")
+			var grace_days: int = maxi(0, int(mc.get("contract_renewal_grace_days", 3)))
+			var lg_name: String = String(world.registry.get_faction(lg).get("name_zh", lg))
+			if grace_days > 0 and day == world.diplomacy.contract_until_day:
+				world._log_event("与%s的雇佣合同已期满，进入 %d 天无损解约宽限期（期满后将自动续约）。" % [
+					lg_name, grace_days
+				], "gold")
+			elif day >= world.diplomacy.contract_until_day + grace_days:
+				var cdays: int = int(mc.get("contract_days", 30))
+				world.diplomacy.contract_until_day = day + cdays
+				world._log_event("与%s的雇佣合同宽限期已过，自动续约 %d 天。" % [
+					lg_name, cdays
+				], "info")
 
 	world.quests.daily_tick(world, day)
 	world.crown.check_ending(world)
@@ -362,7 +371,10 @@ func end_mercenary_contract(world: CampaignWorld) -> Dictionary:
 	if early and pen > 0:
 		world.change_faction_relation(fid, -pen)
 	world.quests.cancel_invalid(world, world.get_current_day())
-	world._log_event("解除了与%s的雇佣合同%s。" % [String(world.registry.get_faction(fid).get("name_zh", fid)), ("（提前解约，关系 -%d）" % pen) if early else ""], "info")
+	world._log_event("解除了与%s的雇佣合同%s。" % [
+		String(world.registry.get_faction(fid).get("name_zh", fid)),
+		("（提前解约，关系 -%d）" % pen) if early else "（期满宽限期无损解约）",
+	], "info")
 	return {"ok": true}
 
 
@@ -390,7 +402,7 @@ func swear_vassal_oath(world: CampaignWorld, fid: String) -> Dictionary:
 	if best != null:
 		world.conquest.grant_player_fief(world, best)
 	var fname: String = String(world.registry.get_faction(fid).get("name_zh", fid))
-	world._log_event("★ 你向%s宣誓效忠，成为王国封臣！受封采邑「%s」，可主动截击敌国领主与商队、俘虏敌国领主。" % [
+	world._log_event("★ 你向%s宣誓效忠，成为王国封臣！受封采邑「%s」，获得封地权、扩编上限与更高领主赎金。" % [
 		fname, best.name_zh if best != null else "（无）"
 	], "gold")
 	return {"ok": true, "fief": best.id if best != null else ""}
@@ -494,9 +506,10 @@ func _defeat_party_after_player_battle(world: CampaignWorld, p: CampaignParty) -
 			var at_war: bool = not world.diplomacy.player_liege.is_empty() and world.diplomacy.is_at_war(world.diplomacy.player_liege, fid)
 			var lh: CampaignHero = p.get_primary_lord_hero()
 			var captured: bool = false
-			if world.diplomacy.has_fief_rights() and lh != null and world.diplomacy.is_kingdom(fid):
+			var can_capture: bool = world.diplomacy.has_fief_rights() or (world.diplomacy.player_status == "mercenary" and at_war)
+			if can_capture and lh != null and world.diplomacy.is_kingdom(fid):
 				var cc: Dictionary = world.diplomacy.cfg("captivity")
-				var chance: float = float(cc.get("base_capture_chance", 0.4)) + float(cc.get("vassal_capture_bonus", 0.15))
+				var chance: float = float(cc.get("base_capture_chance", 0.4)) + (float(cc.get("vassal_capture_bonus", 0.15)) if world.diplomacy.has_fief_rights() else 0.0)
 				captured = world.rng.randf() < chance
 			world.lord_relations.note_defeated(p.id, captured)
 			world.overworld_battle_sim._defeat_lord(world, p, false)
@@ -598,8 +611,6 @@ func get_raid_check(world: CampaignWorld, settlement_id: String) -> Dictionary:
 		return {"ok": false, "reason": "这里刚被洗劫过，已无可抢之物"}
 	if not is_faction_hostile_to_player(world, s.faction_id):
 		return {"ok": false, "reason": "只能劫掠敌对王国的村庄"}
-	if _is_war_hostility_only(world, s.faction_id) and world.diplomacy.player_status == "free":
-		return {"ok": false, "reason": "需要效忠的王国与之交战"}
 	if world.player.get_ready_troops() < 4:
 		return {"ok": false, "reason": "至少需要 4 名健康士兵"}
 	return {"ok": true, "militia": _village_militia_count(world, s)}
@@ -625,6 +636,7 @@ func start_village_raid(world: CampaignWorld, settlement_id: String) -> Dictiona
 	world.pending_settlement_id = ""
 	world.stop_player()
 	world.pending_encounter_bandit_id = m.id
+	world.encounter_initiator = "player"
 	world._aggression_applied_for = m.id
 	world._log_event("你下令劫掠 %s！%d 名民兵抄起草叉列阵抵抗。" % [s.name_zh, m.get_total_troops()], "danger")
 	return {"ok": true, "party_id": m.id}

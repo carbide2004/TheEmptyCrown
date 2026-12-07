@@ -338,6 +338,7 @@ static func serialize_world(world: CampaignWorld) -> Dictionary:
 		"campaign_hours": world.campaign_hours,
 		"last_daily_tick_day": world.last_daily_tick_day,
 		"last_payroll_day": world.last_payroll_day,
+		"last_bailout_day": world.last_bailout_day,
 		"time_speed": world.time_speed,
 		"next_bandit_seq": world._next_bandit_seq,
 		"next_obattle_seq": world._next_obattle_seq,
@@ -361,6 +362,9 @@ static func serialize_world(world: CampaignWorld) -> Dictionary:
 		"crown": world.crown.to_dict(),
 		"sieges": world.sieges.to_dict(),
 		"intercept_target_id": world.intercept_target_id,
+		"pending_encounter_bandit_id": world.pending_encounter_bandit_id,
+		"retreat_failed_bandit_id": world.retreat_failed_bandit_id,
+		"encounter_initiator": world.encounter_initiator,
 		"welcome_shown": world.welcome_shown,
 	}
 
@@ -548,6 +552,7 @@ static func deserialize_world(
 	world.campaign_hours = float(d.get("campaign_hours", 8.0))
 	world.last_daily_tick_day = int(d.get("last_daily_tick_day", int(floor(world.campaign_hours / 24.0))))
 	world.last_payroll_day = int(d.get("last_payroll_day", 0))
+	world.last_bailout_day = int(d.get("last_bailout_day", -999))
 	world.time_speed = clampf(float(d.get("time_speed", 1.0)), 1.0, 2.5)
 	world.time_paused = false
 	world.waiting_in_camp = false
@@ -555,6 +560,7 @@ static func deserialize_world(
 	world._scout_travel_accum = 0.0
 	world.pending_encounter_bandit_id = ""
 	world.retreat_failed_bandit_id = ""
+	world.encounter_initiator = "player"
 	world.pending_join_battle_id = ""
 	world.pending_settlement_id = ""
 	world.active_battle_context.clear()
@@ -847,6 +853,25 @@ static func deserialize_world(
 	world.sieges.restore_player_relief(world)
 	world.war_ai.restore_missions(world)
 	world.village_raids.load_from_dict(world, d.get("village_raids", {}) as Dictionary)
+	var saved_pending_enc: String = String(d.get("pending_encounter_bandit_id", ""))
+	var saved_retreat_failed: String = String(d.get("retreat_failed_bandit_id", ""))
+	var saved_enc_init: String = String(d.get("encounter_initiator", "player"))
+	if not coords_shifted and world.player != null:
+		var enc_id: String = saved_pending_enc if not saved_pending_enc.is_empty() else saved_retreat_failed
+		if world.pending_encounter_bandit_id.is_empty() and not enc_id.is_empty():
+			var foe: CampaignParty = world.get_ai_party(enc_id)
+			var max_enc_dist: float = maxf(float(world.rules.get("encounter_radius", 3.4)) * 2.5, 8.5)
+			if foe != null and foe.is_active_on_map() and not foe.is_in_overworld_battle() \
+					and world.player.pos.distance_to(foe.pos) <= max_enc_dist:
+				world.pending_encounter_bandit_id = foe.id
+				world.encounter_initiator = "ai" if saved_enc_init == "ai" else "player"
+				if saved_retreat_failed == foe.id:
+					world.retreat_failed_bandit_id = foe.id
+		elif not world.pending_encounter_bandit_id.is_empty():
+			if saved_retreat_failed == world.pending_encounter_bandit_id:
+				world.retreat_failed_bandit_id = saved_retreat_failed
+			if saved_enc_init == "ai":
+				world.encounter_initiator = "ai"
 	world.conquest.daily_tick(world)
 	world.quests.cancel_invalid(world, world.get_current_day())
 	world.intel.load_from_dict(world, d.get("campaign_intel"), world.encyclopedia_rules)

@@ -1,5 +1,5 @@
 extends SceneTree
-## Regression suite verifying v0.18.6 Batch A (P0-1 ~ P0-6) & Batch B (P0-7, P1-14 ~ P1-16, P2-5 ~ P2-8) audit fixes.
+## Regression suite verifying v0.18.6 Batch A (P0-1 ~ P0-6), Batch B (P0-7, P1-14 ~ P1-16, P2-5 ~ P2-8), and Batch C (P0-8, P1-1 ~ P1-7, P2-1 ~ P2-4, P2-9) audit fixes.
 
 var _passed: int = 0
 var _failed: int = 0
@@ -35,6 +35,20 @@ func _run_suite() -> void:
 
 	await _test_p0_7_and_p2_5_tutorial_campaign_flow(reg)
 	_test_batch_b_overworld_ui_regressions(reg)
+
+	_test_p0_8_player_army_siege_followers(reg)
+	_test_p1_1_mercenary_grace_window(reg)
+	_test_p1_2_ai_ambush_not_blamed_as_aggression(reg)
+	_test_p1_3_ai_siege_player_timeout(reg)
+	_test_p1_4_encounter_retreat_save_load(reg)
+	_test_p1_5_over_cap_attrition_and_ui_warnings(reg)
+	_test_p1_6_conquest_garrison_evacuate_radius(reg)
+	_test_p1_7_non_victory_bandit_wipe_quest_credit(reg)
+	_test_p2_1_encyclopedia_enemy_army_intel(reg)
+	_test_p2_2_mercenary_combat_and_raid_rights(reg)
+	_test_p2_3_king_war_peace_relation_laundering(reg)
+	_test_p2_4_total_defeat_bailout_cooldown(reg)
+	_test_p2_9_invalid_siege_load_silent_cooldown(reg)
 
 	GameSession.clear_all()
 	print("=== SUMMARY: test_v0186_audit_regressions: %d passed, %d failed ===" % [_passed, _failed])
@@ -789,3 +803,588 @@ func _test_batch_b_overworld_ui_regressions(reg: DataRegistry) -> void:
 			"over=%s before=%d after=%d undo_ok=%s" % [str(enc_over_char), undo_before_enc, undo_after_return, str(undo_still_works)])
 
 	cv.queue_free()
+
+
+func _test_p0_8_player_army_siege_followers(reg: DataRegistry) -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("aurelia", "围城随军团", 18680, reg)
+	cw.bandits.clear()
+	cw.bandit_by_id.clear()
+	cw.player.add_troops("aurelia_sergeant", 80)
+	cw.player.renown = int(cw.rules["army"]["min_renown"]) + 40
+	cw.diplomacy.set_status("vassal", "aurelia", cw.get_current_day())
+	cw.diplomacy.declare_war("aurelia", "frostmarch", cw.get_current_day(), "P0-8测试")
+	var fort: CampaignSettlement = cw.get_kingdom_capital("frostmarch")
+	var ally: CampaignParty = cw.get_lord("lord_aurelia_2")
+	for l: CampaignParty in cw.lords:
+		if l != ally:
+			l.respawn_timer_hours = 999.0
+	cw.armies.influence = 200
+	cw.lord_relations.change_relation(ally.id, 100)
+	var approach: Vector2 = Vector2(1.0, 0.0)
+	cw.player.pos = cw.terrain.clamp_to_passable(fort.pos + approach * 4.0)
+	ally.pos = cw.terrain.clamp_to_passable(cw.player.pos + approach * 2.5)
+	ally.rest_timer_hours = 0.0
+	var inv: Dictionary = cw.armies.invite(cw, ally.id)
+	var started: Dictionary = cw.sieges.start(cw, fort.id)
+	var sid: String = String(started.get("siege_id", ""))
+	_check(bool(inv.get("ok", false)) and bool(started.get("ok", false)) and not sid.is_empty(),
+		"P0-8: Player army invite and siege camp setup succeed")
+	if sid.is_empty():
+		return
+	for _i in range(40):
+		cw.step(0.15)
+	var siege: Dictionary = cw.sieges.get_by_id(sid)
+	var preview: Dictionary = cw.sieges.get_assault_preview(cw, sid)
+	var attackers: Array = siege.get("attacker_party_ids", []) as Array
+	_check(attackers.has(ally.id) and int(preview.get("ally_count", 0)) > 0
+		and ally.pos.distance_to(fort.pos) <= float(cw.rules["siege"]["camp_radius"]) + 0.5,
+		"P0-8: Trailing player-army follower marches into siege camp and joins assault preview ally_count",
+		"ally_dist=%.2f attackers=%s ally_count=%d" % [
+			ally.pos.distance_to(fort.pos), str(attackers), int(preview.get("ally_count", 0))
+		])
+
+
+func _test_p1_1_mercenary_grace_window(reg: DataRegistry) -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("aurelia", "佣兵宽限团", 18681, reg)
+	cw.diplomacy.declare_war("aurelia", "frostmarch", cw.get_current_day(), "宽限期测试")
+	cw.player.renown = 80
+	cw.faction_relations["aurelia"] = 10
+	var signed: Dictionary = cw.sign_mercenary_contract("aurelia")
+	var mc: Dictionary = cw.diplomacy.rank_cfg("mercenary")
+	var grace_days: int = int(mc.get("contract_renewal_grace_days", 3))
+	var expiry_day: int = cw.diplomacy.contract_until_day
+	_check(bool(signed.get("ok", false)) and grace_days >= 1,
+		"P1-1: Mercenary contract signed with data-driven grace window (%d days)" % grace_days)
+
+	# Reach exact contract expiry day -> enters grace window instead of auto-renewing immediately
+	cw.campaign_hours = float(expiry_day - 1) * 24.0 + 10.0
+	cw._process_kingdom_daily()
+	_check(cw.diplomacy.contract_until_day == expiry_day,
+		"P1-1: Daily tick on contract_until_day does not immediately auto-renew",
+		"until=%d expected=%d" % [cw.diplomacy.contract_until_day, expiry_day])
+
+	# UI check in grace window
+	var town: CampaignSettlement = cw.get_kingdom_capital("aurelia")
+	var modal: CampaignSettlementModal = CampaignSettlementModal.new()
+	root.add_child(modal)
+	modal.open_for_settlement(cw, town, {})
+	modal._open_settlement_tab("court")
+	var cancel_btn: Button = _find_first_button_with_text(modal._body_container, "解除雇佣合同")
+	var tip_ok: bool = cancel_btn != null and cancel_btn.tooltip_text.contains("宽限期") and cancel_btn.tooltip_text.contains("无损解约")
+	_check(tip_ok, "P1-1: Settlement court modal shows grace-window penalty-free tooltip",
+		cancel_btn.tooltip_text if cancel_btn != null else "button_not_found")
+	modal.queue_free()
+
+	# Cancel during grace window -> 0 relation penalty!
+	var rel_before: int = cw.get_faction_relation("aurelia")
+	var end_res: Dictionary = cw.end_mercenary_contract()
+	_check(bool(end_res.get("ok", false)) and cw.get_faction_relation("aurelia") == rel_before,
+		"P1-1: Cancelling mercenary contract during grace window incurs 0 relation penalty",
+		"rel=%d->%d" % [rel_before, cw.get_faction_relation("aurelia")])
+
+	# Once grace window passes (day >= contract_until_day + grace_days), contract auto-renews
+	cw.sign_mercenary_contract("aurelia")
+	var expiry2: int = cw.diplomacy.contract_until_day
+	cw.campaign_hours = float(expiry2 + grace_days - 1) * 24.0 + 10.0
+	cw._process_kingdom_daily()
+	_check(cw.diplomacy.contract_until_day > expiry2,
+		"P1-1: Mercenary contract auto-renews once grace window ends",
+		"old=%d new=%d" % [expiry2, cw.diplomacy.contract_until_day])
+
+
+func _test_p1_2_ai_ambush_not_blamed_as_aggression(reg: DataRegistry) -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("aurelia", "反击自卫团", 18682, reg)
+	cw.player.renown = 280
+	cw.faction_relations["aurelia"] = 50
+	cw.swear_vassal_oath("aurelia")
+	cw.conquest.grant_player_fief(cw, cw.get_kingdom_capital("aurelia"))
+	cw.crown.found(cw, "自卫王国", Color("#3F8587"))
+	# Set truce with greystone, but personal relation is already hostile so a greystone lord hunts the player
+	var day: int = cw.get_current_day()
+	cw.diplomacy.store_truce(CampaignCrown.REALM_ID, "greystone", day)
+	cw.faction_relations["greystone"] = -45
+	var g_lord: CampaignParty = cw.get_lord("lord_greystone_1")
+	g_lord.pos = cw.player.pos
+	g_lord.ai_state = "hunt"
+	g_lord.target_party_id = "player"
+	g_lord.ai_scan_cooldown_hours = 1.0
+	g_lord.encounter_cooldown = 0.0
+	g_lord.rest_timer_hours = 0.0
+	cw.player.encounter_cooldown = 0.0
+	cw.npc_sim._step_lords(cw, 0.1)
+	_check(cw.pending_encounter_bandit_id == g_lord.id and cw.encounter_initiator == "ai",
+		"P1-2: AI lord ambushing player sets encounter_initiator='ai'",
+		"pending=%s init=%s" % [cw.pending_encounter_bandit_id, cw.encounter_initiator])
+	var rel_before: int = cw.get_faction_relation("greystone")
+	var setup: BattleSetup = cw.prepare_encounter_battle(g_lord.id, cw.get_initial_battle_groups_for_player())
+	_check(setup != null and not cw.diplomacy.is_at_war(CampaignCrown.REALM_ID, "greystone")
+		and cw.diplomacy.truce_days_left(CampaignCrown.REALM_ID, "greystone", day) > 0
+		and cw.get_faction_relation("greystone") == rel_before,
+		"P1-2: Defending against AI ambush skips unprovoked war and truce-break penalties",
+		"war=%s truce=%d rel=%d->%d" % [
+			str(cw.diplomacy.is_at_war(CampaignCrown.REALM_ID, "greystone")),
+			cw.diplomacy.truce_days_left(CampaignCrown.REALM_ID, "greystone", day),
+			rel_before, cw.get_faction_relation("greystone")
+		])
+
+
+func _test_p1_3_ai_siege_player_timeout(reg: DataRegistry) -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("aurelia", "超时攻城团", 18683, reg)
+	cw.bandits.clear()
+	cw.bandit_by_id.clear()
+	cw.diplomacy.set_status("vassal", "aurelia", cw.get_current_day())
+	cw.diplomacy.declare_war("aurelia", "frostmarch", cw.get_current_day(), "P1-3测试")
+	var fort: CampaignSettlement = cw.get_kingdom_capital("frostmarch")
+	fort.garrison_troops = [{"unit_id": "frostmarch_recruit", "count": 8, "wounded": 0, "xp": 0}]
+	var ai_lead: CampaignParty = cw.get_lord("lord_aurelia_1")
+	for l: CampaignParty in cw.lords:
+		if l != ai_lead:
+			l.respawn_timer_hours = 999.0
+	ai_lead.pos = fort.pos
+	ai_lead.rest_timer_hours = 0.0
+	ai_lead.add_troops("aurelia_knight", 90)
+	var siege: Dictionary = cw.sieges.start_ai_march(cw, fort.id, [ai_lead.id] as Array[String])
+	var sid: String = String(siege["id"])
+	cw.sieges.step(cw, 0.5) # transitions march -> camp
+	cw.player.pos = fort.pos
+	var joined: Dictionary = cw.sieges.join(cw, sid)
+	_check(bool(joined.get("ok", false)), "P1-3: Player joins active AI siege camp")
+	# Advance preparation to assault_ready
+	siege["prep_progress"] = float(siege["prep_hours_required"]) - 0.01
+	cw.sieges.step(cw, 1.0)
+	_check(String(siege["state"]) == "assault_ready", "P1-3: Joined AI siege reaches assault_ready and waits initially")
+	# Step past ai_assault_wait_player_hours -> AI commander must launch assault automatically
+	var wait_h: float = float((cw.rules["siege"] as Dictionary).get("ai_assault_wait_player_hours", 12.0))
+	cw.sieges.step(cw, wait_h + 1.0)
+	_check(not cw.sieges.is_active_operation(siege),
+		"P1-3: AI siege commander auto-launches assault after wait timeout instead of freezing kingdom sieges",
+		"state=%s" % String(siege.get("state", "")))
+
+	# Also verify ai_camp_max_hours lifts a stalled AI camp
+	var fort2: CampaignSettlement = null
+	for s: CampaignSettlement in cw.settlements:
+		if s.kind == "castle" and s.faction_id == "frostmarch":
+			fort2 = s
+			break
+	if fort2 != null:
+		ai_lead.pos = fort2.pos
+		var s2: Dictionary = cw.sieges.start_ai_march(cw, fort2.id, [ai_lead.id] as Array[String])
+		cw.sieges.step(cw, 0.5) # enters camp
+		# Stall the camp by moving ai_lead just outside camp_radius + 0.5 so prep stalls
+		ai_lead.pos = fort2.pos + Vector2(6.0, 0.0)
+		var camp_max: float = float((cw.rules["siege"] as Dictionary).get("ai_camp_max_hours", 96.0))
+		cw.sieges.step(cw, camp_max + 1.0)
+		_check(String(s2.get("state", "")) == "lifted",
+			"P1-3: Stalled AI siege camp is lifted when ai_camp_max_hours expires",
+			"state=%s" % String(s2.get("state", "")))
+
+
+func _test_p1_4_encounter_retreat_save_load(reg: DataRegistry) -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("aurelia", "存档咬住团", 18684, reg)
+	var b: CampaignParty = cw.bandits[0]
+	b.pos = cw.terrain.clamp_to_passable(cw.player.pos + Vector2(2.0, 0.0))
+	cw.pending_encounter_bandit_id = b.id
+	cw.retreat_failed_bandit_id = b.id
+	cw.encounter_initiator = "ai"
+
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(cw.to_dict())) as Dictionary
+	var loaded: CampaignWorld = CampaignWorld.new()
+	var ok_load: bool = loaded.load_from_dict(snap, reg)
+	var pv: Dictionary = loaded.get_retreat_preview(b.id)
+	_check(ok_load and loaded.pending_encounter_bandit_id == b.id
+		and loaded.retreat_failed_bandit_id == b.id
+		and loaded.encounter_initiator == "ai"
+		and bool(pv.get("caught", false)),
+		"P1-4: Save/load preserves pending_encounter, retreat_failed_bandit_id, and encounter_initiator when enemy is nearby",
+		"pending=%s failed=%s init=%s caught=%s" % [
+			loaded.pending_encounter_bandit_id, loaded.retreat_failed_bandit_id, loaded.encounter_initiator, str(pv.get("caught", false))
+		])
+
+	# Opening CampaignView with a restored pending encounter automatically opens the battle group modal
+	GameSession.start_campaign_mode(loaded)
+	var camp_packed: PackedScene = load("res://scenes/campaign.tscn") as PackedScene
+	var cv: CampaignView = camp_packed.instantiate() as CampaignView
+	root.add_child(cv)
+	_check(cv.hud.battle_group_modal.visible and loaded.retreat_failed_bandit_id == b.id,
+		"P1-4: Entering CampaignView with restored pinned encounter auto-opens battle group modal")
+	cv.queue_free()
+	GameSession.clear_all()
+
+	# If the saved enemy was moved far away, load does NOT restore stale pending encounter
+	var far_snap: Dictionary = snap.duplicate(true)
+	for b_d_var in (far_snap["bandits"] as Array):
+		var b_d: Dictionary = b_d_var as Dictionary
+		if String(b_d.get("id", "")) == b.id:
+			b_d["pos"] = [cw.player.pos.x + 80.0, cw.player.pos.y + 80.0]
+	var loaded_far: CampaignWorld = CampaignWorld.new()
+	loaded_far.load_from_dict(far_snap, reg)
+	_check(loaded_far.pending_encounter_bandit_id.is_empty() and loaded_far.retreat_failed_bandit_id.is_empty(),
+		"P1-4: Far-away stale pending encounter is cleared on load")
+
+
+func _test_p1_5_over_cap_attrition_and_ui_warnings(reg: DataRegistry) -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("aurelia", "超编审计团", 18685, reg)
+	var comp: CampaignHero = CampaignHero.create_from_template(cw.companion_templates[0] as Dictionary)
+	comp.skills["steward"] = 100
+	comp.selected_perks["steward"] = {"75": "stw_75_b"}
+	cw.player.heroes.append(comp)
+	cw.assign_party_role("quartermaster", comp.id)
+	var lim_with_qm: int = cw.player.get_party_limit(cw.rules, cw.get_player_modifiers())
+	var lim_without_qm: int = cw.preview_party_limit_after_role("quartermaster", "")
+	var lim_after_dismiss: int = cw.preview_party_limit_after_dismiss_companion(comp.id)
+	_check(lim_with_qm > lim_without_qm and lim_after_dismiss <= lim_without_qm and lim_after_dismiss < lim_with_qm,
+		"P1-5: Preview helpers detect party limit drop from removing high-steward quartermaster",
+		"with=%d without=%d dismiss=%d" % [lim_with_qm, lim_without_qm, lim_after_dismiss])
+
+	cw.player.troops = [{"unit_id": "aurelia_levy", "count": lim_with_qm, "wounded": 0, "xp": 0}]
+	cw.player.add_food_rations("grain", 400.0, cw.item_catalog)
+
+	# UI check: Character modal warns on quartermaster swap & Party modal warns when arming dismiss
+	var cm: CampaignCharacterModal = CampaignCharacterModal.new()
+	root.add_child(cm)
+	cm.open_modal(cw, {}, comp.id)
+	var has_role_warn: bool = cm._roles_vbox.find_child("OverCapRoleWarning", true, false) != null
+	cm.queue_free()
+
+	var pm: CampaignPartyModal = CampaignPartyModal.new()
+	root.add_child(pm)
+	pm.open_modal(cw, {})
+	pm._dismiss_armed_hero_id = comp.id
+	pm._refresh()
+	var has_dis_warn: bool = pm._heroes_vbox.find_child("OverCapDismissWarning", true, false) != null
+	pm.queue_free()
+	_check(has_role_warn and has_dis_warn,
+		"P1-5: Character & Party modals display clear over-cap warnings before role swap / companion dismissal",
+		"role_warn=%s dis_warn=%s" % [str(has_role_warn), str(has_dis_warn)])
+
+	# Swap quartermaster away -> now over cap -> daily tick causes morale penalty & desertion
+	var swap_res: Dictionary = cw.assign_party_role("quartermaster", "")
+	_check(not String(swap_res.get("over_cap_warning_zh", "")).is_empty(),
+		"P1-5: assign_party_role returns over_cap_warning_zh when cap drops below troop count")
+	var troops_before: int = cw.player.get_total_troops()
+	var morale_before: float = cw.player.morale
+	cw._process_daily_tick(1)
+	_check(cw.player.get_total_troops() < troops_before and cw.player.morale < morale_before,
+		"P1-5: Daily tick applies morale loss and desertion when troops exceed party_limit",
+		"troops=%d->%d morale=%.1f->%.1f" % [troops_before, cw.player.get_total_troops(), morale_before, cw.player.morale])
+
+
+func _test_p1_6_conquest_garrison_evacuate_radius(reg: DataRegistry) -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("aurelia", "守军撤离团", 18686, reg)
+	cw.diplomacy.declare_war("aurelia", "frostmarch", cw.get_current_day(), "P1-6测试")
+	var fort1: CampaignSettlement = cw.get_kingdom_capital("frostmarch")
+	var lord1: CampaignParty = cw.find_lord_for_settlement(fort1)
+	_check(fort1 != null and lord1 != null, "P1-6: Fixture fort and former lord found")
+	if fort1 == null or lord1 == null:
+		return
+	# Distant former lord: NO garrison teleportation
+	fort1.owner_lord_id = lord1.id
+	fort1.garrison_troops = [{"unit_id": "frostmarch_recruit", "count": 60, "wounded": 0, "xp": 0}]
+	lord1.pos = fort1.pos + Vector2(40.0, 0.0)
+	lord1.troops = [{"unit_id": "frostmarch_recruit", "count": 20, "wounded": 0, "xp": 0}]
+	lord1.target_troop_count = 100
+	cw.transfer_settlement(fort1.id, "aurelia", "lord_aurelia_1", "siege")
+	_check(lord1.get_total_troops() == 20,
+		"P1-6: Distant former lord receives 0 teleported garrison troops on fort capture",
+		"troops=%d" % lord1.get_total_troops())
+
+	# Nearby former lord within lord_evacuate_radius: receives garrison ONLY up to target_troop_count
+	var fort2: CampaignSettlement = null
+	for s: CampaignSettlement in cw.settlements:
+		if s.kind == "castle" and s.faction_id == "frostmarch":
+			fort2 = s
+			break
+	if fort2 != null:
+		fort2.owner_lord_id = lord1.id
+		fort2.garrison_troops = [{"unit_id": "frostmarch_recruit", "count": 80, "wounded": 0, "xp": 0}]
+		lord1.pos = fort2.pos + Vector2(2.0, 0.0)
+		lord1.troops = [{"unit_id": "frostmarch_recruit", "count": 70, "wounded": 0, "xp": 0}]
+		lord1.target_troop_count = 95
+		cw.transfer_settlement(fort2.id, "aurelia", "lord_aurelia_1", "siege")
+		_check(lord1.get_total_troops() == 95,
+			"P1-6: Nearby former lord evacuates garrison capped at target_troop_count",
+			"troops=%d cap=%d" % [lord1.get_total_troops(), lord1.target_troop_count])
+
+
+func _test_p1_7_non_victory_bandit_wipe_quest_credit(reg: DataRegistry) -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("aurelia", "互毁任务团", 18687, reg)
+	var town: CampaignSettlement = cw.get_kingdom_capital("aurelia")
+	var b: CampaignParty = cw.bandits[0]
+	b.troops = [{"unit_id": "outlaw_looter", "count": 5, "wounded": 0, "xp": 0}]
+	b.heroes.clear()
+	var q: Dictionary = {
+		"id": "q_p17_test",
+		"type": "bandit_lair",
+		"title_zh": "清剿测试匪帮",
+		"giver_settlement_id": town.id,
+		"giver_faction_id": town.faction_id,
+		"party_id": b.id,
+		"reward_gold": 250,
+		"reward_renown": 8,
+		"reward_relation": 5,
+		"deadline_day": cw.get_current_day() + 10,
+	}
+	cw.quests.active.append(q)
+	cw.active_bounty = {
+		"issuer_settlement_id": town.id,
+		"issuer_name_zh": town.name_zh,
+		"region_faction": b.faction_id,
+		"target_template_id": b.template_id,
+		"target_label_zh": b.name_zh,
+		"required": 2,
+		"progress": 0,
+		"reward_gold": 300,
+		"reward_renown": 10,
+	}
+	var ctx: Dictionary = {
+		"mode": "encounter",
+		"bandit_id": b.id,
+		"bandit_name_zh": b.name_zh,
+		"bandit_loot_mult": 1.0,
+		"player_strength": 80.0,
+		"bandit_strength": 80.0,
+	}
+	var squads: Dictionary = {
+		"enemy_units": {"outlaw_looter": {"initial": 5, "casualties": 5}},
+		"enemy_units_by_party": {},
+		"enemy_heroes": [] as Array[Dictionary],
+		"enemy_heroes_by_party": {},
+	}
+	var losses: Dictionary = {"killed": 0, "wounded": 0, "captured": 0, "deserted": 0}
+	cw.encounter_bridge._apply_enemy_battle_results(cw, ctx, squads, losses, b, false, true, cw.get_player_modifiers())
+	var quest_done: bool = false
+	for h: Dictionary in cw.quests.history:
+		if String(h.get("title_zh", "")) == "清剿测试匪帮" and String(h.get("result", "")) == "done":
+			quest_done = true
+	_check(cw.get_bandit(b.id) == null and quest_done and int(cw.active_bounty.get("progress", 0)) == 1,
+		"P1-7: Bandits wiped out in non-victory branch still grant quest completion and bounty progress",
+		"quest_done=%s bounty_prog=%d" % [str(quest_done), int(cw.active_bounty.get("progress", 0))])
+
+
+func _test_p2_1_encyclopedia_enemy_army_intel(reg: DataRegistry) -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("aurelia", "情报遮罩团", 18688, reg)
+	cw.diplomacy.set_status("vassal", "aurelia", cw.get_current_day())
+	var model: CampaignEncyclopedia = CampaignEncyclopedia.new()
+	model.configure(cw.registry)
+
+	# Foreign army (frostmarch) while player serves aurelia -> must NOT leak roster or leader
+	var f1: CampaignParty = cw.get_lord("lord_frostmarch_1")
+	var f2: CampaignParty = cw.get_lord("lord_frostmarch_2")
+	cw.armies.create_ai_army(cw, [f1.id, f2.id] as Array[String], "siege_intel_test")
+	var f_hero_page: Dictionary = model.get_page("hero:" + f1.id, cw)
+	var f_kingdom_page: Dictionary = model.get_page("kingdom:frostmarch", cw)
+	var leaked_hero_army: bool = false
+	var leaked_kingdom_leader: bool = false
+	var has_unknown_army_intel: bool = false
+	for sec: Dictionary in (f_hero_page.get("sections", []) as Array):
+		for fld: Dictionary in (sec.get("fields", []) as Array):
+			if String(fld.get("label", "")) == "所在军团":
+				leaked_hero_army = true
+	for sec2: Dictionary in (f_kingdom_page.get("sections", []) as Array):
+		for fld2: Dictionary in (sec2.get("fields", []) as Array):
+			if String(fld2.get("label", "")) == "军团领袖":
+				leaked_kingdom_leader = true
+			if String(fld2.get("label", "")) == "军团情报" and String(fld2.get("text", "")).contains("情报不足"):
+				has_unknown_army_intel = true
+	_check((not leaked_hero_army) and (not leaked_kingdom_leader) and has_unknown_army_intel,
+		"P2-1: Encyclopedia hides enemy army affiliation and leader without intel",
+		"hero_leak=%s kingdom_leak=%s unknown_lbl=%s" % [str(leaked_hero_army), str(leaked_kingdom_leader), str(has_unknown_army_intel)])
+
+	# Own-realm army (aurelia) IS revealed
+	var a1: CampaignParty = cw.get_lord("lord_aurelia_1")
+	var a2: CampaignParty = cw.get_lord("lord_aurelia_2")
+	cw.armies.create_ai_army(cw, [a1.id, a2.id] as Array[String], "siege_own_test")
+	var a_hero_page: Dictionary = model.get_page("hero:" + a1.id, cw)
+	var a_kingdom_page: Dictionary = model.get_page("kingdom:aurelia", cw)
+	var shows_own_hero_army: bool = false
+	var shows_own_kingdom_leader: bool = false
+	for sec3: Dictionary in (a_hero_page.get("sections", []) as Array):
+		for fld3: Dictionary in (sec3.get("fields", []) as Array):
+			if String(fld3.get("label", "")) == "所在军团":
+				shows_own_hero_army = true
+	for sec4: Dictionary in (a_kingdom_page.get("sections", []) as Array):
+		for fld4: Dictionary in (sec4.get("fields", []) as Array):
+			if String(fld4.get("label", "")) == "军团领袖":
+				shows_own_kingdom_leader = true
+	_check(shows_own_hero_army and shows_own_kingdom_leader,
+		"P2-1: Encyclopedia still reveals own-realm army details")
+
+
+func _test_p2_2_mercenary_combat_and_raid_rights(reg: DataRegistry) -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("aurelia", "自由雇佣团", 18689, reg)
+	cw.diplomacy.declare_war("aurelia", "frostmarch", cw.get_current_day(), "P2-2测试")
+	cw.player.renown = 80
+	cw.player.add_troops("aurelia_knight", 60)
+	var signed: Dictionary = cw.sign_mercenary_contract("aurelia")
+	_check(bool(signed.get("ok", false)) and not cw.diplomacy.has_fief_rights(),
+		"P2-2: Mercenary contract active with has_fief_rights == false")
+
+	var foe_lord: CampaignParty = cw.get_lord("lord_frostmarch_1")
+	var foe_caravan: CampaignParty = null
+	for c: CampaignParty in cw.caravans:
+		if c.faction_id == "frostmarch" and c.is_active_on_map():
+			foe_caravan = c
+			break
+	var foe_vil: CampaignSettlement = null
+	for s: CampaignSettlement in cw.settlements:
+		if s.kind == "village" and s.faction_id == "frostmarch":
+			foe_vil = s
+			break
+	var lord_chk: Dictionary = cw.get_intercept_check(foe_lord.id)
+	var car_chk: Dictionary = cw.get_intercept_check(foe_caravan.id) if foe_caravan != null else {"ok": true, "hostile": true}
+	var raid_chk: Dictionary = cw.get_raid_check(foe_vil.id) if foe_vil != null else {"ok": false}
+	_check(bool(lord_chk.get("ok", false)) and bool(car_chk.get("ok", false)) and bool(raid_chk.get("ok", false)),
+		"P2-2: Mercenary can intercept warring enemy lords & caravans and raid enemy villages",
+		"lord=%s car=%s raid=%s" % [str(lord_chk), str(car_chk), str(raid_chk)])
+
+	# Mercenary can capture defeated warring enemy lords
+	cw.diplomacy.data["captivity"]["base_capture_chance"] = 1.0
+	cw.kingdom_ops._defeat_party_after_player_battle(cw, foe_lord)
+	_check(cw.diplomacy.is_lord_captive(foe_lord.id),
+		"P2-2: Mercenary beating warring enemy lord can capture them")
+
+	# Capturing a fort while mercenary NEVER grants ownership to the mercenary
+	var foe_fort: CampaignSettlement = cw.get_kingdom_capital("frostmarch")
+	var cap_res: Dictionary = cw.transfer_settlement(foe_fort.id, "aurelia", cw.player.id, "player_siege")
+	_check(bool(cap_res.get("ok", false)) and foe_fort.faction_id == "aurelia"
+		and foe_fort.owner_lord_id != cw.player.id and not cw.diplomacy.fief_ids.has(foe_fort.id),
+		"P2-2: Fort captured by mercenary belongs to employer kingdom, never kept personally by mercenary",
+		"owner=%s fiefs=%s" % [foe_fort.owner_lord_id, str(cw.diplomacy.fief_ids)])
+
+
+func _test_p2_3_king_war_peace_relation_laundering(reg: DataRegistry) -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("aurelia", "反洗白王国", 18690, reg)
+	cw.player.renown = 300
+	cw.faction_relations["aurelia"] = 50
+	cw.swear_vassal_oath("aurelia")
+	cw.conquest.grant_player_fief(cw, cw.get_kingdom_capital("aurelia"))
+	cw.crown.found(cw, "反洗白王国", Color("#3F8587"))
+	var min_war_days: int = int(cw.diplomacy.cfg("diplomacy")["min_war_days"])
+	var war_pen: int = int(cw.diplomacy.cfg("diplomacy").get("declare_war_relation_penalty", 20))
+
+	# Case 1: Already hostile (-50) -> declare war -> make peace must NOT launder relation to -20
+	cw.faction_relations["greystone"] = -50
+	var dw1: Dictionary = cw.crown.set_war(cw, "greystone", true)
+	var after_dw1: int = cw.get_faction_relation("greystone")
+	cw.campaign_hours += float(min_war_days) * 24.0
+	cw.player.gold = 10000
+	var mp1: Dictionary = cw.crown.set_war(cw, "greystone", false)
+	var after_mp1: int = cw.get_faction_relation("greystone")
+	_check(bool(dw1.get("ok", false)) and after_dw1 == -50 - war_pen
+		and bool(mp1.get("ok", false)) and after_mp1 <= -50,
+		"P2-3: Declaring war penalizes relation and making peace cannot launder pre-existing hostility (-50)",
+		"dw=%d mp=%d" % [after_dw1, after_mp1])
+
+	# Case 2: Neutral (0) -> declare war -> make peace yields strictly negative net relation
+	cw.faction_relations["solari"] = 0
+	var dw2: Dictionary = cw.crown.set_war(cw, "solari", true)
+	var after_dw2: int = cw.get_faction_relation("solari")
+	cw.campaign_hours += float(min_war_days) * 24.0
+	cw.player.gold = 10000
+	var mp2: Dictionary = cw.crown.set_war(cw, "solari", false)
+	var after_mp2: int = cw.get_faction_relation("solari")
+	_check(bool(dw2.get("ok", false)) and after_dw2 == -war_pen
+		and bool(mp2.get("ok", false)) and after_mp2 <= -war_pen,
+		"P2-3: Neutral king war/peace cycle leaves net negative relation",
+		"dw=%d mp=%d" % [after_dw2, after_mp2])
+
+
+func _test_p2_4_total_defeat_bailout_cooldown(reg: DataRegistry) -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("aurelia", "保底冷却团", 18691, reg)
+	var b: CampaignParty = cw.bandits[0]
+	var ctx: Dictionary = {
+		"mode": "encounter",
+		"bandit_id": b.id,
+		"bandit_name_zh": b.name_zh,
+		"bandit_loot_mult": 1.0,
+		"player_strength": 10.0,
+		"bandit_strength": 100.0,
+	}
+	var squads: Dictionary = {
+		"enemy_units": {},
+		"enemy_units_by_party": {},
+		"enemy_heroes": [] as Array[Dictionary],
+		"enemy_heroes_by_party": {},
+	}
+	var losses: Dictionary = {"killed": 10, "wounded": 0, "captured": 0, "deserted": 0}
+	var cd_days: int = int((cw.rules.get("bailout", {}) as Dictionary).get("cooldown_days", 7))
+
+	# First total defeat -> bailout granted
+	cw.player.troops.clear()
+	cw.player.gold = 0
+	cw.encounter_bridge._apply_enemy_battle_results(cw, ctx, squads, losses, b, false, false, cw.get_player_modifiers())
+	_check(cw.player.get_total_troops() == 4 and cw.player.gold == 120 and cw.last_bailout_day == cw.get_current_day(),
+		"P2-4: First total defeat grants bailout troops and gold and records last_bailout_day",
+		"troops=%d gold=%d day=%d" % [cw.player.get_total_troops(), cw.player.gold, cw.last_bailout_day])
+
+	# Save/load preserves last_bailout_day
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(cw.to_dict())) as Dictionary
+	var loaded: CampaignWorld = CampaignWorld.new()
+	_check(loaded.load_from_dict(snap, reg) and loaded.last_bailout_day == cw.last_bailout_day,
+		"P2-4: Save/load preserves last_bailout_day")
+
+	# Second total defeat 2 days later (< cooldown) -> NO free troops or gold
+	cw.campaign_hours += 2.0 * 24.0
+	cw.player.troops.clear()
+	cw.player.gold = 0
+	cw.encounter_bridge._apply_enemy_battle_results(cw, ctx, squads, losses, b, false, false, cw.get_player_modifiers())
+	_check(cw.player.get_total_troops() == 0 and cw.player.gold == 0,
+		"P2-4: Second total defeat within cooldown grants 0 free troops and 0 free gold",
+		"troops=%d gold=%d" % [cw.player.get_total_troops(), cw.player.gold])
+
+	# After cooldown elapses -> bailout available again
+	cw.campaign_hours += float(cd_days) * 24.0
+	cw.encounter_bridge._apply_enemy_battle_results(cw, ctx, squads, losses, b, false, false, cw.get_player_modifiers())
+	_check(cw.player.get_total_troops() == 4 and cw.player.gold == 120,
+		"P2-4: Total defeat after cooldown expires grants bailout again")
+
+
+func _test_p2_9_invalid_siege_load_silent_cooldown(reg: DataRegistry) -> void:
+	var cw: CampaignWorld = CampaignWorld.new()
+	cw.start_new_campaign("aurelia", "读档围城团", 18692, reg)
+	cw.diplomacy.set_status("vassal", "aurelia", cw.get_current_day())
+	cw.diplomacy.declare_war("aurelia", "frostmarch", cw.get_current_day(), "P2-9测试")
+	var fort: CampaignSettlement = cw.get_kingdom_capital("frostmarch")
+	cw.player.add_troops("aurelia_sergeant", 80)
+	cw.player.pos = fort.pos
+	var started: Dictionary = cw.sieges.start(cw, fort.id)
+	var sid: String = String(started.get("siege_id", ""))
+	_check(bool(started.get("ok", false)) and not sid.is_empty(), "P2-9: Fixture siege started")
+	if sid.is_empty():
+		return
+
+	var snap: Dictionary = JSON.parse_string(JSON.stringify(cw.to_dict())) as Dictionary
+	var saved_events_n: int = (snap["event_log"] as Array).size()
+	var saved_chron_n: int = ((snap["campaign_chronicle"] as Dictionary).get("records", []) as Array).size()
+	# Invalidate siege by clearing wars before load
+	(snap["diplomacy"] as Dictionary)["wars"].clear()
+
+	var loaded: CampaignWorld = CampaignWorld.new()
+	var ok_load: bool = loaded.load_from_dict(snap, reg)
+	var rec: Dictionary = loaded.sieges.get_by_id(sid)
+	var retry_days: int = int((loaded.rules["war_ai"] as Dictionary).get("failed_siege_retry_days", 5))
+	_check(ok_load
+		and loaded.sieges.get_for_settlement(fort.id).is_empty()
+		and String(rec.get("state", "")) == "lifted"
+		and not loaded.sieges.is_target_available(fort.id, loaded.campaign_hours, retry_days)
+		and loaded.event_log.size() == saved_events_n
+		and loaded.chronicle.get_events("", -1).size() == saved_chron_n,
+		"P2-9: Invalid siege on load transitions silently to lifted, preserves re-siege cooldown, and logs no chronicle/event",
+		"state=%s avail=%s ev=%d/%d chron=%d/%d" % [
+			String(rec.get("state", "")),
+			str(loaded.sieges.is_target_available(fort.id, loaded.campaign_hours, retry_days)),
+			loaded.event_log.size(), saved_events_n,
+			loaded.chronicle.get_events("", -1).size(), saved_chron_n,
+		])

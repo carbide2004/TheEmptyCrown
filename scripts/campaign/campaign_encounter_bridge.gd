@@ -80,6 +80,7 @@ func attempt_retreat_from_encounter(world: CampaignWorld, bandit_id: String) -> 
 	if b == null:
 		world.pending_encounter_bandit_id = ""
 		world.retreat_failed_bandit_id = ""
+		world.encounter_initiator = "player"
 		return {"ok": true, "cost_gold": 0}
 	var pv: Dictionary = get_retreat_preview(world, bandit_id)
 	var rr: Dictionary = world.rules.get("retreat", {}) as Dictionary
@@ -126,6 +127,7 @@ func retreat_with_rearguard(world: CampaignWorld, bandit_id: String) -> Dictiona
 	if b == null:
 		world.pending_encounter_bandit_id = ""
 		world.retreat_failed_bandit_id = ""
+		world.encounter_initiator = "player"
 		return {"ok": true, "lost": 0}
 	var pv: Dictionary = get_retreat_preview(world, bandit_id)
 	if not bool(pv["can_rearguard"]):
@@ -164,6 +166,7 @@ func _break_away_from(world: CampaignWorld, b: CampaignParty) -> void:
 	world.sieges.finish_relief(world, b.id, false)
 	world.pending_encounter_bandit_id = ""
 	world.retreat_failed_bandit_id = ""
+	world.encounter_initiator = "player"
 	world._aggression_applied_for = ""
 	world.intercept_target_id = ""
 	if b.kind == "militia":
@@ -297,7 +300,8 @@ func prepare_encounter_battle(
 
 	if world._aggression_applied_for != b.id:
 		world._aggression_applied_for = b.id
-		world.kingdom_ops._on_player_attacked_party(world, b)
+		if world.encounter_initiator != "ai":
+			world.kingdom_ops._on_player_attacked_party(world, b)
 
 	var ally_support: Array[CampaignParty] = world.armies.nearby_lords(world, world.player, world.player.pos)
 	if not ally_support.is_empty():
@@ -702,10 +706,12 @@ func resolve_auto_join_battle(
 
 func apply_battle_result(world: CampaignWorld, result: BattleResult, player_retreated: bool = false) -> Dictionary:
 	var ctx: Dictionary = world.active_battle_context.duplicate(true)
+	var prev_initiator: String = world.encounter_initiator
 	world.active_battle_context.clear()
 	world.pending_encounter_bandit_id = ""
 	world.pending_join_battle_id = ""
 	world.retreat_failed_bandit_id = ""
+	world.encounter_initiator = "player"
 	world.stop_player()
 	if result == null:
 		return {}
@@ -758,6 +764,7 @@ func apply_battle_result(world: CampaignWorld, result: BattleResult, player_retr
 				still_engaged = true
 				world.pending_encounter_bandit_id = foe.id
 				world.retreat_failed_bandit_id = foe.id
+				world.encounter_initiator = prev_initiator
 				world._aggression_applied_for = foe.id # no second attack penalty for the same fight
 				foe.pos = world.terrain.clamp_to_passable(world.player.pos + (foe.pos - world.player.pos).normalized() * 3.6) if foe.pos.distance_to(world.player.pos) > 0.05 else foe.pos
 				world._log_event("撤出战场，但 %s 紧追不舍：必须再战，或留下断后部队才能脱身。" % foe.name_zh, "danger")
@@ -1501,6 +1508,11 @@ func _apply_enemy_battle_results(
 					if ep == bandit_party:
 						bandit_party = null
 				elif ep.get_total_troops() <= 0 and ep.get_living_heroes().is_empty():
+					if ep.kind == "bandit":
+						world.quests.on_party_defeated(world, ep.id, "bandit", ep.faction_id, world.get_current_day())
+						var b_prog_j: String = world._check_bounty_progress(ep.faction_id, ep.template_id)
+						if not b_prog_j.is_empty():
+							bounty_msg = b_prog_j
 					world.npc_sim._remove_bandit_by_id(world, eid_s)
 					if ep == bandit_party:
 						bandit_party = null
@@ -1548,6 +1560,11 @@ func _apply_enemy_battle_results(
 				world.overworld_battle_sim._finish_npc_battle_defeat(world, bandit_party, null, false)
 				bandit_party = null
 			elif bandit_party.get_total_troops() <= 0 and bandit_party.get_living_heroes().is_empty():
+				if bandit_party.kind == "bandit":
+					world.quests.on_party_defeated(world, bandit_party.id, "bandit", bandit_party.faction_id, world.get_current_day())
+					var b_prog_s: String = world._check_bounty_progress(bandit_party.faction_id, bandit_party.template_id)
+					if not b_prog_s.is_empty():
+						bounty_msg = b_prog_s
 				world.npc_sim._remove_bandit_by_id(world, bandit_id)
 				bandit_party = null
 			else:
@@ -1567,13 +1584,29 @@ func _apply_enemy_battle_results(
 				regroup_town_zh = safe_town.name_zh
 				world.player.pos = world.terrain.clamp_to_passable(safe_town.pos + Vector2(0.0, 5.0))
 				world.player.target_pos = world.player.pos
-			var t1_uid: String = CampaignSettlement._find_faction_t1_unit(world.registry, world.player.faction_id)
-			world.player.add_troops(t1_uid, 4, 2, 0)
-			world.player.gold = maxi(world.player.gold, 120)
-			world._log_event("战团溃败，主帅率英雄突围脱险，在 %s 附近收拢 4 名残部重整旗鼓（%d 人被敌俘虏）。" % [
-				regroup_town_zh if not regroup_town_zh.is_empty() else "附近城镇",
-				total_captured_by_enemy,
-			], "danger")
+			var bcfg: Dictionary = world.rules.get("bailout", {}) as Dictionary
+			var cd_days: int = maxi(0, int(bcfg.get("cooldown_days", 7)))
+			var cur_day: int = world.get_current_day()
+			if (cur_day - world.last_bailout_day) >= cd_days:
+				world.last_bailout_day = cur_day
+				var b_troops: int = maxi(1, int(bcfg.get("troop_count", 4)))
+				var b_wounded: int = clampi(int(bcfg.get("troop_wounded", 2)), 0, b_troops)
+				var b_gold: int = maxi(0, int(bcfg.get("min_gold", 120)))
+				var t1_uid: String = CampaignSettlement._find_faction_t1_unit(world.registry, world.player.faction_id)
+				world.player.add_troops(t1_uid, b_troops, b_wounded, 0)
+				world.player.gold = maxi(world.player.gold, b_gold)
+				world._log_event("战团溃败，主帅率英雄突围脱险，在 %s 附近收拢 %d 名残部重整旗鼓（%d 人被敌俘虏）。" % [
+					regroup_town_zh if not regroup_town_zh.is_empty() else "附近城镇",
+					b_troops,
+					total_captured_by_enemy,
+				], "danger")
+			else:
+				var remain_d: int = maxi(1, cd_days - (cur_day - world.last_bailout_day))
+				world._log_event("战团再次全军覆没，主帅孤身突围至 %s 附近（收拢残部冷却中，%d 天后可再获援助；%d 人被敌俘虏）。" % [
+					regroup_town_zh if not regroup_town_zh.is_empty() else "附近城镇",
+					remain_d,
+					total_captured_by_enemy,
+				], "danger")
 		else:
 			if is_join_battle:
 				var ob_ref: OverworldBattle = world.get_overworld_battle(String(ctx.get("overworld_battle_id", "")))
