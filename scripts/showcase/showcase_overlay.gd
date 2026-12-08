@@ -13,6 +13,7 @@ var _root: Control
 var _tag_box: HBoxContainer
 var _tag_bar: ColorRect
 var _tag_label: Label
+var _tag_sub: Label
 var _tag_alpha: float = 0.0
 var _tag_target: float = 0.0
 
@@ -25,6 +26,11 @@ var _rule_l: ColorRect
 var _rule_r: ColorRect
 var _subtitle: Label
 var _footer: Label
+
+var _speed_box: HBoxContainer
+var _speed_label: Label
+var _speed_alpha: float = 0.0
+var _speed_target: float = 0.0
 
 var _fade: ColorRect
 var _font_bold: Font
@@ -107,13 +113,44 @@ func _build() -> void:
 	_tag_bar = ColorRect.new()
 	_tag_bar.color = Color(GOLD.r, GOLD.g, GOLD.b, 0.95)
 	_tag_bar.custom_minimum_size = Vector2(5.0, 46.0)
-	_tag_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_tag_bar.size_flags_vertical = Control.SIZE_FILL
 	_tag_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tag_box.add_child(_tag_bar)
+	var tag_lines: VBoxContainer = VBoxContainer.new()
+	tag_lines.add_theme_constant_override("separation", 2)
+	tag_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tag_box.add_child(tag_lines)
+	# Optional sequence-level line above the feature tag (e.g. "both sides AI-commanded").
+	_tag_sub = UITheme.make_label("", 26, GOLD)
+	_tag_sub.label_settings = _settings(_spaced(_font_bold, 6), 26, GOLD, 5)
+	_tag_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tag_sub.visible = false
+	tag_lines.add_child(_tag_sub)
 	_tag_label = UITheme.make_label("", 44, PARCHMENT)
 	_tag_label.label_settings = _settings(_spaced(_font_bold, 4), 44, PARCHMENT, 7)
 	_tag_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tag_box.add_child(_tag_label)
+	tag_lines.add_child(_tag_label)
+
+	# --- Fast-forward badge (top-right): two drawn chevrons + "×N" ------------
+	_speed_box = HBoxContainer.new()
+	_speed_box.add_theme_constant_override("separation", 10)
+	_speed_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_speed_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_speed_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_speed_box.offset_right = -72.0
+	_speed_box.offset_top = 64.0
+	_speed_box.modulate.a = 0.0
+	_root.add_child(_speed_box)
+	var arrows: FastForwardIcon = FastForwardIcon.new()
+	arrows.color = PARCHMENT
+	arrows.custom_minimum_size = Vector2(46.0, 30.0)
+	arrows.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	arrows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_speed_box.add_child(arrows)
+	_speed_label = UITheme.make_label("", 38, PARCHMENT)
+	_speed_label.label_settings = _settings(_spaced(_font_bold, 2), 38, PARCHMENT, 6)
+	_speed_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_speed_box.add_child(_speed_label)
 
 	# --- Fade curtain (above everything) ------------------------------------
 	_fade = ColorRect.new()
@@ -175,8 +212,10 @@ func get_fade() -> float:
 	return _fade.color.a
 
 
-func show_tag(text: String) -> void:
+func show_tag(text: String, sub: String = "") -> void:
 	_tag_label.text = text
+	_tag_sub.text = sub
+	_tag_sub.visible = not sub.is_empty()
 	_tag_target = 1.0 if not text.is_empty() else 0.0
 
 
@@ -189,6 +228,19 @@ func hide_tag(immediate: bool = false) -> void:
 
 func get_tag_text() -> String:
 	return _tag_label.text if _tag_target > 0.0 else ""
+
+
+## Fast-forward badge: shown while the shot's sim speed multiplier is clearly above 1x.
+func set_speed_badge(multiplier: float) -> void:
+	if multiplier >= 1.25:
+		_speed_target = 1.0
+		_speed_label.text = "×%d" % maxi(2, roundi(multiplier))
+	else:
+		_speed_target = 0.0
+
+
+func get_speed_badge_visible() -> bool:
+	return _speed_target > 0.0
 
 
 func show_title(card: Dictionary) -> void:
@@ -230,3 +282,23 @@ func update_overlay(delta: float) -> void:
 		_tag_alpha = move_toward(_tag_alpha, _tag_target, step_v)
 	_tag_box.modulate.a = _tag_alpha
 	_tag_box.position.x = -18.0 * (1.0 - _tag_alpha) + 72.0
+	if not is_equal_approx(_speed_alpha, _speed_target):
+		_speed_alpha = move_toward(_speed_alpha, _speed_target, delta / 0.25)
+	_speed_box.modulate.a = _speed_alpha
+
+
+## Two filled chevrons (fast-forward), drawn so the badge does not depend on font glyph coverage.
+class FastForwardIcon extends Control:
+	var color: Color = Color.WHITE
+
+	func _draw() -> void:
+		var w: float = size.x * 0.5
+		var h: float = size.y
+		var ink: Color = Color(0.05, 0.04, 0.03, 0.85)
+		for i in range(2):
+			var x0: float = float(i) * w
+			var pts: PackedVector2Array = PackedVector2Array([Vector2(x0, 0.0), Vector2(x0 + w, h * 0.5), Vector2(x0, h)])
+			draw_colored_polygon(pts, color)
+			var outline: PackedVector2Array = pts.duplicate()
+			outline.append(pts[0])
+			draw_polyline(outline, ink, 2.5, true)

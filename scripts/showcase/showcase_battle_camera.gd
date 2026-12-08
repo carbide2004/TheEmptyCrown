@@ -95,6 +95,26 @@ func _update_slowmo(t: float, delta: float) -> void:
 		view.time_scale = 1.0
 
 
+## Shot-level fast-forward ramp ("speed": [{t, x}, ...]): piecewise-linear sim speed multiplier
+## in shot time, combined (multiplied) with slow motion by the director. 1.0 outside/without keys.
+static func speed_at(keys: Array, t: float) -> float:
+	if keys.is_empty():
+		return 1.0
+	var prev_t: float = -INF
+	var prev_x: float = 1.0
+	for k_var in keys:
+		var k: Dictionary = k_var as Dictionary
+		var kt: float = float(k.get("t", 0.0))
+		var kx: float = float(k.get("x", 1.0))
+		if t < kt:
+			if prev_t == -INF:
+				return 1.0 # before the first key
+			return lerpf(prev_x, kx, clampf((t - prev_t) / maxf(0.001, kt - prev_t), 0.0, 1.0))
+		prev_t = kt
+		prev_x = kx
+	return prev_x
+
+
 static func _ease(x: float) -> float:
 	return lerpf(x, 0.5 - 0.5 * cos(PI * x), 0.72)
 

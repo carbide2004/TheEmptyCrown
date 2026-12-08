@@ -1,9 +1,12 @@
 extends SceneTree
 ## Headless verification for the automated gameplay showcase (SC1 battle reel):
-## data/showcase.json schema, battle fixtures B1-B4 build and fight (casualties on both sides within
-## 10s of shot time), pre-roll determinism, and the showcase_mode user:// write guard.
+## data/showcase.json schema, battle fixtures build and fight (casualties on both sides within
+## 10s of shot time), pre-roll determinism, AI-vs-AI shot trajectory determinism plus the tactical
+## behaviour each AI shot is tagged with, and the showcase_mode user:// write guard.
 
 const SIM_SECONDS: float = 10.0
+## Tactical-AI segment: both armies commanded by the tier-5 BattleAI, no scripted orders.
+const AI_SHOTS: Array[String] = ["S13", "S14", "S15"]
 
 var _passed: int = 0
 var _failed: int = 0
@@ -19,6 +22,7 @@ func _initialize() -> void:
 	_test_schema(data)
 	_test_battle_fixtures(data)
 	_test_determinism(data)
+	_test_ai_shots(data)
 	_test_settings_guard()
 	print("\nSUMMARY: %d / %d PASSED (%d FAILED)" % [_passed, _passed + _failed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -53,7 +57,7 @@ func _test_schema(data: Dictionary) -> void:
 	var fixtures: Dictionary = data.get("fixtures", {}) as Dictionary
 	var moods: Dictionary = data.get("moods", {}) as Dictionary
 	var ids: Array[String] = []
-	for sid: String in ["S01", "S02", "S10", "S11", "S12", "S19"]:
+	for sid: String in ["S01", "S02", "S10", "S11", "S12", "S13", "S14", "S15", "S19"]:
 		ids.append(sid)
 	var seen: Array[String] = []
 	var errors: Array[String] = []
@@ -119,6 +123,14 @@ func _test_schema(data: Dictionary) -> void:
 				errors.append("%s camera target out of range '%s'" % [sid, target])
 			if float(k.get("t", 0.0)) >= dur:
 				errors.append("%s camera key beyond duration" % sid)
+		var prev_st: float = -INF
+		for sp_var in shot.get("speed", []) as Array:
+			var sp: Dictionary = sp_var as Dictionary
+			var st: float = float(sp.get("t", -1.0))
+			var sx: float = float(sp.get("x", 0.0))
+			if st < prev_st or st < 0.0 or st >= dur or sx <= 0.0 or sx > 4.0:
+				errors.append("%s bad speed key %s" % [sid, str(sp)])
+			prev_st = st
 	for fid_var in fixtures.keys():
 		var fx: Dictionary = fixtures[fid_var] as Dictionary
 		var facs: Array = fx.get("factions", []) as Array
@@ -136,9 +148,17 @@ func _test_schema(data: Dictionary) -> void:
 	_check("Showcase schema valid", errors.is_empty(), "; ".join(errors))
 	_check("SC1 shots present in order", seen == ids, str(seen))
 	var total: float = ShowcaseDirector.total_duration(shots)
-	_check("SC1 reel length 60-75s", total >= 60.0 and total <= 75.0, "total=%.1f" % total)
-	for fid: String in ["B1", "B2", "B3", "B4"]:
+	_check("Showcase reel length 95-115s", total >= 95.0 and total <= 115.0, "total=%.1f" % total)
+	for fid: String in ["B1", "B2", "B3", "B4", "B7", "B8", "B9"]:
 		_check("Fixture %s defined" % fid, fixtures.has(fid))
+	for s_var in shots:
+		var shot: Dictionary = s_var as Dictionary
+		var sid: String = String(shot.get("id", ""))
+		if not AI_SHOTS.has(sid):
+			continue
+		var fx: Dictionary = fixtures.get(String(shot.get("fixture", "")), {}) as Dictionary
+		_check("%s is AI vs AI (tier 5 both sides, no scripted actions)" % sid,
+			(shot.get("actions", []) as Array).is_empty() and int(fx.get("team0_ai", 0)) == 5 and int(fx.get("team1_ai", 0)) == 5)
 
 
 func _battle_shots(data: Dictionary) -> Array[Dictionary]:
@@ -187,11 +207,16 @@ func _test_battle_fixtures(data: Dictionary) -> void:
 				routed1 += 1
 		print("  [%s/%s] t0 %d->%d | t1 %d->%d | first_charge_impact=%.2fs | team1 routing squads=%d" % [
 			sid, prep.fixture_id, init0, alive0, init1, alive1, first_impact, routed1])
-		_check("%s both sides take casualties within %.0fs" % [sid, SIM_SECONDS], alive0 < init0 and alive1 < init1,
-			"t0 %d/%d t1 %d/%d" % [alive0, init0, alive1, init1])
+		if AI_SHOTS.has(sid):
+			# AI-vs-AI: a pure missile duel (S15) can be one-sided early on; the fight must still start.
+			_check("%s fighting starts within %.0fs" % [sid, SIM_SECONDS], alive0 < init0 or alive1 < init1,
+				"t0 %d/%d t1 %d/%d" % [alive0, init0, alive1, init1])
+		else:
+			_check("%s both sides take casualties within %.0fs" % [sid, SIM_SECONDS], alive0 < init0 and alive1 < init1,
+				"t0 %d/%d t1 %d/%d" % [alive0, init0, alive1, init1])
 		if shot.has("slowmo") and not (shot.get("slowmo", {}) as Dictionary).has("fallback_t"):
 			_check("%s slow-mo charge impact lands in shot" % sid, first_impact >= 0.0)
-	for fid: String in ["B1", "B2", "B3", "B4"]:
+	for fid: String in ["B1", "B2", "B3", "B4", "B7", "B8", "B9"]:
 		_check("Fixture %s exercised by a shot" % fid, covered.has(fid))
 
 
@@ -223,3 +248,122 @@ func _test_settings_guard() -> void:
 	GameSession.showcase_mode = prev
 	var after: int = FileAccess.get_modified_time(path) if FileAccess.file_exists(path) else -1
 	_check("showcase_mode never writes user:// settings", before == after)
+
+
+# ---------------------------------------------------------------------------
+# AI-vs-AI shots: the whole window is driven by BattleAI alone, so the trajectory must be
+# reproducible and the behaviour each shot's tag names must actually happen inside the window.
+# ---------------------------------------------------------------------------
+
+## Sim seconds a shot covers after its pre-roll (fast-forward keys stretch it; slow-mo is ignored).
+static func _shot_sim_seconds(shot: Dictionary) -> float:
+	var keys: Array = shot.get("speed", []) as Array
+	var dur: float = float(shot.get("duration", 0.0))
+	var dt: float = 1.0 / 60.0
+	var sim_t: float = 0.0
+	var t: float = 0.0
+	while t < dur:
+		sim_t += ShowcaseBattleCamera.speed_at(keys, t) * dt
+		t += dt
+	return sim_t
+
+
+## Runs the shot window headless; samples every squad centroid each 0.5 sim seconds and feeds
+## `rec` with the shot's behaviour probe.
+func _run_ai_shot(data: Dictionary, shot: Dictionary, rec: Dictionary) -> PackedVector2Array:
+	var out: PackedVector2Array = PackedVector2Array()
+	var prep: ShowcaseBattlePrep = _prepare(data, shot)
+	if prep == null:
+		return out
+	var w: BattleWorld = prep.world
+	var sid: String = String(shot.get("id", ""))
+	var steps: int = int(round(_shot_sim_seconds(shot) / BattleView.FIXED_SIM_DT))
+	for i in range(steps):
+		if i % 15 == 0:
+			for sq in w.squads:
+				out.append(sq.get_centroid())
+			_probe_ai(sid, w, rec)
+		w.step(BattleView.FIXED_SIM_DT)
+		w.clear_visual_events()
+	return out
+
+
+func _test_ai_shots(data: Dictionary) -> void:
+	for shot in _battle_shots(data):
+		var sid: String = String(shot.get("id", ""))
+		if not AI_SHOTS.has(sid):
+			continue
+		var rec_a: Dictionary = {}
+		var rec_b: Dictionary = {}
+		var a: PackedVector2Array = _run_ai_shot(data, shot, rec_a)
+		var b: PackedVector2Array = _run_ai_shot(data, shot, rec_b)
+		var same: bool = a.size() == b.size() and a.size() > 0
+		for i in range(mini(a.size(), b.size())):
+			if not a[i].is_equal_approx(b[i]):
+				same = false
+				break
+		_check("%s AI trajectory deterministic (%d samples)" % [sid, a.size()], same)
+		_check_ai_behaviour(sid, rec_a)
+
+
+func _probe_ai(sid: String, w: BattleWorld, rec: Dictionary) -> void:
+	if sid == "S13":
+		# The horse-archer squad the camera tracks keeps riding and is never broken;
+		# the knights that chase it get close, then break.
+		var ha: SquadSim = ShowcaseBattlePrep.resolve_squad(w, "team0:squad:2")
+		var knight: SquadSim = ShowcaseBattlePrep.resolve_squad(w, "team1:squad:0")
+		var hp: Vector2 = ha.get_centroid()
+		if rec.has("ha_last"):
+			rec["ha_path"] = float(rec.get("ha_path", 0.0)) + (rec["ha_last"] as Vector2).distance_to(hp)
+		rec["ha_last"] = hp
+		rec["ha_min_alive"] = mini(int(rec.get("ha_min_alive", 9999)), ha.get_alive_count())
+		if ha.order == SquadSim.Order.ROUTING:
+			rec["ha_routed"] = true
+		if knight.get_centroid().distance_to(hp) < 30.0:
+			rec["knight_chased"] = true
+		if knight.order == SquadSim.Order.ROUTING:
+			rec["knight_routed"] = true
+	elif sid == "S14":
+		# Heavy cavalry takes the flank route (cav_phase "flank"), then is in melee with crossbowmen.
+		var ai: BattleAI = w.ai_controllers.get(0, null) as BattleAI
+		for ref: String in ["team0:squad:0", "team0:squad:1"]:
+			var cav: SquadSim = ShowcaseBattlePrep.resolve_squad(w, ref)
+			if String(ai.get_squad_state(cav.id).get("cav_phase", "")) == "flank":
+				rec["flank"] = true
+			var tgt: SquadSim = w.get_squad(cav.target_squad_id)
+			if rec.has("flank") and cav.engaged_in_melee and tgt != null and tgt.team == 1 and tgt.is_ranged():
+				rec["hit_ranged"] = true
+	elif sid == "S15":
+		# Two or more archer squads share a focus target; focused squads break; the enemy keeps shield wall.
+		var counts: Dictionary = {}
+		for sq in w.squads:
+			if sq.team == 0 and sq.is_ranged() and sq.focus_target_squad_id >= 0:
+				counts[sq.focus_target_squad_id] = int(counts.get(sq.focus_target_squad_id, 0)) + 1
+		var focused: Dictionary = rec.get("focused", {}) as Dictionary
+		for tid: int in counts.keys():
+			if int(counts[tid]) >= 2:
+				focused[tid] = true
+		rec["focused"] = focused
+		var broke: Dictionary = rec.get("focused_broke", {}) as Dictionary
+		for sq in w.squads:
+			if sq.team != 1:
+				continue
+			if sq.formation_id == "shield_wall" and sq.order != SquadSim.Order.ROUTING:
+				rec["shield_wall"] = true
+			if sq.order == SquadSim.Order.ROUTING and focused.has(sq.id):
+				broke[sq.id] = true
+		rec["focused_broke"] = broke
+
+
+func _check_ai_behaviour(sid: String, rec: Dictionary) -> void:
+	print("  [%s AI] %s" % [sid, str(rec)])
+	if sid == "S13":
+		_check("S13 tracked horse archers keep riding (>150m) unbroken",
+			float(rec.get("ha_path", 0.0)) > 150.0 and not bool(rec.get("ha_routed", false)) and int(rec.get("ha_min_alive", 0)) >= 35)
+		_check("S13 pursuing knights close in, then break",
+			bool(rec.get("knight_chased", false)) and bool(rec.get("knight_routed", false)))
+	elif sid == "S14":
+		_check("S14 cavalry flanks, then hits the crossbowmen", bool(rec.get("flank", false)) and bool(rec.get("hit_ranged", false)))
+	elif sid == "S15":
+		_check("S15 archers focus fire and break >= 2 focused squads", (rec.get("focused_broke", {}) as Dictionary).size() >= 2)
+		_check("S15 enemy advances in shield wall", bool(rec.get("shield_wall", false)))

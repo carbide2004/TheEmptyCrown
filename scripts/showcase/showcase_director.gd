@@ -193,11 +193,15 @@ func _apply_frame(delta: float) -> void:
 	if String(shot.get("kind", "battle")) == "battle" and _prep != null:
 		_prep.issue_due(t)
 		cam_rig.update(t, delta)
+		var spd: float = ShowcaseBattleCamera.speed_at(shot.get("speed", []) as Array, t)
+		view.time_scale *= spd
+		overlay.set_speed_badge(spd)
 		if cam_rig.slowmo_started_at >= 0.0 and not _logged_slowmo:
 			_logged_slowmo = true
 			print("[Showcase]   slow-mo at t=%.2fs" % cam_rig.slowmo_started_at)
 	else:
 		overlay.update_title(t)
+		overlay.set_speed_badge(1.0)
 
 	var tag: String = String(shot.get("tag_zh", ""))
 	if not tag.is_empty():
@@ -205,7 +209,7 @@ func _apply_frame(delta: float) -> void:
 		var tag_until: float = float(shot.get("tag_until", dur - 0.8))
 		if t >= tag_at and t < tag_until:
 			if overlay.get_tag_text() != tag:
-				overlay.show_tag(tag)
+				overlay.show_tag(tag, String(shot.get("tag_sub_zh", "")))
 		elif overlay.get_tag_text() != "":
 			overlay.hide_tag()
 
@@ -229,6 +233,7 @@ func _finish() -> void:
 	_done = true
 	overlay.set_fade(1.0)
 	overlay.hide_tag(true)
+	overlay.set_speed_badge(1.0)
 	view.set_cinematic_active(false)
 	_set_bgm("")
 	finished.emit()

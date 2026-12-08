@@ -76,6 +76,36 @@
    "contrast": 1.12,
    "tint": "#FFE8C4",
    "tint_amount": 0.07
+  },
+  "steppe_high": {
+   "sun_color": "#FFE2B4",
+   "sun_energy": 1.7,
+   "sun_rot": [-22.0, -75.0],
+   "sky_top": "#5A7FA8",
+   "sky_horizon": "#E2CCA4",
+   "ambient": 0.66,
+   "fog_color": "#D6BE98",
+   "fog_density": 0.0024,
+   "exposure": 0.95,
+   "saturation": 1.0,
+   "contrast": 1.12,
+   "tint": "#FFE8C4",
+   "tint_amount": 0.07
+  },
+  "meadow_high": {
+   "sun_color": "#FFE4BC",
+   "sun_energy": 1.7,
+   "sun_rot": [-26.0, -70.0],
+   "sky_top": "#56789C",
+   "sky_horizon": "#C8CCB8",
+   "ambient": 0.72,
+   "fog_color": "#B8BEB0",
+   "fog_density": 0.002,
+   "exposure": 1.0,
+   "saturation": 1.0,
+   "contrast": 1.12,
+   "tint": "#FFF0D8",
+   "tint_amount": 0.05
   }
  },
  "fixtures": {
@@ -165,6 +195,72 @@
     {"team": 1, "unit": "solari_veteran_footman", "count": 120, "x": 6.0, "z": -10.0, "fx": 0.0, "fz": 1.0},
     {"team": 1, "unit": "solari_recruit", "count": 80, "x": -5.0, "z": -26.0, "fx": 0.0, "fz": 1.0}
    ]
+  },
+  "B7": {
+   "_comment": "Tactical AI showcase: both armies AI-driven (tier 5). Ashland horse archers kite and orbit an Aurelia army; a knight squad chases and breaks.",
+   "kind": "battle",
+   "seed": 52014,
+   "biome": "steppe",
+   "ruggedness": 0.12,
+   "forest": 0.0,
+   "river": false,
+   "factions": ["ashland", "aurelia"],
+   "team0_ai": 5,
+   "team1_ai": 5,
+   "squads": [
+    {"team": 0, "unit": "ashland_veteran_horse_archer", "count": 45, "x": -26.0, "z": 40.0, "fx": 0.0, "fz": -1.0, "cmd": true},
+    {"team": 0, "unit": "ashland_horse_archer", "count": 45, "x": 0.0, "z": 42.0, "fx": 0.0, "fz": -1.0},
+    {"team": 0, "unit": "ashland_veteran_horse_archer", "count": 45, "x": 26.0, "z": 40.0, "fx": 0.0, "fz": -1.0},
+    {"team": 0, "unit": "ashland_lancer", "count": 40, "x": 0.0, "z": 54.0, "fx": 0.0, "fz": -1.0, "formation": "wedge"},
+    {"team": 1, "unit": "aurelia_knight", "count": 30, "x": -18.0, "z": -36.0, "fx": 0.0, "fz": 1.0},
+    {"team": 1, "unit": "aurelia_knight", "count": 30, "x": 18.0, "z": -36.0, "fx": 0.0, "fz": 1.0},
+    {"team": 1, "unit": "aurelia_sergeant", "count": 90, "x": 0.0, "z": -30.0, "fx": 0.0, "fz": 1.0, "cmd": true},
+    {"team": 1, "unit": "aurelia_crossbowman", "count": 50, "x": 0.0, "z": -44.0, "fx": 0.0, "fz": 1.0}
+   ]
+  },
+  "B8": {
+   "seed": 70301,
+   "biome": "temperate",
+   "ruggedness": 0.15,
+   "forest": 0.0,
+   "river": false,
+   "factions": ["solari", "greystone"],
+   "team0_ai": 5,
+   "team1_ai": 5,
+   "squads": [
+    {"team": 0, "unit": "solari_mamluke", "count": 40, "x": -34.0, "z": 30.0, "fx": 0.0, "fz": -1.0},
+    {"team": 0, "unit": "solari_mamluke", "count": 40, "x": 34.0, "z": 30.0, "fx": 0.0, "fz": -1.0},
+    {"team": 0, "unit": "solari_infantry", "count": 90, "x": 0.0, "z": 22.0, "fx": 0.0, "fz": -1.0, "cmd": true},
+    {"team": 0, "unit": "solari_skirmisher", "count": 50, "x": 0.0, "z": 34.0, "fx": 0.0, "fz": -1.0},
+    {"team": 1, "unit": "greystone_pikeman", "count": 90, "x": -24.0, "z": -24.0, "fx": 0.0, "fz": 1.0},
+    {"team": 1, "unit": "greystone_pikeman", "count": 90, "x": 24.0, "z": -24.0, "fx": 0.0, "fz": 1.0},
+    {"team": 1, "unit": "greystone_sergeant", "count": 100, "x": 0.0, "z": -22.0, "fx": 0.0, "fz": 1.0, "cmd": true},
+    {"team": 1, "unit": "greystone_veteran_crossbowman", "count": 60, "x": -12.0, "z": -36.0, "fx": 0.0, "fz": 1.0},
+    {"team": 1, "unit": "greystone_veteran_crossbowman", "count": 60, "x": 12.0, "z": -36.0, "fx": 0.0, "fz": 1.0}
+   ],
+   "_comment": "Tactical AI showcase: tier-5 AI on both sides. Solari heavy cavalry waits on the wings, then swings around Greystone's pike guards into the crossbowmen.",
+   "kind": "battle"
+  },
+  "B9": {
+   "seed": 81503,
+   "biome": "temperate",
+   "ruggedness": 0.2,
+   "forest": 0.0,
+   "river": false,
+   "factions": ["frostmarch", "valgard"],
+   "team0_ai": 5,
+   "team1_ai": 5,
+   "squads": [
+    {"team": 0, "unit": "frostmarch_longbowman", "count": 60, "x": -20.0, "z": 28.0, "fx": 0.0, "fz": -1.0},
+    {"team": 0, "unit": "frostmarch_longbowman", "count": 60, "x": 0.0, "z": 30.0, "fx": 0.0, "fz": -1.0},
+    {"team": 0, "unit": "frostmarch_marksman", "count": 60, "x": 20.0, "z": 28.0, "fx": 0.0, "fz": -1.0},
+    {"team": 0, "unit": "frostmarch_guard", "count": 80, "x": 0.0, "z": 18.0, "fx": 0.0, "fz": -1.0, "cmd": true},
+    {"team": 1, "unit": "valgard_huscarl", "count": 80, "x": -16.0, "z": -24.0, "fx": 0.0, "fz": 1.0, "cmd": true},
+    {"team": 1, "unit": "valgard_warrior", "count": 90, "x": 16.0, "z": -24.0, "fx": 0.0, "fz": 1.0},
+    {"team": 1, "unit": "valgard_veteran", "count": 90, "x": 0.0, "z": -34.0, "fx": 0.0, "fz": 1.0}
+   ],
+   "_comment": "Tactical AI showcase: tier-5 AI on both sides. Frostmarch longbowmen focus-fire one Valgard shield-wall squad at a time until it breaks.",
+   "kind": "battle"
   }
  },
  "shots": [
@@ -296,6 +392,114 @@
    "slowmo": {"on": "first_impact", "scale": 0.5, "hold": 0.8, "ease_out": 0.8},
    "tag_zh": "侧背夹击 · 士气连锁溃逃",
    "tag_at": 1.0
+  },
+  {
+   "id": "S13",
+   "kind": "battle",
+   "duration": 18.0,
+   "fixture": "B7",
+   "hud": false,
+   "bgm": "battle_skirmish",
+   "transition": "fade",
+   "mood": "steppe_high",
+   "prewarm_seconds": 4.0,
+   "actions": [],
+   "camera": [
+    {
+     "t": 0.0,
+     "dur": 6.0,
+     "target": "team0:squad:2",
+     "follow": 5.0,
+     "from": {"dist": 30.0, "yaw": 160.0, "pitch": 9.0, "lift": 1.5, "dx": -6.0, "fov": 42.0},
+     "to": {"dist": 27.0, "yaw": 185.0, "pitch": 10.0, "lift": 1.5, "dx": -6.0, "fov": 42.0}
+    },
+    {
+     "t": 6.0,
+     "dur": 8.6,
+     "blend": 1.4,
+     "target": "team1:squad:2",
+     "follow": 1.0,
+     "from": {"dist": 78.0, "yaw": 190.0, "pitch": 55.0, "fov": 44.0},
+     "to": {"dist": 70.0, "yaw": 214.0, "pitch": 58.0, "fov": 44.0}
+    },
+    {
+     "t": 14.6,
+     "dur": 3.4,
+     "blend": 1.4,
+     "target": "team1:squad:2",
+     "from": {"dist": 36.0, "yaw": 120.0, "pitch": 15.0, "lift": 1.0, "fov": 44.0},
+     "to": {"dist": 32.0, "yaw": 135.0, "pitch": 13.0, "lift": 1.0, "fov": 44.0}
+    }
+   ],
+   "speed": [{"t": 5.8, "x": 1.0}, {"t": 6.6, "x": 2.0}, {"t": 14.0, "x": 2.0}, {"t": 14.8, "x": 1.0}],
+   "tag_zh": "弓骑环射游击",
+   "tag_sub_zh": "五档战术AI · 双方均为 AI 指挥",
+   "tag_at": 0.8
+  },
+  {
+   "id": "S14",
+   "kind": "battle",
+   "duration": 10.0,
+   "fixture": "B8",
+   "hud": false,
+   "bgm": "battle_skirmish",
+   "transition": "fade",
+   "mood": "highland_day",
+   "prewarm_seconds": 7.0,
+   "actions": [],
+   "camera": [
+    {
+     "t": 0.0,
+     "dur": 4.5,
+     "target": "team0:squad:0",
+     "from": {"dist": 24.0, "yaw": -80.0, "pitch": 8.0, "lift": 1.5, "dz": -8.0, "fov": 42.0},
+     "to": {"dist": 21.0, "yaw": -100.0, "pitch": 9.0, "lift": 1.5, "dz": -8.0, "fov": 42.0}
+    },
+    {
+     "t": 4.5,
+     "dur": 5.5,
+     "blend": 1.5,
+     "target": "team1:squad:3",
+     "from": {"dist": 22.0, "yaw": 205.0, "pitch": 12.0, "lift": 1.2, "fov": 44.0},
+     "to": {"dist": 28.0, "yaw": 222.0, "pitch": 15.0, "lift": 1.2, "fov": 44.0}
+    }
+   ],
+   "slowmo": {"on": "first_impact", "scale": 0.5, "hold": 0.8, "ease_out": 0.8, "fallback_t": 4.5},
+   "tag_zh": "重骑两翼迂回 · 直击弩阵",
+   "tag_at": 0.8
+  },
+  {
+   "id": "S15",
+   "kind": "battle",
+   "duration": 12.0,
+   "fixture": "B9",
+   "hud": false,
+   "bgm": "battle_skirmish",
+   "transition": "fade",
+   "mood": "meadow_high",
+   "prewarm_seconds": 4.0,
+   "actions": [],
+   "camera": [
+    {
+     "t": 0.0,
+     "dur": 5.2,
+     "target": "team0:squad:2",
+     "from": {"dist": 16.0, "yaw": 20.0, "pitch": 10.0, "lift": 2.5, "dz": -10.0, "fov": 42.0},
+     "to": {"dist": 18.0, "yaw": 35.0, "pitch": 11.0, "lift": 2.5, "dz": -12.0, "fov": 42.0}
+    },
+    {
+     "t": 5.2,
+     "dur": 6.8,
+     "blend": 1.4,
+     "target": "point",
+     "point": [0.0, 0.0, -2.0],
+     "from": {"dist": 64.0, "yaw": 15.0, "pitch": 50.0, "fov": 44.0},
+     "to": {"dist": 58.0, "yaw": 30.0, "pitch": 53.0, "fov": 44.0}
+    }
+   ],
+   "speed": [{"t": 5.2, "x": 1.0}, {"t": 5.8, "x": 2.0}, {"t": 9.8, "x": 2.0}, {"t": 10.4, "x": 1.0}],
+   "tag_zh": "弓手集火 · 盾墙推进",
+   "tag_at": 0.8
   },
   {"id": "S19", "kind": "title", "duration": 8.0, "bgm": "main_menu", "transition": "fade", "card": {"title_zh": "空  冕", "title_en": "THE EMPTY CROWN", "subtitle": "v0.19.0 · 免费开源 · 简介下载"}}
  ]
