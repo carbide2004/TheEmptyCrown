@@ -152,6 +152,47 @@
     {"op": "set_hour", "hour": 10.0}
    ]
   },
+  "F3": {
+   "_comment": "Kingdom war: the warband is an Ashland vassal camped by Thousand-Horse Market (ashland_town_3). Frostmarch declares war, three Frostmarch lords form an army west of the town and march to besiege it (war-AI siege operation), three hours already on the road.",
+   "kind": "campaign",
+   "seed": 20261208,
+   "faction": "ashland",
+   "company": "穹下自由佣兵团",
+   "setup": [
+    {"op": "set_renown", "value": 260},
+    {"op": "faction_relation", "faction": "ashland", "value": 45},
+    {"op": "swear_vassal", "faction": "ashland"},
+    {"op": "place_player", "at": "ashland_town_3", "offset": [9.0, 5.0]},
+    {"op": "clear_bandits_near_player", "radius": 90.0},
+    {"op": "set_troops", "troops": [
+     {"unit_id": "ashland_horse_archer", "count": 30},
+     {"unit_id": "ashland_steppe_lancer", "count": 24},
+     {"unit_id": "ashland_horseman", "count": 30}
+    ]},
+    {"op": "declare_war", "aggressor": "frostmarch", "defender": "ashland", "why_zh": "边境牧场之争"},
+    {"op": "ai_siege_march", "faction": "frostmarch", "target": "ashland_town_3", "lords": 3, "from": [-46.0, -26.0]},
+    {"op": "advance_hours", "hours": 3.0}
+   ]
+  },
+  "F4": {
+   "_comment": "Own kingdom: an Aurelia vassal who took three Greystone border castles (Oath Tower + its village, Blood Gorge Keep, Eagle's Nest Pass) declares independence as the Kingdom of the Grey Hawk (custom name, teal flag): four fiefs, at war with Aurelia.",
+   "kind": "campaign",
+   "seed": 20261208,
+   "faction": "aurelia",
+   "company": "穹下自由佣兵团",
+   "setup": [
+    {"op": "set_renown", "value": 420},
+    {"op": "faction_relation", "faction": "aurelia", "value": 45},
+    {"op": "swear_vassal", "faction": "aurelia"},
+    {"op": "grant_fief", "settlement": "greystone_keep_3"},
+    {"op": "grant_fief", "settlement": "greystone_keep_4"},
+    {"op": "grant_fief", "settlement": "greystone_keep_1"},
+    {"op": "place_player", "at": "greystone_keep_3", "offset": [-6.0, -6.0]},
+    {"op": "clear_bandits_near_player", "radius": 60.0},
+    {"op": "found_kingdom", "name_zh": "苍鹰王国", "color": "#2F7F86"},
+    {"op": "set_hour", "hour": 10.0}
+   ]
+  },
   "B1": {
    "_comment": "Cold open: Solari heavy cavalry wedges vs an Aurelia infantry line on open temperate ground.",
    "kind": "battle",
@@ -239,6 +280,80 @@
     {"team": 1, "unit": "solari_recruit", "count": 80, "x": -5.0, "z": -26.0, "fx": 0.0, "fz": 1.0}
    ]
   },
+  "B10": {
+   "_comment": "Player controls (S08 drag-line, S09 formation hotkeys): a Frostmarch army (infantry, poleaxe guard, footmen, longbows, archers, knights) on open highland, a Solari host advancing far off. Scripted orders only.",
+   "kind": "battle",
+   "seed": 61877,
+   "biome": "highland",
+   "ruggedness": 0.3,
+   "forest": 0.0,
+   "river": false,
+   "factions": ["frostmarch", "solari"],
+   "team0_ai": 0,
+   "team1_ai": 0,
+   "squads": [
+    {"team": 0, "unit": "frostmarch_infantry", "count": 60, "x": -14.0, "z": 22.0, "fx": 0.0, "fz": -1.0},
+    {"team": 0, "unit": "frostmarch_guard", "count": 60, "x": 0.0, "z": 24.0, "fx": 0.0, "fz": -1.0, "cmd": true},
+    {"team": 0, "unit": "frostmarch_footman", "count": 60, "x": 14.0, "z": 22.0, "fx": 0.0, "fz": -1.0},
+    {"team": 0, "unit": "frostmarch_longbowman", "count": 60, "x": -9.0, "z": 41.0, "fx": 0.0, "fz": -1.0},
+    {"team": 0, "unit": "frostmarch_archer", "count": 50, "x": 9.0, "z": 41.0, "fx": 0.0, "fz": -1.0},
+    {"team": 0, "unit": "frostmarch_knight", "count": 40, "x": 30.0, "z": 30.0, "fx": 0.0, "fz": -1.0},
+    {"team": 1, "unit": "solari_infantry", "count": 90, "x": -12.0, "z": -52.0, "fx": 0.0, "fz": 1.0, "cmd": true},
+    {"team": 1, "unit": "solari_guard", "count": 70, "x": 12.0, "z": -52.0, "fx": 0.0, "fz": 1.0},
+    {"team": 1, "unit": "solari_archer", "count": 60, "x": 0.0, "z": -60.0, "fx": 0.0, "fz": 1.0},
+    {"team": 1, "unit": "solari_mamluke", "count": 40, "x": 32.0, "z": -58.0, "fx": 0.0, "fz": 1.0}
+   ]
+  },
+  "B5": {
+   "_comment": "Ladder assault: an Aurelia army storms a Greystone stone castle (battle template castle_stone_standard, real campaign siege deployer). Both sides tier-4 tactical AI: attackers raise the four assault ladders and fight for the battlements.",
+   "kind": "battle",
+   "mode": "siege",
+   "template": "castle_stone_standard",
+   "seed": 204811,
+   "biome": "temperate",
+   "ruggedness": 0.55,
+   "forest": 0.35,
+   "river": false,
+   "factions": ["aurelia", "greystone"],
+   "team0_ai": 4,
+   "team1_ai": 4,
+   "squads": [
+    {"team": 0, "unit": "aurelia_sergeant", "count": 60, "cmd": true},
+    {"team": 0, "unit": "aurelia_infantry", "count": 60},
+    {"team": 0, "unit": "aurelia_footman", "count": 60},
+    {"team": 0, "unit": "aurelia_militia", "count": 60},
+    {"team": 0, "unit": "aurelia_crossbowman", "count": 50},
+    {"team": 0, "unit": "aurelia_crossbowman", "count": 50},
+    {"team": 1, "unit": "greystone_trained_spearman", "count": 50, "cmd": true},
+    {"team": 1, "unit": "greystone_spearman", "count": 60},
+    {"team": 1, "unit": "greystone_veteran_spearman", "count": 50},
+    {"team": 1, "unit": "greystone_crossbowman", "count": 35}
+   ]
+  },
+  "B6": {
+   "_comment": "Village raid: Valgard raiders (throwing-axe veterans, warriors, footmen) break into a Frostmarch farm village (template village_farm) held by poleaxe guards, infantry and longbowmen. Both sides tier-4 tactical AI.",
+   "kind": "battle",
+   "mode": "village",
+   "template": "village_farm",
+   "seed": 204811,
+   "biome": "temperate",
+   "ruggedness": 0.4,
+   "forest": 0.3,
+   "river": false,
+   "factions": ["valgard", "frostmarch"],
+   "team0_ai": 4,
+   "team1_ai": 4,
+   "squads": [
+    {"team": 0, "unit": "valgard_veteran", "count": 50, "cmd": true},
+    {"team": 0, "unit": "valgard_warrior", "count": 55},
+    {"team": 0, "unit": "valgard_footman", "count": 55},
+    {"team": 0, "unit": "valgard_veteran", "count": 45},
+    {"team": 1, "unit": "frostmarch_guard", "count": 50, "cmd": true},
+    {"team": 1, "unit": "frostmarch_infantry", "count": 55},
+    {"team": 1, "unit": "frostmarch_longbowman", "count": 40},
+    {"team": 1, "unit": "frostmarch_veteran", "count": 55}
+   ]
+  },
   "B7": {
    "_comment": "Tactical AI showcase: both armies AI-driven (tier 5). Ashland horse archers kite and orbit an Aurelia army; a knight squad chases and breaks.",
    "kind": "battle",
@@ -308,7 +423,7 @@
  },
  "playlists": {
   "battle": ["S01", "S02", "S10", "S11", "S12", "S13", "S14", "S15", "S19"],
-  "full": ["S01", "S02", "S03", "S04", "S05", "S06", "S07", "S10", "S11", "S12", "S13", "S14", "S15", "S19"]
+  "full": ["S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09", "S10", "S11", "S12", "S16", "S17", "S13", "S14", "S15", "S20", "S21", "S22", "S19"]
  },
  "shots": [
   {
@@ -352,6 +467,7 @@
   {
    "id": "S03",
    "kind": "campaign",
+   "bgm_start_offset": 14.0,
    "duration": 12.0,
    "fixture": "F1",
    "hud": false,
@@ -455,6 +571,66 @@
    "tag_at": 1.0
   },
   {
+   "id": "S08",
+   "kind": "battle",
+   "duration": 14.0,
+   "bgm_start_offset": 20.0,
+   "fixture": "B10",
+   "hud": true,
+   "bgm": "battle_field",
+   "transition": "fade",
+   "mood": "highland_day",
+   "prewarm_seconds": 0.5,
+   "actions": [
+    {"t": 1.0, "op": "order", "squads": ["team1:squad:0", "team1:squad:1", "team1:squad:2"], "cmd": "move", "pos": [0.0, -34.0], "facing": [0.0, 1.0]}
+   ],
+   "rts_camera_start": {"focus": [0.0, 24.0], "dist": 60.0, "yaw": 0.0},
+   "cursor_start": [1180, 560],
+   "ui": [
+    {"t": 0.5, "op": "box_select", "from": [-27.0, 14.0], "to": [27.0, 25.0], "dur": 0.9},
+    {"t": 2.4, "op": "drag_line", "from": [-32.0, 3.0], "to": [32.0, 1.0], "dur": 1.8, "hold": 0.35},
+    {"t": 5.4, "op": "rts_camera", "focus": [0.0, 18.0], "dist": 60.0, "yaw": -6.0, "dur": 2.6},
+    {"t": 7.2, "op": "box_select", "from": [-20.0, 34.0], "to": [21.0, 45.0], "dur": 0.8},
+    {"t": 8.8, "op": "drag_line", "from": [-21.0, 14.0], "to": [21.0, 13.0], "dur": 1.4, "hold": 0.3},
+    {"t": 11.0, "op": "cursor_hide"},
+    {"t": 11.2, "op": "rts_camera", "focus": [0.0, 8.0], "dist": 54.0, "yaw": -12.0, "dur": 2.8}
+   ],
+   "tag_zh": "右键拖拽 · 自由拉线布阵",
+   "tag_pos": "left_dock",
+   "tag_at": 1.0
+  },
+  {
+   "id": "S09",
+   "kind": "battle",
+   "duration": 10.0,
+   "fixture": "B10",
+   "hud": true,
+   "bgm": "battle_field",
+   "transition": "fade",
+   "mood": "highland_day",
+   "prewarm_seconds": 0.5,
+   "actions": [
+    {"t": 0.5, "op": "order", "squads": ["team1:squad:0", "team1:squad:1", "team1:squad:2"], "cmd": "move", "pos": [0.0, -34.0], "facing": [0.0, 1.0]}
+   ],
+   "rts_camera_start": {"focus": [8.0, 22.0], "dist": 30.0, "yaw": 0.0},
+   "cursor_start": [1300, 640],
+   "ui": [
+    {"t": 0.3, "op": "click", "button": "left", "target": "team0:squad:2"},
+    {"t": 1.0, "op": "key", "key": "F2", "caption": "盾墙阵"},
+    {"t": 3.0, "op": "rts_camera", "focus": [26.0, 29.0], "dist": 30.0, "yaw": 8.0, "dur": 1.4},
+    {"t": 3.4, "op": "click", "button": "left", "target": "team0:squad:5"},
+    {"t": 4.2, "op": "key", "key": "F4", "caption": "楔形冲锋阵"},
+    {"t": 6.2, "op": "rts_camera", "focus": [-4.0, 36.0], "dist": 30.0, "yaw": -6.0, "dur": 1.3},
+    {"t": 6.6, "op": "click", "button": "left", "target": "team0:squad:3"},
+    {"t": 7.4, "op": "key", "key": "F3", "caption": "散兵阵"},
+    {"t": 9.0, "op": "cursor_hide"}
+   ],
+   "tag_zh": "盾墙 · 楔形 · 散兵阵",
+   "tag_pos": "left_dock",
+   "tag_sub_zh": "F1–F4 一键变阵",
+   "tag_at": 0.8
+  },
+  {
    "id": "S10",
    "kind": "battle",
    "duration": 12.0,
@@ -484,7 +660,7 @@
    "duration": 15.0,
    "fixture": "B3",
    "hud": false,
-   "bgm": "battle_skirmish",
+   "bgm": "battle_field",
    "transition": "fade",
    "mood": "highland_day",
    "prewarm_seconds": 1.0,
@@ -521,7 +697,7 @@
    "duration": 15.0,
    "fixture": "B4",
    "hud": false,
-   "bgm": "battle_skirmish",
+   "bgm": "battle_field",
    "transition": "fade",
    "mood": "steppe_day",
    "prewarm_seconds": 2.5,
@@ -551,7 +727,7 @@
    "duration": 18.0,
    "fixture": "B7",
    "hud": false,
-   "bgm": "battle_skirmish",
+   "bgm": "battle_field",
    "transition": "fade",
    "mood": "steppe_high",
    "prewarm_seconds": 4.0,
@@ -594,7 +770,7 @@
    "duration": 10.0,
    "fixture": "B8",
    "hud": false,
-   "bgm": "battle_skirmish",
+   "bgm": "battle_field",
    "transition": "fade",
    "mood": "highland_day",
    "prewarm_seconds": 7.0,
@@ -626,7 +802,7 @@
    "duration": 12.0,
    "fixture": "B9",
    "hud": false,
-   "bgm": "battle_skirmish",
+   "bgm": "battle_field",
    "transition": "fade",
    "mood": "meadow_high",
    "prewarm_seconds": 4.0,
@@ -652,6 +828,138 @@
    "speed": [{"t": 5.2, "x": 1.0}, {"t": 5.8, "x": 2.0}, {"t": 9.8, "x": 2.0}, {"t": 10.4, "x": 1.0}],
    "tag_zh": "弓手集火 · 盾墙推进",
    "tag_at": 0.8
+  },
+  {
+   "id": "S16",
+   "kind": "battle",
+   "duration": 14.0,
+   "fixture": "B5",
+   "hud": false,
+   "bgm": "battle_field",
+   "bgm_gain_db": 5.0,
+   "transition": "fade",
+   "mood": "highland_day",
+   "prewarm_seconds": 13.0,
+   "actions": [],
+   "camera": [
+    {
+     "t": 0.0,
+     "dur": 6.5,
+     "target": "point",
+     "point": [-20.0, 7.0, -13.0],
+     "from": {"dist": 17.0, "yaw": 18.0, "pitch": -2.0, "fov": 46.0},
+     "to": {"dist": 15.0, "yaw": 26.0, "pitch": 2.0, "fov": 46.0}
+    },
+    {
+     "t": 6.5,
+     "dur": 7.5,
+     "blend": 2.2,
+     "target": "point",
+     "point": [-20.0, 10.6, -18.0],
+     "from": {"dist": 16.0, "yaw": 30.0, "pitch": 16.0, "fov": 46.0},
+     "to": {"dist": 24.0, "yaw": 48.0, "pitch": 30.0, "fov": 46.0}
+    }
+   ],
+   "tag_zh": "云梯攻城 · 血战城头",
+   "tag_sub_zh": "城镇 · 城堡 · 村庄各有战场",
+   "tag_at": 1.0
+  },
+  {
+   "id": "S17",
+   "kind": "battle",
+   "duration": 9.0,
+   "fixture": "B6",
+   "hud": false,
+   "bgm": "battle_field",
+   "bgm_gain_db": 5.0,
+   "transition": "fade",
+   "mood": "dawn_gold",
+   "prewarm_seconds": 4.5,
+   "actions": [],
+   "camera": [
+    {
+     "t": 0.0,
+     "dur": 9.0,
+     "target": "point",
+     "point": [0.0, 1.0, 2.0],
+     "from": {"dist": 21.0, "yaw": 100.0, "pitch": 8.0, "fov": 46.0},
+     "to": {"dist": 18.0, "yaw": 80.0, "pitch": 10.0, "fov": 46.0}
+    }
+   ],
+   "tag_zh": "劫掠与保卫村庄",
+   "tag_sub_zh": "瓦尔加投斧袭掠",
+   "tag_at": 1.0
+  },
+  {
+   "id": "S20",
+   "kind": "campaign",
+   "duration": 13.0,
+   "bgm_start_offset": 37.0,
+   "fixture": "F3",
+   "hud": true,
+   "vision_radius": 600.0,
+   "badge_speed": 2.5,
+   "bgm": "campaign_field",
+   "bgm_gain_db": 4.0,
+   "transition": "fade",
+   "camera_start": {"target": "settlement:ashland_town_3", "dist": 70.0, "yaw": -30.0, "pitch": 6.0},
+   "cursor_start": [1260, 620],
+   "actions": [
+    {"t": 0.4, "op": "press", "anchor": "btn_kingdom"},
+    {"t": 3.2, "op": "close_modal", "modal": "kingdom", "wait_for": "kingdom_open"},
+    {"t": 3.3, "op": "cursor_hide"},
+    {"t": 3.4, "op": "camera", "target": "siege_leader:ashland_town_3", "dist": 58.0, "yaw": -50.0, "pitch": 4.0, "dur": 2.2, "follow": true},
+    {"t": 3.6, "op": "camp", "on": true},
+    {"t": 3.6, "op": "time_speed", "x": 2.5},
+    {"t": 9.2, "op": "camera", "target": "settlement:ashland_town_3", "dist": 74.0, "yaw": -62.0, "pitch": 6.0, "dur": 3.6}
+   ],
+   "tag_zh": "王国自主宣战 · 组军围城",
+   "tag_sub_zh": "领主自行集结军团",
+   "tag_pos": "right",
+   "tag_at": 4.0
+  },
+  {
+   "id": "S21",
+   "kind": "campaign",
+   "duration": 9.0,
+   "fixture": "F3",
+   "hud": true,
+   "vision_radius": 600.0,
+   "bgm": "campaign_field",
+   "bgm_gain_db": 4.0,
+   "transition": "fade",
+   "camera_start": {"target": "siege_leader:ashland_town_3", "dist": 42.0, "yaw": -40.0, "pitch": 4.0, "follow": true},
+   "cursor_start": [1220, 700],
+   "actions": [
+    {"t": 0.5, "op": "click", "button": "alt_left", "target": "siege_leader:ashland_town_3"},
+    {"t": 2.6, "op": "scroll", "anchor": "encyclopedia.detail_scroll", "to": 1.0, "dur": 3.4, "wait_for": "encyclopedia_open"}
+   ],
+   "tag_zh": "Alt+左键 · 百科与编年史",
+   "tag_pos": "left_high",
+   "tag_at": 1.0
+  },
+  {
+   "id": "S22",
+   "kind": "campaign",
+   "duration": 10.0,
+   "fixture": "F4",
+   "hud": true,
+   "vision_radius": 600.0,
+   "bgm": "campaign_field",
+   "bgm_gain_db": 4.0,
+   "transition": "fade",
+   "camera_start": {"target": "settlement:greystone_keep_3", "dist": 56.0, "yaw": -20.0, "pitch": 5.0},
+   "cursor_start": [1200, 640],
+   "actions": [
+    {"t": 0.4, "op": "press", "anchor": "btn_kingdom"},
+    {"t": 4.2, "op": "close_modal", "modal": "kingdom", "wait_for": "kingdom_open"},
+    {"t": 4.3, "op": "cursor_hide"},
+    {"t": 4.4, "op": "camera", "target": [-104.0, 66.0], "dist": 96.0, "yaw": -14.0, "pitch": 4.0, "dur": 5.4}
+   ],
+   "tag_zh": "效忠，或自立为王",
+   "tag_sub_zh": "自定国号与旗色",
+   "tag_pos": "right",
+   "tag_at": 1.0
   },
   {"id": "S19", "kind": "title", "duration": 8.0, "bgm": "crown_triumph", "bgm_fade_out": 3.5, "transition": "fade", "card": {"title_zh": "空  冕", "title_en": "THE EMPTY CROWN", "subtitle": "v0.19.0 · 免费开源 · 简介下载"}}
  ]

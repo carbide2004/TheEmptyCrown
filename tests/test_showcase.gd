@@ -1,16 +1,22 @@
 extends SceneTree
-## Headless verification for the automated gameplay showcase (SC1 battle reel + SC2 campaign map):
-## data/showcase.json schema and playlists, battle fixtures build and fight (casualties on both sides
-## within 10s of shot time), pre-roll determinism, AI-vs-AI shot trajectory determinism plus the tactical
-## behaviour each AI shot is tagged with, campaign fixtures F1/F2 (key state + determinism), every
-## campaign shot played headless through ShowcaseCampaignShot (anchors resolve, actions take effect),
-## and the showcase_mode user:// write guards (settings, saves, autosave, hint & tutorial prefs).
+## Headless verification for the automated gameplay showcase (SC1 battle reel, SC2 campaign map, SC3
+## controls & systems): data/showcase.json schema and playlists, battle fixtures build and fight
+## (casualties on both sides within 10s of shot time, incl. the B5 siege and B6 village set pieces),
+## pre-roll determinism, AI-vs-AI shot trajectory determinism plus the tactical behaviour each AI shot is
+## tagged with, HUD battle shots (ui ops; the director's formation-drag API issues the same orders as the
+## real right-drag input path), campaign fixtures F1-F4 (key state + determinism), every campaign shot
+## played headless through ShowcaseCampaignShot (anchors resolve, actions take effect), and the
+## showcase_mode user:// write guards (settings, saves, autosave, hint & tutorial prefs).
 
 const SIM_SECONDS: float = 10.0
 ## Tactical-AI segment: both armies commanded by the tier-5 BattleAI, no scripted orders.
 const AI_SHOTS: Array[String] = ["S13", "S14", "S15"]
 const BATTLE_PLAYLIST: Array[String] = ["S01", "S02", "S10", "S11", "S12", "S13", "S14", "S15", "S19"]
-const FULL_PLAYLIST: Array[String] = ["S01", "S02", "S03", "S04", "S05", "S06", "S07", "S10", "S11", "S12", "S13", "S14", "S15", "S19"]
+const FULL_PLAYLIST: Array[String] = ["S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09", "S10", "S11",
+	"S12", "S16", "S17", "S13", "S14", "S15", "S20", "S21", "S22", "S19"]
+## Set-piece fixtures that must fight (both sides take casualties) within SIM_SECONDS.
+const SET_PIECE_FIXTURES: Array[String] = ["B5", "B6"]
+const BATTLE_TAG_POS: Array[String] = ["left", "left_high", "right", "left_dock"]
 const CAMPAIGN_DT: float = 1.0 / 60.0
 
 var _passed: int = 0
@@ -20,7 +26,7 @@ var _pending_data: Dictionary = {}
 
 
 func _initialize() -> void:
-	print("=== Showcase (SC1 + SC2) Test ===")
+	print("=== Showcase (SC1 + SC2 + SC3) Test ===")
 	_registry = DataRegistry.new()
 	_check("DataRegistry loads", _registry.load_all())
 	var data: Dictionary = ShowcaseDirector.load_showcase_data()
@@ -32,7 +38,7 @@ func _initialize() -> void:
 	_test_settings_guard()
 	_test_save_guards()
 	_test_campaign_fixtures(data)
-	# Campaign shots host the real campaign scene: run them once the tree is processing frames.
+	# The HUD battle view and campaign shots host real scenes: run them once the tree is processing frames.
 	_pending_data = data
 
 
@@ -41,6 +47,7 @@ func _process(_delta: float) -> bool:
 		return false
 	var data: Dictionary = _pending_data
 	_pending_data = {}
+	_test_drag_api(data)
 	_test_campaign_shots(data)
 	print("\nSUMMARY: %d / %d PASSED (%d FAILED)" % [_passed, _passed + _failed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -109,6 +116,8 @@ func _test_schema(data: Dictionary) -> void:
 		var mood: String = String(shot.get("mood", ""))
 		if not mood.is_empty() and not moods.has(mood):
 			errors.append("%s unknown mood '%s'" % [sid, mood])
+		if not BATTLE_TAG_POS.has(String(shot.get("tag_pos", "left"))):
+			errors.append("%s bad tag_pos" % sid)
 		for a_var in shot.get("actions", []) as Array:
 			var a: Dictionary = a_var as Dictionary
 			if not ShowcaseBattlePrep.VALID_OPS.has(String(a.get("op", ""))):
@@ -133,7 +142,9 @@ func _test_schema(data: Dictionary) -> void:
 			if a.has("target") and not _ref_ok(fixture, String(a.get("target"))):
 				errors.append("%s bad target ref '%s'" % [sid, String(a.get("target"))])
 		var cam: Array = shot.get("camera", []) as Array
-		if cam.is_empty():
+		if bool(shot.get("hud", false)):
+			_validate_hud_ui(shot, fixture, errors)
+		elif cam.is_empty():
 			errors.append("%s has no camera keys" % sid)
 		for k_var in cam:
 			var k: Dictionary = k_var as Dictionary
@@ -160,6 +171,13 @@ func _test_schema(data: Dictionary) -> void:
 				if not ShowcaseFixtures.VALID_OPS.has(fop):
 					errors.append("%s bad setup op '%s'" % [String(fid_var), fop])
 			continue
+		var mode: String = String(fx.get("mode", "field"))
+		if not ShowcaseBattlePrep.VALID_MODES.has(mode):
+			errors.append("%s bad battle mode '%s'" % [String(fid_var), mode])
+		elif mode != "field":
+			var tpl: Dictionary = SiegeLayout.get_template(String(fx.get("template", "")))
+			if tpl.is_empty() or String(tpl.get("battle_mode", "")) != mode:
+				errors.append("%s template '%s' is not a %s template" % [String(fid_var), String(fx.get("template", "")), mode])
 		var facs: Array = fx.get("factions", []) as Array
 		for f_var in facs:
 			if _registry.get_faction(String(f_var)).is_empty():
@@ -182,7 +200,7 @@ func _test_schema(data: Dictionary) -> void:
 	_check("Playlist 'battle' is the SC1 reel in order", battle == ids, str(battle))
 	var full_ids: Array[String] = []
 	full_ids.assign(FULL_PLAYLIST)
-	_check("Playlist 'full' = SC1 reel with S03-S07 after S02", full == full_ids, str(full))
+	_check("Playlist 'full' = cold open, map, controls, battles, set pieces, AI tactics, kingdom, outro", full == full_ids, str(full))
 	var lists: Dictionary = data.get("playlists", {}) as Dictionary
 	for pl_name_var in lists.keys():
 		var listed: Array = lists[pl_name_var] as Array
@@ -192,8 +210,14 @@ func _test_schema(data: Dictionary) -> void:
 	var total: float = ShowcaseDirector.total_duration(ShowcaseDirector.resolve_playlist(data, "battle"))
 	_check("Battle reel length 95-115s", total >= 95.0 and total <= 115.0, "total=%.1f" % total)
 	var total_full: float = ShowcaseDirector.total_duration(ShowcaseDirector.resolve_playlist(data, "full"))
-	_check("Full reel length 140-180s", total_full >= 140.0 and total_full <= 180.0, "total=%.1f" % total_full)
-	for fid: String in ["B1", "B2", "B3", "B4", "B7", "B8", "B9", "F1", "F2"]:
+	_check("Full reel length 210-240s", total_full >= 210.0 and total_full <= 240.0, "total=%.1f" % total_full)
+	# One music track per segment: battle reel = battle theme + outro; full = battle/map/battle/map/outro.
+	for reel: String in ["battle", "full"]:
+		var switches: int = _bgm_switches(ShowcaseDirector.resolve_playlist(data, reel))
+		_check("Playlist '%s' keeps one music track per segment" % reel, switches <= (4 if reel == "full" else 1), "switches=%d" % switches)
+	for sid: String in ["S13", "S14", "S15"]:
+		_check("SC2 AI shot id %s kept" % sid, seen.has(sid))
+	for fid: String in ["B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9", "B10", "F1", "F2", "F3", "F4"]:
 		_check("Fixture %s defined" % fid, fixtures.has(fid))
 	for s_var in shots:
 		var shot: Dictionary = s_var as Dictionary
@@ -203,6 +227,45 @@ func _test_schema(data: Dictionary) -> void:
 		var fx: Dictionary = fixtures.get(String(shot.get("fixture", "")), {}) as Dictionary
 		_check("%s is AI vs AI (tier 5 both sides, no scripted actions)" % sid,
 			(shot.get("actions", []) as Array).is_empty() and int(fx.get("team0_ai", 0)) == 5 and int(fx.get("team1_ai", 0)) == 5)
+
+
+## Number of music-track changes along a playlist (consecutive shots with a different "bgm").
+static func _bgm_switches(shot_list: Array[Dictionary]) -> int:
+	var n: int = 0
+	var cur: String = ""
+	for s in shot_list:
+		var ctx: String = String(s.get("bgm", ""))
+		if ctx.is_empty():
+			continue
+		if not cur.is_empty() and ctx != cur:
+			n += 1
+		cur = ctx
+	return n
+
+
+## HUD battle shots drive the real RTS camera / cursor / input hooks through "ui" ops.
+func _validate_hud_ui(shot: Dictionary, fixture: Dictionary, errors: Array[String]) -> void:
+	var sid: String = String(shot.get("id", ""))
+	var dur: float = float(shot.get("duration", 0.0))
+	var ui: Array = shot.get("ui", []) as Array
+	if ui.is_empty():
+		errors.append("%s hud shot without ui ops" % sid)
+	var prev_t: float = -INF
+	for u_var in ui:
+		var u: Dictionary = u_var as Dictionary
+		var op: String = String(u.get("op", ""))
+		var t: float = float(u.get("t", -1.0))
+		if not ShowcaseBattleControls.VALID_OPS.has(op):
+			errors.append("%s bad ui op '%s'" % [sid, op])
+		if t < 0.0 or t >= dur or t < prev_t:
+			errors.append("%s ui op t=%.2f out of order / range" % [sid, t])
+		prev_t = t
+		if op == "key" and OS.find_keycode_from_string(String(u.get("key", ""))) == KEY_NONE:
+			errors.append("%s unknown key '%s'" % [sid, String(u.get("key", ""))])
+		for k: String in ["target", "from", "to"]:
+			var ref: Variant = u.get(k, null)
+			if ref is String and String(ref).contains(":") and not _ref_ok(fixture, String(ref)):
+				errors.append("%s ui %s ref out of range '%s'" % [sid, k, String(ref)])
 
 
 func _battle_shots(data: Dictionary) -> Array[Dictionary]:
@@ -251,7 +314,11 @@ func _test_battle_fixtures(data: Dictionary) -> void:
 				routed1 += 1
 		print("  [%s/%s] t0 %d->%d | t1 %d->%d | first_charge_impact=%.2fs | team1 routing squads=%d" % [
 			sid, prep.fixture_id, init0, alive0, init1, alive1, first_impact, routed1])
-		if AI_SHOTS.has(sid):
+		if bool(shot.get("hud", false)):
+			# Controls demo (box select, drag line, F-key formations): the armies only close in.
+			_check("%s controls fixture keeps a full, selectable player army" % sid, init0 > 0 and alive0 == init0,
+				"t0 %d/%d" % [alive0, init0])
+		elif AI_SHOTS.has(sid):
 			# AI-vs-AI: a pure missile duel (S15) can be one-sided early on; the fight must still start.
 			_check("%s fighting starts within %.0fs" % [sid, SIM_SECONDS], alive0 < init0 or alive1 < init1,
 				"t0 %d/%d t1 %d/%d" % [alive0, init0, alive1, init1])
@@ -260,7 +327,12 @@ func _test_battle_fixtures(data: Dictionary) -> void:
 				"t0 %d/%d t1 %d/%d" % [alive0, init0, alive1, init1])
 		if shot.has("slowmo") and not (shot.get("slowmo", {}) as Dictionary).has("fallback_t"):
 			_check("%s slow-mo charge impact lands in shot" % sid, first_impact >= 0.0)
-	for fid: String in ["B1", "B2", "B3", "B4", "B7", "B8", "B9"]:
+		if SET_PIECE_FIXTURES.has(prep.fixture_id):
+			var fx: Dictionary = (data.get("fixtures", {}) as Dictionary).get(prep.fixture_id, {}) as Dictionary
+			_check("%s/%s runs the real %s template %s" % [sid, prep.fixture_id, String(fx.get("mode", "")), String(fx.get("template", ""))],
+				w.scene_params.battle_mode == String(fx.get("mode", "")) and w.scene_params.battle_template_id == String(fx.get("template", "")),
+				"%s/%s" % [w.scene_params.battle_mode, w.scene_params.battle_template_id])
+	for fid: String in ["B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9", "B10"]:
 		_check("Fixture %s exercised by a shot" % fid, covered.has(fid))
 
 
@@ -281,6 +353,70 @@ func _test_determinism(data: Dictionary) -> void:
 		for sq in b.world.squads:
 			cb += sq.get_centroid()
 		_check("%s pre-roll deterministic" % sid, same and ca.is_equal_approx(cb), "%s vs %s" % [str(ca), str(cb)])
+
+
+## The director's drag API (preview_formation_drag + commit_formation_drag, used by ShowcaseBattleControls)
+## must issue exactly the orders the real right-drag input path (_commit_formation_drag_order) issues.
+func _test_drag_api(data: Dictionary) -> void:
+	var shot: Dictionary = {}
+	for s in _battle_shots(data):
+		if String(s.get("id", "")) == "S08":
+			shot = s
+	_check("S08 (drag-line controls shot) defined", not shot.is_empty())
+	if shot.is_empty():
+		return
+	var drag: Dictionary = {}
+	for u_var in shot.get("ui", []) as Array:
+		if String((u_var as Dictionary).get("op", "")) == "drag_line":
+			drag = u_var as Dictionary
+			break
+	var from_arr: Array = drag.get("from", [0.0, 0.0]) as Array
+	var to_arr: Array = drag.get("to", [0.0, 0.0]) as Array
+	var from_xz: Vector2 = Vector2(float(from_arr[0]), float(from_arr[1]))
+	var to_xz: Vector2 = Vector2(float(to_arr[0]), float(to_arr[1]))
+	var prev: bool = GameSession.showcase_mode
+	GameSession.showcase_mode = true
+	var fixtures: Dictionary = data.get("fixtures", {}) as Dictionary
+	var fid: String = String(shot.get("fixture", ""))
+	var results: Array[Array] = []
+	for path: String in ["input", "director"]:
+		var prep: ShowcaseBattlePrep = ShowcaseBattlePrep.prepare(fid, fixtures.get(fid, {}) as Dictionary,
+			shot.get("actions", []) as Array, float(shot.get("prewarm_seconds", 0.0)), _registry, true)
+		var bv: BattleView = BattleView.new()
+		root.add_child(bv)
+		bv.start_showcase_battle(prep.world, prep.terrain_bake)
+		var ids: Array[int] = []
+		for i in range(3):
+			ids.append(ShowcaseBattlePrep.resolve_squad(bv.world, "team0:squad:%d" % i).id)
+		if path == "input":
+			bv.selected_squad_ids = ids
+			bv._rmb_start_ground = from_xz
+			bv._rmb_current_ground = to_xz
+			bv._commit_formation_drag_order(false)
+		else:
+			var preview: Array[Dictionary] = bv.preview_formation_drag(ids, from_xz, to_xz)
+			var plan: Array[Dictionary] = bv.commit_formation_drag(ids, from_xz, to_xz)
+			bv.clear_formation_drag_preview()
+			_check("Drag API preview plan matches the committed plan", preview.size() == plan.size() and plan.size() == 3,
+				"%d vs %d" % [preview.size(), plan.size()])
+		var orders: Array = []
+		for sq_id in ids:
+			var sq: SquadSim = bv.world.get_squad(sq_id)
+			orders.append([sq.order, sq.target_pos, sq.target_facing, sq.columns])
+		results.append(orders)
+		BattleView._stop_audio_recursive(bv)
+		root.remove_child(bv)
+		bv.free()
+	GameSession.showcase_mode = prev
+	var same: bool = results.size() == 2 and results[0].size() == results[1].size()
+	if same:
+		for i in range(results[0].size()):
+			var a: Array = results[0][i] as Array
+			var b: Array = results[1][i] as Array
+			same = same and a[0] == b[0] and (a[1] as Vector2).is_equal_approx(b[1] as Vector2) \
+				and (a[2] as Vector2).is_equal_approx(b[2] as Vector2) and a[3] == b[3]
+	var moved: bool = not results.is_empty() and not results[0].is_empty() and int((results[0][0] as Array)[0]) == SquadSim.Order.MOVE
+	_check("Drag API issues the same move orders as the real right-drag input path", same and moved, str(results))
 
 
 func _test_settings_guard() -> void:
@@ -493,8 +629,26 @@ func _test_campaign_fixtures(data: Dictionary) -> void:
 			and h.get_unclaimed_perk_count(f2.skill_data) > 0, "lv=%d attr=%d focus=%d" % [h.level, h.attribute_points, h.focus_points])
 		_check("F2 gold 3000", p2.gold == 3000)
 		_check("F2 setup leaves no event-log noise", f2.event_log.size() == 1, str(f2.event_log.size()))
+	var f3: CampaignWorld = _build_fixture(data, "F3")
+	if f3 != null:
+		_check("F3 Ashland and Frostmarch at war (the player serves Ashland)",
+			f3.diplomacy.is_at_war("ashland", "frostmarch") and f3.diplomacy.player_status == "vassal"
+			and f3.diplomacy.player_liege == "ashland", str(f3.diplomacy.get_enemies("ashland")))
+		var siege: Dictionary = f3.sieges.get_for_settlement("ashland_town_3")
+		var attackers: Array = siege.get("attacker_party_ids", []) as Array
+		var leader: CampaignParty = f3.get_lord(String(attackers[0])) if not attackers.is_empty() else null
+		_check("F3 Frostmarch army marches on Ashland town 3", attackers.size() >= 3 and leader != null
+			and leader.faction_id == "frostmarch" and leader.is_moving
+			and leader.pos.distance_to(f3.get_settlement("ashland_town_3").pos) > 20.0, str(siege))
+	var f4: CampaignWorld = _build_fixture(data, "F4")
+	if f4 != null:
+		var fiefs: Array = f4.diplomacy.fief_ids
+		_check("F4 player is king of the custom realm with 3-4 fiefs", f4.diplomacy.player_status == "king"
+			and f4.player.faction_id == CampaignCrown.REALM_ID and fiefs.size() >= 3 and fiefs.size() <= 4, str(fiefs))
+		_check("F4 realm carries the custom name and colour", String(f4.crown.faction.get("name_zh", "")) == "苍鹰王国"
+			and String(f4.crown.faction.get("primary_color", "")).to_lower() == "2f7f86", str(f4.crown.faction))
 	# Determinism: same fixture twice -> same world, also after simulated time.
-	for fid: String in ["F1", "F2"]:
+	for fid: String in ["F1", "F2", "F3", "F4"]:
 		var a: CampaignWorld = _build_fixture(data, fid)
 		var b2: CampaignWorld = _build_fixture(data, fid)
 		if a == null or b2 == null:
@@ -543,6 +697,17 @@ static func _same_files(a: Dictionary, b: Dictionary) -> bool:
 	return true
 
 
+static func _changed_files(a: Dictionary, b: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	for k in b.keys():
+		if not a.has(k) or int(a[k]) != int(b[k]):
+			out.append(String(k))
+	for k in a.keys():
+		if not b.has(k):
+			out.append(String(k))
+	return out
+
+
 func _test_save_guards() -> void:
 	var prev: bool = GameSession.showcase_mode
 	var before: Dictionary = _user_snapshot()
@@ -562,7 +727,7 @@ func _test_save_guards() -> void:
 		and not bool(r_file.get("ok", true)) and not bool(r_atomic.get("ok", true)) and not r_del)
 	_check("showcase_mode blocks hint & tutorial prefs writes", not r_hint and not r_tut)
 	_check("showcase_mode leaves user:// untouched", _same_files(before, after) and not FileAccess.file_exists(probe),
-		"%d files before, %d after" % [before.size(), after.size()])
+		"%d files before, %d after: %s" % [before.size(), after.size(), str(_changed_files(before, after))])
 
 
 ## Plays every campaign shot headless (manual fixed-step frames) and checks the actions take effect.
@@ -622,6 +787,17 @@ func _test_campaign_shots(data: Dictionary) -> void:
 					h.get_attribute("vigor") == 3 and h.get_selected_perk("prowess", 25) == "prowess_25_b")
 				var scout: CampaignHero = w.player.get_role_holder("scout")
 				_check("S07 appointed Verena as scout", scout != null and scout.id == "comp_verena")
+			"S20":
+				var lead: CampaignParty = cs.siege_leader("ashland_town_3")
+				_check("S20 opened and closed the kingdom panel", cs.performed.any(func(p: String) -> bool: return p.contains("btn_kingdom"))
+					and (cs.hud.kingdom_modal == null or not cs.hud.kingdom_modal.visible))
+				_check("S20 enemy army keeps marching at x2.5", lead != null and w.time_speed >= 2.5 and w.campaign_hours > hours0 + 15.0,
+					"%.1f -> %.1f h" % [hours0, w.campaign_hours])
+			"S21":
+				_check("S21 Alt+click opened the encyclopedia on the marching lord",
+					cs.hud.encyclopedia_modal.visible and cs.performed.any(func(p: String) -> bool: return p.contains("scroll")))
+			"S22":
+				_check("S22 player kingdom panel shown, realm intact", w.diplomacy.player_status == "king" and (cs.hud.kingdom_modal == null or not cs.hud.kingdom_modal.visible))
 		cs.end()
 	overlay.queue_free()
 	GameSession.showcase_mode = prev
