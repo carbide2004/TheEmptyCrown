@@ -23,7 +23,9 @@ const SOUND_VARIANTS: Dictionary = {
 	"gate_ram_hit": ["gate_ram_hit"],
 	"gate_break": ["gate_break"],
 	"siege_wall_captured": ["siege_wall_captured"],
-	"skill_battle_buff": ["skill_battle_buff"],
+	# The generated skill_battle_buff.mp3 came out as a shrill synthetic tone (70% of its energy at 0.7-2.5 kHz);
+	# reuse the warm bronze start horn until a better take is generated.
+	"skill_battle_buff": ["horn_start"],
 	"cmd_move": ["cmd_move"],
 	"cmd_attack": ["cmd_attack"],
 	"cmd_formation": ["cmd_formation"],
