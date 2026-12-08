@@ -73,6 +73,9 @@ static func load_prefs(path: String = DEFAULT_PATH) -> Dictionary:
 static func save_prefs(prefs: Dictionary, path: String = DEFAULT_PATH) -> bool:
 	if path.is_empty():
 		return false
+	if GameSession.showcase_mode:
+		push_warning("HintPrefsStore: save_prefs skipped in showcase mode (no user:// writes).")
+		return false
 	if path.begins_with("user://"):
 		var abs_dir: String = ProjectSettings.globalize_path(path).get_base_dir()
 		if not abs_dir.is_empty() and not DirAccess.dir_exists_absolute(abs_dir):

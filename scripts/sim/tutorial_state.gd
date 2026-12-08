@@ -176,6 +176,9 @@ func ensure_prefs_loaded(path: String = PREFS_PATH) -> void:
 
 
 func save_prefs(path: String = PREFS_PATH) -> bool:
+	if GameSession.showcase_mode:
+		push_warning("TutorialState: save_prefs skipped in showcase mode (no user:// writes).")
+		return false
 	var f: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		return false

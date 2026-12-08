@@ -289,6 +289,9 @@ static func find_most_recent_slot(registry: DataRegistry = null) -> Dictionary:
 
 
 static func delete_slot(slot_id: String) -> bool:
+	if GameSession.showcase_mode:
+		_showcase_blocked("delete_slot(%s)" % slot_id, "")
+		return false
 	if not is_valid_slot_id(slot_id):
 		return false
 	var path: String = get_slot_path(slot_id)
@@ -311,6 +314,12 @@ static func delete_slot(slot_id: String) -> bool:
 			if DirAccess.remove_absolute(abs_p) == OK:
 				removed_any = true
 	return removed_any
+
+
+## Automated showcase renders (GameSession.showcase_mode) must never touch the author's saves.
+static func _showcase_blocked(what: String, path: String) -> Dictionary:
+	push_warning("CampaignSaveStore: %s skipped in showcase mode (no user:// writes)." % what)
+	return {"ok": false, "error": "showcase_mode", "path": path, "backup_path": get_backup_path(path) if not path.is_empty() else ""}
 
 
 static func serialize_world(world: CampaignWorld) -> Dictionary:
@@ -372,6 +381,8 @@ static func serialize_world(world: CampaignWorld) -> Dictionary:
 
 static func save_world_to_slot(world: CampaignWorld, slot_id: String, note_zh: String = "") -> Dictionary:
 	## Writes campaign JSON atomically into one of the named save slots with rich Bannerlord metadata.
+	if GameSession.showcase_mode:
+		return _showcase_blocked("save_world_to_slot(%s)" % slot_id, get_slot_path(slot_id))
 	if world != null:
 		world.last_save_error = ""
 	if not is_valid_slot_id(slot_id):
@@ -415,6 +426,8 @@ static func load_world_from_slot(
 
 static func save_world_to_file(world: CampaignWorld, path: String = DEFAULT_SAVE_PATH) -> Dictionary:
 	## Writes campaign JSON atomically via a verified .tmp file and rotates the previous save to .bak.
+	if GameSession.showcase_mode:
+		return _showcase_blocked("save_world_to_file", path)
 	world.last_save_error = ""
 	if world.player == null:
 		world.last_save_error = "战团状态未初始化"
@@ -431,6 +444,8 @@ static func save_world_to_file(world: CampaignWorld, path: String = DEFAULT_SAVE
 
 
 static func write_json_atomic(path: String, payload: Dictionary) -> Dictionary:
+	if GameSession.showcase_mode:
+		return _showcase_blocked("write_json_atomic", path)
 	var backup_path: String = get_backup_path(path)
 	var tmp_path: String = get_temp_path(path)
 	var abs_path: String = ProjectSettings.globalize_path(path)
