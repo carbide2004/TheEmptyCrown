@@ -135,7 +135,7 @@ func get_loaded_sfx_cues() -> Array[String]:
 
 
 func play_sfx(cue_id: String, gain_db: float = 0.0, pitch_jitter: float = 0.03) -> bool:
-	if GameSession.showcase_mode or _sfx_pool.is_empty() or _sfx_volume_linear <= 0.001:
+	if _sfx_pool.is_empty() or _sfx_volume_linear <= 0.001:
 		return false
 	if not _sfx_streams.has(cue_id):
 		var lazy_st: AudioStream = _load_audio_asset(cue_id)
