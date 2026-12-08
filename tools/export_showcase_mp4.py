@@ -32,6 +32,8 @@ SHOWCASE_OVERRIDES = {
 def main() -> int:
     parser = argparse.ArgumentParser(description="Render the automated gameplay showcase to MP4.")
     add_common_args(parser, DEFAULT_OUT)
+    # Showcase reels are long and grainy: CRF 20 keeps them a sane size (intro exporter keeps 17).
+    parser.set_defaults(crf=20)
     parser.add_argument("--shot", type=str, default="", help="Render only this shot id (e.g. S11)")
     args = parser.parse_args()
     user_args = [f"--shot={args.shot}"] if args.shot else []

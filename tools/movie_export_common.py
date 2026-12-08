@@ -66,7 +66,7 @@ def add_common_args(parser: argparse.ArgumentParser, default_out: Path) -> None:
     parser.add_argument("--width", type=int, default=1920, help="Output width (default: 1920)")
     parser.add_argument("--height", type=int, default=1080, help="Output height (default: 1080)")
     parser.add_argument("--fps", type=int, default=60, help="Output framerate (default: 60)")
-    parser.add_argument("--crf", type=int, default=17, help="x264 CRF quality (lower=better, default: 17)")
+    parser.add_argument("--crf", type=int, default=17, help="x264 CRF quality (lower=better, default: %(default)s)")
     parser.add_argument("--preset", type=str, default="slow", help="x264 preset (default: slow)")
     parser.add_argument("--audio-bitrate", type=str, default="256k", help="AAC audio bitrate (default: 256k)")
     parser.add_argument("--mjpeg-quality", type=float, default=0.95, help="Godot intermediate MJPEG quality")
