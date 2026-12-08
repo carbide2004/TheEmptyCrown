@@ -1200,6 +1200,13 @@ func _sync_lord_tokens(_delta: float, vision_radius_override: float = -1.0, refr
 			var next_txt: String = "▲ %s (%d · 速%.1f)%s" % [l.name_zh, l.get_total_troops() + l.get_living_heroes().size(), l_spd, tag]
 			if lbl.text != next_txt:
 				lbl.text = next_txt
+			if _showcase:
+				# Showcase renders: army members march and camp on top of their marshal, and lords in a
+				# field battle stand under its battle marker, so only the marshal / the marker keeps a
+				# nameplate (stacked plates are unreadable on video).
+				var army: Dictionary = campaign.armies.army_for_party(l.id)
+				var in_army_shadow: bool = not army.is_empty() and String(army.get("leader_party_id", "")) != l.id
+				lbl.visible = not l.is_in_overworld_battle() and not in_army_shadow
 
 	_remove_stale_party_tokens(_lord_tokens, alive_ids)
 

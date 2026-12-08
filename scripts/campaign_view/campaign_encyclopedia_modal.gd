@@ -792,7 +792,8 @@ func _render_related_events(events: Array) -> void:
 	var row: HBoxContainer = HBoxContainer.new()
 	card.add_child(row)
 	row.add_child(_wrap("相关事件", 17, UITheme.GOLD))
-	_action(row, "查看编年史", Vector2(95, 30), open_entry.bind(CHRONICLE_KEY))
+	var chronicle: Button = _action(row, "查看编年史", Vector2(95, 30), open_entry.bind(CHRONICLE_KEY))
+	chronicle.set_meta("anchor_id", "encyclopedia.related_chronicle")
 	for index: int in range(mini(10, events.size())):
 		_render_event(card, events[index] as Dictionary)
 
