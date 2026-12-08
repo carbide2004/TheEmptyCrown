@@ -318,11 +318,6 @@ def gen_vo(key: str, force: bool, voice_id: str, only: str = "") -> int:
             "model_id": TTS_MODEL,
             "voice_settings": TTS_SETTINGS,
         }
-        # Pass previous/next text context to keep prosody smooth and cohesive across cuts.
-        if idx > 0:
-            payload["previous_text"] = jobs[idx - 1][1]
-        if idx + 1 < len(jobs):
-            payload["next_text"] = jobs[idx + 1][1]
         resp = post_with_retry(f"/v1/text-to-speech/{voice_id}?output_format=mp3_44100_128", payload, key)
         if not resp.ok or len(resp.content) < 1024:
             print(f"[FAIL] vo {name}: {explain_error(resp)}", file=sys.stderr)
