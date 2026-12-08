@@ -103,7 +103,9 @@ func _process(delta: float) -> void:
 					_is_stopping = false
 
 
-func play_context(context_id: String, fade_sec: float = DEFAULT_FADE_SEC) -> String:
+## `start_offset` (seconds) starts a newly switched-in track part-way through (showcase renders skip
+## quiet intros); the game itself always starts tracks from the top.
+func play_context(context_id: String, fade_sec: float = DEFAULT_FADE_SEC, start_offset: float = 0.0) -> String:
 	var resolved_track_id: String = resolve_track_id(context_id)
 	if resolved_track_id.is_empty():
 		return ""
@@ -163,7 +165,7 @@ func play_context(context_id: String, fade_sec: float = DEFAULT_FADE_SEC) -> Str
 		_fade_is_in[new_idx] = true
 		_player_weight[new_idx] = 1.0
 		_apply_player_volume(new_idx)
-		in_player.play()
+		in_player.play(_clamped_offset(stream, start_offset))
 	else:
 		_fade_active[new_idx] = true
 		_fade_is_in[new_idx] = true
@@ -172,9 +174,16 @@ func play_context(context_id: String, fade_sec: float = DEFAULT_FADE_SEC) -> Str
 		_fade_start_weight[new_idx] = 0.0
 		_player_weight[new_idx] = 0.0
 		_apply_player_volume(new_idx)
-		in_player.play()
+		in_player.play(_clamped_offset(stream, start_offset))
 
 	return _current_track_id
+
+
+static func _clamped_offset(stream: AudioStream, start_offset: float) -> float:
+	if start_offset <= 0.0:
+		return 0.0
+	var length: float = stream.get_length()
+	return fmod(start_offset, length) if length > 0.0 else 0.0
 
 
 func stop_bgm(fade_sec: float = 0.8) -> void:

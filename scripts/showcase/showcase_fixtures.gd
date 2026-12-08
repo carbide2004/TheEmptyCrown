@@ -9,6 +9,8 @@ extends RefCounted
 const VALID_OPS: Array[String] = [
 	"place_player", "clear_bandits_near_player", "spawn_bandit", "set_troops", "set_gold", "set_renown",
 	"hire_companion", "assign_role", "set_hero_skill", "hero_xp", "set_hour",
+	"faction_relation", "swear_vassal", "declare_war", "grant_fief", "found_kingdom", "ai_siege_march",
+	"advance_hours",
 ]
 
 var errors: Array[String] = []
@@ -85,6 +87,33 @@ func _apply(w: CampaignWorld, op_name: String, op: Dictionary) -> bool:
 		"set_hour":
 			_set_campaign_hour(w, float(op.get("hour", 8.0)))
 			return true
+		"faction_relation":
+			var fid: String = String(op.get("faction", ""))
+			w.change_faction_relation(fid, int(op.get("value", 0)) - w.get_faction_relation(fid))
+			return w.get_faction_relation(fid) == int(op.get("value", 0))
+		"swear_vassal":
+			return bool(w.swear_vassal_oath(String(op.get("faction", ""))).get("ok", false))
+		"declare_war":
+			var aggressor: String = String(op.get("aggressor", ""))
+			var defender: String = String(op.get("defender", ""))
+			var why: String = String(op.get("why_zh", "边境争端"))
+			if not w.diplomacy.declare_war(aggressor, defender, w.get_current_day(), why):
+				return false
+			w.announce_war(aggressor, defender, why)
+			return true
+		"grant_fief":
+			# An enemy fort taken by the liege's realm and granted to the player (conquest hand-over path).
+			var site: CampaignSettlement = w.get_settlement(String(op.get("settlement", "")))
+			if site == null:
+				return false
+			return bool(w.transfer_settlement(site.id, w.diplomacy.player_liege, w.player.id, "grant").get("ok", false))
+		"found_kingdom":
+			return bool(w.crown.found(w, String(op.get("name_zh", "")), Color(String(op.get("color", "#3F8587")))).get("ok", false))
+		"ai_siege_march":
+			return _op_ai_siege_march(w, op)
+		"advance_hours":
+			_op_advance_hours(w, float(op.get("hours", 1.0)))
+			return true
 	return false
 
 
@@ -155,6 +184,48 @@ func _op_spawn_bandit(w: CampaignWorld, op: Dictionary) -> CampaignParty:
 	b.encounter_cooldown = float(op.get("unaware_hours", 0.0))
 	_add_bandit(w, b)
 	return b
+
+
+## A war-AI siege operation, set up through the same calls CampaignWarAI.daily_tick makes: the first
+## `lords` active lords of `faction` gather around `from` (offset from the target, spread in a row),
+## start the march on `target` (CampaignSieges.start_ai_march) and form an army (create_ai_army).
+func _op_ai_siege_march(w: CampaignWorld, op: Dictionary) -> bool:
+	var fort: CampaignSettlement = w.get_settlement(String(op.get("target", "")))
+	var faction: String = String(op.get("faction", ""))
+	if fort == null:
+		return false
+	var off: Array = op.get("from", [30.0, 0.0]) as Array
+	var gather: Vector2 = fort.pos + Vector2(float(off[0]), float(off[1]))
+	var ids: Array[String] = []
+	for lord in w.lords:
+		if ids.size() >= int(op.get("lords", 3)):
+			break
+		if lord.faction_id != faction or not lord.is_active_on_map() or lord.is_in_overworld_battle():
+			continue
+		var slot: Vector2 = gather + Vector2(0.0, (float(ids.size()) - 1.0) * 3.5)
+		_set_party_position(lord, w.terrain.clamp_to_passable(slot))
+		lord.rest_timer_hours = 0.0
+		ids.append(lord.id)
+	if ids.is_empty():
+		return false
+	var siege: Dictionary = w.sieges.start_ai_march(w, fort.id, ids)
+	if siege.is_empty():
+		return false
+	w.armies.create_ai_army(w, ids, String(siege["id"]))
+	return true
+
+
+## Runs the world clock forward (camping, so the player stays put) in real-step increments.
+func _op_advance_hours(w: CampaignWorld, hours: float) -> void:
+	var prev_speed: float = w.time_speed
+	w.time_speed = 1.0
+	w.set_waiting_in_camp(true)
+	var dt: float = 0.1
+	var steps: int = ceili(hours / (CampaignWorld.HOURS_PER_REAL_SECOND * dt))
+	for i in range(steps):
+		w.step(dt)
+	w.set_waiting_in_camp(false)
+	w.time_speed = prev_speed
 
 
 func _op_set_troops(w: CampaignWorld, troops: Array) -> bool:

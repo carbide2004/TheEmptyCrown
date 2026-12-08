@@ -1449,6 +1449,8 @@ func _open_map_encyclopedia(pos: Vector2) -> void:
 	var site: CampaignSettlement = site_hit.get("target") as CampaignSettlement
 	var best: float = float(site_hit.get("dist", INF)) if site != null else INF
 	var vision: float = campaign.get_player_vision_radius()
+	if _showcase and showcase_vision_radius >= 0.0:
+		vision = showcase_vision_radius
 	var key: String = "settlement:" + site.id if site != null else ""
 	for hit: Dictionary in [
 		_pick_friendly_party_near_screen_scored(pos, 30.0, vision),

@@ -36,6 +36,7 @@ var _speed_alpha: float = 0.0
 var _speed_target: float = 0.0
 
 var _fade: ColorRect
+var _key_hint: KeyHint
 ## Virtual mouse cursor (campaign shots); drawn above HUD and tags, below the fade curtain.
 var cursor: ShowcaseCursor
 ## Root content-scale factor (window px per canvas unit). Campaign shots render the game UI on its
@@ -161,6 +162,14 @@ func _build() -> void:
 	_speed_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_speed_box.add_child(_speed_label)
 
+	# --- Hotkey hint (keycap + caption), shown when a scripted shot "presses" a key ---
+	_key_hint = KeyHint.new()
+	_key_hint.name = "KeyHint"
+	_key_hint.font = _font_bold
+	_key_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_key_hint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(_key_hint)
+
 	# --- Fade curtain (above everything) ------------------------------------
 	_fade = ColorRect.new()
 	_fade.name = "FadeCurtain"
@@ -266,6 +275,15 @@ func set_speed_badge(multiplier: float, label: String = "") -> void:
 		_speed_target = 0.0
 
 
+## Keycap hint (e.g. "F2" + "盾墙阵") that pops in, holds ~1.6 s and fades; a new key replaces it.
+func show_key_hint(key: String, caption: String = "") -> void:
+	_key_hint.show_key(key, caption)
+
+
+func get_key_hint_text() -> String:
+	return _key_hint.key if _key_hint.age < KeyHint.HOLD + KeyHint.FADE else ""
+
+
 func get_speed_badge_visible() -> bool:
 	return _speed_target > 0.0
 
@@ -313,11 +331,75 @@ func update_overlay(delta: float) -> void:
 		_tag_box.position = Vector2(_root.size.x - _tag_box.size.x - 72.0 + slide, _root.size.y - 120.0 - _tag_box.size.y)
 	else:
 		_tag_box.position.x = 72.0 - slide
-		_tag_box.position.y = _root.size.y - (150.0 if _tag_side == "left_high" else 78.0) - _tag_box.size.y
+		var lift: float = 78.0
+		if _tag_side == "left_high":
+			lift = 150.0
+		elif _tag_side == "left_dock":
+			lift = 282.0 # above the battle HUD's squad-card dock
+		_tag_box.position.y = _root.size.y - lift - _tag_box.size.y
 	if not is_equal_approx(_speed_alpha, _speed_target):
 		_speed_alpha = move_toward(_speed_alpha, _speed_target, delta / 0.25)
 	_speed_box.modulate.a = _speed_alpha
+	_key_hint.advance(delta)
 	cursor.update_cursor(delta)
+
+
+## Bottom-centre keycap: a pressed-in key face with the key name, plus a caption to its right.
+class KeyHint extends Control:
+	const HOLD: float = 1.6
+	const FADE: float = 0.4
+	const POP: float = 0.16
+	var font: Font
+	var key: String = ""
+	var caption: String = ""
+	var age: float = 99.0
+
+	func show_key(p_key: String, p_caption: String) -> void:
+		key = p_key
+		caption = p_caption
+		age = 0.0
+		queue_redraw()
+
+	func advance(delta: float) -> void:
+		if age > HOLD + FADE + 0.1:
+			return
+		age += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		if key.is_empty() or font == null or age > HOLD + FADE:
+			return
+		var a: float = clampf(age / 0.12, 0.0, 1.0) * (1.0 - clampf((age - HOLD) / FADE, 0.0, 1.0))
+		# Key travels down a few px while "pressed" (first POP seconds), then springs back.
+		var press: float = sin(clampf(age / POP, 0.0, 1.0) * PI)
+		var ks: int = 40
+		var cs: int = 34
+		var key_w: float = maxf(86.0, font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, ks).x + 44.0)
+		var key_h: float = 78.0
+		var cap_w: float = font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, cs).x if not caption.is_empty() else 0.0
+		var total: float = key_w + (24.0 + cap_w if cap_w > 0.0 else 0.0)
+		var origin: Vector2 = Vector2((size.x - total) * 0.5, size.y * 0.60)
+		var depth: float = 9.0
+		var face_y: float = origin.y + press * (depth - 2.0)
+		var base: StyleBoxFlat = StyleBoxFlat.new()
+		base.bg_color = Color(0.20, 0.15, 0.10, 0.95 * a)
+		base.set_corner_radius_all(12)
+		base.anti_aliasing = true
+		draw_style_box(base, Rect2(Vector2(origin.x, origin.y + depth), Vector2(key_w, key_h)))
+		var face: StyleBoxFlat = StyleBoxFlat.new()
+		face.bg_color = Color(0.95, 0.91, 0.82, 0.97 * a)
+		face.border_color = Color(0.86, 0.70, 0.40, a)
+		face.set_border_width_all(3)
+		face.set_corner_radius_all(12)
+		face.anti_aliasing = true
+		draw_style_box(face, Rect2(Vector2(origin.x, face_y), Vector2(key_w, key_h)))
+		var tw: float = font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, ks).x
+		draw_string(font, Vector2(origin.x + (key_w - tw) * 0.5, face_y + key_h * 0.5 + ks * 0.36), key,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, ks, Color(0.10, 0.07, 0.05, a))
+		if cap_w > 0.0:
+			var cp: Vector2 = Vector2(origin.x + key_w + 24.0, origin.y + key_h * 0.5 + cs * 0.38 + depth * 0.5)
+			draw_string_outline(font, cp, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, cs, 8, Color(0.05, 0.04, 0.03, 0.85 * a))
+			draw_string(font, cp, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, cs, Color(0.95, 0.91, 0.82, a))
 
 
 ## Two filled chevrons (fast-forward), drawn so the badge does not depend on font glyph coverage.

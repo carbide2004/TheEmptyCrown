@@ -9,6 +9,9 @@ var _elapsed: float = 0.0
 var _max_seconds: float = -1.0
 var _tail_remaining: float = -1.0
 var _last_shot: String = ""
+## Frames left before quitting: music is stopped and the director freed first, so the audio server
+## releases the BGM playback and no detached view is orphaned (clean exit, no leaked resources).
+var _quit_frames: int = -1
 
 
 func _initialize() -> void:
@@ -33,6 +36,12 @@ func _initialize() -> void:
 
 
 func _process(delta: float) -> bool:
+	if _quit_frames >= 0:
+		_quit_frames -= 1
+		if _quit_frames < 0:
+			quit(0)
+			return true
+		return false
 	_elapsed += delta
 	if _director != null:
 		var sid: String = _director.current_shot_id()
@@ -41,15 +50,26 @@ func _process(delta: float) -> bool:
 			print("[RenderShowcase] t=%.2fs shot=%s" % [_elapsed, sid])
 	if _max_seconds > 0.0 and _elapsed >= _max_seconds:
 		print("[RenderShowcase] Reached --max-seconds=%.2f, stopping." % _max_seconds)
-		quit(0)
-		return true
+		_begin_quit()
+		return false
 	if _tail_remaining >= 0.0:
 		_tail_remaining -= delta
 		if _tail_remaining <= 0.0:
 			print("[RenderShowcase] Complete | total_time=%.2fs" % _elapsed)
-			quit(0)
-			return true
+			_begin_quit()
+			return false
 	return false
+
+
+func _begin_quit() -> void:
+	var bgm: Node = root.get_node_or_null("BgmManager")
+	if bgm != null:
+		bgm.call("stop_bgm", 0.0)
+	if _director != null:
+		_director.shutdown()
+		_director.queue_free()
+		_director = null
+	_quit_frames = 2
 
 
 func _on_finished() -> void:

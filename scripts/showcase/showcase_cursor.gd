@@ -31,6 +31,10 @@ var _ripples: Array[Dictionary] = [] # {pos, age, color}
 var _chip_text: String = ""
 var _chip_alpha: float = 0.0
 var _font: Font
+## Button held down for a drag ("" = none): keeps the press tint + mouse glyph and records a trail.
+var _held: String = ""
+var _trail: PackedVector2Array = PackedVector2Array()
+var _trail_alpha: float = 0.0
 
 
 func _ready() -> void:
@@ -87,6 +91,38 @@ func retarget(target: Vector2) -> void:
 		_to = target
 
 
+## Straight, eased drag move (no bow) used while a button is held.
+func drag_to(target: Vector2, duration: float) -> float:
+	_from = tip
+	_to = target
+	_move_dur = maxf(0.05, duration)
+	_move_t = 0.0
+	_arc = 0.0
+	return _move_dur
+
+
+## Presses and holds `button` ("left" | "right") at the tip; release() lets go.
+func hold(button: String) -> void:
+	_button = button
+	_held = button
+	_press_t = 0.0
+	_trail = PackedVector2Array([tip])
+	_trail_alpha = 1.0
+	_ripples.append({"pos": tip, "age": 0.0, "color": RIGHT_RIPPLE if button == "right" else LEFT_RIPPLE})
+
+
+func release() -> void:
+	if _held.is_empty():
+		return
+	_ripples.append({"pos": tip, "age": 0.0, "color": RIGHT_RIPPLE if _held == "right" else LEFT_RIPPLE})
+	_held = ""
+	_press_t = 0.0
+
+
+func is_held() -> bool:
+	return not _held.is_empty()
+
+
 func is_moving() -> bool:
 	return _move_t < 1.0
 
@@ -120,7 +156,13 @@ func update_cursor(delta: float) -> void:
 		var ctrl: Vector2 = mid + normal * _arc
 		# Quadratic bezier through an offset control point -> gentle arc instead of a robotic line.
 		tip = _from.lerp(ctrl, e).lerp(ctrl.lerp(_to, e), e)
-	_press_t += delta
+	if not _held.is_empty():
+		_press_t = minf(_press_t + delta, PRESS_SECONDS * 0.5)
+		if _trail.is_empty() or _trail[_trail.size() - 1].distance_to(tip) > 3.0:
+			_trail.append(tip)
+	else:
+		_press_t += delta
+		_trail_alpha = move_toward(_trail_alpha, 0.0, delta / 0.5)
 	for r in _ripples:
 		r["age"] = float(r["age"]) + delta
 	_ripples = _ripples.filter(func(r: Dictionary) -> bool: return float(r["age"]) < RIPPLE_SECONDS)
@@ -146,8 +188,16 @@ func _draw() -> void:
 		rc2.a *= 0.5
 		draw_arc(r["pos"] as Vector2, lerpf(2.0, 26.0, k), 0.0, TAU, 32, rc2, 2.0, true)
 
+	# Right-drag trail (the formation line being drawn); left drags show the game's own selection box.
+	if _trail.size() >= 2 and _trail_alpha > 0.01 and _button == "right":
+		var tc: Color = RIGHT_RIPPLE
+		tc.a = 0.75 * _trail_alpha * _alpha
+		draw_polyline(_trail, Color(0.0, 0.0, 0.0, 0.35 * _trail_alpha * _alpha), 7.0, true)
+		draw_polyline(_trail, tc, 3.5, true)
 	var press: float = 0.0
-	if _press_t < PRESS_SECONDS:
+	if not _held.is_empty():
+		press = 1.0
+	elif _press_t < PRESS_SECONDS:
 		press = sin(_press_t / PRESS_SECONDS * PI)
 	var s: float = SCALE * (1.0 - 0.16 * press)
 	var pts: PackedVector2Array = PackedVector2Array([
@@ -172,7 +222,9 @@ func _draw() -> void:
 	draw_polyline(outline, ink, 2.2, true)
 
 	# Mouse glyph (which button) while pressing / just after.
-	if _press_t < 0.8:
+	if not _held.is_empty():
+		_draw_mouse_glyph(tip + Vector2(30.0, 30.0), _alpha)
+	elif _press_t < 0.8:
 		var ga: float = _alpha * clampf(1.0 - (_press_t - 0.5) / 0.3, 0.0, 1.0)
 		_draw_mouse_glyph(tip + Vector2(30.0, 30.0), ga)
 

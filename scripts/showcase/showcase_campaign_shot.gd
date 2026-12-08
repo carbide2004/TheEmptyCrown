@@ -13,16 +13,20 @@ extends RefCounted
 ##   press         {anchor, repeat?, interval?, modifier?}            press a HUD control by anchor_id
 ##   select_option {anchor, index}             click an OptionButton and pick an item
 ##   order         {order: move|interact|intercept, target}           direct order (no cursor)
+##   scroll        {anchor, to (0..1 of the scroll range), dur}      cursor to a ScrollContainer, then scroll it
 ##   close_modal   {modal}                     cursor_hide {}         wait {}
+## Map target refs: "player" | "settlement:<id>" | "party:<id>" | "siege_leader:<settlement_id>" (the marshal
+## leading the siege operation against that settlement) | [x, z].
 
 const CAMPAIGN_SCENE: String = "res://scenes/campaign.tscn"
 const VALID_OPS: Array[String] = [
 	"camera", "time_speed", "camp", "cursor", "click", "press", "select_option", "order", "close_modal",
-	"cursor_hide", "wait",
+	"cursor_hide", "wait", "scroll",
 ]
-const CURSOR_OPS: Array[String] = ["cursor", "click", "press", "select_option"]
+const CURSOR_OPS: Array[String] = ["cursor", "click", "press", "select_option", "scroll"]
 const VALID_WAITS: Array[String] = [
 	"", "settlement_open", "encounter_open", "party_open", "character_open", "no_modal", "player_idle",
+	"kingdom_open", "encyclopedia_open",
 ]
 const VALID_MODALS: Array[String] = ["settlement", "encounter", "party", "character", "kingdom", "encyclopedia"]
 ## The game is authored for a 1600x900 canvas (stretch mode canvas_items), so a 1080p player sees the
@@ -184,6 +188,10 @@ func _wait_ok(cond: String) -> bool:
 			return hud.party_modal.visible
 		"character_open":
 			return hud.character_modal.visible
+		"kingdom_open":
+			return hud.kingdom_modal.visible
+		"encyclopedia_open":
+			return hud.encyclopedia_modal.visible
 		"no_modal":
 			return not hud.is_any_modal_open()
 		"player_idle":
@@ -217,7 +225,7 @@ func _start_action(a: Dictionary) -> void:
 			_cursor.set_shown(false)
 		"wait":
 			pass
-		"cursor", "click", "press", "select_option":
+		"cursor", "click", "press", "select_option", "scroll":
 			_cur = a.duplicate(true)
 			_cur["phase"] = "seek"
 			_cur["seek_until"] = _t + SEEK_TIMEOUT
@@ -231,7 +239,7 @@ func _start_action(a: Dictionary) -> void:
 ## Canvas position of the current cursor action's target (null when it cannot be resolved).
 func _cur_target_canvas() -> Variant:
 	var op: String = String(_cur.get("op", ""))
-	if op == "press" or op == "select_option":
+	if op == "press" or op == "select_option" or op == "scroll":
 		var ctrl: Control = find_anchor(String(_cur.get("anchor", "")))
 		return ctrl.get_global_rect().get_center() if ctrl != null else null
 	if op == "cursor":
@@ -262,15 +270,21 @@ func _update_cursor_action(_delta: float) -> void:
 	if phase == "seek":
 		_fly_to_action_target()
 		return
+	if phase == "scrolling":
+		_update_scroll()
+		return
 	if phase == "fly":
 		var p: Variant = _cur_target_canvas()
-		if p != null:
+		if p != null and op != "scroll":
 			_cursor.retarget(_to_overlay(p as Vector2))
 		if _t < float(_cur.get("arrive_at", 0.0)):
 			return
 		if op == "cursor":
 			_log(op, str(_cur.get("to", "")))
 			_cur = {}
+			return
+		if op == "scroll":
+			_begin_scroll()
 			return
 		var button: String = String(_cur.get("button", "left"))
 		_cursor.click(button, String(_cur.get("modifier", "")))
@@ -296,6 +310,34 @@ func _update_cursor_action(_delta: float) -> void:
 			"select_option":
 				_pick_option()
 				_cur = {}
+
+
+func _begin_scroll() -> void:
+	var sc: ScrollContainer = find_anchor(String(_cur.get("anchor", ""))) as ScrollContainer
+	if sc == null:
+		errors.append("%s: anchor '%s' is not a ScrollContainer" % [_shot_id, String(_cur.get("anchor", ""))])
+		_cur = {}
+		return
+	var bar: VScrollBar = sc.get_v_scroll_bar()
+	var span: float = maxf(0.0, bar.max_value - bar.page)
+	_cur["phase"] = "scrolling"
+	_cur["from_v"] = float(sc.scroll_vertical)
+	_cur["to_v"] = clampf(float(_cur.get("to", 1.0)), 0.0, 1.0) * span
+	_cur["scroll_t0"] = _t
+	_log("scroll", "%s 0..%.0f px" % [String(_cur.get("anchor", "")), span])
+
+
+func _update_scroll() -> void:
+	var sc: ScrollContainer = find_anchor(String(_cur.get("anchor", ""))) as ScrollContainer
+	if sc == null:
+		_cur = {}
+		return
+	var dur: float = maxf(0.1, float(_cur.get("dur", 2.0)))
+	var k: float = clampf((_t - float(_cur["scroll_t0"])) / dur, 0.0, 1.0)
+	var e: float = k * k * (3.0 - 2.0 * k)
+	sc.scroll_vertical = roundi(lerpf(float(_cur["from_v"]), float(_cur["to_v"]), e))
+	if k >= 1.0:
+		_cur = {}
 
 
 func _perform_click() -> void:
@@ -413,7 +455,18 @@ func _resolve_world(ref: Variant) -> Vector2:
 		var p: CampaignParty = world.get_ai_party(s.trim_prefix("party:"))
 		if p != null:
 			return p.pos
+	if s.begins_with("siege_leader:"):
+		var leader: CampaignParty = siege_leader(s.trim_prefix("siege_leader:"))
+		if leader != null:
+			return leader.pos
 	return world.player.pos
+
+
+## Lord leading the active siege operation against `settlement_id` (null when there is none).
+func siege_leader(settlement_id: String) -> CampaignParty:
+	var siege: Dictionary = world.sieges.get_for_settlement(settlement_id)
+	var ids: Array = siege.get("attacker_party_ids", []) as Array
+	return world.get_lord(String(ids[0])) if not ids.is_empty() else null
 
 
 ## Canvas (UI) position of a target: map refs are projected through the campaign camera;

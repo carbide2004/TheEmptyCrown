@@ -11,6 +11,7 @@ extends RefCounted
 const VALID_OPS: Array[String] = ["order", "skill"]
 const VALID_SKILLS: Array[String] = ["charge", "hold"]
 const VALID_CMDS: Array[String] = ["charge", "attack", "move", "hold", "formation"]
+const VALID_MODES: Array[String] = ["field", "siege", "village"]
 
 var fixture_id: String = ""
 var setup: BattleSetup
@@ -20,9 +21,16 @@ var pending: Array[Dictionary] = []
 var prewarm_seconds: float = 0.0
 
 
-static func build_setup(fixture: Dictionary) -> BattleSetup:
+## Field fixtures place every squad at its scripted x/z. Siege and village fixtures ("mode": "siege" |
+## "village" + "template" from data/battle_templates.json) go through the real campaign deployer
+## (BattleSetup.create_campaign_battle), so squads land on the template's ladders/walls/streets; their
+## x/z are ignored. team0 attacks in both modes. "team0_ai" > 0 hands team 0 to the tactical AI.
+static func build_setup(fixture: Dictionary, registry: DataRegistry = null) -> BattleSetup:
 	var seed_v: int = int(fixture.get("seed", 61200))
+	var mode: String = String(fixture.get("mode", "field"))
 	var params: BattleSceneParams = BattleSceneParams.create_field_default(seed_v)
+	if mode == "siege":
+		params = BattleSceneParams.create_siege_default(seed_v)
 	params.seed = seed_v
 	params.biome = String(fixture.get("biome", "temperate"))
 	params.ruggedness = float(fixture.get("ruggedness", params.ruggedness))
@@ -31,21 +39,51 @@ static func build_setup(fixture: Dictionary) -> BattleSetup:
 	params.team0_ai_tier = int(fixture.get("team0_ai", 0))
 	params.team1_ai_tier = clampi(int(fixture.get("team1_ai", 0)), 1, 5)
 	var factions: Array = fixture.get("factions", ["aurelia", "greystone"]) as Array
+	if mode == "siege" or mode == "village":
+		params.battle_mode = mode
+		params.battle_template_id = String(fixture.get("template", ""))
+		params.village_attacker_team = 0
+		var reg: DataRegistry = registry
+		if reg == null:
+			reg = DataRegistry.new()
+			reg.load_all()
+		var g0: Array[Dictionary] = []
+		var g1: Array[Dictionary] = []
+		for s_var in fixture.get("squads", []) as Array:
+			var s: Dictionary = s_var as Dictionary
+			var entry: Dictionary = {
+				"unit_id": String(s.get("unit", "")),
+				"count": int(s.get("count", 16)),
+				"is_commander": bool(s.get("cmd", false)),
+				"formation_id": String(s.get("formation", "")),
+			}
+			if int(s.get("team", 0)) == 0:
+				g0.append(entry)
+			else:
+				g1.append(entry)
+		var setup_t: BattleSetup = BattleSetup.create_campaign_battle(reg, params, String(factions[0]), g0,
+			String(factions[1]), g1, true)
+		setup_t.battle_size_limit = maxi(setup_t.battle_size_limit, _fixture_headcount(fixture))
+		return setup_t
 	var setup_v: BattleSetup = BattleSetup.new()
 	setup_v.terrain_seed = seed_v
 	setup_v.scene_params = params
 	setup_v.team_factions = {0: String(factions[0]), 1: String(factions[1])}
-	var total: int = 0
 	for s_var in fixture.get("squads", []) as Array:
 		var s: Dictionary = s_var as Dictionary
 		var facing: Vector2 = Vector2(float(s.get("fx", 0.0)), float(s.get("fz", -1.0))).normalized()
-		var count: int = int(s.get("count", 16))
-		total += count
-		setup_v.add_squad(int(s.get("team", 0)), String(s.get("unit", "")), count,
+		setup_v.add_squad(int(s.get("team", 0)), String(s.get("unit", "")), int(s.get("count", 16)),
 			Vector2(float(s.get("x", 0.0)), float(s.get("z", 0.0))), facing,
 			bool(s.get("cmd", false)), String(s.get("formation", "")))
-	setup_v.battle_size_limit = maxi(setup_v.battle_size_limit, total)
+	setup_v.battle_size_limit = maxi(setup_v.battle_size_limit, _fixture_headcount(fixture))
 	return setup_v
+
+
+static func _fixture_headcount(fixture: Dictionary) -> int:
+	var total: int = 0
+	for s_var in fixture.get("squads", []) as Array:
+		total += int((s_var as Dictionary).get("count", 16))
+	return total
 
 
 ## Builds the world, issues pre-roll orders and steps `prewarm` seconds. Returns null on failure.
@@ -54,7 +92,7 @@ static func prepare(p_fixture_id: String, fixture: Dictionary, actions: Array, p
 	var prep: ShowcaseBattlePrep = ShowcaseBattlePrep.new()
 	prep.fixture_id = p_fixture_id
 	prep.prewarm_seconds = maxf(0.0, prewarm)
-	prep.setup = build_setup(fixture)
+	prep.setup = build_setup(fixture, registry)
 	prep.world = BattleWorld.new()
 	var team1_ai: bool = int(fixture.get("team1_ai", 0)) > 0
 	if not prep.world.initialize(prep.setup, registry, team1_ai):

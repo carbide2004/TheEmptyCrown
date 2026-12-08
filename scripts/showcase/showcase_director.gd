@@ -17,6 +17,10 @@ const DEFAULT_PLAYLIST: String = "full"
 const VALID_TRANSITIONS: Array[String] = ["cut", "fade"]
 const FADE_SECONDS: float = 0.4
 const END_FADE: float = 1.0
+## Music changes between shots start this long BEFORE the cut (spanning the black fade) ...
+const BGM_LEAD_SECONDS: float = 3.0
+## ... as an equal-power crossfade of this length, so the next segment's track is already up at the cut.
+const BGM_XFADE_SECONDS: float = 3.2
 
 ## Optional single-shot filter (e.g. "S11"); empty = whole playlist.
 var shot_filter: String = ""
@@ -40,8 +44,15 @@ var _bgm_context: String = ""
 var _done: bool = false
 var _logged_slowmo: bool = false
 var _campaign_shot: ShowcaseCampaignShot
+## Battle shots with "hud": true run in a separate, non-cinematic BattleView (real tactical HUD, banners,
+## selection rings, drag gizmo and RTS camera) driven by ShowcaseBattleControls.
+var _hud_view: BattleView
+var _controls: ShowcaseBattleControls
+var _prev_scale_size: Vector2i = Vector2i.ZERO
 ## Per-shot extra music gain ("bgm_gain_db"), eased so cuts between shots never jump in level.
 var _bgm_gain_db: float = 0.0
+## True once this shot's look-ahead (next shot's music / gain) has started.
+var _bgm_lead_started: bool = false
 ## Every ShowcaseCampaignShot error (unresolved anchors, failed fixture ops) for the render log.
 var campaign_errors: Array[String] = []
 
@@ -158,12 +169,18 @@ func _begin_shot(index: int) -> void:
 	_index = index
 	_shot_time = 0.0
 	_logged_slowmo = false
+	_bgm_lead_started = false
 	var shot: Dictionary = shots[index]
 	var kind: String = String(shot.get("kind", "battle"))
 	overlay.hide_tag(true)
 	_end_campaign_shot()
-	_set_bgm(String(shot.get("bgm", "")))
-	if kind == "battle":
+	_end_hud_battle()
+	# Normally already running from the previous shot's look-ahead; this only starts the first track.
+	_set_bgm(String(shot.get("bgm", "")), 1.0, float(shot.get("bgm_start_offset", 0.0)))
+	if kind == "battle" and bool(shot.get("hud", false)):
+		overlay.hide_title()
+		_start_hud_battle(shot)
+	elif kind == "battle":
 		overlay.hide_title()
 		_attach_battle_view(true)
 		camera.make_current()
@@ -196,6 +213,16 @@ func _attach_battle_view(attached: bool) -> void:
 		remove_child(view)
 
 
+## Called by the renderer before it frees the director (also when stopped mid-shot by --max-seconds):
+## ends the running shot and frees the cinematic view if a campaign shot had detached it, so nothing
+## is orphaned at exit.
+func shutdown() -> void:
+	_done = true
+	_end_campaign_shot()
+	_end_hud_battle()
+	_attach_battle_view(true)
+
+
 func _end_campaign_shot() -> void:
 	if _campaign_shot == null:
 		return
@@ -204,6 +231,52 @@ func _end_campaign_shot() -> void:
 	campaign_errors.append_array(_campaign_shot.errors)
 	_campaign_shot.end()
 	_campaign_shot = null
+
+
+func _start_hud_battle(shot: Dictionary) -> void:
+	view.set_cinematic_active(false)
+	_attach_battle_view(false)
+	var fid: String = String(shot.get("fixture", ""))
+	_prep = ShowcaseBattlePrep.prepare(fid, _fixtures.get(fid, {}) as Dictionary, shot.get("actions", []) as Array,
+		float(shot.get("prewarm_seconds", 0.0)), view.registry, true)
+	if _prep == null:
+		return
+	# The game UI is authored for a 1600x900 canvas: render the HUD at that scale (1.2x at 1080p).
+	var tree: SceneTree = get_tree()
+	_prev_scale_size = tree.root.content_scale_size
+	tree.root.content_scale_size = ShowcaseCampaignShot.UI_BASE_SIZE
+	overlay.set_canvas_factor(float(tree.root.size.y) / float(ShowcaseCampaignShot.UI_BASE_SIZE.y) if tree.root.size.y > 0 else 1.0)
+	_hud_view = BattleView.new()
+	_hud_view.name = "ShowcaseHudBattle"
+	add_child(_hud_view)
+	move_child(_hud_view, 0)
+	_hud_view.start_showcase_battle(_prep.world, _prep.terrain_bake)
+	# The controls guide card opens by default; keep the frame clear for the demonstration.
+	if _hud_view.hud.is_help_open():
+		_hud_view.hud.toggle_help()
+	_hud_view.rts_camera.camera.make_current()
+	_apply_mood(_moods.get(String(shot.get("mood", "")), {}) as Dictionary, _hud_view)
+	_controls = ShowcaseBattleControls.new(_hud_view, overlay)
+	_controls.begin(shot)
+
+
+func _end_hud_battle() -> void:
+	if _controls != null:
+		_controls.end()
+		for e: String in _controls.errors:
+			push_warning("ShowcaseDirector: %s" % e)
+		campaign_errors.append_array(_controls.errors)
+		_controls = null
+	if _hud_view != null:
+		BattleView._stop_audio_recursive(_hud_view)
+		remove_child(_hud_view)
+		_hud_view.free()
+		_hud_view = null
+		var tree: SceneTree = get_tree()
+		if _prev_scale_size != Vector2i.ZERO:
+			tree.root.content_scale_size = _prev_scale_size
+		overlay.set_canvas_factor(1.0)
+		camera.make_current()
 
 
 func _start_battle(shot: Dictionary) -> void:
@@ -217,7 +290,7 @@ func _start_battle(shot: Dictionary) -> void:
 	view.start_cinematic_battle(_prep.world, _prep.terrain_bake)
 	view.set_cinematic_active(true)
 	view.set_hud_visible(bool(shot.get("hud", false)))
-	_apply_mood(_moods.get(String(shot.get("mood", "")), {}) as Dictionary)
+	_apply_mood(_moods.get(String(shot.get("mood", "")), {}) as Dictionary, view)
 	cam_rig.begin(shot)
 	view.sync_cinematic_soldiers()
 
@@ -241,7 +314,18 @@ func _process(delta: float) -> void:
 		return
 	_shot_time += delta
 	var dur: float = float(shots[_index].get("duration", 1.0))
-	_update_bgm_gain(delta, float(shots[_index].get("bgm_gain_db", 0.0)))
+	var bgm_lead: float = minf(BGM_LEAD_SECONDS, dur * 0.6)
+	var gain_target: float = float(shots[_index].get("bgm_gain_db", 0.0))
+	if _index + 1 < shots.size() and _shot_time >= dur - bgm_lead:
+		var next_shot: Dictionary = shots[_index + 1]
+		gain_target = float(next_shot.get("bgm_gain_db", 0.0))
+		if not _bgm_lead_started:
+			_bgm_lead_started = true
+			# Look-ahead: a new segment's track crossfades in across the cut instead of starting on it.
+			var next_ctx: String = String(next_shot.get("bgm", ""))
+			if not next_ctx.is_empty() and float(shots[_index].get("bgm_fade_out", 0.0)) <= 0.0:
+				_set_bgm(next_ctx, BGM_XFADE_SECONDS, float(next_shot.get("bgm_start_offset", 0.0)))
+	_update_bgm_gain(delta, gain_target)
 	# Optional music tail: fade the running track out over the last `bgm_fade_out` seconds of a shot
 	# (the outro keeps the battle theme instead of cutting to a new, quiet-intro track).
 	var bgm_tail: float = float(shots[_index].get("bgm_fade_out", 0.0))
@@ -263,7 +347,13 @@ func _apply_frame(delta: float) -> void:
 	var shot: Dictionary = shots[_index]
 	var dur: float = float(shot.get("duration", 1.0))
 	var t: float = _shot_time
-	if String(shot.get("kind", "battle")) == "battle" and _prep != null:
+	if String(shot.get("kind", "battle")) == "battle" and _controls != null and _hud_view != null:
+		_prep.issue_due(t)
+		_controls.update(t, delta)
+		var hud_spd: float = ShowcaseBattleCamera.speed_at(shot.get("speed", []) as Array, t)
+		_hud_view.time_scale = hud_spd
+		overlay.set_speed_badge(hud_spd)
+	elif String(shot.get("kind", "battle")) == "battle" and _prep != null:
 		_prep.issue_due(t)
 		cam_rig.update(t, delta)
 		var spd: float = ShowcaseBattleCamera.speed_at(shot.get("speed", []) as Array, t)
@@ -275,7 +365,11 @@ func _apply_frame(delta: float) -> void:
 	elif String(shot.get("kind", "battle")) == "campaign":
 		if _campaign_shot != null:
 			_campaign_shot.update(t, delta)
-		var badge: float = float(shot.get("badge_speed", 1.0))
+		# The badge follows the live map clock: it appears once the shot's time_speed action runs
+		# (and while time flows), "badge_speed" only caps which shots may show it.
+		var badge: float = 1.0
+		if _campaign_shot != null and _campaign_shot.world != null and _campaign_shot.world.is_time_flowing():
+			badge = minf(_campaign_shot.world.time_speed, float(shot.get("badge_speed", 1.0)))
 		overlay.set_speed_badge(badge, "×%s" % String.num(badge, 1).trim_suffix(".0"))
 	else:
 		overlay.update_title(t)
@@ -313,6 +407,7 @@ func _finish() -> void:
 	overlay.hide_tag(true)
 	overlay.set_speed_badge(1.0)
 	_end_campaign_shot()
+	_end_hud_battle()
 	_attach_battle_view(true)
 	view.set_cinematic_active(false)
 	_set_bgm("")
@@ -322,13 +417,13 @@ func _finish() -> void:
 func _update_bgm_gain(delta: float, target_db: float) -> void:
 	if is_equal_approx(_bgm_gain_db, target_db):
 		return
-	_bgm_gain_db = move_toward(_bgm_gain_db, target_db, delta * 4.0)
+	_bgm_gain_db = move_toward(_bgm_gain_db, target_db, delta * 2.0)
 	var bgm: Node = get_tree().root.get_node_or_null("BgmManager")
 	if bgm != null:
 		bgm.call("set_showcase_extra_gain_db", _bgm_gain_db)
 
 
-func _set_bgm(context_id: String) -> void:
+func _set_bgm(context_id: String, fade_sec: float = 1.0, start_offset: float = 0.0) -> void:
 	if context_id == _bgm_context:
 		return
 	_bgm_context = context_id
@@ -339,7 +434,7 @@ func _set_bgm(context_id: String) -> void:
 	if context_id.is_empty():
 		bgm.call("stop_bgm", 0.8)
 	else:
-		bgm.call("play_context", context_id, 1.0)
+		bgm.call("play_context", context_id, fade_sec, start_offset)
 
 
 # =========================================================================
@@ -350,12 +445,12 @@ static func _col(m: Dictionary, key: String, fallback: Color) -> Color:
 	return Color.from_string(String(m.get(key, "")), fallback)
 
 
-func _apply_mood(m: Dictionary) -> void:
+func _apply_mood(m: Dictionary, target: BattleView) -> void:
 	if m.is_empty():
 		return
-	var env: Environment = view.get_world_environment()
-	var sky: ProceduralSkyMaterial = view.get_sky_material()
-	var sun: DirectionalLight3D = view.get_sun_light()
+	var env: Environment = target.get_world_environment()
+	var sky: ProceduralSkyMaterial = target.get_sky_material()
+	var sun: DirectionalLight3D = target.get_sun_light()
 	if env == null:
 		return
 	var white: Color = Color.WHITE

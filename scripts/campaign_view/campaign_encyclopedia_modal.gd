@@ -332,6 +332,7 @@ func _build_ui() -> void:
 	article_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	article_panel.size_flags_stretch_ratio = 2.0
 	_detail_scroll = _scroll(article)
+	_detail_scroll.set_meta("anchor_id", "encyclopedia.detail_scroll")
 	_detail = _scroll_contents(_detail_scroll, 10)
 
 	_search_timer = Timer.new()
