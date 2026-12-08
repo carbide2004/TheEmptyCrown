@@ -21,6 +21,7 @@ static var resolution: String = "1280x720"
 static var vsync_enabled: bool = true
 static var max_fps: int = 0
 static var battle_size_limit: int = 600
+static var npc_ai_difficulty: int = GameSession.NPC_AI_DIFFICULTY_AUTO
 
 
 static func ensure_loaded(tree: SceneTree = null) -> void:
@@ -30,9 +31,12 @@ static func ensure_loaded(tree: SceneTree = null) -> void:
 	if GameSession.showcase_mode:
 		# Showcase renders use built-in defaults so the author's prefs never alter (or get written by) a render.
 		battle_size_limit = GameSession.get_battle_size_limit()
+		npc_ai_difficulty = GameSession.NPC_AI_DIFFICULTY_AUTO
+		GameSession.set_npc_ai_difficulty(npc_ai_difficulty)
 		return
 	_sync_from_bgm_autoload(tree)
 	battle_size_limit = GameSession.get_battle_size_limit()
+	npc_ai_difficulty = GameSession.get_npc_ai_difficulty()
 	if not FileAccess.file_exists(SETTINGS_PATH):
 		return
 	var txt: String = FileAccess.get_file_as_string(SETTINGS_PATH)
@@ -60,6 +64,9 @@ static func ensure_loaded(tree: SceneTree = null) -> void:
 	var bsz: int = int(d.get("battle_size_limit", battle_size_limit))
 	GameSession.set_battle_size_limit(bsz)
 	battle_size_limit = GameSession.get_battle_size_limit()
+	var ai_diff: int = int(d.get("npc_ai_difficulty", npc_ai_difficulty))
+	GameSession.set_npc_ai_difficulty(ai_diff)
+	npc_ai_difficulty = GameSession.get_npc_ai_difficulty()
 
 
 static func ensure_loaded_and_applied(tree: SceneTree = null) -> void:
@@ -85,6 +92,7 @@ static func save() -> void:
 		"vsync_enabled": vsync_enabled,
 		"max_fps": max_fps,
 		"battle_size_limit": battle_size_limit,
+		"npc_ai_difficulty": npc_ai_difficulty,
 	}
 	f.store_string(JSON.stringify(payload, "\t"))
 	f.close()
@@ -180,6 +188,40 @@ static func set_max_fps(limit: int, tree: SceneTree = null) -> void:
 	max_fps = limit
 	apply_video()
 	save()
+
+
+static func reset_difficulty_defaults(tree: SceneTree = null) -> void:
+	ensure_loaded(tree)
+	GameSession.set_npc_ai_difficulty(GameSession.NPC_AI_DIFFICULTY_AUTO)
+	npc_ai_difficulty = GameSession.get_npc_ai_difficulty()
+	save()
+
+
+static func set_npc_ai_difficulty(tier: int, tree: SceneTree = null) -> void:
+	ensure_loaded(tree)
+	GameSession.set_npc_ai_difficulty(tier)
+	npc_ai_difficulty = GameSession.get_npc_ai_difficulty()
+	save()
+
+
+static func get_npc_ai_difficulty_label(tier: int) -> String:
+	var clamped: int = clampi(tier, GameSession.NPC_AI_DIFFICULTY_AUTO, 5)
+	if clamped == GameSession.NPC_AI_DIFFICULTY_AUTO:
+		return "动态匹配（默认）"
+	var prof: Dictionary = DataRegistry.load_ai_profile_by_tier(clamped)
+	if not prof.is_empty():
+		return String(prof.get("name_zh", "%d档" % clamped))
+	return "%d档" % clamped
+
+
+static func get_npc_ai_difficulty_desc(tier: int) -> String:
+	var clamped: int = clampi(tier, GameSession.NPC_AI_DIFFICULTY_AUTO, 5)
+	if clamped == GameSession.NPC_AI_DIFFICULTY_AUTO:
+		return "按敌军身份自动分级：民兵与流寇为 1–2 档，常规领主与城防为 3 档，名将与君主高达 4–5 档。"
+	var prof: Dictionary = DataRegistry.load_ai_profile_by_tier(clamped)
+	if not prof.is_empty():
+		return "锁定全部敌军 AI 为 %s：%s" % [String(prof.get("name_zh", "%d档" % clamped)), String(prof.get("desc_zh", ""))]
+	return "锁定全部敌军战术 AI 为 %d 档。" % clamped
 
 
 static func set_battle_size_limit(limit: int, tree: SceneTree = null) -> void:

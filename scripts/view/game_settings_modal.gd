@@ -6,18 +6,22 @@ extends Control
 signal closed()
 signal battle_size_changed(limit: int)
 signal sfx_mute_changed(muted: bool)
+signal npc_ai_difficulty_changed(tier: int)
 
 const TAB_AUDIO: String = "audio"
 const TAB_VIDEO: String = "video"
+const TAB_DIFFICULTY: String = "difficulty"
 
 var _active_tab: String = TAB_AUDIO
 var _syncing: bool = false
 
 var _btn_tab_audio: Button
 var _btn_tab_video: Button
+var _btn_tab_difficulty: Button
 var _btn_close: Button
 var _audio_box: VBoxContainer
 var _video_box: VBoxContainer
+var _difficulty_box: VBoxContainer
 var _lbl_status: Label
 
 # Audio controls
@@ -37,6 +41,10 @@ var _chk_vsync: CheckBox
 var _opt_fps: OptionButton
 var _opt_battle_size: OptionButton
 
+# Difficulty controls
+var _opt_npc_ai_difficulty: OptionButton
+var _lbl_ai_diff_desc: Label
+
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -48,6 +56,7 @@ func _ready() -> void:
 func open_modal(initial_tab: String = TAB_AUDIO, close_label: String = "返回主菜单 (Esc)") -> void:
 	GameSettings.ensure_loaded(get_tree())
 	GameSettings.battle_size_limit = GameSession.get_battle_size_limit()
+	GameSettings.npc_ai_difficulty = GameSession.get_npc_ai_difficulty()
 	if _btn_close != null:
 		_btn_close.text = close_label
 	_set_status("")
@@ -65,19 +74,30 @@ func get_active_tab() -> String:
 
 
 func switch_tab(tab_id: String) -> void:
-	_active_tab = TAB_VIDEO if tab_id == TAB_VIDEO else TAB_AUDIO
+	if tab_id == TAB_VIDEO:
+		_active_tab = TAB_VIDEO
+	elif tab_id == TAB_DIFFICULTY:
+		_active_tab = TAB_DIFFICULTY
+	else:
+		_active_tab = TAB_AUDIO
 	if _audio_box != null:
 		_audio_box.visible = (_active_tab == TAB_AUDIO)
 	if _video_box != null:
 		_video_box.visible = (_active_tab == TAB_VIDEO)
+	if _difficulty_box != null:
+		_difficulty_box.visible = (_active_tab == TAB_DIFFICULTY)
 	if _btn_tab_audio != null:
 		UITheme.apply_tab_style(_btn_tab_audio, _active_tab == TAB_AUDIO)
 	if _btn_tab_video != null:
 		UITheme.apply_tab_style(_btn_tab_video, _active_tab == TAB_VIDEO)
+	if _btn_tab_difficulty != null:
+		UITheme.apply_tab_style(_btn_tab_difficulty, _active_tab == TAB_DIFFICULTY)
 	if _active_tab == TAB_AUDIO:
 		_sync_audio_controls()
-	else:
+	elif _active_tab == TAB_VIDEO:
 		_sync_video_controls()
+	else:
+		_sync_difficulty_controls()
 
 
 func _set_status(text: String) -> void:
@@ -119,11 +139,11 @@ func _build_ui() -> void:
 	title_vb.add_theme_constant_override("separation", 2)
 	hdr.add_child(title_vb)
 	title_vb.add_child(UITheme.make_label("游戏设置", 22, UITheme.GOLD))
-	title_vb.add_child(UITheme.make_label("音量、显示画面与战场同屏规模 · 自动保存", 12, UITheme.TEXT_DIM))
+	title_vb.add_child(UITheme.make_label("音量、显示画面与游戏难度设置 · 自动保存", 12, UITheme.TEXT_DIM))
 
 	root_vb.add_child(UITheme.make_divider(460.0, 14.0))
 
-	# Tab Row (Audio | Video)
+	# Tab Row (Audio | Video | Difficulty)
 	var tab_hb: HBoxContainer = HBoxContainer.new()
 	tab_hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	tab_hb.add_theme_constant_override("separation", 10)
@@ -131,7 +151,7 @@ func _build_ui() -> void:
 
 	_btn_tab_audio = Button.new()
 	_btn_tab_audio.text = "音量设置"
-	_btn_tab_audio.custom_minimum_size = Vector2(180.0, 34.0)
+	_btn_tab_audio.custom_minimum_size = Vector2(154.0, 34.0)
 	_btn_tab_audio.focus_mode = Control.FOCUS_NONE
 	_btn_tab_audio.add_theme_font_override("font", UITheme.font_bold())
 	_btn_tab_audio.add_theme_font_size_override("font_size", 14)
@@ -140,12 +160,21 @@ func _build_ui() -> void:
 
 	_btn_tab_video = Button.new()
 	_btn_tab_video.text = "视频与画质"
-	_btn_tab_video.custom_minimum_size = Vector2(180.0, 34.0)
+	_btn_tab_video.custom_minimum_size = Vector2(154.0, 34.0)
 	_btn_tab_video.focus_mode = Control.FOCUS_NONE
 	_btn_tab_video.add_theme_font_override("font", UITheme.font_bold())
 	_btn_tab_video.add_theme_font_size_override("font_size", 14)
 	_btn_tab_video.pressed.connect(func() -> void: switch_tab(TAB_VIDEO))
 	tab_hb.add_child(_btn_tab_video)
+
+	_btn_tab_difficulty = Button.new()
+	_btn_tab_difficulty.text = "游戏难度"
+	_btn_tab_difficulty.custom_minimum_size = Vector2(154.0, 34.0)
+	_btn_tab_difficulty.focus_mode = Control.FOCUS_NONE
+	_btn_tab_difficulty.add_theme_font_override("font", UITheme.font_bold())
+	_btn_tab_difficulty.add_theme_font_size_override("font_size", 14)
+	_btn_tab_difficulty.pressed.connect(func() -> void: switch_tab(TAB_DIFFICULTY))
+	tab_hb.add_child(_btn_tab_difficulty)
 
 	_lbl_status = UITheme.make_label("", 12, Color(0.76, 0.94, 0.72))
 	_lbl_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -154,6 +183,7 @@ func _build_ui() -> void:
 
 	_build_audio_box(root_vb)
 	_build_video_box(root_vb)
+	_build_difficulty_box(root_vb)
 
 	# Unified Footer
 	var foot: HBoxContainer = HBoxContainer.new()
@@ -181,11 +211,16 @@ func _on_reset_current_tab() -> void:
 		sfx_mute_changed.emit(GameSettings.sfx_muted)
 		_sync_audio_controls()
 		_set_status("已恢复默认音量设置。")
-	else:
+	elif _active_tab == TAB_VIDEO:
 		GameSettings.reset_video_defaults(get_tree())
 		battle_size_changed.emit(GameSettings.battle_size_limit)
 		_sync_video_controls()
 		_set_status("已恢复默认视频设置。")
+	else:
+		GameSettings.reset_difficulty_defaults(get_tree())
+		npc_ai_difficulty_changed.emit(GameSettings.npc_ai_difficulty)
+		_sync_difficulty_controls()
+		_set_status("已恢复默认游戏难度设置。")
 
 
 func _build_audio_box(parent: VBoxContainer) -> void:
@@ -326,6 +361,52 @@ func _build_video_box(parent: VBoxContainer) -> void:
 	)
 
 
+func _build_difficulty_box(parent: VBoxContainer) -> void:
+	_difficulty_box = VBoxContainer.new()
+	_difficulty_box.add_theme_constant_override("separation", 10)
+	_difficulty_box.visible = false
+	parent.add_child(_difficulty_box)
+
+	var card: PanelContainer = PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 2, 16.0, 14.0))
+	_difficulty_box.add_child(card)
+
+	var cvb: VBoxContainer = VBoxContainer.new()
+	cvb.add_theme_constant_override("separation", 10)
+	card.add_child(cvb)
+
+	_opt_npc_ai_difficulty = _add_option_row(cvb, "NPC 战术 AI 难度", "调整敌方战场指挥官的战术智能档位（纯战术决策，无属性作弊）")
+	for opt_val: int in GameSession.NPC_AI_DIFFICULTY_OPTIONS:
+		_opt_npc_ai_difficulty.add_item(GameSettings.get_npc_ai_difficulty_label(opt_val), opt_val)
+	_opt_npc_ai_difficulty.item_selected.connect(func(idx: int) -> void:
+		if not _syncing and idx >= 0 and idx < GameSession.NPC_AI_DIFFICULTY_OPTIONS.size():
+			var tier_val: int = GameSession.NPC_AI_DIFFICULTY_OPTIONS[idx]
+			GameSettings.set_npc_ai_difficulty(tier_val, get_tree())
+			npc_ai_difficulty_changed.emit(tier_val)
+			_sync_difficulty_desc()
+			_set_status("NPC 战术 AI 难度已设为：%s。" % GameSettings.get_npc_ai_difficulty_label(tier_val))
+	)
+
+	var desc_card: PanelContainer = PanelContainer.new()
+	desc_card.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_ROW, UITheme.BORDER_MUTED, 1, 12.0, 10.0))
+	cvb.add_child(desc_card)
+
+	var desc_vb: VBoxContainer = VBoxContainer.new()
+	desc_vb.add_theme_constant_override("separation", 6)
+	desc_card.add_child(desc_vb)
+
+	_lbl_ai_diff_desc = UITheme.make_label("", 12, UITheme.TEXT_MAIN)
+	_lbl_ai_diff_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_vb.add_child(_lbl_ai_diff_desc)
+
+	var note_lbl: Label = UITheme.make_label(
+		"说明：仅影响敌军战场反应速度、阵型协同、绕侧包抄、骑兵拉冲与远程集火策略，绝不作弊修改士兵属性。教学战斗维持固定演练难度。",
+		11, UITheme.TEXT_DIM
+	)
+	note_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_vb.add_child(note_lbl)
+
+
 func _add_slider_row(parent: VBoxContainer, title: String, hint: String) -> Dictionary:
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 4)
@@ -399,3 +480,17 @@ func _sync_video_controls() -> void:
 	var bsz_idx: int = GameSession.BATTLE_SIZE_PRESETS.find(GameSettings.battle_size_limit)
 	_opt_battle_size.selected = maxi(0, bsz_idx)
 	_syncing = false
+
+
+func _sync_difficulty_controls() -> void:
+	_syncing = true
+	if _opt_npc_ai_difficulty != null:
+		var ai_idx: int = GameSession.NPC_AI_DIFFICULTY_OPTIONS.find(GameSettings.npc_ai_difficulty)
+		_opt_npc_ai_difficulty.selected = maxi(0, ai_idx)
+	_sync_difficulty_desc()
+	_syncing = false
+
+
+func _sync_difficulty_desc() -> void:
+	if _lbl_ai_diff_desc != null:
+		_lbl_ai_diff_desc.text = GameSettings.get_npc_ai_difficulty_desc(GameSettings.npc_ai_difficulty)

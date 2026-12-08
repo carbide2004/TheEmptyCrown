@@ -5,9 +5,13 @@ extends RefCounted
 
 const DEFAULT_SAVE_PATH: String = "user://empty_crown_campaign_save.json"
 const BATTLE_SIZE_PRESETS: Array[int] = [400, 600, 800, 1000]
+const NPC_AI_DIFFICULTY_AUTO: int = 0
+const NPC_AI_DIFFICULTY_OPTIONS: Array[int] = [0, 1, 2, 3, 4, 5]
 
 ## Configurable maximum soldiers on the 3D battlefield simultaneously (400 / 600 / 800 / 1000).
 static var battle_size_limit: int = 600
+## Configurable NPC tactical AI difficulty: 0 = dynamic per enemy leader/party, 1..5 = fixed tier.
+static var npc_ai_difficulty: int = NPC_AI_DIFFICULTY_AUTO
 
 ## "skirmish" | "campaign" | "campaign_battle" | "campaign_return"
 static var mode: String = "skirmish"
@@ -44,6 +48,20 @@ static func set_battle_size_limit(val: int) -> void:
 
 static func get_battle_size_limit() -> int:
 	return battle_size_limit
+
+
+static func set_npc_ai_difficulty(val: int) -> void:
+	npc_ai_difficulty = clampi(val, NPC_AI_DIFFICULTY_AUTO, 5)
+
+
+static func get_npc_ai_difficulty() -> int:
+	return npc_ai_difficulty
+
+
+static func resolve_enemy_ai_tier(base_tier: int) -> int:
+	if npc_ai_difficulty > NPC_AI_DIFFICULTY_AUTO:
+		return clampi(npc_ai_difficulty, 1, 5)
+	return clampi(base_tier, 1, 5)
 
 
 static func start_skirmish_mode() -> void:

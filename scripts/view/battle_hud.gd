@@ -30,6 +30,7 @@ signal tutorial_finished(track: String)
 signal settings_requested()
 signal settings_closed()
 signal sfx_mute_changed(muted: bool)
+signal npc_ai_difficulty_changed(tier: int)
 
 const COLOR_BG_DARK: Color = UITheme.BG_DARK
 const COLOR_BG_PANEL: Color = UITheme.BG_PANEL
@@ -851,6 +852,9 @@ func _build_ui() -> void:
 	)
 	_settings_modal.sfx_mute_changed.connect(func(m: bool) -> void:
 		sfx_mute_changed.emit(m)
+	)
+	_settings_modal.npc_ai_difficulty_changed.connect(func(tier: int) -> void:
+		npc_ai_difficulty_changed.emit(tier)
 	)
 	settings_layer.add_child(_settings_modal)
 

@@ -11,10 +11,12 @@ signal main_menu_requested()
 signal force_main_menu_requested()
 signal battle_size_changed(limit: int)
 signal hints_prefs_changed()
+signal npc_ai_difficulty_changed(tier: int)
 
 const VIEW_MAIN: String = "main"
 const VIEW_AUDIO: String = "audio"
 const VIEW_VIDEO: String = "video"
+const VIEW_DIFFICULTY: String = "difficulty"
 const VIEW_GAMEPLAY: String = "gameplay"
 
 var _campaign: CampaignWorld = null
@@ -32,6 +34,7 @@ var _lbl_status: Label
 var _main_box: VBoxContainer
 var _audio_box: VBoxContainer
 var _video_box: VBoxContainer
+var _difficulty_box: VBoxContainer
 var _gameplay_box: VBoxContainer
 
 var _btn_main_menu: Button
@@ -53,6 +56,10 @@ var _chk_vsync: CheckBox
 var _opt_fps: OptionButton
 var _opt_battle_size: OptionButton
 
+# Difficulty controls
+var _opt_npc_ai_difficulty: OptionButton
+var _lbl_ai_diff_desc: Label
+
 # Gameplay / Hints controls
 var _chk_hints_enabled: CheckBox
 var _btn_hints_reset: Button
@@ -71,6 +78,7 @@ func open_modal(campaign: CampaignWorld) -> void:
 	_main_menu_force_armed = false
 	GameSettings.ensure_loaded(get_tree())
 	GameSettings.battle_size_limit = GameSession.get_battle_size_limit()
+	GameSettings.npc_ai_difficulty = GameSession.get_npc_ai_difficulty()
 	if _campaign != null:
 		_campaign.set_battle_size_limit(GameSettings.battle_size_limit)
 	_refresh_header()
@@ -155,6 +163,8 @@ func _switch_view(view_id: String) -> void:
 		_audio_box.visible = (view_id == VIEW_AUDIO)
 	if _video_box != null:
 		_video_box.visible = (view_id == VIEW_VIDEO)
+	if _difficulty_box != null:
+		_difficulty_box.visible = (view_id == VIEW_DIFFICULTY)
 	if _gameplay_box != null:
 		_gameplay_box.visible = (view_id == VIEW_GAMEPLAY)
 	match view_id:
@@ -169,6 +179,10 @@ func _switch_view(view_id: String) -> void:
 			_lbl_title.text = "视频与画质设置"
 			_panel.custom_minimum_size = Vector2(540.0, 0.0)
 			_sync_video_controls()
+		VIEW_DIFFICULTY:
+			_lbl_title.text = "游戏难度设置"
+			_panel.custom_minimum_size = Vector2(540.0, 0.0)
+			_sync_difficulty_controls()
 		VIEW_GAMEPLAY:
 			_lbl_title.text = "游戏与提示设置"
 			_panel.custom_minimum_size = Vector2(500.0, 0.0)
@@ -225,6 +239,7 @@ func _build_ui() -> void:
 	_build_main_view(root_vb)
 	_build_audio_view(root_vb)
 	_build_video_view(root_vb)
+	_build_difficulty_view(root_vb)
 	_build_gameplay_view(root_vb)
 
 
@@ -265,6 +280,10 @@ func _build_main_view(parent: VBoxContainer) -> void:
 	var btn_video: Button = UITheme.make_menu_nav_button("视频设置", "显示模式、分辨率、垂直同步、帧率与同屏规模", Vector2(376.0, 50.0))
 	btn_video.pressed.connect(func() -> void: _switch_view(VIEW_VIDEO))
 	_main_box.add_child(btn_video)
+
+	var btn_difficulty: Button = UITheme.make_menu_nav_button("游戏难度设置", "调整 NPC 战场战术 AI 难度（动态匹配或锁定 1–5 档）", Vector2(376.0, 50.0))
+	btn_difficulty.pressed.connect(func() -> void: _switch_view(VIEW_DIFFICULTY))
+	_main_box.add_child(btn_difficulty)
 
 	var btn_gameplay: Button = UITheme.make_menu_nav_button("游戏设置", "新手情境提示开关与已读提示记录管理", Vector2(376.0, 50.0))
 	btn_gameplay.pressed.connect(func() -> void: _switch_view(VIEW_GAMEPLAY))
@@ -575,6 +594,89 @@ func _sync_video_controls() -> void:
 	var bsz_idx: int = GameSession.BATTLE_SIZE_PRESETS.find(GameSettings.battle_size_limit)
 	_opt_battle_size.selected = maxi(0, bsz_idx)
 	_syncing_controls = false
+
+
+func _build_difficulty_view(parent: VBoxContainer) -> void:
+	_difficulty_box = VBoxContainer.new()
+	_difficulty_box.add_theme_constant_override("separation", 12)
+	_difficulty_box.visible = false
+	parent.add_child(_difficulty_box)
+
+	var card: PanelContainer = PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_PANEL, UITheme.BORDER_MUTED, 2, 16.0, 14.0))
+	_difficulty_box.add_child(card)
+
+	var cvb: VBoxContainer = VBoxContainer.new()
+	cvb.add_theme_constant_override("separation", 10)
+	card.add_child(cvb)
+
+	_opt_npc_ai_difficulty = _add_option_row(cvb, "NPC 战术 AI 难度", "调整敌方战场指挥官的战术智能档位（纯战术决策，无属性作弊）")
+	for opt_val: int in GameSession.NPC_AI_DIFFICULTY_OPTIONS:
+		_opt_npc_ai_difficulty.add_item(GameSettings.get_npc_ai_difficulty_label(opt_val), opt_val)
+	_opt_npc_ai_difficulty.item_selected.connect(func(idx: int) -> void:
+		if not _syncing_controls and idx >= 0 and idx < GameSession.NPC_AI_DIFFICULTY_OPTIONS.size():
+			var tier_val: int = GameSession.NPC_AI_DIFFICULTY_OPTIONS[idx]
+			GameSettings.set_npc_ai_difficulty(tier_val, get_tree())
+			npc_ai_difficulty_changed.emit(tier_val)
+			_sync_difficulty_desc()
+			_set_status("NPC 战术 AI 难度已设为：%s（下场战斗生效）。" % GameSettings.get_npc_ai_difficulty_label(tier_val))
+	)
+
+	var desc_card: PanelContainer = PanelContainer.new()
+	desc_card.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_ROW, UITheme.BORDER_MUTED, 1, 12.0, 10.0))
+	cvb.add_child(desc_card)
+
+	var desc_vb: VBoxContainer = VBoxContainer.new()
+	desc_vb.add_theme_constant_override("separation", 6)
+	desc_card.add_child(desc_vb)
+
+	_lbl_ai_diff_desc = UITheme.make_label("", 12, UITheme.TEXT_MAIN)
+	_lbl_ai_diff_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_vb.add_child(_lbl_ai_diff_desc)
+
+	var note_lbl: Label = UITheme.make_label(
+		"说明：仅影响敌军战场反应速度、阵型协同、绕侧包抄、骑兵拉冲与远程集火策略，绝不作弊修改士兵属性。教学战斗维持固定演练难度。",
+		11, UITheme.TEXT_DIM
+	)
+	note_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_vb.add_child(note_lbl)
+
+	var foot: HBoxContainer = HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 10)
+	_difficulty_box.add_child(foot)
+
+	var btn_reset: Button = UITheme.make_button("恢复默认难度", Vector2(130.0, 34.0), 13)
+	btn_reset.pressed.connect(func() -> void:
+		GameSettings.reset_difficulty_defaults(get_tree())
+		npc_ai_difficulty_changed.emit(GameSettings.npc_ai_difficulty)
+		_sync_difficulty_controls()
+		_set_status("已恢复默认游戏难度设置。")
+	)
+	foot.add_child(btn_reset)
+
+	var sp: Control = Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(sp)
+
+	var btn_back: Button = UITheme.make_button("返回菜单 (Esc)", Vector2(138.0, 34.0), 13)
+	UITheme.apply_button_plaque(btn_back, Color(1.06, 0.94, 0.72, 0.98), UITheme.GOLD, 12.0, 4.0)
+	btn_back.add_theme_color_override("font_color", Color(1.0, 0.94, 0.78))
+	btn_back.pressed.connect(func() -> void: _switch_view(VIEW_MAIN))
+	foot.add_child(btn_back)
+
+
+func _sync_difficulty_controls() -> void:
+	_syncing_controls = true
+	if _opt_npc_ai_difficulty != null:
+		var ai_idx: int = GameSession.NPC_AI_DIFFICULTY_OPTIONS.find(GameSettings.npc_ai_difficulty)
+		_opt_npc_ai_difficulty.selected = maxi(0, ai_idx)
+	_sync_difficulty_desc()
+	_syncing_controls = false
+
+
+func _sync_difficulty_desc() -> void:
+	if _lbl_ai_diff_desc != null:
+		_lbl_ai_diff_desc.text = GameSettings.get_npc_ai_difficulty_desc(GameSettings.npc_ai_difficulty)
 
 
 func _build_gameplay_view(parent: VBoxContainer) -> void:

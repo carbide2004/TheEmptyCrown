@@ -309,11 +309,12 @@ func prepare_encounter_battle(
 		team0_entries.append_array(world.armies.build_entries(world, ally_support, world.get_max_battle_squads() - world.armies.regular_squads(team0_entries), true))
 
 	var defense: CampaignSettlement = world.village_raids.defense_village(world, b.id)
-	var params: BattleSceneParams = world.terrain.build_battle_scene_params(world.player.pos, b.ai_tier)
+	var resolved_ai_tier: int = clampi(b.ai_tier, 1, 5) if world.is_tutorial_campaign else GameSession.resolve_enemy_ai_tier(b.ai_tier)
+	var params: BattleSceneParams = world.terrain.build_battle_scene_params(world.player.pos, resolved_ai_tier)
 	if defense != null:
 		params = BattleSceneParams.create_for_settlement(defense, world.terrain)
 		params.village_attacker_team = 1
-		params.team1_ai_tier = b.ai_tier
+		params.team1_ai_tier = resolved_ai_tier
 		for militia: Dictionary in world.build_village_militia(defense).build_default_battle_groups(world.registry):
 			militia["is_allied_ai"] = true
 			militia["owner_party_id"] = defense.id
@@ -322,7 +323,8 @@ func prepare_encounter_battle(
 		var village: CampaignSettlement = world.get_settlement(b.home_settlement_id)
 		if village != null:
 			params = BattleSceneParams.create_for_settlement(village, world.terrain)
-			params.team1_ai_tier = b.ai_tier
+			params.team1_ai_tier = resolved_ai_tier
+	params.base_team1_ai_tier = clampi(b.ai_tier, 1, 5)
 	_apply_commander_ai_takeover_to_params(world, params, cmd_hero_id)
 	var setup: BattleSetup = BattleSetup.create_campaign_battle(
 		world.registry,
@@ -629,7 +631,9 @@ func prepare_join_battle(
 	if team1_entries.is_empty() or primary_enemy == null:
 		return null
 
-	var params: BattleSceneParams = world.terrain.build_battle_scene_params(ob.pos, max_enemy_ai_tier)
+	var resolved_enemy_ai: int = clampi(max_enemy_ai_tier, 1, 5) if world.is_tutorial_campaign else GameSession.resolve_enemy_ai_tier(max_enemy_ai_tier)
+	var params: BattleSceneParams = world.terrain.build_battle_scene_params(ob.pos, resolved_enemy_ai)
+	params.base_team1_ai_tier = clampi(max_enemy_ai_tier, 1, 5)
 	_apply_commander_ai_takeover_to_params(world, params, cmd_hero_id)
 	var setup: BattleSetup = BattleSetup.create_campaign_battle(
 		world.registry,

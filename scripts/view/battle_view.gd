@@ -228,6 +228,8 @@ func _ready() -> void:
 		_campaign_setup = null
 		_is_tutorial_skirmish = false
 		_tutorial_setup = null
+		current_params.base_team1_ai_tier = clampi(current_params.team1_ai_tier, 1, 5)
+		current_params.team1_ai_tier = GameSession.resolve_enemy_ai_tier(current_params.base_team1_ai_tier)
 		hud.set_campaign_battle_mode(false)
 		_team0_roster = BattleSetup.create_default_faction_roster(registry, _team0_faction, current_params.is_siege())
 		_team1_roster = BattleSetup.create_default_faction_roster(registry, _team1_faction, current_params.is_siege())
@@ -404,6 +406,7 @@ func _setup_scene_roots() -> void:
 	hud.settings_requested.connect(_open_settings_modal)
 	hud.settings_closed.connect(_on_settings_closed)
 	hud.sfx_mute_changed.connect(_on_settings_sfx_mute_changed)
+	hud.npc_ai_difficulty_changed.connect(_on_settings_npc_ai_difficulty_changed)
 
 
 func _notification(what: int) -> void:
@@ -463,6 +466,23 @@ func _on_settings_sfx_mute_changed(m: bool) -> void:
 		audio_view.set_muted(m)
 	if hud != null:
 		hud.set_muted(m)
+
+
+func _on_settings_npc_ai_difficulty_changed(_tier: int) -> void:
+	if cinematic_mode or _is_tutorial_skirmish or world == null or current_params == null:
+		return
+	var camp: CampaignWorld = GameSession.active_campaign as CampaignWorld if _is_campaign_battle else null
+	if camp != null and camp.is_tutorial_campaign:
+		return
+	var base_tier: int = current_params.base_team1_ai_tier if current_params.base_team1_ai_tier > 0 else current_params.team1_ai_tier
+	var resolved_tier: int = GameSession.resolve_enemy_ai_tier(base_tier)
+	current_params.team1_ai_tier = resolved_tier
+	if world.scene_params != null:
+		world.scene_params.team1_ai_tier = resolved_tier
+	world.enable_ai_for_team(1, true, resolved_tier)
+	_hud_dirty = true
+	if hud != null:
+		hud.show_callout("敌军战术 AI 难度已调整为：%s" % world.get_ai_difficulty_label(1), Color(0.94, 0.84, 0.58), 2.4)
 
 
 func _on_return_to_campaign() -> void:
@@ -572,6 +592,8 @@ func _start_battle_with_params(p_params: BattleSceneParams, prepared_world: Batt
 		current_params = p_params.duplicate_params()
 	else:
 		current_params = BattleSceneParams.create_field_default(104729)
+	if current_params.base_team1_ai_tier <= 0:
+		current_params.base_team1_ai_tier = clampi(current_params.team1_ai_tier, 1, 5)
 
 	var start_tut_paused: bool = GameSession.tutorial.active and GameSession.tutorial.track == "battle" and GameSession.tutorial.step_index == 0
 	paused = start_tut_paused

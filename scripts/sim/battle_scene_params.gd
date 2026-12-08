@@ -14,6 +14,7 @@ var village_attacker_team: int = 0
 var siege_tier: int = 2 # 1 = timber fort, 2 = stone castle
 var team0_ai_tier: int = 0 # 0 = player controlled, 1..5 = AI spectator/auto-command tier
 var team1_ai_tier: int = 3 # 1..5 = enemy AI difficulty tier (default 3 = Hard)
+var base_team1_ai_tier: int = 0 # Original enemy dynamic AI tier before global difficulty override (0 = use team1_ai_tier)
 var team0_ai_takeover_tier: int = 4 # 0 = locked in campaign, 1..5 = tier granted when pressing G / AI接管
 var team0_ai_lock_reason_zh: String = "" # Non-empty when campaign commander hasn't unlocked AI takeover
 var team0_ai_commander_hint_zh: String = "" # Tooltip summary of commander tactics -> AI tier
@@ -32,6 +33,7 @@ func duplicate_params() -> BattleSceneParams:
 	copy.siege_tier = clampi(siege_tier, 1, 2)
 	copy.team0_ai_tier = clampi(team0_ai_tier, 0, 5)
 	copy.team1_ai_tier = clampi(team1_ai_tier, 1, 5)
+	copy.base_team1_ai_tier = clampi(base_team1_ai_tier, 0, 5)
 	copy.team0_ai_takeover_tier = clampi(team0_ai_takeover_tier, 0, 5)
 	copy.team0_ai_lock_reason_zh = team0_ai_lock_reason_zh
 	copy.team0_ai_commander_hint_zh = team0_ai_commander_hint_zh

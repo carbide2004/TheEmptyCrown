@@ -47,15 +47,21 @@ func _test_scene_load_and_lifecycle() -> void:
 			var s_open: bool = mmv._settings_modal != null and mmv._settings_modal.visible and not mmv._menu_card.visible
 			mmv._settings_modal.switch_tab(GameSettingsModal.TAB_VIDEO)
 			var s_vid: bool = mmv._settings_modal.get_active_tab() == GameSettingsModal.TAB_VIDEO
+			mmv._settings_modal.switch_tab(GameSettingsModal.TAB_DIFFICULTY)
+			var s_diff_tab: bool = mmv._settings_modal.get_active_tab() == GameSettingsModal.TAB_DIFFICULTY
+			mmv._settings_modal._opt_npc_ai_difficulty.item_selected.emit(4) # tier 4
+			var s_diff_set: bool = GameSettings.npc_ai_difficulty == 4 and GameSession.resolve_enemy_ai_tier(2) == 4
+			mmv._settings_modal._on_reset_current_tab()
+			var s_diff_reset: bool = GameSettings.npc_ai_difficulty == GameSession.NPC_AI_DIFFICULTY_AUTO and GameSession.resolve_enemy_ai_tier(2) == 2
 			var mm_esc: InputEventKey = InputEventKey.new()
 			mm_esc.keycode = KEY_ESCAPE
 			mm_esc.pressed = true
 			mmv._unhandled_input(mm_esc)
 			var s_closed: bool = (not mmv._settings_modal.visible) and mmv._menu_card.visible
 			_check(
-				"MainMenuView left-nav unified Settings modal opens, switches Audio/Video tabs, and Esc returns",
-				s_open and s_vid and s_closed,
-				"open=%s vid=%s close=%s" % [str(s_open), str(s_vid), str(s_closed)]
+				"MainMenuView left-nav unified Settings modal opens, switches Audio/Video/Difficulty tabs, updates NPC AI difficulty, and Esc returns",
+				s_open and s_vid and s_diff_tab and s_diff_set and s_diff_reset and s_closed,
+				"open=%s vid=%s diff=%s/%s/%s close=%s" % [str(s_open), str(s_vid), str(s_diff_tab), str(s_diff_set), str(s_diff_reset), str(s_closed)]
 			)
 		mm.queue_free()
 
@@ -244,6 +250,18 @@ func _test_scene_load_and_lifecycle() -> void:
 			"Live battle AI takeover toggles on/off cleanly at commander tier (T2)",
 			ai_init == 0 and ai_on == 2 and ai_off == 0 and btn_txt_on.find("取消接管") >= 0 and btn_txt_off.find("AI接管·T2") >= 0,
 			"init=%d on=%d off=%d txt=(%s, %s)" % [ai_init, ai_on, ai_off, btn_txt_on, btn_txt_off]
+		)
+		var orig_enemy_ai: int = bv.world.get_ai_difficulty(1)
+		GameSettings.set_npc_ai_difficulty(5, bv.get_tree())
+		bv._on_settings_npc_ai_difficulty_changed(5)
+		var live_ai_5: int = bv.world.get_ai_difficulty(1)
+		GameSettings.reset_difficulty_defaults(bv.get_tree())
+		bv._on_settings_npc_ai_difficulty_changed(GameSession.NPC_AI_DIFFICULTY_AUTO)
+		var live_ai_restored: int = bv.world.get_ai_difficulty(1)
+		_check(
+			"Live battle settings updates enemy NPC tactical AI difficulty and restores dynamic base tier",
+			live_ai_5 == 5 and live_ai_restored == orig_enemy_ai,
+			"orig=%d live5=%d restored=%d" % [orig_enemy_ai, live_ai_5, live_ai_restored]
 		)
 		var res: BattleResult = bv.world.build_result()
 		res.finished = true
@@ -727,6 +745,14 @@ func _test_campaign_pause_menu(cv: CampaignView) -> void:
 	cv._unhandled_input(k_esc)
 	var video_esc_back: bool = pm.visible and pm.get_current_view() == CampaignPauseMenuModal.VIEW_MAIN
 
+	# 3b. Difficulty sub-view: adjust NPC tactical AI difficulty & Esc steps back to main view
+	pm._switch_view(CampaignPauseMenuModal.VIEW_DIFFICULTY)
+	var in_diff: bool = pm.get_current_view() == CampaignPauseMenuModal.VIEW_DIFFICULTY
+	pm._opt_npc_ai_difficulty.item_selected.emit(5) # 5-传奇
+	var diff_updated: bool = GameSettings.npc_ai_difficulty == 5 and GameSession.resolve_enemy_ai_tier(1) == 5
+	cv._unhandled_input(k_esc)
+	var diff_esc_back: bool = pm.visible and pm.get_current_view() == CampaignPauseMenuModal.VIEW_MAIN
+
 	# 4. Save/Load modal opens cleanly from Pause Menu; Esc closes Save/Load first, then next Esc closes Pause Menu
 	pm.save_load_requested.emit()
 	var save_opened: bool = cv.hud.save_load_modal != null and cv.hud.save_load_modal.visible and pm.visible
@@ -737,15 +763,17 @@ func _test_campaign_pause_menu(cv: CampaignView) -> void:
 
 	# Restore defaults so later tests run untouched
 	GameSettings.reset_audio_defaults(cv.get_tree())
+	GameSettings.reset_difficulty_defaults(cv.get_tree())
 	GameSettings.set_battle_size_limit(prev_bsz, cv.get_tree())
 	cv.campaign.set_battle_size_limit(prev_bsz)
 
 	_check(
-		"Overworld Esc opens CampaignPauseMenuModal with Audio/Video settings, Save/Load, and layered Esc",
-		opened_main and in_audio and audio_updated and audio_esc_back and in_video and video_updated and video_esc_back and save_opened and save_closed_pm_kept and pm_closed,
-		"open=%s aud=%s/%s/%s vid=%s/%s/%s save=%s/%s close=%s" % [
+		"Overworld Esc opens CampaignPauseMenuModal with Audio/Video/Difficulty settings, Save/Load, and layered Esc",
+		opened_main and in_audio and audio_updated and audio_esc_back and in_video and video_updated and video_esc_back and in_diff and diff_updated and diff_esc_back and save_opened and save_closed_pm_kept and pm_closed,
+		"open=%s aud=%s/%s/%s vid=%s/%s/%s diff=%s/%s/%s save=%s/%s close=%s" % [
 			str(opened_main), str(in_audio), str(audio_updated), str(audio_esc_back),
 			str(in_video), str(video_updated), str(video_esc_back),
+			str(in_diff), str(diff_updated), str(diff_esc_back),
 			str(save_opened), str(save_closed_pm_kept), str(pm_closed),
 		]
 	)

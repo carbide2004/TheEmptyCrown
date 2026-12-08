@@ -477,6 +477,9 @@ func prepare_assault(
 func _build_assault_setup(world: CampaignWorld, siege: Dictionary, fort: CampaignSettlement, entries: Array[Dictionary],
 	defense: Dictionary, bonuses: Dictionary, commander_id: String = "", size_limit: int = -1) -> BattleSetup:
 	var params: BattleSceneParams = BattleSceneParams.create_for_settlement(fort, world.terrain)
+	params.base_team1_ai_tier = clampi(params.team1_ai_tier, 1, 5)
+	if not world.is_tutorial_campaign:
+		params.team1_ai_tier = GameSession.resolve_enemy_ai_tier(params.base_team1_ai_tier)
 	world._apply_commander_ai_takeover_to_params(params, commander_id)
 	var setup: BattleSetup = BattleSetup.create_campaign_battle(
 		world.registry, params, String(siege["attacker_faction"]), entries,
