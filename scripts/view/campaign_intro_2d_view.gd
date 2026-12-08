@@ -31,6 +31,8 @@ const SILENT_DB: float = -80.0
 
 ## When false (headless tests) the view only emits `finished` instead of changing scene.
 var change_scene_on_finish: bool = true
+## When false (movie/trailer export) hides the corner skip/next-shot HUD hint.
+var show_skip_prompt: bool = true
 
 var campaign: CampaignWorld
 var cuts: Array[Dictionary] = []
@@ -1625,10 +1627,16 @@ func _update_overlay(cut: Dictionary, vp: Vector2) -> void:
 		black = maxf(black, smoothstep(0.0, END_FADE, _end_time))
 	_fade_rect.color = Color(0.012, 0.010, 0.008, black)
 
-	var hold: float = clampf(_skip_hold / SKIP_HOLD_SECONDS, 0.0, 1.0)
-	_skip_label.modulate.a = lerpf(0.42, 0.95, hold) * bar_in
-	_skip_bar.size = Vector2(_skip_label.size.x * hold, 2.0)
-	_skip_bar.position = _skip_label.position + Vector2(0.0, _skip_label.size.y + 3.0)
+	if show_skip_prompt:
+		_skip_label.visible = true
+		_skip_bar.visible = true
+		var hold: float = clampf(_skip_hold / SKIP_HOLD_SECONDS, 0.0, 1.0)
+		_skip_label.modulate.a = lerpf(0.42, 0.95, hold) * bar_in
+		_skip_bar.size = Vector2(_skip_label.size.x * hold, 2.0)
+		_skip_bar.position = _skip_label.position + Vector2(0.0, _skip_label.size.y + 3.0)
+	else:
+		_skip_label.visible = false
+		_skip_bar.visible = false
 
 
 func _elapsed_before(index: int) -> float:
