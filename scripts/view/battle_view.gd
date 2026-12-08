@@ -544,6 +544,12 @@ static func _stop_audio_recursive(n: Node) -> void:
 		_stop_audio_recursive(ch)
 
 
+## Shows/hides the tactical HUD (no-op in cinematic mode, which never builds one).
+func set_hud_visible(v: bool) -> void:
+	if hud != null:
+		hud.visible = v
+
+
 func get_world_environment() -> Environment:
 	return _world_env.environment if _world_env != null else null
 

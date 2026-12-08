@@ -26,6 +26,8 @@ static var has_saved_camera: bool = false
 static var is_tutorial_skirmish: bool = false
 ## True when the prologue cinematic is replayed from the main menu (returns to the menu afterwards).
 static var intro_replay: bool = false
+## Automated gameplay showcase render (tools/render_showcase_movie.gd): never read or write user:// prefs/saves.
+static var showcase_mode: bool = false
 static var tutorial: TutorialState = TutorialState.new()
 
 

@@ -27,6 +27,10 @@ static func ensure_loaded(tree: SceneTree = null) -> void:
 	if _loaded:
 		return
 	_loaded = true
+	if GameSession.showcase_mode:
+		# Showcase renders use built-in defaults so the author's prefs never alter (or get written by) a render.
+		battle_size_limit = GameSession.get_battle_size_limit()
+		return
 	_sync_from_bgm_autoload(tree)
 	battle_size_limit = GameSession.get_battle_size_limit()
 	if not FileAccess.file_exists(SETTINGS_PATH):
@@ -65,7 +69,7 @@ static func ensure_loaded_and_applied(tree: SceneTree = null) -> void:
 
 
 static func save() -> void:
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" or GameSession.showcase_mode:
 		return
 	var f: FileAccess = FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
 	if f == null:
@@ -211,6 +215,8 @@ static func apply_audio(tree: SceneTree = null) -> void:
 
 
 static func apply_video() -> void:
+	if GameSession.showcase_mode:
+		return # Movie Maker owns the window size & frame pacing during showcase renders.
 	Engine.max_fps = max_fps
 	if DisplayServer.get_name() == "headless":
 		return

@@ -1,0 +1,302 @@
+{
+ "schema_version": 1,
+ "_comment": "Automated gameplay showcase (docs/plans/gameplay_showcase_plan.md), played by scripts/showcase/showcase_director.gd and rendered by tools/export_showcase_mp4.py. SC1 = battle reel. Shot kinds: battle | title. Battle shots: fixture (fixtures.<id>), prewarm_seconds, actions (op=order; t<0 runs during pre-roll; squad refs 'teamN:squad:M' = M-th squad of team N), camera keys {t,dur,target,from,to,blend} with target contact|team0|team1|teamN:squad:M|point and from/to dist/yaw/pitch/lift/dx/dz/fov (yaw 0 = camera on +Z side), slowmo {on:first_impact, scale, hold, ease_out, fallback_t}, mood (moods.<id>), tag_zh/tag_at. Fixture squads: team, unit, count, x, z, fx, fz, cmd, formation; team0 spawns on +Z facing -Z. team0_ai/team1_ai 0 = scripted orders only.",
+ "moods": {
+  "dawn_gold": {
+   "sun_color": "#FFD29A",
+   "sun_energy": 1.9,
+   "sun_rot": [-14.0, -58.0],
+   "sky_top": "#4A6C96",
+   "sky_horizon": "#F2C48C",
+   "ambient": 0.62,
+   "fog_color": "#E8C49A",
+   "fog_density": 0.0038,
+   "exposure": 1.0,
+   "saturation": 1.05,
+   "contrast": 1.12,
+   "tint": "#FFE2B0",
+   "tint_amount": 0.12
+  },
+  "snow_day": {
+   "sun_color": "#E6EEFF",
+   "sun_energy": 1.5,
+   "sun_rot": [-24.0, 30.0],
+   "sky_top": "#6F8DAE",
+   "sky_horizon": "#DCE4EC",
+   "ambient": 0.6,
+   "fog_color": "#DCE4EC",
+   "fog_density": 0.0055,
+   "exposure": 0.84,
+   "saturation": 0.8,
+   "contrast": 1.1,
+   "tint": "#D8E2FF",
+   "tint_amount": 0.08
+  },
+  "highland_day": {
+   "sun_color": "#FFE4BC",
+   "sun_energy": 1.7,
+   "sun_rot": [-26.0, -70.0],
+   "sky_top": "#56789C",
+   "sky_horizon": "#C8CCB8",
+   "ambient": 0.72,
+   "fog_color": "#B8BEB0",
+   "fog_density": 0.0038,
+   "exposure": 1.0,
+   "saturation": 1.0,
+   "contrast": 1.12,
+   "tint": "#FFF0D8",
+   "tint_amount": 0.05
+  },
+  "desert_noon": {
+   "sun_color": "#FFE0A8",
+   "sun_energy": 1.8,
+   "sun_rot": [-48.0, -140.0],
+   "sky_top": "#5E8EC0",
+   "sky_horizon": "#F2DCAA",
+   "ambient": 0.6,
+   "fog_color": "#EAD2A0",
+   "fog_density": 0.0022,
+   "exposure": 0.72,
+   "saturation": 1.1,
+   "contrast": 1.12,
+   "tint": "#FFE6B8",
+   "tint_amount": 0.12
+  },
+  "steppe_day": {
+   "sun_color": "#FFE2B4",
+   "sun_energy": 1.7,
+   "sun_rot": [-22.0, -75.0],
+   "sky_top": "#5A7FA8",
+   "sky_horizon": "#E2CCA4",
+   "ambient": 0.66,
+   "fog_color": "#D6BE98",
+   "fog_density": 0.0036,
+   "exposure": 0.95,
+   "saturation": 1.0,
+   "contrast": 1.12,
+   "tint": "#FFE8C4",
+   "tint_amount": 0.07
+  }
+ },
+ "fixtures": {
+  "B1": {
+   "_comment": "Cold open: Solari heavy cavalry wedges vs an Aurelia infantry line on open temperate ground.",
+   "kind": "battle",
+   "seed": 61201,
+   "biome": "temperate",
+   "ruggedness": 0.12,
+   "forest": 0.0,
+   "river": false,
+   "factions": ["solari", "aurelia"],
+   "team0_ai": 0,
+   "team1_ai": 0,
+   "squads": [
+    {"team": 0, "unit": "solari_mamluke", "count": 48, "x": -20.0, "z": 48.0, "fx": 0.0, "fz": -1.0, "cmd": true, "formation": "wedge"},
+    {"team": 0, "unit": "solari_mamluke", "count": 48, "x": 0.0, "z": 50.0, "fx": 0.0, "fz": -1.0, "formation": "wedge"},
+    {"team": 0, "unit": "solari_horseman", "count": 48, "x": 20.0, "z": 48.0, "fx": 0.0, "fz": -1.0, "formation": "wedge"},
+    {"team": 1, "unit": "aurelia_sergeant", "count": 100, "x": -20.0, "z": -18.0, "fx": 0.0, "fz": 1.0, "cmd": true},
+    {"team": 1, "unit": "aurelia_militia", "count": 110, "x": 0.0, "z": -18.0, "fx": 0.0, "fz": 1.0},
+    {"team": 1, "unit": "aurelia_levy", "count": 100, "x": 20.0, "z": -18.0, "fx": 0.0, "fz": 1.0},
+    {"team": 1, "unit": "aurelia_crossbowman", "count": 70, "x": -10.0, "z": -34.0, "fx": 0.0, "fz": 1.0},
+    {"team": 1, "unit": "aurelia_crossbowman", "count": 70, "x": 10.0, "z": -34.0, "fx": 0.0, "fz": 1.0},
+    {"team": 1, "unit": "aurelia_knight", "count": 40, "x": 0.0, "z": -50.0, "fx": 0.0, "fz": 1.0}
+   ]
+  },
+  "B2": {
+   "_comment": "High ground: Frostmarch longbowmen on the single-slope crest (seed 45328 crest near x=-15,z=35) volleying Valgard infantry climbing from below.",
+   "kind": "battle",
+   "seed": 45328,
+   "biome": "snow",
+   "ruggedness": 0.6,
+   "forest": 0.15,
+   "river": false,
+   "factions": ["frostmarch", "valgard"],
+   "team0_ai": 0,
+   "team1_ai": 0,
+   "squads": [
+    {"team": 0, "unit": "frostmarch_longbowman", "count": 70, "x": -28.0, "z": 34.0, "fx": 0.0, "fz": -1.0},
+    {"team": 0, "unit": "frostmarch_longbowman", "count": 70, "x": -14.0, "z": 35.0, "fx": 0.0, "fz": -1.0, "cmd": true},
+    {"team": 0, "unit": "frostmarch_marksman", "count": 70, "x": 0.0, "z": 34.0, "fx": 0.0, "fz": -1.0},
+    {"team": 0, "unit": "frostmarch_guard", "count": 60, "x": -14.0, "z": 46.0, "fx": 0.0, "fz": -1.0},
+    {"team": 1, "unit": "valgard_warrior", "count": 110, "x": -28.0, "z": -26.0, "fx": 0.0, "fz": 1.0, "cmd": true},
+    {"team": 1, "unit": "valgard_huscarl", "count": 100, "x": -10.0, "z": -26.0, "fx": 0.0, "fz": 1.0},
+    {"team": 1, "unit": "valgard_veteran", "count": 110, "x": 8.0, "z": -26.0, "fx": 0.0, "fz": 1.0},
+    {"team": 1, "unit": "valgard_veteran_archer", "count": 60, "x": -10.0, "z": -40.0, "fx": 0.0, "fz": 1.0}
+   ]
+  },
+  "B3": {
+   "_comment": "Counter: Greystone pike blocks braced against a Solari heavy cavalry charge.",
+   "kind": "battle",
+   "seed": 21407,
+   "biome": "highland",
+   "ruggedness": 0.2,
+   "forest": 0.0,
+   "river": false,
+   "factions": ["solari", "greystone"],
+   "team0_ai": 0,
+   "team1_ai": 0,
+   "squads": [
+    {"team": 0, "unit": "solari_mamluke", "count": 44, "x": -20.0, "z": 48.0, "fx": 0.0, "fz": -1.0, "cmd": true, "formation": "wedge"},
+    {"team": 0, "unit": "solari_mamluke", "count": 44, "x": 0.0, "z": 50.0, "fx": 0.0, "fz": -1.0, "formation": "wedge"},
+    {"team": 0, "unit": "solari_horseman", "count": 44, "x": 20.0, "z": 48.0, "fx": 0.0, "fz": -1.0, "formation": "wedge"},
+    {"team": 1, "unit": "greystone_pikeman", "count": 110, "x": -20.0, "z": -18.0, "fx": 0.0, "fz": 1.0, "cmd": true},
+    {"team": 1, "unit": "greystone_pikeman", "count": 110, "x": 0.0, "z": -18.0, "fx": 0.0, "fz": 1.0},
+    {"team": 1, "unit": "greystone_halberdier", "count": 100, "x": 20.0, "z": -18.0, "fx": 0.0, "fz": 1.0},
+    {"team": 1, "unit": "greystone_veteran_crossbowman", "count": 70, "x": 0.0, "z": -34.0, "fx": 0.0, "fz": 1.0}
+   ]
+  },
+  "B4": {
+   "_comment": "Flank & rout: Ashland horse archers pin a Solari infantry line with arrows while two lancer wedges swing in from the east flank and hit its rear.",
+   "kind": "battle",
+   "seed": 33017,
+   "biome": "steppe",
+   "ruggedness": 0.15,
+   "forest": 0.0,
+   "river": false,
+   "factions": ["ashland", "solari"],
+   "team0_ai": 0,
+   "team1_ai": 0,
+   "squads": [
+    {"team": 0, "unit": "ashland_veteran_horse_archer", "count": 60, "x": -18.0, "z": 20.0, "fx": 0.0, "fz": -1.0, "cmd": true},
+    {"team": 0, "unit": "ashland_horse_archer", "count": 60, "x": 8.0, "z": 18.0, "fx": 0.0, "fz": -1.0},
+    {"team": 0, "unit": "ashland_lancer", "count": 70, "x": 44.0, "z": -30.0, "fx": -1.0, "fz": 0.0, "formation": "wedge"},
+    {"team": 0, "unit": "ashland_steppe_lancer", "count": 70, "x": 48.0, "z": -16.0, "fx": -1.0, "fz": 0.0, "formation": "wedge"},
+    {"team": 1, "unit": "solari_infantry", "count": 120, "x": -16.0, "z": -10.0, "fx": 0.0, "fz": 1.0, "cmd": true},
+    {"team": 1, "unit": "solari_veteran_footman", "count": 120, "x": 6.0, "z": -10.0, "fx": 0.0, "fz": 1.0},
+    {"team": 1, "unit": "solari_recruit", "count": 80, "x": -5.0, "z": -26.0, "fx": 0.0, "fz": 1.0}
+   ]
+  }
+ },
+ "shots": [
+  {
+   "id": "S01",
+   "kind": "battle",
+   "duration": 12.0,
+   "fixture": "B1",
+   "hud": false,
+   "bgm": "battle_field",
+   "transition": "fade",
+   "mood": "dawn_gold",
+   "prewarm_seconds": 1.0,
+   "actions": [
+    {"t": -0.8, "op": "order", "squads": ["team0:squad:0"], "cmd": "charge", "target": "team1:squad:0"},
+    {"t": -0.8, "op": "order", "squads": ["team0:squad:1"], "cmd": "charge", "target": "team1:squad:1"},
+    {"t": -0.8, "op": "order", "squads": ["team0:squad:2"], "cmd": "charge", "target": "team1:squad:2"},
+    {"t": 2.2, "op": "skill", "team": 0, "skill": "charge"},
+    {"t": 5.0, "op": "skill", "team": 0, "skill": "hold"},
+    {"t": 6.0, "op": "order", "squads": ["team1:squad:5"], "cmd": "charge", "target": "team0:squad:1"}
+   ],
+   "camera": [
+    {
+     "t": 0.0,
+     "dur": 4.5,
+     "target": "team0:squad:0",
+     "from": {"dist": 17.0, "yaw": -78.0, "pitch": 4.0, "lift": 1.4, "dz": -6.0, "fov": 40.0},
+     "to": {"dist": 20.0, "yaw": -96.0, "pitch": 5.0, "lift": 1.2, "dz": -14.0, "fov": 44.0}
+    },
+    {
+     "t": 4.5,
+     "dur": 7.5,
+     "blend": 1.5,
+     "target": "contact",
+     "from": {"dist": 20.0, "yaw": -100.0, "pitch": 7.0, "lift": 1.0, "fov": 44.0},
+     "to": {"dist": 44.0, "yaw": -130.0, "pitch": 20.0, "lift": 0.0, "fov": 44.0}
+    }
+   ],
+   "slowmo": {"on": "first_impact", "scale": 0.35, "hold": 1.2, "ease_out": 0.9, "fallback_t": 4.0}
+  },
+  {"id": "S02", "kind": "title", "duration": 4.0, "bgm": "", "transition": "fade", "card": {"title_zh": "空  冕", "title_en": "THE EMPTY CROWN", "subtitle": "实机演示"}},
+  {
+   "id": "S10",
+   "kind": "battle",
+   "duration": 12.0,
+   "fixture": "B2",
+   "hud": false,
+   "bgm": "battle_field",
+   "transition": "fade",
+   "mood": "snow_day",
+   "prewarm_seconds": 5.0,
+   "actions": [{"t": -5.0, "op": "order", "squads": ["team1:squad:0", "team1:squad:1", "team1:squad:2", "team1:squad:3"], "cmd": "attack"}],
+   "camera": [
+    {
+     "t": 0.0,
+     "dur": 5.5,
+     "target": "team0:squad:1",
+     "from": {"dist": 9.0, "yaw": 12.0, "pitch": 12.0, "lift": 2.2, "dz": -2.0, "fov": 46.0},
+     "to": {"dist": 11.0, "yaw": 22.0, "pitch": 10.0, "lift": 2.2, "dz": -4.0, "fov": 46.0}
+    },
+    {"t": 5.0, "dur": 7.0, "blend": 1.6, "target": "team1", "from": {"dist": 34.0, "yaw": 35.0, "pitch": 20.0, "fov": 42.0}, "to": {"dist": 44.0, "yaw": 55.0, "pitch": 26.0, "fov": 42.0}}
+   ],
+   "tag_zh": "高地增程增伤",
+   "tag_at": 1.2
+  },
+  {
+   "id": "S11",
+   "kind": "battle",
+   "duration": 15.0,
+   "fixture": "B3",
+   "hud": false,
+   "bgm": "battle_skirmish",
+   "transition": "fade",
+   "mood": "highland_day",
+   "prewarm_seconds": 1.0,
+   "actions": [
+    {"t": -0.8, "op": "order", "squads": ["team0:squad:0"], "cmd": "charge", "target": "team1:squad:0"},
+    {"t": -0.8, "op": "order", "squads": ["team0:squad:1"], "cmd": "charge", "target": "team1:squad:1"},
+    {"t": -0.8, "op": "order", "squads": ["team0:squad:2"], "cmd": "charge", "target": "team1:squad:2"},
+    {"t": 1.8, "op": "skill", "team": 1, "skill": "hold"}
+   ],
+   "camera": [
+    {
+     "t": 0.0,
+     "dur": 5.0,
+     "target": "team1:squad:1",
+     "from": {"dist": 16.0, "yaw": 186.0, "pitch": 9.0, "lift": 2.6, "dz": 9.0, "fov": 44.0},
+     "to": {"dist": 13.0, "yaw": 196.0, "pitch": 8.0, "lift": 2.4, "dz": 11.0, "fov": 44.0}
+    },
+    {
+     "t": 5.0,
+     "dur": 10.0,
+     "blend": 1.8,
+     "target": "contact",
+     "from": {"dist": 22.0, "yaw": 260.0, "pitch": 8.0, "lift": 1.0, "fov": 40.0},
+     "to": {"dist": 40.0, "yaw": 285.0, "pitch": 18.0, "lift": 0.0, "fov": 42.0}
+    }
+   ],
+   "slowmo": {"on": "first_impact", "scale": 0.35, "hold": 1.2, "ease_out": 0.9, "fallback_t": 5.0},
+   "tag_zh": "兵种克制 · 长枪迎骑",
+   "tag_at": 1.0
+  },
+  {
+   "id": "S12",
+   "kind": "battle",
+   "duration": 15.0,
+   "fixture": "B4",
+   "hud": false,
+   "bgm": "battle_skirmish",
+   "transition": "fade",
+   "mood": "steppe_day",
+   "prewarm_seconds": 2.5,
+   "actions": [
+    {"t": 1.2, "op": "order", "squads": ["team0:squad:2"], "cmd": "charge", "target": "team1:squad:1", "pursue": true},
+    {"t": 1.2, "op": "order", "squads": ["team0:squad:3"], "cmd": "charge", "target": "team1:squad:0", "pursue": true},
+    {"t": 2.7, "op": "skill", "team": 0, "skill": "charge"},
+    {"t": 5.0, "op": "skill", "team": 0, "skill": "hold"}
+   ],
+   "camera": [
+    {
+     "t": 0.0,
+     "dur": 6.0,
+     "target": "team0:squad:2",
+     "from": {"dist": 24.0, "yaw": 120.0, "pitch": 8.0, "lift": 1.5, "dx": -6.0, "dz": 3.0, "fov": 42.0},
+     "to": {"dist": 19.0, "yaw": 150.0, "pitch": 7.0, "lift": 1.5, "dx": -6.0, "dz": 3.0, "fov": 42.0}
+    },
+    {"t": 6.0, "dur": 9.0, "blend": 2.0, "target": "team1", "from": {"dist": 30.0, "yaw": 160.0, "pitch": 14.0, "fov": 42.0}, "to": {"dist": 46.0, "yaw": 185.0, "pitch": 22.0, "fov": 44.0}}
+   ],
+   "slowmo": {"on": "first_impact", "scale": 0.5, "hold": 0.8, "ease_out": 0.8},
+   "tag_zh": "侧背夹击 · 士气连锁溃逃",
+   "tag_at": 1.0
+  },
+  {"id": "S19", "kind": "title", "duration": 8.0, "bgm": "main_menu", "transition": "fade", "card": {"title_zh": "空  冕", "title_en": "THE EMPTY CROWN", "subtitle": "v0.19.0 · 免费开源 · 简介下载"}}
+ ]
+}
