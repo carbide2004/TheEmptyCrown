@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Batch-generate Calardia's 22 medieval battlefield sound effects via ElevenLabs Sound Effects API.
+"""Batch-generate Calardia's medieval battlefield & campaign/UI sound effects via ElevenLabs Sound Effects API.
 
-Reads `ELEVENLABS_API_KEY` from environment or local `.env` (never prints the key) and writes
-`.mp3` files into `assets/audio/`, which `BattleAudioView` automatically prioritizes over the
-baseline `.wav` pack.
+Reads `ELEVENLABS_API_KEY_2` from environment or local `.env` (never prints the key) and writes
+`.mp3` files into `assets/audio/`, which `BattleAudioView` and `UIAudio` load automatically.
 
 Usage:
   python tools/fetch_elevenlabs_audio.py                  # Generate all missing .mp3 assets
@@ -253,6 +252,169 @@ SOUND_SPECS: list[tuple[str, float, bool, float, str]] = [
         0.42,
         "Single brief rough male warrior battle grunt from taking a heavy blow to armor in melee combat, natural onset without abrupt clip, raw realistic medieval soldier vocalization outdoors, no music",
     ),
+    # --- Expanded Battlefield Foley & Siege Events ---
+    (
+        "melee_steel_03",
+        0.65,
+        False,
+        0.45,
+        "Single medieval halberd or poleaxe iron blade clashing sharply against a steel sword, ringing low-mid metallic parry scrape outdoors, realistic historical combat foley, no voices, no music",
+    ),
+    (
+        "melee_shield_03",
+        0.60,
+        False,
+        0.45,
+        "Single heavy mace or spear blow slamming into a metal-rimmed medieval heater shield, dense wooden thump with brief iron buckle rattle, realistic close combat foley, no voices, no music",
+    ),
+    (
+        "ranged_crossbow_02",
+        0.60,
+        False,
+        0.45,
+        "Single heavy medieval windlass crossbow release, sharp iron sear snap and deep taut bowstring twang launching a heavy quarrel bolt outdoors, dry realistic foley, no music",
+    ),
+    (
+        "charge_impact_02",
+        1.05,
+        False,
+        0.45,
+        "Armored warhorses crashing violently into a medieval infantry line, heavy thudding collision of steel plate, oak shields cracking, leather and iron jangle, gritty battle foley, no music",
+    ),
+    (
+        "arrow_hit_shield",
+        0.50,
+        False,
+        0.45,
+        "Single medieval steel-tipped arrow or crossbow bolt slamming sharply into a thick oak wooden shield, crisp piercing wood thwack and brief shaft vibration, dry outdoor foley, no voices, no music",
+    ),
+    (
+        "arrow_hit_flesh",
+        0.50,
+        False,
+        0.45,
+        "Single medieval arrow striking padded gambeson leather and chainmail armor, short muffled thud with faint mail link clink, gritty realistic combat impact foley, no voices, no music",
+    ),
+    (
+        "pike_brace_counter",
+        0.95,
+        False,
+        0.45,
+        "Charging medieval cavalry colliding brutally with a wall of braced wooden pikes, loud cracking ashwood shafts, crunching iron armor impact and brief horse snort, gritty historical battle foley, no music",
+    ),
+    (
+        "gate_ram_hit",
+        1.10,
+        False,
+        0.45,
+        "Heavy oak battering ram slamming hard against a massive iron-bound medieval wooden castle gate, deep booming timber thud with heavy iron hinge rattle, outdoor siege foley, no voices, no music",
+    ),
+    (
+        "gate_break",
+        1.80,
+        False,
+        0.45,
+        "Massive iron-bound wooden castle gate splintering apart and crashing inward during a medieval siege, heavy snapping timber beams, iron bolts shearing and wooden planks collapsing, outdoor foley, no music",
+    ),
+    (
+        "siege_wall_captured",
+        2.10,
+        False,
+        0.42,
+        "Triumphant deep medieval bronze war horn sounding a resolute rising call backed by two heavy war drum strikes, castle wall captured battlefield signal outdoors, gritty historical tone, no music",
+    ),
+    (
+        "skill_battle_buff",
+        1.30,
+        False,
+        0.42,
+        "Crisp commanding medieval brass bugle call with a single firm war drum strike signaling a tactical battlefield maneuver, clear outdoor military brass signal, grounded historical tone, no music",
+    ),
+    # --- Campaign Overworld, Settlement, Economy & UI Foley ---
+    (
+        "sfx_coin_trade",
+        0.85,
+        False,
+        0.45,
+        "Handful of heavy medieval silver coins clinking crisply together and dropping into a thick leather pouch on a wooden merchant table, warm dry realistic foley, no voices, no music",
+    ),
+    (
+        "sfx_recruit_march",
+        0.90,
+        False,
+        0.45,
+        "Small group of medieval foot soldiers stepping sharply to attention in leather boots with subtle chainmail rustle and spear butts tapping packed earth, grounded military foley, no voices, no music",
+    ),
+    (
+        "sfx_upgrade_anvil",
+        0.95,
+        False,
+        0.45,
+        "Two crisp medieval blacksmith hammer strikes ringing cleanly on a steel blade over an anvil followed by a tight leather strap buckle, satisfying medieval gear upgrade foley, no voices, no music",
+    ),
+    (
+        "sfx_quest_accept",
+        0.95,
+        False,
+        0.45,
+        "Heavy parchment scroll unrolling crisply on an oak desk followed by a firm wax seal stamp press, dry medieval court document foley, no voices, no music",
+    ),
+    (
+        "sfx_quest_complete",
+        1.65,
+        False,
+        0.42,
+        "Restrained dignified medieval court chime with a gentle warm harp fifth chord and faint bronze bell resonance, understated historical RPG objective completed cue, clean decay, no vocals",
+    ),
+    (
+        "sfx_level_up",
+        1.50,
+        False,
+        0.42,
+        "Short noble medieval string and soft brass horn swell playing a subtle rising two-note interval, grounded historical RPG character advancement cue, warm dark acoustic tone, clean fade",
+    ),
+    (
+        "sfx_camp_fire",
+        1.40,
+        False,
+        0.45,
+        "Soft crackling medieval campfire wood embers with gentle tent canvas rustle and a dull wooden tent stake tap into soil, quiet dusk camp setup foley, no voices, no music",
+    ),
+    (
+        "sfx_war_horn_diplomacy",
+        2.30,
+        False,
+        0.42,
+        "Deep ominous distant medieval war horn echoing across misty valleys over a single muffled low kettledrum strike, solemn declaration of war cue, gritty historical atmosphere, no music",
+    ),
+    (
+        "sfx_page_turn",
+        0.55,
+        False,
+        0.45,
+        "Single crisp thick medieval parchment book page turning smoothly in a quiet study, dry tactile paper rustle foley, clean short sound, no voices, no music",
+    ),
+    (
+        "sfx_save_quill",
+        0.75,
+        False,
+        0.45,
+        "Quick scratch of a feather quill pen writing a brief signature on coarse parchment followed by a soft wooden desk tap, restrained medieval chronicle save cue, no voices, no music",
+    ),
+    (
+        "sfx_map_march_order",
+        0.55,
+        False,
+        0.45,
+        "Subtle muted wooden chess piece or leather map marker placed firmly on a parchment war map with faint distant horse step, crisp understated strategy map move cue, no voices, no music",
+    ),
+    (
+        "sfx_town_enter",
+        1.35,
+        False,
+        0.45,
+        "Heavy oak medieval town gate creaking open briefly with soft distant cobblestone footsteps and muffled market murmur, subtle entering settlement atmosphere cue, no music",
+    ),
 ]
 
 
@@ -267,10 +429,9 @@ def load_api_key() -> str:
             val = v.strip().strip('"').strip("'")
             if val:
                 env_map[k.strip()] = val
-    for name in ("ELEVENLABS_API_KEY_2", "ELEVENLABS_API_KEY"):
-        val = os.environ.get(name, "").strip() or env_map.get(name, "")
-        if val:
-            return val
+    val = os.environ.get("ELEVENLABS_API_KEY_2", "").strip() or env_map.get("ELEVENLABS_API_KEY_2", "")
+    if val:
+        return val
     return ""
 
 
@@ -308,7 +469,7 @@ def main() -> int:
 
     api_key = load_api_key()
     if not api_key:
-        print("[ERROR] ELEVENLABS_API_KEY not found in environment or .env", file=sys.stderr)
+        print("[ERROR] ELEVENLABS_API_KEY_2 not found in environment or .env", file=sys.stderr)
         return 1
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)

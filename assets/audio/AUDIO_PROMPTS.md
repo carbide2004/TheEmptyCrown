@@ -1,6 +1,8 @@
-# Calardia 战场音效 ElevenLabs Sound Effects 生成清单
+# 《空冕 / The Empty Crown》音效 ElevenLabs Sound Effects 生成清单
 
-本清单对应 `scripts/view/battle_audio_view.gd` 中的全部 **22 个音效槽位**，专为 [ElevenLabs Sound Effects](https://elevenlabs.io/app/sound-effects) 编写。
+本清单对应 `scripts/view/battle_audio_view.gd` 与 `scripts/view/ui_audio.gd` 中的全部 **55 个写实音效槽位**（32 条基础战场音效 + 11 条扩展战场音效 + 12 条大地图/城邦/界面交互音效），专为 [ElevenLabs Sound Effects](https://elevenlabs.io/app/sound-effects) 编写，由 `tools/fetch_elevenlabs_audio.py`（使用 `ELEVENLABS_API_KEY_2`）自动批量拉取。
+
+> **BGM 生成提示词指南**：背景音乐（城镇酒馆、战时大地图、小规模遭遇战、王廷外交、六国大地图区域主题曲等 14 首扩展曲目）的即放即用 AI 生成提示词，详见同目录下的 [`BGM_PROMPTS.md`](./BGM_PROMPTS.md)。
 
 ## 替换说明（零代码生效）
 1. 在 ElevenLabs 生成并下载音频（直接用默认 **`.mp3`** 或 `.wav` / `.ogg` 均可，无需转码）。
@@ -186,3 +188,128 @@
 - **建议时长**：`0.9s` | **循环**：关
 - **Prompt**：
   > Single brief rough male warrior battle grunt from taking a heavy blow to armor in melee combat, natural onset without abrupt clip, raw realistic medieval soldier vocalization outdoors, no music
+
+---
+
+## 五、战场补充写实音效（扩展 · 11 条）
+
+### 33. `melee_steel_03` — 兵刃交锋（变体 3 · 铁剑斧盾碰撞）
+- **建议时长**：`0.65s` | **循环**：关
+- **Prompt**：
+  > Single sharp raw medieval iron sword and battle axe blade clash outdoors, brief gritty ringing metal parry with dull armored thud, historical melee combat foley, dry natural decay, no music
+
+### 34. `melee_shield_03` — 战斧重劈木盾（变体 3）
+- **建议时长**：`0.6s` | **循环**：关
+- **Prompt**：
+  > Heavy iron weapon slamming hard into a thick iron-rimmed wooden kite shield in medieval combat, deep cracking oak impact with leather strap rattle, gritty realistic outdoor foley, no music
+
+### 35. `ranged_crossbow_02` — 攻城重弩齐射（变体 2）
+- **建议时长**：`0.6s` | **循环**：关
+- **Prompt**：
+  > Crisp powerful medieval heavy steel crossbow trigger release and taut bowstring snap firing a thick bolt outdoors, dry metallic latch click and sharp zip, realistic historical weapon foley, no music
+
+### 36. `charge_impact_02` — 铁骑冲垮步兵阵（变体 2）
+- **建议时长**：`1.05s` | **循环**：关
+- **Prompt**：
+  > Thunderous heavy armored cavalry smashing into a braced infantry shield line outdoors, crunching timber, clanging steel plate armor, horse snort and heavy chaotic impact thud, realistic medieval war foley, no music
+
+### 37. `arrow_hit_shield` — 箭矢钉入木盾
+- **建议时长**：`0.5s` | **循环**：关
+- **Prompt**：
+  > Single sharp wooden thwack of a medieval war arrow striking and embedding into a thick oak shield outdoors, brief taut shaft vibration, crisp realistic battlefield foley, no music
+
+### 38. `arrow_hit_flesh` — 箭矢命中皮甲/躯体
+- **建议时长**：`0.5s` | **循环**：关
+- **Prompt**：
+  > Short dull heavy impact thud of a medieval arrow piercing leather and chainmail armor outdoors, brief dry realistic combat hit foley, grounded historical warfare, no music
+
+### 39. `pike_brace_counter` — 长枪拒马反骑破冲
+- **建议时长**：`0.95s` | **循环**：关
+- **Prompt**：
+  > Heavy splintering ash wood spear shaft bracing impact against charging armored cavalry outdoors, sharp metallic lance strike, creaking wood and startled horse grunt, realistic medieval anti-cavalry foley, no music
+
+### 40. `gate_ram_hit` — 攻城槌/巨斧撞击城门
+- **建议时长**：`1.1s` | **循环**：关
+- **Prompt**：
+  > Massive heavy timber battering ram slamming into thick iron-bound castle wooden gates outdoors, deep booming hollow oak thud, rattling iron hinges and chains, gritty medieval siege foley, no music
+
+### 41. `gate_break` — 城门轰然击破
+- **建议时长**：`1.8s` | **循环**：关
+- **Prompt**：
+  > Huge fortified medieval castle wooden gate shattering and collapsing inward, violent cracking oak timbers, snapping iron bolts and heavy debris crashing to stone ground, dramatic historical siege foley, no music
+
+### 42. `siege_wall_captured` — 夺取城墙号角欢呼
+- **建议时长**：`2.1s` | **循环**：关
+- **Prompt**：
+  > Short triumphant medieval brass war horn blast followed by a brief gritty roar of victorious armored soldiers seizing a castle battlement outdoors, rugged historical Total War atmosphere, no music
+
+### 43. `skill_battle_buff` — 将领战场主动战技号令
+- **建议时长**：`1.3s` | **循环**：关
+- **Prompt**：
+  > Crisp commanding medieval bronze signal horn call paired with a brief resolute drum roll and clashing weapons raised in unison outdoors, tactical battlefield rallying skill foley, no music
+
+---
+
+## 六、大地图、城邦与界面交互写实音效（扩展 · 12 条）
+
+由全局单例 [`UIAudio`](../../scripts/view/ui_audio.gd) 自动加载并通过 `play_sfx(cue_id)` 驱动。
+
+### 44. `sfx_coin_trade` — 市集买卖 / 赎卖俘虏
+- **建议时长**：`0.85s` | **循环**：关
+- **Prompt**：
+  > Crisp realistic medieval silver and gold coins clinking together into a heavy leather merchant pouch on a wooden counter, grounded tactile trade foley, dry indoor acoustic, no music
+
+### 45. `sfx_recruit_march` — 村庄征兵 / 酒馆雇佣 / 招降俘虏
+- **建议时长**：`0.9s` | **循环**：关
+- **Prompt**：
+  > Short disciplined stomp of armored boots stepping into formation with subtle rattling chainmail and spear butts striking earth outdoors, medieval troop recruitment foley, no music
+
+### 46. `sfx_upgrade_anvil` — 兵种树晋升进阶
+- **建议时长**：`0.95s` | **循环**：关
+- **Prompt**：
+  > Single ringing blacksmith hammer strike on glowing steel on an iron anvil followed by crisp armor plate buckling, medieval troop upgrade promotion foley, realistic gritty craft sound, no music
+
+### 47. `sfx_quest_accept` — 接取悬赏或城邦委托
+- **建议时长**：`0.95s` | **循环**：关
+- **Prompt**：
+  > Heavy parchment scroll unrolling crisply followed by a firm hot wax seal stamp pressing onto a wooden table, medieval contract and quest acceptance foley, dry intimate recording, no music
+
+### 48. `sfx_quest_complete` — 交付委托 / 悬赏领赏
+- **建议时长**：`1.65s` | **循环**：关
+- **Prompt**：
+  > Warm restrained medieval noble brass horn flourish paired with a brief rattle of reward gold coins, grounded historical quest completion stinger, authentic acoustic tone, no modern synth
+
+### 49. `sfx_level_up` — 英雄加属性 / 专注 / 选定专精
+- **建议时长**：`1.5s` | **循环**：关
+- **Prompt**：
+  > Noble resonant medieval harp chord strummed with a subtle metallic sword draw ring and warm low drum tap, grounded gritty RPG character level up cue, acoustic and restrained, no synth
+
+### 50. `sfx_camp_fire` — 野外扎营 / 旅店休养
+- **建议时长**：`1.4s` | **循环**：关
+- **Prompt**：
+  > Warm crackling medieval wooden campfire igniting softly with rustling canvas tent cloth and quiet night air outdoors, grounded army encampment foley, no voices, no music
+
+### 51. `sfx_war_horn_diplomacy` — 效忠宣誓 / 雇佣契约 / 王冠大事
+- **建议时长**：`2.3s` | **循环**：关
+- **Prompt**：
+  > Deep resonant medieval war horn echoing slowly across distant stone castle walls with a low muffled kettle drum roll, solemn feudal diplomacy and declaration of war cue, authentic historical tone, no music
+
+### 52. `sfx_page_turn` — 翻阅大陆百科图鉴
+- **建议时长**：`0.55s` | **循环**：关
+- **Prompt**：
+  > Crisp tactile sound of a thick weathered medieval vellum parchment book page turning cleanly in a quiet library study, dry intimate acoustic foley, no music
+
+### 53. `sfx_save_quill` — 手动保存 / 槽位存档
+- **建议时长**：`0.75s` | **循环**：关
+- **Prompt**：
+  > Brief dry scratch of a goose feather quill pen writing quickly on heavy parchment followed by a soft wooden desk tap, medieval chronicle save game foley, intimate acoustic, no music
+
+### 54. `sfx_map_march_order` — 大地图右键下达行军/追击令
+- **建议时长**：`0.55s` | **循环**：关
+- **Prompt**：
+  > Soft firm thump of a carved wooden army token placed onto a thick parchment campaign map on an oak war table, subtle medieval strategy move order foley, dry crisp, no music
+
+### 55. `sfx_town_enter` — 步入城镇 / 城堡 / 村落
+- **建议时长**：`1.35s` | **循环**：关
+- **Prompt**：
+  > Heavy wooden medieval town gate creaking open briefly with faint distant cobblestone footsteps and muted daytime market bustle, grounded historical arrival foley, no clear speech, no music

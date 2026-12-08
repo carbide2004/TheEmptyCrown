@@ -465,6 +465,33 @@ func _test_scene_load_and_lifecycle() -> void:
 		silent_btn.queue_free()
 		click_ok = (after_click != next_before) and (after_silent == after_click)
 	_check("UIAudio autoload loads click SFX, hooks buttons & obeys silent opt-out", click_ok, "ui_audio=%s streams=%d" % [str(ui_audio), ui_streams.size()])
+
+	# 7. UIAudio loads all 12 campaign/UI foley SFX cues & BgmManager resolves expanded fallback chains
+	var sfx_cues_loaded: Array = ui_audio.call("get_loaded_sfx_cues") as Array if ui_audio != null else []
+	var sfx_play_ok: bool = false
+	if ui_audio != null and sfx_cues_loaded.size() == 12:
+		var sfx_before: int = int(ui_audio.get("_next_sfx_player"))
+		var fired: bool = bool(ui_audio.call("play_sfx", "sfx_coin_trade"))
+		var sfx_after: int = int(ui_audio.get("_next_sfx_player"))
+		sfx_play_ok = fired and (sfx_after != sfx_before)
+	_check("UIAudio loads all 12 campaign/UI foley cues and plays via SFX pool", sfx_play_ok, "loaded=%d" % sfx_cues_loaded.size())
+
+	var bgm_mgr: Node = root.get_node_or_null("BgmManager")
+	var bgm_chains_ok: bool = false
+	if bgm_mgr != null:
+		var r_tavern: String = String(bgm_mgr.call("resolve_track_id", "town_tavern"))
+		var r_village: String = String(bgm_mgr.call("resolve_track_id", "village_peace"))
+		var r_court: String = String(bgm_mgr.call("resolve_track_id", "court_diplomacy"))
+		var r_night: String = String(bgm_mgr.call("resolve_track_id", "campaign_night"))
+		var r_skirmish: String = String(bgm_mgr.call("resolve_track_id", "battle_skirmish"))
+		var r_region: String = String(bgm_mgr.call("resolve_track_id", "region_aurelia"))
+		var r_vic: String = String(bgm_mgr.call("resolve_track_id", "battle_victory"))
+		var r_def: String = String(bgm_mgr.call("resolve_track_id", "battle_defeat"))
+		var has_main: bool = bool(bgm_mgr.call("has_dedicated_track", "main_menu"))
+		bgm_chains_ok = (not r_tavern.is_empty() and not r_village.is_empty() and not r_court.is_empty()
+			and not r_night.is_empty() and not r_skirmish.is_empty() and not r_region.is_empty()
+			and not r_vic.is_empty() and not r_def.is_empty() and has_main)
+	_check("BgmManager resolves expanded context fallback chains and dedicated track check", bgm_chains_ok)
 	GameSession.clear_all()
 
 func _test_encyclopedia_modal(view: CampaignView) -> void:

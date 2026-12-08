@@ -10,13 +10,20 @@ const POOL_3D_SIZE: int = 14
 const POOL_2D_SIZE: int = 6
 
 const SOUND_VARIANTS: Dictionary = {
-	"melee_steel": ["melee_steel_01", "melee_steel_02"],
-	"melee_shield": ["melee_shield_01", "melee_shield_02"],
+	"melee_steel": ["melee_steel_01", "melee_steel_02", "melee_steel_03"],
+	"melee_shield": ["melee_shield_01", "melee_shield_02", "melee_shield_03"],
+	"arrow_hit_shield": ["arrow_hit_shield", "melee_shield_01"],
+	"arrow_hit_flesh": ["arrow_hit_flesh", "melee_shield_02"],
 	"ranged_bow": ["ranged_bow_01", "ranged_bow_02"],
-	"ranged_crossbow": ["ranged_crossbow"],
+	"ranged_crossbow": ["ranged_crossbow", "ranged_crossbow_02"],
 	"ranged_throw": ["ranged_throw"],
-	"charge_impact": ["charge_impact"],
+	"charge_impact": ["charge_impact", "charge_impact_02"],
+	"pike_brace_counter": ["pike_brace_counter"],
 	"ladder_raise": ["ladder_raise"],
+	"gate_ram_hit": ["gate_ram_hit"],
+	"gate_break": ["gate_break"],
+	"siege_wall_captured": ["siege_wall_captured"],
+	"skill_battle_buff": ["skill_battle_buff"],
 	"cmd_move": ["cmd_move"],
 	"cmd_attack": ["cmd_attack"],
 	"cmd_formation": ["cmd_formation"],
@@ -43,11 +50,18 @@ const LOOP_KEYS: Array[String] = [
 const COOLDOWN_MS: Dictionary = {
 	"melee_steel": 65,
 	"melee_shield": 80,
+	"arrow_hit_shield": 75,
+	"arrow_hit_flesh": 85,
 	"ranged_bow": 75,
 	"ranged_crossbow": 90,
 	"ranged_throw": 85,
 	"charge_impact": 260,
+	"pike_brace_counter": 280,
 	"ladder_raise": 260,
+	"gate_ram_hit": 900,
+	"gate_break": 1200,
+	"siege_wall_captured": 1800,
+	"skill_battle_buff": 1200,
 	"rout_drum": 1400,
 	"horn_rally": 2600,
 	"cmd_move": 70,
@@ -259,8 +273,11 @@ func consume_world_events(world: BattleWorld) -> void:
 		if canopy:
 			continue
 		if is_ranged_hit:
-			# Arrows/bolts/javelins hitting shields or armor play wooden/dull thud instead of steel sword clang
-			play_3d("melee_shield", pos, -6.5 if blocked else -10.5, 0.10)
+			# Distinct arrow/bolt impact foley on wooden shields vs padded armor/flesh
+			if blocked:
+				play_3d("arrow_hit_shield", pos, -7.5, 0.10)
+			else:
+				play_3d("arrow_hit_flesh", pos, -9.5 if heavy else -11.0, 0.10)
 		elif blocked:
 			play_3d("melee_shield", pos, -5.0 if heavy else -7.5, 0.10)
 		else:
@@ -286,14 +303,17 @@ func consume_world_events(world: BattleWorld) -> void:
 		var countered: bool = bool(ch.get("countered", false))
 		var shock: float = float(ch.get("shock", 18.0))
 		if countered:
-			play_3d("melee_steel", cpos, -3.5, 0.08)
-			play_3d("melee_shield", cpos, -4.5, 0.08)
+			if _streams.has("pike_brace_counter"):
+				play_3d("pike_brace_counter", cpos, -4.5, 0.08)
+			else:
+				play_3d("melee_steel", cpos, -3.5, 0.08)
+				play_3d("melee_shield", cpos, -4.5, 0.08)
 		else:
 			var db: float = clampf(-8.5 + (shock - 18.0) * 0.12, -10.0, -4.5)
 			play_3d("charge_impact", cpos, db, 0.08)
 			play_3d("voice_warcry", cpos, -10.0, 0.06)
 
-	# 4. Siege ladder slam / push & storming war cry
+	# 4. Siege ladder slam / gate battering / gate breach / wall capture & commander skills
 	for sev in world.recent_siege_events:
 		var etype: String = String(sev.get("type", ""))
 		var spos_s: Vector3 = sev.get("pos", Vector3.ZERO) as Vector3
@@ -302,6 +322,19 @@ func consume_world_events(world: BattleWorld) -> void:
 			play_3d("voice_warcry", spos_s, -9.0, 0.06)
 		elif etype == "ladder_pushed":
 			play_3d("ladder_raise", spos_s, -3.5, 0.06)
+		elif etype == "gate_hit":
+			play_3d("gate_ram_hit", spos_s, -5.5, 0.08)
+		elif etype == "gate_breached" or etype == "village_barricade_broken":
+			if spos_s.length_squared() > 0.01:
+				play_3d("gate_break", spos_s, -3.5, 0.05)
+			else:
+				play_2d("gate_break", -7.5, 0.04)
+		elif etype == "wall_taken":
+			play_2d("siege_wall_captured", -8.5, 0.03)
+
+	for sk in world.recent_skill_events:
+		var sk_team: int = int(sk.get("team", 0))
+		play_2d("skill_battle_buff", -10.0 if sk_team == 0 else -15.0, 0.04)
 
 	# 5. Squad routs & rallies
 	for rout in world.recent_rout_events:

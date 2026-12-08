@@ -135,6 +135,13 @@ func set_nav_badges(party_badge: bool, char_badge: bool) -> void:
 	_top_nav.set_badge(CampaignTopNav.TAB_CHARACTER, char_badge, UITheme.GOLD.lightened(0.18))
 
 
+func _play_ui_sfx(cue_id: String, gain_db: float = 0.0) -> void:
+	var tree: SceneTree = get_tree()
+	var ua: Node = tree.root.get_node_or_null("UIAudio") if (tree != null and tree.root != null) else null
+	if ua != null:
+		ua.call("play_sfx", cue_id, gain_db)
+
+
 func _set_feedback(text: String) -> void:
 	if _lbl_feedback == null:
 		return
@@ -632,6 +639,7 @@ func _build_attribute_skill_matrix(h: CampaignHero) -> void:
 			btn_a.pressed.connect(func() -> void:
 				var res: Dictionary = _campaign.spend_hero_attribute_point(hid_cap, aid_cap)
 				if bool(res.get("ok", false)):
+					_play_ui_sfx("sfx_level_up")
 					var hname: String = String(res["hero_name_zh"])
 					var aname_res: String = String(res["attr_name_zh"])
 					_push_session_undo(hid_cap, {
@@ -734,6 +742,7 @@ func _add_skill_row(parent: VBoxContainer, h: CampaignHero, sid: String, aval: i
 	btn_foc.pressed.connect(func() -> void:
 		var res: Dictionary = _campaign.spend_hero_focus_point(hid_cap, sid_cap)
 		if bool(res.get("ok", false)):
+			_play_ui_sfx("sfx_level_up")
 			var hname: String = String(res["hero_name_zh"])
 			var sname_res: String = String(res["skill_name_zh"])
 			_push_session_undo(hid_cap, {
@@ -856,6 +865,7 @@ func _build_skill_detail_and_perks(h: CampaignHero) -> void:
 				btn_pick.pressed.connect(func() -> void:
 					var res: Dictionary = _campaign.select_hero_perk(hid_c, sid_c, tier_c, pid_c)
 					if bool(res.get("ok", false)):
+						_play_ui_sfx("sfx_level_up")
 						var hname: String = String(res["hero_name_zh"])
 						_push_session_undo(hid_c, {
 							"kind": "perk",

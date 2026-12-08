@@ -116,6 +116,14 @@ func open_modal(world: CampaignWorld, key: String = "", allow_management_tabs: b
 		set_nav_badges(can_up, has_h_pts)
 	show()
 	set_process_input(true)
+	_play_ui_sfx("sfx_page_turn")
+
+
+func _play_ui_sfx(cue_id: String, gain_db: float = 0.0) -> void:
+	var tree: SceneTree = get_tree()
+	var ua: Node = tree.root.get_node_or_null("UIAudio") if (tree != null and tree.root != null) else null
+	if ua != null:
+		ua.call("play_sfx", cue_id, gain_db)
 
 
 func set_nav_badges(party_badge: bool, char_badge: bool) -> void:
@@ -152,7 +160,8 @@ func current_entry_key() -> String:
 
 
 func open_entry(key: String) -> void:
-	_open_page(key, false)
+	if _open_page(key, false):
+		_play_ui_sfx("sfx_page_turn")
 
 
 func go_back() -> void:
@@ -160,6 +169,7 @@ func go_back() -> void:
 		return
 	_forward.append(_snapshot())
 	_apply_snapshot(_back.pop_back())
+	_play_ui_sfx("sfx_page_turn")
 
 
 func go_forward() -> void:
@@ -167,6 +177,7 @@ func go_forward() -> void:
 		return
 	_back.append(_snapshot())
 	_apply_snapshot(_forward.pop_back())
+	_play_ui_sfx("sfx_page_turn")
 
 
 func _input(event: InputEvent) -> void:

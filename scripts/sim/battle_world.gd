@@ -2078,6 +2078,8 @@ func _step_siege_gate(dt: float) -> void:
 	siege_layout.gate_hp = maxf(0.0, siege_layout.gate_hp - float(attackers) * siege_layout.gate_damage_per_infantry_second * dt)
 	if siege_layout.is_gate_breached():
 		push_event(recent_siege_events, {"type": "gate_breached", "pos": Vector3(gate.x, siege_layout.courtyard_y, gate.y), "team": 0})
+	else:
+		push_event(recent_siege_events, {"type": "gate_hit", "pos": Vector3(gate.x, siege_layout.courtyard_y + 1.5, gate.y), "team": 0})
 
 
 func _step_ladder_engine(eng: SiegeEngineSim, dt: float) -> void:

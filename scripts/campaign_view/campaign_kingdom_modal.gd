@@ -280,7 +280,7 @@ func _build_realm() -> void:
 			UITheme.apply_button_plaque(b_r, Color(1.06, 0.96, 0.78, 0.98), UITheme.GOLD, 10.0, 4.0)
 			b_r.add_theme_color_override("font_color", UITheme.GOLD)
 			b_r.tooltip_text = "家族付钱赎人；关系 -%d" % int(dip.cfg("player_hostility").get("ransom_lord_relation_penalty", 4))
-			b_r.pressed.connect(func() -> void: _after(cw.ransom_captive_lord(idx), "赎金已入账。"))
+			b_r.pressed.connect(func() -> void: _after(cw.ransom_captive_lord(idx), "赎金已入账。", "sfx_coin_trade"))
 			row.add_child(b_r)
 			var b_f: Button = UITheme.make_button("以礼释放", Vector2(106.0, 29.0), 12)
 			b_f.tooltip_text = "关系 +%d、声望 +3" % int(dip.cfg("player_hostility").get("release_lord_relation_gain", 12))
@@ -550,14 +550,23 @@ func _build_journal() -> void:
 				break
 
 
+func _play_ui_sfx(cue_id: String, gain_db: float = 0.0) -> void:
+	var tree: SceneTree = get_tree()
+	var ua: Node = tree.root.get_node_or_null("UIAudio") if (tree != null and tree.root != null) else null
+	if ua != null:
+		ua.call("play_sfx", cue_id, gain_db)
+
+
 func _after_crown(result: Dictionary) -> void:
 	if bool(result.get("ok", false)):
-		_after(result, String(result.get("message_zh", "")))
+		_after(result, String(result.get("message_zh", "")), "sfx_war_horn_diplomacy")
 	else:
 		_set_feedback(String(result.get("reason_zh", "")))
 
 
-func _after(res: Dictionary, ok_text: String) -> void:
+func _after(res: Dictionary, ok_text: String, sfx_cue: String = "") -> void:
+	if bool(res.get("ok", false)) and not sfx_cue.is_empty():
+		_play_ui_sfx(sfx_cue)
 	_set_feedback(ok_text if bool(res.get("ok", false)) else String(res.get("reason_zh", res.get("reason", ""))))
 	state_changed.emit()
 	_refresh()

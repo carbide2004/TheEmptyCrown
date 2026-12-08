@@ -746,7 +746,12 @@ func _start_battle_with_params(p_params: BattleSceneParams, prepared_world: Batt
 		if hud != null:
 			hud.set_muted(audio_view.muted)
 	if not cinematic_mode and not _showcase:
-		var bgm_ctx: String = "battle_siege" if world.siege_layout != null else "battle_field"
+		var total_troops: int = 0
+		for sq in world.squads:
+			total_troops += sq.soldiers.size()
+		var bgm_ctx: String = "battle_siege" if world.siege_layout != null else (
+			"battle_skirmish" if (world.village_layout != null or total_troops < 120) else "battle_field"
+		)
 		var tree: SceneTree = get_tree()
 		var bgm: Node = tree.root.get_node_or_null("BgmManager") if (tree != null and tree.root != null) else null
 		if bgm != null:
@@ -1229,7 +1234,11 @@ func _process(delta: float) -> void:
 			var tree: SceneTree = get_tree()
 			var bgm: Node = tree.root.get_node_or_null("BgmManager") if (tree != null and tree.root != null) else null
 			if bgm != null:
-				bgm.call("stop_bgm", 1.2)
+				var end_ctx: String = "battle_victory" if res.winner_team == 0 else "battle_defeat"
+				if bool(bgm.call("has_dedicated_track", end_ctx)):
+					bgm.call("play_context", end_ctx, 1.4)
+				else:
+					bgm.call("stop_bgm", 1.2)
 		if audio_view != null:
 			audio_view.play_battle_end(res.winner_team == 0)
 		hud.show_result_modal(res, registry)

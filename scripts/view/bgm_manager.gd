@@ -21,10 +21,15 @@ const CONTEXT_CHAINS: Dictionary = {
 	"main_menu": ["bgm_main_menu"],
 	"campaign_field": ["bgm_campaign_field"],
 	"campaign_war": ["bgm_campaign_war", "bgm_campaign_field"],
+	"campaign_night": ["bgm_campaign_night", "bgm_campaign_field"],
 	"town_tavern": ["bgm_town_tavern", "bgm_campaign_field"],
+	"village_peace": ["bgm_village_peace", "bgm_town_tavern", "bgm_campaign_field"],
+	"court_diplomacy": ["bgm_court_diplomacy", "bgm_campaign_field"],
 	"battle_field": ["bgm_battle_field"],
 	"battle_skirmish": ["bgm_battle_skirmish", "bgm_battle_field"],
 	"battle_siege": ["bgm_battle_siege", "bgm_battle_field"],
+	"battle_victory": ["bgm_battle_victory", "bgm_crown_triumph", "bgm_main_menu"],
+	"battle_defeat": ["bgm_battle_defeat", "bgm_campaign_field"],
 	"crown_triumph": ["bgm_crown_triumph", "bgm_main_menu"],
 }
 
@@ -272,6 +277,13 @@ func resolve_track_id(context_id: String) -> String:
 		if not _resolve_track_path(track_id).is_empty():
 			return track_id
 	return ""
+
+
+func has_dedicated_track(context_id: String) -> bool:
+	var candidates: Array[String] = _get_candidate_track_ids(context_id)
+	if candidates.is_empty():
+		return false
+	return not _resolve_track_path(candidates[0]).is_empty()
 
 
 func _get_candidate_track_ids(context_id: String) -> Array[String]:

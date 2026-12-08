@@ -622,6 +622,7 @@ func _populate_prisoners_and_bounty(p: CampaignParty, reg: DataRegistry, rules: 
 					req = mini(5, cnt_cap)
 				var res: Dictionary = _campaign.recruit_prisoner_troop(uid_cap, req)
 				if bool(res.get("ok", false)):
+					_play_ui_sfx("sfx_recruit_march")
 					_set_feedback("已招降 %d 名 %s 加入战团（士气 -%.0f）。" % [
 						int(res.get("recruited", 0)), String(udef.get("name_zh", uid_cap)), float(res.get("morale_penalty", 0.0))
 					])
@@ -895,6 +896,7 @@ func _add_troop_row(st: Dictionary, mods: Dictionary) -> void:
 				)
 				var res: Dictionary = _campaign.upgrade_player_troop(uid, target_id, req_count)
 				if bool(res.get("ok", false)):
+					_play_ui_sfx("sfx_upgrade_anvil")
 					var up_n: int = int(res["upgraded"])
 					_set_feedback("已将 %d 名士兵进阶为 %s（-%d 第纳尔）。" % [up_n, String(res["to_name_zh"]), int(res["gold_spent"])])
 					party_changed.emit()
@@ -908,6 +910,13 @@ func _add_troop_row(st: Dictionary, mods: Dictionary) -> void:
 				_first_any_upgrade_btn = btn_up
 			if _first_enabled_upgrade_btn == null and not btn_up.disabled:
 				_first_enabled_upgrade_btn = btn_up
+
+
+func _play_ui_sfx(cue_id: String, gain_db: float = 0.0) -> void:
+	var tree: SceneTree = get_tree()
+	var ua: Node = tree.root.get_node_or_null("UIAudio") if (tree != null and tree.root != null) else null
+	if ua != null:
+		ua.call("play_sfx", cue_id, gain_db)
 
 
 static func resolve_upgrade_batch_count(can_up: int, ctrl_held: bool, shift_held: bool) -> int:

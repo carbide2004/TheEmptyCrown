@@ -172,11 +172,10 @@ def load_api_key() -> str:
             val = v.strip().strip('"').strip("'")
             if val:
                 env_map[k.strip()] = val
-    for name in ("ELEVENLABS_API_KEY_2", "ELEVENLABS_API_KEY"):
-        val = os.environ.get(name, "").strip() or env_map.get(name, "")
-        if val:
-            return val
-    raise SystemExit("ELEVENLABS_API_KEY_2 / ELEVENLABS_API_KEY missing from environment or .env")
+    val = os.environ.get("ELEVENLABS_API_KEY_2", "").strip() or env_map.get("ELEVENLABS_API_KEY_2", "")
+    if val:
+        return val
+    raise SystemExit("ELEVENLABS_API_KEY_2 missing from environment or .env")
 
 
 def post_with_retry(path: str, payload: dict, key: str, timeout: int = 180) -> requests.Response:
