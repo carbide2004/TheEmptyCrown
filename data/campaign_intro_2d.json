@@ -20,8 +20,8 @@
       "tail_pad": 1.1,
       "min_duration": 10.5,
       "lines": [
-        "岁逢冬至，塞莱斯仍照旧向天下颁历。",
-        "年方十四的幼帝亲手钤印——仿佛墨迹未干、火漆犹温，这帝国便尚存一息。"
+        "每逢冬至，塞莱斯仍会向天下颁下新历。",
+        "十四岁的幼帝亲手压下玺印——仿佛只要火漆与墨迹不断，这座帝国便还未死去。"
       ],
       "lines_en": [
         "Every winter solstice, Caelis still sends out the new year's calendar.",
@@ -74,8 +74,8 @@
       "tail_pad": 1.1,
       "min_duration": 10.5,
       "lines": [
-        "可六年前那场会盟之宴，末代护冕公毙于樽前。",
-        "鸩毒出自谁手，无人能证。未及破晓，六国诸侯便不辞而别，各自策马归封。"
+        "可六年前的塞莱斯会盟宴上，最后一任护冕公死在了酒杯旁。",
+        "没人能证实毒出自谁手。天亮之前，六国诸侯已各自策马而去，不留一言。"
       ],
       "lines_en": [
         "Six years ago, the last Protector of the Crown choked to death beside his wine cup.",
@@ -128,7 +128,7 @@
       "tail_pad": 0.9,
       "min_duration": 7.2,
       "lines": [
-        "历书行至西境，奥瑞恩的骑士正以油拭枪，七谷矿民则将满山生铁尽数锻作弩矢。"
+        "在西境，奥瑞恩的骑士正擦拭长枪，山谷里的矿民将每一寸生铁都锻作了弩箭。"
       ],
       "lines_en": [
         "In the west, Aurelian knights grease their lances while the mountain valleys forge every ounce of iron into bolts."
@@ -174,7 +174,7 @@
       "tail_pad": 0.9,
       "min_duration": 7.4,
       "lines": [
-        "及至北地，霜原农人释犁挽起紫杉长弓，北海氏族亦自朽匣中翻出了旧帝那本发霉的欠饷簿。"
+        "在北境，霜原的农夫放下犁头、领起了紫杉长弓，北海的氏族又翻出了那本发霉的旧日欠饷簿。"
       ],
       "lines_en": [
         "In the north, Frostmarch peasants trade plows for yew bows, and the sea-clans dig out an old, moldering ledger of unpaid coin."
@@ -222,7 +222,7 @@
       "tail_pad": 0.9,
       "min_duration": 6.6,
       "lines": [
-        "遥望东原，草原大汗已于焦黑的东都断垣之上，重立王帐。"
+        "在东方，草原大汗已于焦黑的东都残垣之上，重新支起了王帐。"
       ],
       "lines_en": [
         "Out east, the steppe Khan pitches his war-tent over the charred stones of the old Eastern Capital."
@@ -269,7 +269,7 @@
       "tail_pad": 1.0,
       "min_duration": 8.0,
       "lines": [
-        "至于南沙——日轮苏丹火漆未拆，径将历卷投入炭盆。他说，烈日自有其历。"
+        "而在南方，日轮苏丹连火漆都未拆，直接将历书投进了炭盆。他说，太阳自有它的历法。"
       ],
       "lines_en": [
         "And in the south, the Sultan drops the calendar straight into the brazier, seal unbroken. The sun, he says, keeps its own time."
@@ -323,7 +323,7 @@
       "tail_pad": 0.9,
       "min_duration": 8.4,
       "lines": [
-        "帝历六百一十二年，战端未启，诸侯却皆在暗中市马囤粮，遍寻愿为银钱浴血之人。"
+        "帝历六百一十二年。战火尚未正式燃起，可每一位领主都在暗中囤粮、买马，四处搜罗愿为钱财流血的人。"
       ],
       "lines_en": [
         "Year six hundred and twelve. No war has been declared—yet every lord is hoarding grain, buying horses, and hunting for men cheap enough to bleed."
@@ -366,7 +366,7 @@
       "tail_pad": 1.0,
       "min_duration": 6.0,
       "lines": [
-        "贵族的誓言太过昂贵，远不如一囊白银来得痛快。"
+        "贵族的誓言代价太高，一袋银币要干脆得多。"
       ],
       "lines_en": [
         "A nobleman's oath costs too much. A purse of silver is quicker."
@@ -419,7 +419,7 @@
       "tail_pad": 1.6,
       "min_duration": 6.6,
       "lines": [
-        "王座上的那顶冠冕，至今无人敢探手取之。"
+        "无人敢向王座上的冠冕伸出手。"
       ],
       "lines_en": [
         "Nobody dares reach for the crown on that throne."
@@ -471,8 +471,8 @@
       "tail_pad": 1.4,
       "min_duration": 10.2,
       "lines": [
-        "你既无封爵，亦无寸土，唯有数柄待哺的铁剑，与{town_or_gate}外这条泥泞长路。",
-        "至于那顶空悬之冕——且看你能否熬过今春。"
+        "你没有爵位，没有封地，手里只有几柄饥渴的铁剑，和{town_or_gate}外这条泥泞的道路。",
+        "至于那顶空悬的王冠——且看你能否活过这个春天。"
       ],
       "lines_en": [
         "You have no title, no land—only a handful of hungry blades, and a muddy road waiting outside the gates.",
