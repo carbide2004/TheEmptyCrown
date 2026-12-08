@@ -117,13 +117,13 @@ func _ready() -> void:
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
 	if campaign.last_load_recovered_from_backup:
 		campaign.last_load_recovered_from_backup = false
-		hud.show_callout("⚠ 主存档损坏或缺失，已自动从上一版备份 (.bak) 恢复战役进度！", Color(0.98, 0.78, 0.36), 4.8)
+		hud.show_callout("主存档损坏或缺失，已从备份 (.bak) 恢复进度。", Color(0.98, 0.78, 0.36), 4.8)
 	elif GameSession.tutorial.active and GameSession.tutorial.track == "campaign":
-		hud.show_callout("新手引导已开启！跟随右上角目标一步步熟悉大世界战役操作。", Color(0.66, 0.96, 0.68), 4.0)
+		hud.show_callout("新手引导已开启，可按右上角目标熟悉大地图操作。", Color(0.66, 0.96, 0.68), 4.0)
 	elif not campaign.welcome_shown:
 		# Shown once per campaign (saved), dismissable by clicking the banner
 		campaign.welcome_shown = true
-		hud.show_callout("欢迎来到《空冕》六国沙盘！右键行军/访城/追击，左键拖拽或 Q/E 旋转地图。（点击关闭 · 按 Esc 打开战役菜单）", UITheme.GOLD, 8.0)
+		hud.show_callout("右键行军、进城或追击，左键拖拽或 Q/E 旋转视角。（点击关闭 · Esc 战役菜单）", UITheme.GOLD, 8.0)
 
 	var init_bgm: String = "crown_triumph" if (hud != null and hud.ending_modal != null and hud.ending_modal.visible) else "campaign_field"
 	_play_bgm_context(init_bgm, 1.5)
@@ -608,7 +608,7 @@ func _handle_order_click(screen_pos: Vector2, force_attack: bool = false, parley
 		var picked_battle: OverworldBattle = battle_hit["target"] as OverworldBattle
 		campaign.order_join_overworld_battle(picked_battle.id)
 		_report_tutorial_action("camp_march")
-		hud.show_callout("驰援战场：%s（正在赶往助战！）" % picked_battle.label_zh, Color(1.0, 0.78, 0.34), 2.4)
+		hud.show_callout("赶往助战：%s" % picked_battle.label_zh, Color(1.0, 0.78, 0.34), 2.4)
 		_check_pending_campaign_triggers()
 		return
 
@@ -616,10 +616,10 @@ func _handle_order_click(screen_pos: Vector2, force_attack: bool = false, parley
 		var picked_bandit: CampaignParty = bandit_hit["target"] as CampaignParty
 		if picked_bandit.is_in_overworld_battle():
 			if not campaign.player.has_combat_capable_forces():
-				hud.show_callout("战团已无可战之兵且英雄均在重伤休养，无法介入会战，请先前往城镇休整", UITheme.ACCENT_BAD, 3.0)
+				hud.show_callout("战团无可战兵力且将领均在重伤休养，请先回城休整。", UITheme.ACCENT_BAD, 3.0)
 				return
 			campaign.order_join_overworld_battle(picked_bandit.active_battle_id)
-			hud.show_callout("驰援战场：拦截交战中的 %s！" % picked_bandit.name_zh, Color(1.0, 0.78, 0.34), 2.2)
+			hud.show_callout("赶往拦截交战中的 %s" % picked_bandit.name_zh, Color(1.0, 0.78, 0.34), 2.2)
 		else:
 			var ir_b: Dictionary = campaign.order_intercept_party(picked_bandit.id, true)
 			if not bool(ir_b.get("ok", false)):
@@ -634,11 +634,11 @@ func _handle_order_click(screen_pos: Vector2, force_attack: bool = false, parley
 		var picked_ally: CampaignParty = ally_hit["target"] as CampaignParty
 		if picked_ally.is_in_overworld_battle():
 			if not campaign.player.has_combat_capable_forces():
-				hud.show_callout("战团已无可战之兵且英雄均在重伤休养，无法介入会战，请先前往城镇休整", UITheme.ACCENT_BAD, 3.0)
+				hud.show_callout("战团无可战兵力且将领均在重伤休养，请先回城休整。", UITheme.ACCENT_BAD, 3.0)
 				return
 			campaign.order_join_overworld_battle(picked_ally.active_battle_id)
 			_report_tutorial_action("camp_march")
-			hud.show_callout("火速驰援：%s 正在激战中！" % picked_ally.name_zh, Color(0.58, 0.94, 0.86), 2.4)
+			hud.show_callout("前往支援 %s" % picked_ally.name_zh, Color(0.58, 0.94, 0.86), 2.4)
 			_check_pending_campaign_triggers()
 			return
 		# Hostile lord / caravan (or Ctrl+right-click on a neutral): intercept and attack
@@ -657,7 +657,7 @@ func _handle_order_click(screen_pos: Vector2, force_attack: bool = false, parley
 			if bool(ir.get("ok", false)) and not bool(ir.get("needs_force", false)):
 				hud.show_callout("⚔ 截击：%s（%d 人）%s" % [
 					picked_ally.name_zh, picked_ally.get_total_troops() + picked_ally.get_living_heroes().size(),
-					"" if hostile_p else " — 强行攻击中立方！"
+					"" if hostile_p else "（强攻中立方）"
 				], Color(1.0, 0.52, 0.40), 2.4)
 				_report_tutorial_action("camp_march")
 				_check_pending_campaign_triggers()
@@ -719,15 +719,15 @@ func _handle_order_click(screen_pos: Vector2, force_attack: bool = false, parley
 			_check_pending_campaign_triggers()
 			return
 		if campaign.terrain.is_in_sea(target_xz.x, target_xz.y):
-			hud.show_callout("海域无法徒步通行，请选择陆地目标。", Color(0.65, 0.82, 0.96), 1.6)
+			hud.show_callout("海域无法通行。", Color(0.65, 0.82, 0.96), 1.6)
 			return
 		var blk: int = campaign.terrain.get_block_reason(target_xz.x, target_xz.y)
 		if blk == CampaignTerrain.BLOCK_MOUNTAIN:
-			hud.show_callout("山脉峻岭阻断直行，已自动规划绕行隘口。", Color(0.90, 0.80, 0.62), 2.0)
+			hud.show_callout("山脉阻挡，已改道绕行隘口。", Color(0.90, 0.80, 0.62), 2.0)
 		elif blk == CampaignTerrain.BLOCK_RIVER:
-			hud.show_callout("大河深阔阻断涉渡，已自动规划桥梁/渡口路线。", Color(0.66, 0.86, 0.96), 2.0)
+			hud.show_callout("大河阻隔，已改道前往桥梁或渡口。", Color(0.66, 0.86, 0.96), 2.0)
 		elif blk == CampaignTerrain.BLOCK_LAKE:
-			hud.show_callout("湖泊阻断直行，已自动规划绕行路线。", Color(0.66, 0.86, 0.96), 2.0)
+			hud.show_callout("湖泊阻挡，已规划绕行路线。", Color(0.66, 0.86, 0.96), 2.0)
 		campaign.order_move_to(target_xz)
 		_report_tutorial_action("camp_march")
 
@@ -1100,10 +1100,10 @@ func _sync_bandit_tokens(_delta: float, vision_radius_override: float = -1.0, re
 			var b_str: float = b.get_combat_strength(campaign.registry, campaign.hero_rules)
 			var state_tag: String = ""
 			if b.is_in_overworld_battle():
-				state_tag = " [交战中!]"
+				state_tag = " [交战中]"
 				lbl.modulate = Color(1.0, 0.56, 0.28)
 			elif b.ai_state == "chase":
-				state_tag = " [追击!]"
+				state_tag = " [追击]"
 				lbl.modulate = Color(1.0, 0.42, 0.36)
 			elif b.ai_state == "flee":
 				state_tag = " [逃窜]"
@@ -1171,9 +1171,9 @@ func _sync_lord_tokens(_delta: float, vision_radius_override: float = -1.0, refr
 			lbl.modulate = Color(1.0, 0.72, 0.34) if l.is_in_overworld_battle() else (Color(1.0, 0.40, 0.34) if l_hostile else fcol)
 			var tag: String = ""
 			if l.is_in_overworld_battle():
-				tag = " [交战中!]"
+				tag = " [交战中]"
 			elif l.ai_state == "hunt" and l.target_party_id == "player":
-				tag = " [追击你!]"
+				tag = " [追击你]"
 			elif l.ai_state == "hunt":
 				var hunted: CampaignParty = campaign.get_ai_party(l.target_party_id)
 				tag = " [征讨]" if hunted != null and hunted.kind != "bandit" else " [清匪]"
@@ -1230,7 +1230,7 @@ func _sync_caravan_tokens(_delta: float, vision_radius_override: float = -1.0, r
 			_sync_token_base_color(c, rec)
 			var tag: String = ""
 			if c.is_in_overworld_battle():
-				tag = " [遇袭求援!]"
+				tag = " [遇袭]"
 				lbl.modulate = Color(1.0, 0.45, 0.34)
 			elif c.ai_state == "flee":
 				tag = " [躲避敌袭]"
@@ -1294,7 +1294,7 @@ func _sync_overworld_battle_markers(_delta: float, vision_radius_override: float
 				var pb: CampaignParty = campaign.get_ai_party(bid)
 				if pb != null:
 					b_n += pb.get_ready_troops() + pb.get_living_heroes().size()
-			var next_txt: String = "⚠ 激战中！%s (%d vs %d)\n[右键驰援助战]" % [ob.label_zh, a_n, b_n]
+			var next_txt: String = "%s (%d vs %d)\n[右键助战]" % [ob.label_zh, a_n, b_n]
 			if lbl.text != next_txt:
 				lbl.text = next_txt
 
@@ -1535,9 +1535,9 @@ func _save_tutorial_slot(save_path: String = CampaignWorld.TUTORIAL_SAVE_PATH) -
 		return false
 	if campaign.save_to_file(save_path):
 		campaign.hints.record_activity("manual_saved", true)
-		hud.show_callout("教程进度已保存至独立教程存档槽（未改动正式档）！", Color(0.60, 0.95, 0.62), 2.6)
+		hud.show_callout("已保存至独立教程存档槽（未改动正式档）。", Color(0.60, 0.95, 0.62), 2.6)
 		if hud.pause_menu_modal != null and hud.pause_menu_modal.visible:
-			hud.pause_menu_modal.set_status_message("教程进度已保存至独立教程存档槽！")
+			hud.pause_menu_modal.set_status_message("已保存至独立教程存档槽。")
 		hud.refresh_hud(campaign, cam_rig.focus_xz)
 		return true
 	var detail: String = ("：%s" % campaign.last_save_error) if not campaign.last_save_error.is_empty() else ""
@@ -1554,9 +1554,9 @@ func _save_campaign_manual(save_path: String = CampaignWorld.DEFAULT_SAVE_PATH) 
 		prev_tut = campaign.promote_tutorial_to_formal()
 	if campaign.save_to_file(save_path):
 		campaign.hints.record_activity("manual_saved", true)
-		hud.show_callout("战役进度已保存！", Color(0.60, 0.95, 0.62), 2.2)
+		hud.show_callout("战役进度已保存。", Color(0.60, 0.95, 0.62), 2.2)
 		if hud.pause_menu_modal != null and hud.pause_menu_modal.visible:
-			hud.pause_menu_modal.set_status_message("战役进度已快速保存！")
+			hud.pause_menu_modal.set_status_message("已快速保存。")
 		hud.refresh_hud(campaign, cam_rig.focus_xz)
 		return true
 	if not prev_tut.is_empty():
@@ -1608,8 +1608,8 @@ func _on_save_to_slot_requested(slot_id: String, note_zh: String) -> void:
 	if bool(res.get("ok", false)):
 		campaign.hints.record_activity("manual_saved", true)
 		hud.save_load_modal.clear_note_input()
-		hud.save_load_modal.refresh_slots("已保存至 %s！" % title_zh)
-		hud.show_callout("已保存至 %s！" % title_zh, Color(0.60, 0.95, 0.62), 2.4)
+		hud.save_load_modal.refresh_slots("已保存至 %s。" % title_zh)
+		hud.show_callout("已保存至 %s。" % title_zh, Color(0.60, 0.95, 0.62), 2.4)
 	else:
 		if not prev_tut.is_empty():
 			campaign.rollback_tutorial_promotion(prev_tut)
@@ -1682,7 +1682,7 @@ func _on_modal_state_changed() -> void:
 func _on_settlement_rest_started(_settlement_id: String) -> void:
 	campaign.time_paused = false
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
-	hud.show_callout("战团正在城镇旅店休养伤员（点击底部「结束城中休养 · 立即启程」可随时启程）", UITheme.GOLD, 3.0)
+	hud.show_callout("正在城中旅店休养（点击底部「结束休养 · 离城」可随时出发）", UITheme.GOLD, 3.0)
 
 
 func _on_siege_lift_requested(siege_id: String) -> void:
@@ -1800,7 +1800,7 @@ func _on_encounter_retreat(bandit_id: String) -> void:
 	var res: Dictionary = campaign.attempt_retreat_from_encounter(bandit_id)
 	if bool(res.get("caught", false)):
 		hud.battle_group_modal.refresh_retreat_state()
-		hud.show_callout("⚠ 撤退失败！敌军追上了我军后队", Color(0.98, 0.48, 0.38), 2.6)
+		hud.show_callout("撤退失败，敌军追上了后队。", Color(0.98, 0.48, 0.38), 2.6)
 	else:
 		hud.battle_group_modal.close_modal()
 	_sync_all_overworld_tokens(0.0)
@@ -1839,7 +1839,7 @@ func _on_join_battle_fight(
 		hud.show_callout("⚠ 无法介入战斗（前方战事可能已结束或我方无健康战力）", Color(0.98, 0.48, 0.38), 2.6)
 		return
 	hud.battle_group_modal.close_modal()
-	var title: String = "驰援助战 · %s" % battle_label
+	var title: String = "联军助战 · %s" % battle_label
 	GameSession.tutorial.on_enter_battle_from_campaign()
 	GameSession.enter_campaign_battle(
 		campaign,
@@ -1954,7 +1954,7 @@ func _on_tutorial_toggle() -> void:
 		_reset_tutorial_camera_baseline()
 		hud.tutorial_panel.bind_state(GameSession.tutorial)
 		hud.sync_tutorial_overlay()
-		hud.show_callout("战役新手引导已开启！跟随右上角指引逐步熟悉操作。", Color(0.66, 0.96, 0.68), 2.8)
+		hud.show_callout("新手引导已开启，可按右上角指引熟悉操作。", Color(0.66, 0.96, 0.68), 2.8)
 
 
 func _on_tutorial_helper(action_id: String) -> void:
@@ -1965,7 +1965,7 @@ func _on_tutorial_helper(action_id: String) -> void:
 			var s: CampaignSettlement = campaign.find_nearest_settlement(campaign.player.pos, true)
 			if s != null:
 				cam_rig.focus_on(s.pos)
-				hud.show_callout("已定位附近城镇「%s」—— 鼠标右键点击它即可入城！" % s.name_zh, UITheme.GOLD, 3.0)
+				hud.show_callout("已定位城镇「%s」，右键点击即可进城。" % s.name_zh, UITheme.GOLD, 3.0)
 		"open_party_modal":
 			if not hud.is_any_modal_open():
 				_open_party_modal()
@@ -1973,12 +1973,12 @@ func _on_tutorial_helper(action_id: String) -> void:
 			var b: CampaignParty = campaign.find_nearest_weak_bandit(campaign.player.pos)
 			if b != null:
 				cam_rig.focus_on(b.pos)
-				hud.show_callout("已定位「%s」（%d人）—— 鼠标右键点击它即可追击拦截！" % [b.name_zh, b.get_total_troops()], Color(0.98, 0.78, 0.40), 3.0)
+				hud.show_callout("已定位「%s」（%d 人），右键点击即可追击。" % [b.name_zh, b.get_total_troops()], Color(0.98, 0.78, 0.40), 3.0)
 			else:
 				hud.show_callout("⚠ 附近暂无盗匪，可先按住 Space 扎营推进时间等待刷新。", UITheme.TEXT_MAIN, 2.4)
 		"launch_battle_tutorial":
 			if hud.battle_group_modal != null and hud.battle_group_modal.visible:
-				hud.show_callout("已处于战前编组界面，点击底部「亲自指挥 · 进入 3D 战场！」即可开战！", UITheme.GOLD, 2.8)
+				hud.show_callout("已处于战前编组界面，点击「亲自指挥」即可开战。", UITheme.GOLD, 2.8)
 				return
 			if hud.is_any_modal_open():
 				return
@@ -2003,18 +2003,18 @@ func _on_tutorial_helper(action_id: String) -> void:
 				cam_rig.focus_on(target_b.pos)
 				hud.battle_group_modal.open_encounter(campaign, target_b, _unit_textures)
 				hud.sync_tutorial_overlay()
-				hud.show_callout("已为你打开「%s」战前编组——点击「亲自指挥 · 进入 3D 战场！」即可开战！" % target_b.name_zh, UITheme.GOLD, 3.0)
+				hud.show_callout("已打开「%s」战前编组，点击「亲自指挥」即可开战。" % target_b.name_zh, UITheme.GOLD, 3.0)
 			else:
 				campaign.order_intercept_bandit(target_b.id)
 				campaign.time_paused = false
 				cam_rig.focus_on(target_b.pos)
-				hud.show_callout("已下令追击「%s」（%d人），接触后即可在战前编组亲自指挥！" % [target_b.name_zh, target_b.get_total_troops()], UITheme.GOLD, 3.0)
+				hud.show_callout("已下令追击「%s」（%d 人），接触后即可排兵开战。" % [target_b.name_zh, target_b.get_total_troops()], UITheme.GOLD, 3.0)
 				_check_pending_campaign_triggers()
 
 
 func _on_tutorial_finished(_track: String) -> void:
 	_sync_hints_with_tutorial(true)
-	hud.show_callout("恭喜完成新手引导！现在可以自由驰骋穹下六国沙盘！", Color(0.66, 0.98, 0.68), 3.8)
+	hud.show_callout("新手引导已完成，现可在穹下大陆自由行动。", Color(0.66, 0.98, 0.68), 3.8)
 
 
 # =========================================================================

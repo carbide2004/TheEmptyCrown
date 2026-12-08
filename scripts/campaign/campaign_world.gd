@@ -334,7 +334,7 @@ func start_new_campaign(
 	quests.refresh_offers(self, get_current_day(), true)
 
 	var town_label: String = start_town.name_zh if start_town != null else "穹下大陆"
-	_log_event("佣兵团「%s」在 %s 扬旗启程！六国领主巡狩四方，跨城商队络绎不绝，随时可追匪护商、介入助战。" % [player.name_zh, town_label], "gold")
+	_log_event("「%s」自%s出发。各国尚未开战，商队与流寇往来大道。" % [player.name_zh, town_label], "gold")
 	return true
 
 
@@ -344,7 +344,7 @@ func start_tutorial_campaign(p_registry: DataRegistry = null) -> bool:
 	is_tutorial_campaign = true
 	diplomacy.enabled = false
 	_spawn_tutorial_bandit_near_player()
-	_log_event("新手演练启动！跟随右上角指引熟悉沙盘行军、进城补给与 3D 战场指挥。", "gold")
+	_log_event("新手演练开始。按右上角指引熟悉大地图行军、进城补给与战场指挥。", "gold")
 	return true
 
 
@@ -702,7 +702,7 @@ func get_intercept_check(party_id: String) -> Dictionary:
 	if p.is_player_caravan():
 		return {"ok": false, "reason": "不能攻击自己的商队"}
 	if player == null or not player.has_combat_capable_forces():
-		return {"ok": false, "reason": "战团已无可战之兵且英雄均在重伤休养，无法主动出击，请先前往城镇休整"}
+		return {"ok": false, "reason": "战团无可战兵力且将领均在重伤休养，请先回城休整"}
 	if p.kind == "bandit" or p.kind == "militia":
 		return {"ok": true, "hostile": true}
 	if is_tutorial_campaign:
@@ -1144,7 +1144,7 @@ func _step_town_rest(dh: float) -> void:
 		if h.is_wounded():
 			any_hero_healed = true
 		if h.tick_daily_recovery(hero_mult):
-			_log_event("%s 伤势痊愈，恢复了演义韧性！" % h.name_zh, "gold")
+			_log_event("%s 已伤愈归阵。" % h.name_zh, "gold")
 
 	# Learn-by-doing Medicine & Engineering XP
 	if healed > 0 or any_hero_healed:
@@ -1160,10 +1160,10 @@ func _step_town_rest(dh: float) -> void:
 		else:
 			_log_event("在 %s 休养一日（-%d 第纳尔），%d 名伤员痊愈归队。" % [s.name_zh if s != null else "城镇", cost, healed], "good")
 	if player.get_wounded_troops() == 0 and not player.has_any_wounded_hero() and player.morale >= 88.0:
-		_log_event("全军士兵与英雄均已痊愈，战团整装待发！", "gold")
+		_log_event("全军伤势已愈，可以启程。", "gold")
 		resting_settlement_id = ""
 	elif free_charity and player.has_combat_capable_forces() and player.gold < cost:
-		_log_event("战团已恢复战斗能力，告别 %s 救济院重整旗鼓。" % (s.name_zh if s != null else "城镇"), "gold")
+		_log_event("伤势稍复，战团离开 %s 救济院。" % (s.name_zh if s != null else "城镇"), "gold")
 		resting_settlement_id = ""
 
 
@@ -1268,11 +1268,11 @@ func _process_daily_tick(day_idx: int) -> void:
 			_grant_party_skill_xp("leadership", 2.8)
 	else:
 		player.morale = _morale_after_penalty(11.0, 5.0)
-		_log_event("⚠ 战团断粮！士气大跌，请尽快前往城镇市场购置军粮！", "danger")
+		_log_event("⚠ 战团断粮，士气大跌，需尽快到城镇补粮。", "danger")
 		if player.morale <= 22.0 and player.get_total_troops() > 3:
 			var deserted: String = _desert_one_troop()
 			if not deserted.is_empty():
-				_log_event("⚠ 饥饿难耐，1 名 %s 逃离了战团！" % deserted, "danger")
+				_log_event("⚠ 断粮已久，1 名 %s 弃队逃走。" % deserted, "danger")
 
 	# 2. Daily passive troop training from Drill skill (操练)
 	var train_t12: float = float(mods.get("daily_train_xp_t12", 0.0))
@@ -1310,7 +1310,7 @@ func _process_daily_tick(day_idx: int) -> void:
 			if h.is_wounded() or h.hp_ratio < 0.999:
 				any_wounded_h = true
 			if h.tick_daily_recovery(camp_hero_mult):
-				_log_event("%s 伤势痊愈，重新恢复了演义韧性！" % h.name_zh, "gold")
+				_log_event("%s 已伤愈归阵。" % h.name_zh, "gold")
 
 		if player.get_wounded_troops() > 0:
 			var t_mult: float = float(mods.get("troop_heal_mult", 1.0))
@@ -1413,11 +1413,11 @@ func _process_daily_party_over_cap(mods: Dictionary) -> void:
 		deserted_n += 1
 		last_name = dname
 	if deserted_n > 0:
-		_log_event("⚠ 战团超编（%d/%d）！士气 -%.1f，%d 名士兵（含 %s）擅自离队！" % [
+		_log_event("⚠ 战团超编（%d/%d），士气 -%.1f，%d 名士兵（含 %s）离队。" % [
 			total, limit, morale_pen, deserted_n, last_name
 		], "danger")
 	else:
-		_log_event("⚠ 战团超编（%d/%d）！全军士气 -%.1f。" % [total, limit, morale_pen], "warn")
+		_log_event("⚠ 战团超编（%d/%d），全军士气 -%.1f。" % [total, limit, morale_pen], "warn")
 
 
 func _process_daily_wage_arrears(mods: Dictionary) -> void:
@@ -1454,9 +1454,9 @@ func _process_daily_wage_arrears(mods: Dictionary) -> void:
 			deserted_n += 1
 			last_name = dname
 		if deserted_n > 0:
-			_log_event("⚠ 仍拖欠军饷 %d 第纳尔！士气下滑，%d 名士兵（含 %s）弃队逃亡！" % [player.wage_arrears, deserted_n, last_name], "danger")
+			_log_event("⚠ 仍欠饷 %d 第纳尔，士气下滑，%d 名士兵（含 %s）逃离。" % [player.wage_arrears, deserted_n, last_name], "danger")
 			return
-	_log_event("⚠ 仍拖欠军饷 %d 第纳尔！全军士气持续下滑。" % player.wage_arrears, "danger")
+	_log_event("⚠ 仍欠饷 %d 第纳尔，全军士气持续下滑。" % player.wage_arrears, "danger")
 
 
 func _process_weekly_payroll() -> void:
@@ -1489,12 +1489,12 @@ func _process_weekly_payroll() -> void:
 		var pen: float = float(acfg.get("weekly_shortfall_morale_penalty", 15.0))
 		var morale_floor: float = float(acfg.get("morale_floor", 5.0))
 		player.morale = _morale_after_penalty(pen, morale_floor)
-		_log_event("⚠ 军饷拖欠！仅支付 %d / %d 第纳尔（累计欠饷 %d），全军士气骤降！" % [paid, total_due, shortfall], "danger")
+		_log_event("⚠ 军饷不足，仅支付 %d / %d 第纳尔（累计欠饷 %d），士气骤降。" % [paid, total_due, shortfall], "danger")
 		var min_troops: int = int(acfg.get("desert_min_troops", 4))
 		if player.morale <= 30.0 and player.get_total_troops() > min_troops:
 			var deserted: String = _desert_one_troop()
 			if not deserted.is_empty():
-				_log_event("⚠ 因拖欠军饷，1 名 %s 弃队离去！" % deserted, "danger")
+				_log_event("⚠ 因欠饷，1 名 %s 弃队离去。" % deserted, "danger")
 
 
 func _desert_one_troop() -> String:
@@ -1621,7 +1621,7 @@ func assign_party_role(role_id: String, hero_id: String) -> Dictionary:
 	var cur_troops: int = player.get_total_troops()
 	var warn_zh: String = ""
 	if cur_troops > new_limit:
-		warn_zh = "⚠ 编制上限已降至 %d（当前 %d 人，超编 %d 人），每日将扣士气并逃兵！" % [
+		warn_zh = "⚠ 编制上限已降至 %d（当前 %d 人，超编 %d 人），每日扣士气并出现逃兵。" % [
 			new_limit, cur_troops, cur_troops - new_limit
 		]
 	return {
@@ -1671,10 +1671,10 @@ func _grant_skill_xp_with_log(hero: CampaignHero, skill_id: String, raw_xp: floa
 		var perk_note: String = ""
 		for t in SkillSystem.PERK_TIERS:
 			if new_lv >= t and (new_lv - sk_g) < t:
-				perk_note = "（已解锁 Lv.%d 专精，按 C 选择！）" % t
-		_log_event("%s 的「%s」提升至 %d 级！%s" % [hero.name_zh, sname, new_lv, perk_note], "good")
+				perk_note = "（已解锁 Lv.%d 专精，按 C 选择）" % t
+		_log_event("%s 的「%s」升至 %d 级。%s" % [hero.name_zh, sname, new_lv, perk_note], "good")
 	if h_g > 0:
-		_log_event("%s 升至 Lv.%d！获得专注点%s（按 C 分配）！" % [
+		_log_event("%s 升至 Lv.%d，获得专注点%s（按 C 分配）。" % [
 			hero.name_zh, hero.level,
 			"与属性点" if hero.attribute_points > 0 else "",
 		], "gold")
@@ -2046,14 +2046,14 @@ func hire_tavern_companion(settlement_id: String, hero_id: String) -> Dictionary
 	player.heroes.append(h)
 	if player.battle_heroes_pref.size() < get_max_deployed_heroes() and not player.battle_heroes_pref.has(h.id):
 		player.battle_heroes_pref.append(h.id)
-	_log_event("%s（%s，Lv.%d）在 %s 酒馆加入了战团（-%d 第纳尔）！可按 C 任命为斥候/军需官/医官/工程师。" % [
+	_log_event("%s（%s，Lv.%d）在 %s 酒馆入队（-%d 第纳尔），按 C 可任命职务。" % [
 		h.name_zh, h.title_zh, h.level, s.name_zh, h.hire_cost
 	], "gold")
 	hints.notify("companion_hired", {"name": h.name_zh, "title": h.title_zh}, self)
 	if not h.ally_id.is_empty():
 		var ally_h: CampaignHero = player.get_hero(h.ally_id)
 		if ally_h != null and ally_h.alive:
-			_log_event("同伴契合：%s 与 %s 志同道合，营地士气目标 +3！" % [h.name_zh, ally_h.name_zh], "good")
+			_log_event("同伴和睦：%s 与 %s 相处融洽，士气目标 +3。" % [h.name_zh, ally_h.name_zh], "good")
 	if not h.rival_id.is_empty():
 		var rival_h: CampaignHero = player.get_hero(h.rival_id)
 		if rival_h != null and rival_h.alive:
@@ -2085,7 +2085,7 @@ func dismiss_companion(hero_id: String) -> Dictionary:
 		var cur_troops: int = player.get_total_troops()
 		var warn_zh: String = ""
 		if cur_troops > new_limit:
-			warn_zh = "⚠ 编制上限已降至 %d（当前 %d 人，超编 %d 人），每日将扣士气并逃兵！" % [
+			warn_zh = "⚠ 编制上限已降至 %d（当前 %d 人，超编 %d 人），每日扣士气并出现逃兵。" % [
 				new_limit, cur_troops, cur_troops - new_limit
 			]
 		return {"ok": true, "hero_name_zh": h.name_zh, "new_party_limit": new_limit, "over_cap_warning_zh": warn_zh}
@@ -2139,7 +2139,7 @@ func turn_in_bounty(settlement_id: String) -> Dictionary:
 	active_bounty.clear()
 
 	s.offered_bounty = _generate_town_bounty(s)
-	_log_event("完成 %s 悬赏令！获得 +%d 第纳尔，+%d 声望！" % [issuer_name, reward_g, reward_r], "gold")
+	_log_event("交付 %s 悬赏，获得 %d 第纳尔、%d 声望。" % [issuer_name, reward_g, reward_r], "gold")
 	return {"ok": true, "gold_earned": reward_g, "renown_earned": reward_r}
 
 
@@ -2558,7 +2558,7 @@ func _check_bounty_progress(bandit_region_faction: String, _bandit_template_id: 
 		active_bounty["progress"] = mini(prog, req)
 		if int(active_bounty["progress"]) >= req:
 			var payout_g: int = int(round(float(active_bounty["reward_gold"]) * float(get_player_modifiers().get("bounty_gold_mult", 1.0))))
-			return "悬赏目标已达成（%d/%d）！可返回 %s 领取 %d 第纳尔赏金！" % [
+			return "悬赏目标已完成（%d/%d），可回 %s 领取 %d 第纳尔赏金。" % [
 				req, req, String(active_bounty["issuer_name_zh"]), payout_g
 			]
 		return "悬赏进度更新：%d / %d" % [int(active_bounty["progress"]), req]

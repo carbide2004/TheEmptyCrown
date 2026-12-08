@@ -144,10 +144,10 @@ func _build_ui() -> void:
 	var hero_hdr: HBoxContainer = HBoxContainer.new()
 	hero_hdr.add_theme_constant_override("separation", 8)
 	left_vb.add_child(hero_hdr)
-	var lbl_h_title: Label = UITheme.make_label("演义英雄", 14, UITheme.GOLD)
-	lbl_h_title.tooltip_text = "主角与酒馆同伴不占战团人数上限，可点击「技能树」分配属性、专注、专精与战团职务"
+	var lbl_h_title: Label = UITheme.make_label("将领与同伴", 14, UITheme.GOLD)
+	lbl_h_title.tooltip_text = "主角与同伴不占兵力上限，点「技能树」可加点或任命职务"
 	hero_hdr.add_child(lbl_h_title)
-	var lbl_h_hint: Label = UITheme.make_label("主角与酒馆同伴 · 点击「技能树」加点与任命职务", 11, UITheme.TEXT_DIM)
+	var lbl_h_hint: Label = UITheme.make_label("不占编制 · 点「技能树」加点或任命职务", 11, UITheme.TEXT_DIM)
 	lbl_h_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hero_hdr.add_child(lbl_h_hint)
 
@@ -374,13 +374,13 @@ func _refresh() -> void:
 	_set_capsule(
 		"troops",
 		"%d/%d%s%s" % [total_t, lim_t, (" (伤%d)" % wnd_t) if wnd_t > 0 else "", " ⚠超编" if over_cap else ""],
-		"战团兵力：%d / %d（伤兵 %d）%s" % [total_t, lim_t, wnd_t, "\n⚠ 战团已超编，每日将掉士气并发生逃兵！" if over_cap else ""],
+		"战团兵力：%d / %d（伤兵 %d）%s" % [total_t, lim_t, wnd_t, "\n⚠ 已超编，每日扣士气并出现逃兵。" if over_cap else ""],
 		Color(0.98, 0.44, 0.36) if over_cap else (Color(0.98, 0.78, 0.42) if wnd_t > 0 else UITheme.TEXT_MAIN)
 	)
 	_set_capsule(
 		"weight",
 		"%.0f/%.0f" % [used_w, max_w],
-		"行囊负重：%.0f / %.0f%s" % [used_w, max_w, "\n⚠ 已超重，拖慢行军速度！" if over_w else ""],
+		"行囊负重：%.0f / %.0f%s" % [used_w, max_w, "\n⚠ 已超重，拖慢行军速度。" if over_w else ""],
 		Color(0.98, 0.46, 0.38) if over_w else UITheme.TEXT_MAIN
 	)
 	_set_capsule(
@@ -440,7 +440,7 @@ func _refresh() -> void:
 	_first_enabled_upgrade_btn = null
 	_first_any_upgrade_btn = null
 	if p.troops.is_empty():
-		_troops_vbox.add_child(UITheme.make_label("当前战团暂无士兵，请前往附近村庄招募！", 14, UITheme.TEXT_DIM))
+		_troops_vbox.add_child(UITheme.make_label("战团暂无士兵，可前往附近村庄招募。", 14, UITheme.TEXT_DIM))
 	else:
 		for st in p.troops:
 			_add_troop_row(st, mods)
@@ -510,7 +510,7 @@ func _populate_inventory_panel(
 		12, Color(0.66, 0.90, 0.62) if days_left >= 4.0 else Color(0.98, 0.48, 0.36)
 	))
 	ivb.add_child(UITheme.make_label(
-		"战团负重：%.0f / %.0f%s" % [used_w, max_w, "  ⚠ 已超重，行军减速！" if over_w else ""],
+		"战团负重：%.0f / %.0f%s" % [used_w, max_w, "  ⚠ 已超重，行军减速" if over_w else ""],
 		12, Color(0.98, 0.46, 0.38) if over_w else UITheme.TEXT_MAIN
 	))
 	var herd_warn: String = ("  ⚠ 畜群过多(-%.2f速)" % float(mnt["herd_penalty"])) if float(mnt["herd_penalty"]) > 0.01 else ""
@@ -651,7 +651,7 @@ func _populate_prisoners_and_bounty(p: CampaignParty, reg: DataRegistry, rules: 
 				String(b.get("target_label_zh", "盗匪")),
 				int(b.get("progress", 0)), int(b.get("required", 2)),
 				int(b.get("reward_gold", 0)), int(b.get("reward_renown", 0)),
-				"\n★ 已达成！请返回城镇领取赏金！" if b_done else "",
+				"\n已完成，返回发布城镇即可领取赏金。" if b_done else "",
 			],
 			12, Color(0.98, 0.88, 0.42) if b_done else UITheme.TEXT_MAIN
 		)
@@ -715,7 +715,7 @@ func _add_hero_row(h: CampaignHero) -> void:
 	))
 
 	var hid_cap: String = h.id
-	var btn_sk: Button = UITheme.make_button("技能加点!" if pending else "技能树", Vector2(74.0, 27.0), 11)
+	var btn_sk: Button = UITheme.make_button("可加点" if pending else "技能树", Vector2(74.0, 27.0), 11)
 	if pending:
 		btn_sk.add_theme_color_override("font_color", Color(0.58, 0.96, 0.56))
 	btn_sk.pressed.connect(func() -> void:
@@ -733,15 +733,15 @@ func _add_hero_row(h: CampaignHero) -> void:
 		var btn_dis: Button = UITheme.make_button("确认离队?" if is_armed else "离队", Vector2(72.0 if is_armed else 46.0, 27.0), 11)
 		if is_armed:
 			btn_dis.add_theme_color_override("font_color", Color(0.98, 0.44, 0.38))
-		var cap_tip: String = ("\n⚠ 注意：解雇后编制上限将降至 %d（当前 %d 人，超编将导致每日逃兵）" % [proj_lim, cur_troops_n]) if drops_over_cap else ""
-		btn_dis.tooltip_text = ("再次点击确认遣散该同伴（将返回其常驻城镇酒馆，需重新雇佣）" if is_armed else "遣散同伴返回酒馆（需二次点击确认）") + cap_tip
+		var cap_tip: String = ("\n⚠ 遣散后编制上限降至 %d（当前 %d 人，超编将每日扣士气并逃兵）" % [proj_lim, cur_troops_n]) if drops_over_cap else ""
+		btn_dis.tooltip_text = ("再次点击确认遣散（同伴将返回常驻城镇酒馆）" if is_armed else "遣散同伴返回酒馆（需二次确认）") + cap_tip
 		btn_dis.pressed.connect(func() -> void:
 			if _dismiss_armed_hero_id != hid_cap:
 				_dismiss_armed_hero_id = hid_cap
 				var arm_lim: int = _campaign.preview_party_limit_after_dismiss_companion(hid_cap)
 				var arm_troops: int = _campaign.player.get_total_troops()
 				if arm_troops > arm_lim:
-					_set_feedback("⚠ 警告：遣散 %s 后编制上限将降至 %d（当前 %d 人，超编 %d 人，每日掉士气并逃兵）！再次点击「确认离队?」确认。" % [
+					_set_feedback("⚠ 遣散 %s 后编制上限降至 %d（当前 %d 人，超编 %d 人，每日扣士气并逃兵）。再次点击「确认离队?」确认。" % [
 						h.name_zh, arm_lim, arm_troops, arm_troops - arm_lim
 					])
 				else:
@@ -896,8 +896,7 @@ func _add_troop_row(st: Dictionary, mods: Dictionary) -> void:
 				var res: Dictionary = _campaign.upgrade_player_troop(uid, target_id, req_count)
 				if bool(res.get("ok", false)):
 					var up_n: int = int(res["upgraded"])
-					var prefix: String = "批量晋升" if up_n > 1 else "晋升成功！"
-					_set_feedback("%s %d 名士兵进阶为 %s（-%d 第纳尔）。" % [prefix, up_n, String(res["to_name_zh"]), int(res["gold_spent"])])
+					_set_feedback("已将 %d 名士兵进阶为 %s（-%d 第纳尔）。" % [up_n, String(res["to_name_zh"]), int(res["gold_spent"])])
 					party_changed.emit()
 					_refresh()
 				else:

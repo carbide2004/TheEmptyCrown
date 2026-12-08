@@ -198,7 +198,7 @@ func _build_ui() -> void:
 	cols.add_child(left_vb)
 
 	var lbl_roster: Label = UITheme.make_label("英雄名单", 14, UITheme.GOLD)
-	lbl_roster.tooltip_text = "选择主角或随行同伴查看其属性、技能树与专精"
+	lbl_roster.tooltip_text = "选择主角或同伴查看属性、技能与专精"
 	left_vb.add_child(lbl_roster)
 	var h_scroll: ScrollContainer = ScrollContainer.new()
 	h_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -213,10 +213,10 @@ func _build_ui() -> void:
 
 	left_vb.add_child(HSeparator.new())
 	var lbl_roles: Label = UITheme.make_label("战团职务", 14, UITheme.GOLD)
-	lbl_roles.tooltip_text = "任命同伴担任战团职务，以其对应技能为全军提供加成"
+	lbl_roles.tooltip_text = "任命同伴担任战团职务，以对应技能加成全军"
 	left_vb.add_child(lbl_roles)
 	var lbl_roles_note: Label = UITheme.make_label(
-		"4项职务需下方任命生效；步阵/骑战/远程/操练/战术/统御/交易自动取全队最高；战前★主帅决定AI托管档位。",
+		"四项职务需任命生效；其余军务技能取全队最高；战前主帅的战术决定战场 AI 接管档位。",
 		11, UITheme.TEXT_DIM
 	)
 	lbl_roles_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -246,7 +246,7 @@ func _build_ui() -> void:
 	center_vb.add_child(mat_hdr)
 	var lbl_mat: Label = UITheme.make_label("属性与技能矩阵", 14, UITheme.GOLD)
 	lbl_mat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lbl_mat.tooltip_text = "六大属性统御十二项技能；提升属性或投入专注可提高技能学习倍率与软上限"
+	lbl_mat.tooltip_text = "提升属性或专注可提高技能学习倍率与软上限"
 	mat_hdr.add_child(lbl_mat)
 	mat_hdr.add_child(UITheme.make_label("点击技能查看 Lv.25 / 50 / 75 专精", 11, UITheme.TEXT_DIM))
 
@@ -269,7 +269,7 @@ func _build_ui() -> void:
 	right_vb.add_theme_constant_override("separation", 6)
 	cols.add_child(right_vb)
 	var lbl_det: Label = UITheme.make_label("技能详情与专精", 14, UITheme.GOLD)
-	lbl_det.tooltip_text = "查看选中技能的学习上下限、实战成长途径，并二选一激活里程碑专精"
+	lbl_det.tooltip_text = "查看当前技能的学习上限、成长途径与专精"
 	right_vb.add_child(lbl_det)
 
 	var d_scroll: ScrollContainer = ScrollContainer.new()
@@ -312,26 +312,26 @@ func _build_hero_focus_bar(parent: VBoxContainer) -> void:
 
 	# 3 Point & Perk Status Pills
 	_pill_attr = PanelContainer.new()
-	_pill_attr.tooltip_text = "未分配属性点（英雄每升 3 级获得 1 点）"
+	_pill_attr.tooltip_text = "未分配属性点（每 3 级获得 1 点）"
 	_lbl_pill_attr = UITheme.make_label("属性点 0", 12, UITheme.TEXT_DIM)
 	_pill_attr.add_child(_lbl_pill_attr)
 	hb.add_child(_pill_attr)
 
 	_pill_focus = PanelContainer.new()
-	_pill_focus.tooltip_text = "未分配专注点（英雄每升 1 级获得 1 点）"
+	_pill_focus.tooltip_text = "未分配专注点（每级获得 1 点）"
 	_lbl_pill_focus = UITheme.make_label("专注点 0", 12, UITheme.TEXT_DIM)
 	_pill_focus.add_child(_lbl_pill_focus)
 	hb.add_child(_pill_focus)
 
 	_pill_perk = PanelContainer.new()
-	_pill_perk.tooltip_text = "已解锁尚未选择的里程碑专精（Lv.25 / 50 / 75）"
+	_pill_perk.tooltip_text = "已解锁但尚未选择的专精（Lv.25 / 50 / 75）"
 	_lbl_pill_perk = UITheme.make_label("待选专精 0", 12, UITheme.TEXT_DIM)
 	_pill_perk.add_child(_lbl_pill_perk)
 	hb.add_child(_pill_perk)
 
 	_btn_undo = UITheme.make_button("撤销", Vector2(88.0, 28.0), 12)
 	_btn_undo.disabled = true
-	_btn_undo.tooltip_text = "撤销本次打开角色界面内的最近一次加点/专精（Ctrl+Z）；关闭界面后锁定"
+	_btn_undo.tooltip_text = "撤销本次打开界面内的最近一次加点（Ctrl+Z），关闭后锁定"
 	_btn_undo.pressed.connect(func() -> void: undo_last_session_edit())
 	hb.add_child(_btn_undo)
 
@@ -448,12 +448,12 @@ func _update_undo_button(hero_id: String) -> void:
 		_btn_undo.text = "撤销 (%d)" % n
 		UITheme.apply_button_plaque(_btn_undo, Color(1.06, 0.90, 0.66, 0.98), UITheme.GOLD, 8.0, 3.0)
 		_btn_undo.add_theme_color_override("font_color", Color(1.0, 0.92, 0.72))
-		_btn_undo.tooltip_text = "撤销最近一次加点：%s（Ctrl+Z；仅限本次打开界面内，关闭后锁定）" % String(last_e.get("label_zh", ""))
+		_btn_undo.tooltip_text = "撤销：%s（Ctrl+Z，关闭界面后锁定）" % String(last_e.get("label_zh", ""))
 	else:
 		_btn_undo.text = "撤销"
 		UITheme.apply_button_plaque(_btn_undo, Color(0.76, 0.72, 0.66, 0.78), UITheme.BORDER_MUTED, 8.0, 3.0)
 		_btn_undo.add_theme_color_override("font_color", UITheme.TEXT_DIM)
-		_btn_undo.tooltip_text = "本次打开界面尚未加点（仅可撤销当次编辑，关闭界面后锁定）"
+		_btn_undo.tooltip_text = "本次尚未加点（仅可撤销当次操作，关闭后锁定）"
 
 
 func _build_hero_selector(living: Array[CampaignHero], sel_hero: CampaignHero) -> void:
@@ -491,7 +491,7 @@ func _build_hero_selector(living: Array[CampaignHero], sel_hero: CampaignHero) -
 			badge += " 专+%d" % h.focus_points
 		var up_p: int = h.get_unclaimed_perk_count(_campaign.skill_data)
 		if up_p > 0:
-			badge += " 技!%d" % up_p
+			badge += " 专精+%d" % up_p
 		vb.add_child(UITheme.make_label(
 			"%s%s Lv.%d" % ["★ " if h.is_player else "", h.name_zh, h.level],
 			12, UITheme.GOLD if h.is_player else UITheme.TEXT_MAIN
@@ -576,7 +576,7 @@ func _build_party_roles(p: CampaignParty, living: Array[CampaignHero]) -> void:
 					if not warn_s.is_empty():
 						_set_feedback("已任命 %s 担任「%s」。%s" % [String(res["holder_name_zh"]), String(res["role_name_zh"]), warn_s])
 					else:
-						_set_feedback("已任命 %s 担任战团「%s」！" % [String(res["holder_name_zh"]), String(res["role_name_zh"])])
+						_set_feedback("已任命 %s 担任「%s」。" % [String(res["holder_name_zh"]), String(res["role_name_zh"])])
 					character_changed.emit()
 					_refresh()
 		)
@@ -586,7 +586,7 @@ func _build_party_roles(p: CampaignParty, living: Array[CampaignHero]) -> void:
 			var cur_lim: int = p.get_party_limit(_campaign.rules, _campaign.get_player_modifiers())
 			if cur_troops > cur_lim or any_option_over_cap:
 				var qm_warn: Label = UITheme.make_label(
-					("⚠ 当前已超编（%d/%d），每日扣士气并逃兵！" % [cur_troops, cur_lim]) if cur_troops > cur_lim
+					("⚠ 当前已超编（%d/%d），每日扣士气并出现逃兵。" % [cur_troops, cur_lim]) if cur_troops > cur_lim
 					else ("⚠ 更换低管理军需官会使编制上限低于当前兵力（%d 人），每日将扣士气并逃兵" % cur_troops),
 					11, Color(0.98, 0.56, 0.40)
 				)
@@ -641,7 +641,7 @@ func _build_attribute_skill_matrix(h: CampaignHero) -> void:
 						"hero_name_zh": hname,
 						"label_zh": "%s +1 属性" % aname_res,
 					})
-					_set_feedback("%s 的「%s」提升 +1！" % [hname, aname_res])
+					_set_feedback("%s 的「%s」+1。" % [hname, aname_res])
 					character_changed.emit()
 					_refresh()
 			)
@@ -713,7 +713,7 @@ func _add_skill_row(parent: VBoxContainer, h: CampaignHero, sid: String, aval: i
 
 	var rate_txt: String = "×%.1f" % lrate if lrate > 0.01 else "已达上限"
 	bar_vb.add_child(UITheme.make_label(
-		"软上限 %.0f · 倍率 %s%s" % [soft_cap, rate_txt, " · 可选专精!" if unclaimed_here else ""],
+		"软上限 %.0f · 倍率 %s%s" % [soft_cap, rate_txt, " · 可选专精" if unclaimed_here else ""],
 		10, Color(0.58, 0.96, 0.56) if unclaimed_here else UITheme.TEXT_DIM
 	))
 
@@ -743,7 +743,7 @@ func _add_skill_row(parent: VBoxContainer, h: CampaignHero, sid: String, aval: i
 				"hero_name_zh": hname,
 				"label_zh": "%s +1 专注" % sname_res,
 			})
-			_set_feedback("%s 在「%s」投入了 1 点专注！" % [hname, sname_res])
+			_set_feedback("%s 在「%s」投入 1 点专注。" % [hname, sname_res])
 			character_changed.emit()
 			_refresh()
 	)
@@ -866,7 +866,7 @@ func _build_skill_detail_and_perks(h: CampaignHero) -> void:
 							"hero_name_zh": hname,
 							"label_zh": "专精·%s" % pname,
 						})
-						_set_feedback("%s 习得了专精「%s」！" % [hname, pname])
+						_set_feedback("%s 选定了专精「%s」。" % [hname, pname])
 						character_changed.emit()
 						_refresh()
 				)

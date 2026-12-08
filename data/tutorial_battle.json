@@ -26,7 +26,7 @@
 			"camera": {"focus": "ghost", "distance": 48.0},
 			"highlight": ["card_role:crossbowman"],
 			"ghost": {"kind": "high_ground_line", "role": "crossbowman", "pos": [2.0, 31.0], "width": 18.0, "label": "把弩手拖到山脊上"},
-			"callout": "弩手还在后方洼地。选中弩手，按住右键沿山脊上的虚线拖出战线——高地射得更远更准。"
+			"callout": "弩手还在后方洼地。选中弩手，按住右键沿山脊虚线拉出战线，高地射程更远、命中更高。"
 		},
 		"battle_formation": {
 			"spawn": [
@@ -37,7 +37,7 @@
 			],
 			"camera": {"focus": "between:raid_cavalry", "anchor_role": "shield_infantry"},
 			"highlight": ["formation:shield_wall", "card_role:shield_infantry"],
-			"callout": "北面出现敌方轻骑兵！选中军士，按 F2 切成盾墙阵迎接冲锋。"
+			"callout": "北面出现敌方轻骑兵。选中军士，按 F2 切换盾墙阵抵御冲锋。"
 		},
 		"battle_attack": {
 			"spawn": [
@@ -53,12 +53,12 @@
 				{"id": "raid_skirmishers", "unit_id": "ashland_skirmisher", "count": 8, "pos": [42.0, 2.0], "formation": "loose", "order": "attack_role", "role": "crossbowman"}
 			],
 			"highlight": ["minimap", "btn_ai"],
-			"callout": "东侧有游骑偷袭弩手！在左上角小地图上右键下令，或按 G 交给 AI 指挥。"
+			"callout": "东侧有游骑逼近弩手。可在左上角小地图右键调兵，或按 G 交由 AI 接管。"
 		},
 		"battle_victory": {
 			"release_enemy_ai": true,
 			"camera": {"focus": "own_army", "distance": 62.0},
-			"callout": "击溃剩下的敌军，赢得这场演练！"
+			"callout": "击溃残余敌军，结束演练。"
 		}
 	}
 }

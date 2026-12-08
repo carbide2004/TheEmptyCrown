@@ -102,7 +102,7 @@ func attempt_retreat_from_encounter(world: CampaignWorld, bandit_id: String) -> 
 		world.retreat_failed_bandit_id = bandit_id
 		world.pending_encounter_bandit_id = bandit_id
 		world.player.morale = world._morale_after_penalty(2.0, 10.0)
-		world._log_event("撤退失败！%s 紧追不舍，已咬住我军后队。" % b.name_zh, "danger")
+		world._log_event("撤退失败，%s 追上了我军后队。" % b.name_zh, "danger")
 		return {"ok": false, "caught": true, "chance": float(pv["chance"]), "reason": "撤退失败，被敌军追上"}
 
 	var toll: int = 0
@@ -953,10 +953,10 @@ func _apply_allied_join_battle_aftermath(
 		var ally_label: String = String(ctx.get("ally_name_zh", "友军"))
 		var kind_txt: String = "成功解围商队" if has_car else "驰援王国领主获胜"
 		var rel_summary: String = ("，关系 " + "、".join(rel_notes)) if not rel_notes.is_empty() else ""
-		aid_msg_zh = "%s（%s）！获赠谢礼 +%d 第纳尔、声望 +%d%s！" % [
+		aid_msg_zh = "%s（%s），获赠谢礼 %d 第纳尔、声望 +%d%s。" % [
 			kind_txt, ally_label, aid_bonus_gold, aid_bonus_renown, rel_summary
 		]
-		world._log_event("★ 助战建功：%s" % aid_msg_zh, "gold")
+		world._log_event("联军助战：%s" % aid_msg_zh, "gold")
 	elif player_retreated or is_draw:
 		# Player pulled out or mutual stalemate: keep OverworldBattle alive if both sides still stand, else finalize cleanly
 		for aid: String in ally_ids:
@@ -1140,9 +1140,9 @@ func _apply_hero_battle_results(
 					world.player.battle_commander_hero_id = ph_f.id if ph_f != null else ""
 				world.record_chronicle("hero_died", "%s在战场上力竭阵亡。" % h.name_zh,
 					["hero:" + h.id, world.chronicle_party_ref(world.player.id)])
-				world._log_event("噩耗！同伴 %s 在重伤无韧性状态下强行出战，力竭战死沙场！" % h.name_zh, "danger")
+				world._log_event("%s 带伤出战，力竭阵亡。" % h.name_zh, "danger")
 			else:
-				world._log_event("%s 在战场上重伤撤离（需休养约 %d 天恢复韧性）。" % [h.name_zh, maxi(1, int(ceil(w_days)))], "warn")
+				world._log_event("%s 重伤退出战斗，需休养约 %d 天。" % [h.name_zh, maxi(1, int(ceil(w_days)))], "warn")
 		else:
 			h.hp_ratio = clampf(hp_rem / hp_max, 0.20, 1.0)
 
@@ -1164,7 +1164,7 @@ func _apply_hero_battle_results(
 					var r_rng: Dictionary = world._grant_skill_xp_with_log(h, "ranged_command", combat_raw * 0.85)
 					skill_lv_up += int(r_rng.get("hero_levels_gained", 0))
 			if base_lv_up > 0:
-				world._log_event("%s 升至 Lv.%d！获得专注点%s（按 C 分配）！" % [
+				world._log_event("%s 升至 Lv.%d，获得专注点%s（按 C 分配）。" % [
 					h.name_zh, h.level,
 					"与属性点" if h.attribute_points > 0 else "",
 				], "gold")
@@ -1513,7 +1513,7 @@ func _apply_enemy_battle_results(
 		var rescue_tag: String = ("，解救被俘士兵 %d 人" % rescued_troops) if rescued_troops > 0 else ""
 		var items_s: String = _format_captured_items_zh(world, captured_items, 4)
 		var items_tag: String = ("，缴获物资 %s" % items_s) if not items_s.is_empty() else ""
-		world._log_event("战胜 %s！直接缴获 +%d 第纳尔%s，俘虏 %d 人%s，声望 +%d。" % [
+		world._log_event("击败 %s，缴获 %d 第纳尔%s，俘虏 %d 人%s，声望 +%d。" % [
 			bandit_name, gold_loot, items_tag, captured_prisoners, rescue_tag, renown_gain
 		], "gold")
 	else:
@@ -1645,7 +1645,7 @@ func _apply_enemy_battle_results(
 				var t1_uid: String = CampaignSettlement._find_faction_t1_unit(world.registry, world.player.faction_id)
 				world.player.add_troops(t1_uid, b_troops, b_wounded, 0)
 				world.player.gold = maxi(world.player.gold, b_gold)
-				world._log_event("战团溃败，主帅率英雄突围脱险，在 %s 附近收拢 %d 名残部重整旗鼓（%d 人被敌俘虏）。" % [
+				world._log_event("战团溃败，你率部突围至 %s 附近，收拢 %d 名残部（%d 人被俘）。" % [
 					regroup_town_zh if not regroup_town_zh.is_empty() else "附近城镇",
 					b_troops,
 					total_captured_by_enemy,

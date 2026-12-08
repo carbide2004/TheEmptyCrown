@@ -544,11 +544,11 @@ func _refresh_top_bar(world: BattleWorld, paused: bool, time_scale: float) -> vo
 			var lock_r: String = sp.team0_ai_lock_reason_zh if sp != null else ""
 			var cmd_h: String = sp.team0_ai_commander_hint_zh if sp != null else ""
 			if avail_tier <= 0 and not lock_r.is_empty():
-				_btn_ai_takeover.tooltip_text = "战场 AI 接管未解锁：%s" % lock_r
+				_btn_ai_takeover.tooltip_text = "AI 接管未解锁：%s" % lock_r
 			elif not cmd_h.is_empty():
 				_btn_ai_takeover.tooltip_text = "快捷键 G：%s" % cmd_h
 			else:
-				_btn_ai_takeover.tooltip_text = "快捷键 G：随时切换我方全军由战术 AI 托管接管，或收回手动指挥权"
+				_btn_ai_takeover.tooltip_text = "快捷键 G：交由战术 AI 接管我方全军，或收回指挥权"
 		_lbl_team0_name.text = ("%s（AI）" % _team0_base_name) if ai_on else _team0_base_name
 
 
@@ -587,7 +587,7 @@ func _refresh_siege_bar(world: BattleWorld) -> void:
 	if world.is_empty_fort_capture_pending():
 		var rem_s: int = ceili(world.get_empty_fort_surrender_remaining())
 		var obj_hint: String = siege.objective_name_zh if siege.can_capture_keep() else ("城墙/%s" % siege.objective_name_zh)
-		_set_siege_label("keep", _lbl_keep_cap, "守军已全灭 — 推进占领%s以结束攻城（%d%% · %ds）" % [obj_hint, cap_pct, rem_s], Color(1.0, 0.86, 0.36))
+		_set_siege_label("keep", _lbl_keep_cap, "守军已全灭 — 占领%s以结束攻城（%d%% · %ds）" % [obj_hint, cap_pct, rem_s], Color(1.0, 0.86, 0.36))
 	else:
 		_set_siege_label("keep", _lbl_keep_cap, "%s: %d%%" % [title, cap_pct],
 			Color(1.0, 0.78, 0.32) if (siege.capture_contested or cap_pct >= 50) else COLOR_BORDER_GOLD)
@@ -717,13 +717,13 @@ func show_result_modal(result: BattleResult, registry: DataRegistry) -> void:
 		f1_name = String(registry.get_faction(f1_id).get("name_zh", "格雷石共和国"))
 
 	if result.winner_team == 0:
-		_result_title.text = "大获全胜 — %s 凯旋" % f0_name
+		_result_title.text = "战斗胜利 — %s" % f0_name
 		_result_title.add_theme_color_override("font_color", Color(0.95, 0.80, 0.36))
 	elif result.winner_team == 1:
-		_result_title.text = "遗憾败北 — %s 击溃我军" % f1_name
+		_result_title.text = "战斗失利 — %s 胜出" % f1_name
 		_result_title.add_theme_color_override("font_color", Color(0.90, 0.38, 0.35))
 	else:
-		_result_title.text = "惨烈平局"
+		_result_title.text = "平局"
 		_result_title.add_theme_color_override("font_color", COLOR_TEXT_MAIN)
 
 	var t0: Dictionary = result.player_totals if not result.player_totals.is_empty() else (result.team_totals.get(0, {}) as Dictionary)
@@ -984,7 +984,7 @@ func _build_top_bar() -> void:
 	ctrl_row.add_child(_btn_speed)
 
 	_btn_ai_takeover = _make_button("AI接管 (G)", Vector2(132.0, 28.0), 13)
-	_btn_ai_takeover.tooltip_text = "快捷键 G：随时切换我方全军由战术 AI 托管接管，或收回手动指挥权"
+	_btn_ai_takeover.tooltip_text = "快捷键 G：交由战术 AI 接管我方全军，或收回指挥权"
 	_btn_ai_takeover.pressed.connect(func() -> void: ai_takeover_toggled.emit())
 	ctrl_row.add_child(_btn_ai_takeover)
 
@@ -1024,17 +1024,17 @@ func _build_top_bar() -> void:
 	sys_row.add_child(_btn_help)
 
 	_btn_tutorial = _make_button("教程", Vector2(50.0, 26.0), 13)
-	_btn_tutorial.tooltip_text = "开启或关闭 3D 战场新手实操指引"
+	_btn_tutorial.tooltip_text = "开启或关闭战场教程"
 	_btn_tutorial.pressed.connect(func() -> void: tutorial_toggle_requested.emit())
 	sys_row.add_child(_btn_tutorial)
 
 	_btn_mute = _make_button("音效", Vector2(50.0, 26.0), 13)
-	_btn_mute.tooltip_text = "切换战场与界面音效开关 (M)"
+	_btn_mute.tooltip_text = "切换音效开关 (M)"
 	_btn_mute.pressed.connect(func() -> void: mute_toggled.emit())
 	sys_row.add_child(_btn_mute)
 
 	_btn_settings = _make_button("设置", Vector2(50.0, 26.0), 13)
-	_btn_settings.tooltip_text = "打开音量、背景音乐与视频画质设置 (Esc)"
+	_btn_settings.tooltip_text = "打开游戏设置 (Esc)"
 	_btn_settings.pressed.connect(func() -> void: settings_requested.emit())
 	sys_row.add_child(_btn_settings)
 
@@ -1086,7 +1086,7 @@ func _build_help_card() -> void:
 
 	var head: HBoxContainer = HBoxContainer.new()
 	vb.add_child(head)
-	var title: Label = _make_label("战场指挥指南 (H 收起)", 14, COLOR_BORDER_GOLD)
+	var title: Label = _make_label("战场快捷键 (H 收起)", 14, COLOR_BORDER_GOLD)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	var close_btn: Button = _make_button("×", Vector2(24.0, 22.0), 12)
@@ -1107,24 +1107,24 @@ func _rebuild_help_lines() -> void:
 		ch.queue_free()
 	var lines: PackedStringArray = PackedStringArray([
 		"• 左键点击 / 拖拽框选：选中部队 (Shift 多选)",
-		"• 右键地面：移动 | 右键敌军：进攻/冲锋（右键溃逃敌军可追击阻止重整）",
-		"• Shift+右键 / Shift+右键拖拽：设置连续行军/绕后包抄途径点",
-		"• 右键按住拖拽地面：拉出战线宽度与朝向（显示海拔与密林/雪地/涉水）",
-		"• 1-9：快选部队/英雄 | F1-F4：横列/盾墙/散兵/楔形",
-		"• G 或顶部按钮：现场随时切换我方 AI 托管接管 / 恢复手动指挥",
-		"• 云梯攻城：选步兵右键云梯架设攀登，夺城头后沿内阶杀入主堡！",
+		"• 右键地面：移动 | 右键敌军：进攻/冲锋（可追击溃逃敌军）",
+		"• Shift+右键 / Shift+拖拽：追加行军路径点",
+		"• 右键按住拖拽：拉出战线宽度与朝向",
+		"• 1-9：选中编队 | F1-F4：横列/盾墙/散兵/楔形",
+		"• G 或顶部按钮：切换 AI 接管 / 手动指挥",
+		"• 云梯攻城：步兵右键云梯可架设攀登，夺下城墙后可攻入内城。",
 	])
 	if _is_campaign_mode:
-		lines.append("• 战役撤退：部队脱离接触后，可点右上角「撤退回大地图」保留伤亡撤出战场")
+		lines.append("• 脱离接战后，可点右上角「撤退回大地图」撤出战场。")
 	else:
-		lines.append("• B 战前整军与战场设置（6国阵营/编队、野战/攻城、5大地貌与地形参数）")
+		lines.append("• B 战前整军：调整阵营、编队与地形参数。")
 	lines.append("• WASD/方向键 平移 | 滚轮 缩放 | Q/E 或中键 旋转 | F 聚焦选中部队")
-	lines.append("• 左上角小地图：左键/拖拽快速移镜 | 右键/Shift+右键 下达行军进攻 | N 折叠")
+	lines.append("• 小地图：左键移镜 | 右键下令 | N 折叠")
 	if _is_campaign_mode:
 		lines.append("• Space 暂停 | Tab 1x/2x 加速 | X 原地坚守 | M 音效开关 | Esc 设置/取消选中")
 	else:
 		lines.append("• Space 暂停 | Tab 1x/2x 加速 | X 原地坚守 | M 音效开关 | R 重开 | Esc 设置/取消选中")
-	lines.append("• 战术提示：密林挡箭且克骑兵，雪地降速耗体力，轮换休息保持体力充沛！")
+	lines.append("• 地形：密林遮挡箭矢并阻碍骑兵；雪地与浅滩降速且消耗体力。")
 	for line in lines:
 		var lbl: Label = _make_label(line, 12, COLOR_TEXT_MAIN)
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1504,11 +1504,11 @@ func _build_result_modal() -> void:
 	_btn_result_again.pressed.connect(func() -> void: restart_requested.emit())
 	btn_row.add_child(_btn_result_again)
 
-	_btn_result_reconfig = _make_button("重新选阵营/配兵 (B)", Vector2(215.0, 42.0), 15)
+	_btn_result_reconfig = _make_button("重新配置 (B)", Vector2(215.0, 42.0), 15)
 	_btn_result_reconfig.pressed.connect(func() -> void: setup_requested.emit())
 	btn_row.add_child(_btn_result_reconfig)
 
-	_btn_result_campaign = _make_button("返回大地图 · 结算战果与战利品", Vector2(300.0, 46.0), 16)
+	_btn_result_campaign = _make_button("返回大地图", Vector2(300.0, 46.0), 16)
 	_btn_result_campaign.visible = false
 	_btn_result_campaign.add_theme_color_override("font_color", COLOR_BORDER_GOLD)
 	_btn_result_campaign.pressed.connect(func() -> void: return_to_campaign_requested.emit())

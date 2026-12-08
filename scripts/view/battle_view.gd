@@ -490,7 +490,7 @@ func _on_settings_npc_ai_difficulty_changed(_tier: int) -> void:
 	world.enable_ai_for_team(1, true, resolved_tier)
 	_hud_dirty = true
 	if hud != null:
-		hud.show_callout("敌军战术 AI 难度已调整为：%s" % world.get_ai_difficulty_label(1), Color(0.94, 0.84, 0.58), 2.4)
+		hud.show_callout("敌军 AI 难度已调整为：%s" % world.get_ai_difficulty_label(1), Color(0.94, 0.84, 0.58), 2.4)
 
 
 func _on_return_to_campaign() -> void:
@@ -769,11 +769,11 @@ func _start_battle_with_params(p_params: BattleSceneParams, prepared_world: Batt
 	else:
 		ai_badge = " [敌AI: %s]" % world.get_ai_difficulty_label(1)
 	if _is_tutorial_skirmish:
-		var pause_tip: String = "（已为你战术暂停，先从容熟悉镜头、选兵与布阵，按 Space 随时开战）" if paused else ""
-		hud.show_callout("新手战场指挥演练%s" % pause_tip, Color(0.66, 0.96, 0.68), 4.2)
+		var pause_tip: String = "（已暂停，按 Space 开始）" if paused else ""
+		hud.show_callout("战场指挥演练%s" % pause_tip, Color(0.66, 0.96, 0.68), 4.2)
 	elif _is_campaign_battle and not GameSession.pending_battle_title.is_empty():
-		var camp_tut_tip: String = "（新手引导已战术暂停，按 Space 随时开战）" if (paused and GameSession.tutorial.active) else ""
-		var mode_name: String = "攻城战" if world.siege_layout != null else "战役遭遇战"
+		var camp_tut_tip: String = "（已暂停，按 Space 开始）" if (paused and GameSession.tutorial.active) else ""
+		var mode_name: String = "攻城战" if world.siege_layout != null else "遭遇战"
 		if world.village_layout != null:
 			mode_name = world.village_layout.name_zh
 		hud.show_callout("%s — %s%s%s" % [mode_name, GameSession.pending_battle_title, ai_badge, camp_tut_tip], Color(0.98, 0.84, 0.38), 3.8)
@@ -1458,7 +1458,7 @@ func _issue_hold_to_selected() -> void:
 	if world == null:
 		return
 	if world.get_ai_difficulty(0) > 0:
-		hud.show_callout("当前为 AI 接管模式（按 G 或点顶部「取消接管」随时收回指挥）", Color(0.76, 0.86, 0.96), 2.0)
+		hud.show_callout("当前由 AI 接管，按 G 或点「取消接管」收回指挥。", Color(0.76, 0.86, 0.96), 2.0)
 		return
 	var active_selected: Array[SquadSim] = _get_active_selected_squads()
 	if active_selected.is_empty():
@@ -1468,7 +1468,7 @@ func _issue_hold_to_selected() -> void:
 	_hud_dirty = true
 	if audio_view != null:
 		audio_view.play_command("formation")
-	hud.show_callout("命令：原地停驻坚守", Color(0.92, 0.84, 0.50), 1.3)
+	hud.show_callout("原地坚守", Color(0.92, 0.84, 0.50), 1.3)
 
 
 func _focus_camera_on_selected() -> void:
@@ -1522,7 +1522,7 @@ func _on_minimap_tactical_order(world_xz: Vector2, shift_held: bool) -> void:
 	if world == null:
 		return
 	if world.get_ai_difficulty(0) > 0:
-		hud.show_callout("当前为 AI 接管模式（按 G 或点顶部「取消接管」随时收回指挥）", Color(0.76, 0.86, 0.96), 2.0)
+		hud.show_callout("当前由 AI 接管，按 G 或点「取消接管」收回指挥。", Color(0.76, 0.86, 0.96), 2.0)
 		return
 	var active_selected: Array[SquadSim] = _get_active_selected_squads()
 	if active_selected.is_empty():
@@ -1574,7 +1574,7 @@ func _execute_group_move(active_selected: Array[SquadSim], destination: Vector2,
 
 func _apply_formation_to_selected(form_id: String) -> void:
 	if world != null and world.get_ai_difficulty(0) > 0:
-		hud.show_callout("当前为 AI 接管模式（按 G 或点顶部「取消接管」随时收回指挥）", Color(0.76, 0.86, 0.96), 2.0)
+		hud.show_callout("当前由 AI 接管，按 G 或点「取消接管」收回指挥。", Color(0.76, 0.86, 0.96), 2.0)
 		return
 	_hud_dirty = true
 	var form_def: Dictionary = registry.get_formation(form_id)
@@ -1599,7 +1599,7 @@ func _toggle_ai_takeover() -> void:
 	_hud_dirty = true
 	if world.get_ai_difficulty(0) > 0:
 		world.enable_ai_for_team(0, false)
-		hud.show_callout("已收回指挥权 — 恢复玩家手动指挥！", Color(0.95, 0.84, 0.38), 2.4)
+		hud.show_callout("已收回手动指挥权。", Color(0.95, 0.84, 0.38), 2.4)
 		_report_tutorial_action("battle_minimap_ai")
 	else:
 		var tier: int = 4
@@ -1617,13 +1617,13 @@ func _toggle_ai_takeover() -> void:
 				var unlock_info: Dictionary = SkillSystem.get_ai_takeover_unlock_info(0, s_rules)
 				var req_lv: int = int(unlock_info.get("min_unlock_level", 20))
 				reason = "需主帅战术达到 %d 级解锁" % req_lv
-			hud.show_callout("战场 AI 接管未解锁：%s" % reason, Color(0.98, 0.72, 0.36), 3.0)
+			hud.show_callout("AI 接管未解锁：%s" % reason, Color(0.98, 0.72, 0.36), 3.0)
 			return
 		world.enable_ai_for_team(0, true, clampi(tier, 1, 5))
 		_rmb_down = false
 		_rmb_dragging = false
 		gizmo_view.clear_preview(hud)
-		hud.show_callout("我方全军已由战术 AI 接管（%s · 按 G 随时收回指挥）" % world.get_ai_difficulty_label(0), Color(0.76, 0.88, 0.98), 2.8)
+		hud.show_callout("我方部队已交由 AI 接管（%s），按 G 收回指挥。" % world.get_ai_difficulty_label(0), Color(0.76, 0.88, 0.98), 2.8)
 		_report_tutorial_action("battle_minimap_ai")
 
 
@@ -1708,7 +1708,7 @@ func _finish_box_select(p0: Vector2, p1: Vector2, shift_held: bool) -> void:
 
 func _handle_right_click(screen_pos: Vector2, shift_held: bool = false) -> void:
 	if world != null and world.get_ai_difficulty(0) > 0:
-		hud.show_callout("当前为 AI 接管模式（按 G 或点顶部「取消接管」随时收回指挥）", Color(0.76, 0.86, 0.96), 2.0)
+		hud.show_callout("当前由 AI 接管，按 G 或点「取消接管」收回指挥。", Color(0.76, 0.86, 0.96), 2.0)
 		return
 	var pick_g: Dictionary = rts_camera.screen_to_ground(screen_pos)
 	var has_ground: bool = bool(pick_g["hit"])
@@ -1799,7 +1799,7 @@ func preview_formation_drag(squad_ids: Array[int], from_xz: Vector2, to_xz: Vect
 ## Same orders as releasing the right mouse button after a drag. Returns the committed plan.
 func commit_formation_drag(squad_ids: Array[int], from_xz: Vector2, to_xz: Vector2, shift_held: bool = false) -> Array[Dictionary]:
 	if world != null and world.get_ai_difficulty(0) > 0:
-		hud.show_callout("当前为 AI 接管模式（按 G 或点顶部「取消接管」随时收回指挥）", Color(0.76, 0.86, 0.96), 2.0)
+		hud.show_callout("当前由 AI 接管，按 G 或点「取消接管」收回指挥。", Color(0.76, 0.86, 0.96), 2.0)
 		return []
 	var plan: Array[Dictionary] = gizmo_view.compute_drag_plan(world, _active_player_squads(squad_ids), from_xz, to_xz, shift_held)
 	for item in plan:
@@ -2264,7 +2264,7 @@ func _format_squad_banner_text(sq: SquadSim, alive_n: int, c: Vector2, gy: float
 			return "%s%s 撤退中" % [h_prefix, unit_name]
 		return "%s%s HP %.0f/%.0f" % [h_prefix, unit_name, sq.get_hero_hp(), sq.get_hero_max_hp()]
 	if sq.order == SquadSim.Order.ROUTING:
-		return ("%s%s (%d) 溃散!" if sq.shattered else "%s%s (%d) 溃逃!") % [ally_tag, unit_name, alive_n]
+		return ("%s%s (%d) 溃散" if sq.shattered else "%s%s (%d) 溃逃") % [ally_tag, unit_name, alive_n]
 	var star: String = "★ " if sq.is_commander_squad else ""
 	var braced_tag: String = " [架枪]" if (sq.is_braced() and sq.has_pike_weapons()) else ""
 	var terrain_tag: String = ""
@@ -2310,9 +2310,9 @@ func _consume_sim_events() -> void:
 		if not cinematic_mode and hud != null:
 			if r_team == 0:
 				hud.add_reinforcement_squad_cards(world, spawned_squads, _unit_textures)
-				hud.show_callout("我军援军抵达战场（+%d 人）！" % r_cnt, Color(0.66, 0.96, 0.68), 3.6)
+				hud.show_callout("我军援军抵达（+%d 人）。" % r_cnt, Color(0.66, 0.96, 0.68), 3.6)
 			else:
-				hud.show_callout("敌军援军杀入战场（+%d 人）！" % r_cnt, Color(0.98, 0.56, 0.34), 3.6)
+				hud.show_callout("敌军援军抵达（+%d 人）。" % r_cnt, Color(0.98, 0.56, 0.34), 3.6)
 			_hud_dirty = true
 
 	for hit in world.recent_melee_hits:
@@ -2344,17 +2344,17 @@ func _consume_sim_events() -> void:
 			"village_barricade_broken":
 				hud.show_callout("木栅路障已破，村道开放。", UITheme.GOLD, 3.3)
 			"wall_taken":
-				hud.show_callout("城墙已夺取！守军撤向市集，攻占市集即可拿下城镇。", UITheme.GOLD, 3.6)
+				hud.show_callout("城墙已夺取，守军退向市集，占领市集即可攻克城镇。", UITheme.GOLD, 3.6)
 			"gate_breached":
-				hud.show_callout("城门已破！步骑可从城门突入。", UITheme.GOLD, 3.3)
+				hud.show_callout("城门已破，步骑可由城门突入。", UITheme.GOLD, 3.3)
 			"ladder_raised":
 				vfx_view.spawn_ground_ring(Vector3(pos.x, pos.y + 0.18, pos.z), Color(1.0, 0.84, 0.32), 4.6, 0.78)
 				if hud != null:
-					hud.show_callout("云梯已搭上城墙！步兵开始登城！", Color(1.0, 0.86, 0.36), 3.0)
+					hud.show_callout("云梯已架上城墙，步兵开始登城。", Color(1.0, 0.86, 0.36), 3.0)
 			"ladder_pushed":
 				vfx_view.spawn_ground_ring(Vector3(pos.x, pos.y + 0.18, pos.z), Color(1.0, 0.48, 0.26), 4.6, 0.78)
 				if hud != null:
-					hud.show_callout("⚠ 守军推倒了一架云梯！", Color(1.0, 0.52, 0.28), 3.0)
+					hud.show_callout("守军推倒了一架云梯。", Color(1.0, 0.52, 0.28), 3.0)
 
 	if cinematic_mode:
 		if audio_view != null:
@@ -2371,9 +2371,9 @@ func _consume_sim_events() -> void:
 		var ring_col: Color = (r_tc.get("secondary", Color(0.98, 0.86, 0.36)) as Color).lerp(Color.WHITE, 0.18)
 		vfx_view.spawn_ground_ring(r_pos, ring_col, 7.2, 0.90)
 		if r_team == 0:
-			hud.show_callout("部队重整！%s (%d人) 重返战阵！" % [r_name, r_cnt], Color(0.98, 0.86, 0.38), 2.6)
+			hud.show_callout("%s (%d人) 已重整旗鼓，重返战线。" % [r_name, r_cnt], Color(0.98, 0.86, 0.38), 2.6)
 		else:
-			hud.show_callout("⚠ 敌军重整：%s (%d人) 停止溃逃！" % [r_name, r_cnt], Color(0.96, 0.64, 0.32), 2.4)
+			hud.show_callout("敌军 %s (%d人) 停止溃逃，重新集结。" % [r_name, r_cnt], Color(0.96, 0.64, 0.32), 2.4)
 
 	for sk in world.recent_skill_events:
 		var t: int = int(sk.get("team", 0))
@@ -2424,25 +2424,25 @@ func _report_tutorial_action(action_id: String) -> void:
 		if action_id == "battle_attack" and bool(res.get("completed_step", false)) and paused:
 			paused = false
 			_hud_dirty = true
-			hud.show_callout("进攻命令已下达，已自动解除战术暂停——全军冲锋！", Color(0.98, 0.84, 0.38), 2.8)
+			hud.show_callout("进攻命令已下达，暂停已解除。", Color(0.98, 0.84, 0.38), 2.8)
 
 
 func _on_tutorial_toggle() -> void:
 	if GameSession.tutorial.active and GameSession.tutorial.track == "battle":
 		GameSession.tutorial.stop_tutorial(false)
 		hud.sync_tutorial_overlay()
-		hud.show_callout("已关闭战场新手引导（随时可再点右上角「教程」开启）", UITheme.TEXT_MAIN, 2.2)
+		hud.show_callout("已关闭战场教程，可点右上角「教程」重新开启。", UITheme.TEXT_MAIN, 2.2)
 	else:
 		GameSession.tutorial.start_battle_tutorial(_is_campaign_battle)
 		_reset_tutorial_camera_baseline()
 		hud.tutorial_panel.bind_state(GameSession.tutorial)
 		hud.sync_tutorial_overlay()
-		hud.show_callout("战场指挥新手引导已开启！跟随右上角步骤练习操作。", Color(0.66, 0.96, 0.68), 2.8)
+		hud.show_callout("战场教程已开启，请按右上角步骤操作。", Color(0.66, 0.96, 0.68), 2.8)
 
 
 func _on_tutorial_finished(_track: String) -> void:
 	if _is_campaign_battle:
-		hud.show_callout("战场引导完成！击败敌军后点击「返回大地图」即可完成战役结算教学！", Color(0.66, 0.98, 0.68), 3.6)
+		hud.show_callout("战场教程已完成，击败敌军后点击「返回大地图」结算战果。", Color(0.66, 0.98, 0.68), 3.6)
 	else:
-		hud.show_callout("恭喜完成战场指挥教程！点击右上角「主菜单」即可返回主界面，或继续在此自由练兵。", Color(0.66, 0.98, 0.68), 7.0)
+		hud.show_callout("战场教程已完成。可继续演练，或点右上角「主菜单」返回。", Color(0.66, 0.98, 0.68), 7.0)
 		hud.pulse_main_menu_button(12.0)

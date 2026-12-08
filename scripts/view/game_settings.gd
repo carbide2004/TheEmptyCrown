@@ -217,11 +217,11 @@ static func get_npc_ai_difficulty_label(tier: int) -> String:
 static func get_npc_ai_difficulty_desc(tier: int) -> String:
 	var clamped: int = clampi(tier, GameSession.NPC_AI_DIFFICULTY_AUTO, 5)
 	if clamped == GameSession.NPC_AI_DIFFICULTY_AUTO:
-		return "按敌军身份自动分级：民兵与流寇为 1–2 档，常规领主与城防为 3 档，名将与君主高达 4–5 档。"
+		return "按敌军身份分级：流寇与民兵为 1–2 档，领主与守军为 3 档，名将与君主为 4–5 档。"
 	var prof: Dictionary = DataRegistry.load_ai_profile_by_tier(clamped)
 	if not prof.is_empty():
-		return "锁定全部敌军 AI 为 %s：%s" % [String(prof.get("name_zh", "%d档" % clamped)), String(prof.get("desc_zh", ""))]
-	return "锁定全部敌军战术 AI 为 %d 档。" % clamped
+		return "所有敌军固定为 %s：%s" % [String(prof.get("name_zh", "%d档" % clamped)), String(prof.get("desc_zh", ""))]
+	return "所有敌军固定为 %d 档。" % clamped
 
 
 static func set_battle_size_limit(limit: int, tree: SceneTree = null) -> void:

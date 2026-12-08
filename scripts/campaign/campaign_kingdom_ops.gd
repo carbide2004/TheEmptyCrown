@@ -143,7 +143,7 @@ func announce_war(world: CampaignWorld, aggressor: String, defender: String, why
 	world.quests.cancel_invalid(world, world.get_current_day())
 	var an: String = String(world.registry.get_faction(aggressor).get("name_zh", aggressor))
 	var dn: String = String(world.registry.get_faction(defender).get("name_zh", defender))
-	var msg: String = "⚔ %s向%s宣战！（%s）" % [an, dn, why_zh if not why_zh.is_empty() else "边境摩擦"]
+	var msg: String = "⚔ %s向%s宣战（%s）。" % [an, dn, why_zh if not why_zh.is_empty() else "边境摩擦"]
 	world.diplomacy.log_event(world.get_current_day(), msg, "danger")
 	world.record_chronicle("war_declared", msg, ["kingdom:" + aggressor, "kingdom:" + defender])
 	var liege: String = world.diplomacy.player_liege
@@ -204,7 +204,7 @@ func _process_kingdom_daily(world: CampaignWorld) -> void:
 		if world.rng.randf() < esc_p:
 			var c: Dictionary = world.diplomacy.captive_lords[i]
 			_free_captive(world, i, 30.0, true)
-			world._log_event("被俘的 %s 趁夜色逃出了营地！" % String(c.get("name_zh", "领主")), "warn")
+			world._log_event("被俘的 %s 趁夜逃出了营地。" % String(c.get("name_zh", "领主")), "warn")
 
 	# Standing upkeep: served days, contract renewal (with penalty-free grace window)
 	if world.diplomacy.player_status != "free" and not world.diplomacy.player_liege.is_empty():
@@ -355,7 +355,7 @@ func sign_mercenary_contract(world: CampaignWorld, fid: String) -> Dictionary:
 	for e in world.diplomacy.get_enemies(fid):
 		enemies.append(String(world.registry.get_faction(e).get("name_zh", e)))
 	var fname_k: String = String(world.registry.get_faction(fid).get("name_zh", fid))
-	world._log_event("与%s签订雇佣合同！按周领取军饷与战功赏金。当前敌国：%s。" % [
+	world._log_event("已与%s签订雇佣合同，按周领饷并结算战功。当前敌国：%s。" % [
 		fname_k, "、".join(enemies) if not enemies.is_empty() else "无"
 	], "gold")
 	if not enemies.is_empty():
@@ -407,7 +407,7 @@ func swear_vassal_oath(world: CampaignWorld, fid: String) -> Dictionary:
 	if best != null:
 		world.conquest.grant_player_fief(world, best)
 	var fname: String = String(world.registry.get_faction(fid).get("name_zh", fid))
-	world._log_event("★ 你向%s宣誓效忠，成为王国封臣！受封采邑「%s」，获得封地权、扩编上限与更高领主赎金。" % [
+	world._log_event("你向%s宣誓效忠，成为王国封臣，受封采邑「%s」。" % [
 		fname, best.name_zh if best != null else "（无）"
 	], "gold")
 	return {"ok": true, "fief": best.id if best != null else ""}
@@ -474,7 +474,7 @@ func _on_player_attacked_party(world: CampaignWorld, p: CampaignParty) -> void:
 		if b_now > hostile_rel:
 			world.change_faction_relation(fid, hostile_rel - b_now)
 		world.quests.cancel_invalid(world, day)
-		world._log_event("⚠ 你对自己效忠的%s拔剑相向！誓约破裂，该国已视你为敌。" % fname, "danger")
+		world._log_event("⚠ 你攻击了所效忠的%s，誓约破裂，该国已视你为敌。" % fname, "danger")
 		return
 	var pen: int = int(ph.get("attack_neutral_relation_penalty", 25))
 	var now_rel: int = world.get_faction_relation(fid)
@@ -530,8 +530,8 @@ func _defeat_party_after_player_battle(world: CampaignWorld, p: CampaignParty) -
 				if at_war:
 					world.diplomacy.add_war_score(world.diplomacy.player_liege, fid, int(world.diplomacy.cfg("diplomacy").get("score_lord_captured", 8)))
 					_add_merit(world, int(mc.get("lord_captured", 10)), "俘获 %s" % lh.name_zh)
-				world._battle_notes.append("俘获了 %s！可在「王国」面板索取赎金（约 %d 第纳尔）或释放以换取好感。" % [lh.name_zh, get_captive_ransom(world, world.diplomacy.captive_lords.size() - 1)])
-				world._log_event("★ 俘获敌国领主 %s！" % lh.name_zh, "gold")
+				world._battle_notes.append("俘获 %s，可在「王国」面板索取赎金（约 %d 第纳尔）或释放。" % [lh.name_zh, get_captive_ransom(world, world.diplomacy.captive_lords.size() - 1)])
+				world._log_event("俘获敌国领主 %s。" % lh.name_zh, "gold")
 				world.record_chronicle("hero_captured", "战团俘获了%s。" % lh.name_zh,
 					["hero:" + lh.id, world.chronicle_party_ref(world.player.id), "kingdom:" + fid])
 			else:
@@ -596,7 +596,7 @@ func release_captive_lord(world: CampaignWorld, idx: int) -> Dictionary:
 	var gain: int = int(world.diplomacy.cfg("player_hostility").get("release_lord_relation_gain", 12))
 	var now_rel: int = world.change_faction_relation(fid, gain)
 	world.player.renown += 3
-	world._log_event("你以礼释放了 %s，%s上下感念你的骑士风度（关系 +%d → %d，声望 +3）。" % [
+	world._log_event("你释放了 %s，%s记下这份人情（关系 +%d → %d，声望 +3）。" % [
 		String(c.get("name_zh", "")), String(world.registry.get_faction(fid).get("name_zh", fid)), gain, now_rel
 	], "good")
 	return {"ok": true, "relation": now_rel}
@@ -643,7 +643,7 @@ func start_village_raid(world: CampaignWorld, settlement_id: String) -> Dictiona
 	world.pending_encounter_bandit_id = m.id
 	world.encounter_initiator = "player"
 	world._aggression_applied_for = m.id
-	world._log_event("你下令劫掠 %s！%d 名民兵抄起草叉列阵抵抗。" % [s.name_zh, m.get_total_troops()], "danger")
+	world._log_event("你下令劫掠 %s，%d 名村民拿起农具抵抗。" % [s.name_zh, m.get_total_troops()], "danger")
 	return {"ok": true, "party_id": m.id}
 
 

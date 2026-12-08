@@ -129,7 +129,7 @@ func _build_transition_curtain() -> void:
 	var crown: TextureRect = UITheme.make_crown_emblem(Vector2(84.0, 78.0))
 	vb.add_child(crown)
 
-	_transition_label = UITheme.make_label("序章启幕 · 《空冕》", 16, UITheme.GOLD)
+	_transition_label = UITheme.make_label("序章 · 《空冕》", 16, UITheme.GOLD)
 	_transition_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_transition_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(_transition_label)
@@ -202,12 +202,12 @@ func _process(delta: float) -> void:
 		_pending_new_campaign_cw = null
 		if not _pending_new_campaign_ok or cw == null:
 			_cancel_transition_curtain()
-			_show_new_campaign_error("战役初始化失败！")
+			_show_new_campaign_error("战役初始化失败。")
 			return
 		if not cw.save_to_file(save_path):
 			var detail: String = ("（%s）" % cw.last_save_error) if not cw.last_save_error.is_empty() else ""
 			_cancel_transition_curtain()
-			_show_new_campaign_error("⚠ 初始存档写入失败%s，请检查磁盘空间或权限。" % detail)
+			_show_new_campaign_error("初始存档写入失败%s，请检查磁盘空间或权限。" % detail)
 			return
 		if _chk_new_campaign_tutorial != null and _chk_new_campaign_tutorial.button_pressed:
 			GameSession.tutorial.start_full_tutorial()
@@ -224,7 +224,7 @@ func _process(delta: float) -> void:
 		var cw_load: CampaignWorld = CampaignWorld.new()
 		if not cw_load.load_from_file(load_path, _registry):
 			_cancel_transition_curtain()
-			_lbl_feedback.text = "正式战役存档及备份均已损坏，无法读取。"
+			_lbl_feedback.text = "战役存档及备份均已损坏，无法读取。"
 			return
 		GameSession.start_campaign_mode(cw_load)
 		_pending_scene_path = CAMPAIGN_SCENE_PATH
@@ -290,7 +290,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _peek_continue_summary(mem_formal: bool, can_cont: bool) -> String:
 	if not can_cont:
-		return "暂无正式战役存档"
+		return "暂无存档"
 	var latest: Dictionary = CampaignSaveStore.find_most_recent_slot(_registry)
 	if not latest.is_empty():
 		return "%s · 第 %d 天 · %d 金" % [
@@ -302,7 +302,7 @@ func _peek_continue_summary(mem_formal: bool, can_cont: bool) -> String:
 		var cw: CampaignWorld = GameSession.active_campaign as CampaignWorld
 		if cw != null and cw.player != null:
 			return "%s · 第 %d 天 · %d 金" % [cw.player.name_zh, cw.get_current_day(), cw.player.gold]
-	return "继续上次保存的六国佣兵征程"
+	return "继续上次的战役进度"
 
 
 func _refresh_save_nav_buttons() -> void:
@@ -327,7 +327,7 @@ func _refresh_save_nav_buttons() -> void:
 			existing_count += 1
 	if _btn_load_save != null:
 		_btn_load_save.disabled = (existing_count == 0)
-		var load_sub: String = ("管理全部 6 个存档槽（已有 %d 份）" % existing_count) if existing_count > 0 else "暂无可读取存档"
+		var load_sub: String = ("已有 %d 份存档" % existing_count) if existing_count > 0 else "暂无存档"
 		if _btn_load_save.has_meta("nav_subtitle"):
 			(_btn_load_save.get_meta("nav_subtitle") as Label).text = load_sub
 		if existing_count == 0 and _btn_load_save.has_meta("nav_title"):
@@ -494,39 +494,39 @@ func _build_menu_ui() -> void:
 	vb.add_child(top_gap)
 
 	# Bannerlord Vertical Navigation Stack
-	_btn_continue = UITheme.make_menu_nav_button("继续征程", "暂无正式战役存档", Vector2(320.0, 54.0))
+	_btn_continue = UITheme.make_menu_nav_button("继续战役", "暂无存档", Vector2(320.0, 54.0))
 	_btn_continue.pressed.connect(_on_continue_campaign)
 	vb.add_child(_btn_continue)
 
-	_btn_load_save = UITheme.make_menu_nav_button("读取存档", "暂无可读取存档", Vector2(320.0, 50.0))
+	_btn_load_save = UITheme.make_menu_nav_button("读取存档", "暂无存档", Vector2(320.0, 50.0))
 	_btn_load_save.pressed.connect(_open_load_save_modal)
 	vb.add_child(_btn_load_save)
 
 	_refresh_save_nav_buttons()
 
-	var btn_new: Button = UITheme.make_menu_nav_button("开始新战役", "六国佣兵沙盘 · 自由建团", Vector2(320.0, 52.0))
+	var btn_new: Button = UITheme.make_menu_nav_button("开始新战役", "建立佣兵团，征战六国", Vector2(320.0, 52.0))
 	if btn_new.has_meta("nav_title"):
 		(btn_new.get_meta("nav_title") as Label).add_theme_color_override("font_color", UITheme.GOLD)
 	btn_new.pressed.connect(_open_new_campaign_panel)
 	vb.add_child(btn_new)
 
-	var btn_skirmish: Button = UITheme.make_menu_nav_button("自定义会战", "野战对决与云梯攻城演练", Vector2(320.0, 50.0))
+	var btn_skirmish: Button = UITheme.make_menu_nav_button("自定义会战", "自由配置野战与攻城", Vector2(320.0, 50.0))
 	btn_skirmish.pressed.connect(_on_custom_skirmish)
 	vb.add_child(btn_skirmish)
 
-	var btn_tutorial: Button = UITheme.make_menu_nav_button("新手教程", "沙盘经营与 3D 战场指挥实操", Vector2(320.0, 50.0))
+	var btn_tutorial: Button = UITheme.make_menu_nav_button("新手教程", "大地图行军与战场指挥指引", Vector2(320.0, 50.0))
 	if btn_tutorial.has_meta("nav_title"):
 		(btn_tutorial.get_meta("nav_title") as Label).add_theme_color_override("font_color", Color(0.84, 0.90, 0.72))
 	btn_tutorial.pressed.connect(_open_tutorial_panel)
 	vb.add_child(btn_tutorial)
 
-	var btn_intro: Button = UITheme.make_menu_nav_button("观看序章 · 空冕", "", Vector2(320.0, 40.0))
+	var btn_intro: Button = UITheme.make_menu_nav_button("观看序章", "", Vector2(320.0, 40.0))
 	btn_intro.add_theme_font_size_override("font_size", 15)
 	btn_intro.add_theme_color_override("font_color", Color(0.86, 0.78, 0.58))
 	btn_intro.pressed.connect(_on_watch_intro)
 	vb.add_child(btn_intro)
 
-	var btn_settings: Button = UITheme.make_menu_nav_button("游戏设置", "音量、显示模式、分辨率与同屏规模", Vector2(320.0, 48.0))
+	var btn_settings: Button = UITheme.make_menu_nav_button("游戏设置", "音量、显示与难度", Vector2(320.0, 48.0))
 	btn_settings.pressed.connect(_open_settings_modal)
 	vb.add_child(btn_settings)
 
@@ -545,7 +545,7 @@ func _build_menu_ui() -> void:
 	_lbl_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_lbl_feedback)
 
-	var ver: Label = UITheme.make_label("v0.19.1 游戏难度设置（NPC 战术 AI 档位）· 战场音效平衡与手绘 2D 序章", 11, UITheme.TEXT_DIM)
+	var ver: Label = UITheme.make_label("v0.19.1", 11, UITheme.TEXT_DIM)
 	vb.add_child(ver)
 
 	# Soft dimmed backdrop shown ONLY when a setup/tutorial/confirm modal card is open
@@ -596,7 +596,7 @@ func _build_new_campaign_card(parent: Control) -> void:
 	vb.add_theme_constant_override("separation", 10)
 	_new_campaign_card.add_child(vb)
 
-	var t: Label = UITheme.make_label("创建六国佣兵战役", 24, UITheme.GOLD)
+	var t: Label = UITheme.make_label("新建战役", 24, UITheme.GOLD)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(t)
 
@@ -617,7 +617,7 @@ func _build_new_campaign_card(parent: Control) -> void:
 	_input_company_name.text_submitted.connect(func(_t: String) -> void: _input_company_name.release_focus())
 	name_row.add_child(_input_company_name)
 
-	vb.add_child(UITheme.make_label("选择启程王国（将携该国 20 名初始部曲与 650 第纳尔在王都外启程）：", 13, UITheme.TEXT_DIM))
+	vb.add_child(UITheme.make_label("选择起始王国（携 20 名初始士兵与 650 第纳尔自王都外启程）：", 13, UITheme.TEXT_DIM))
 
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = 3
@@ -647,7 +647,7 @@ func _build_new_campaign_card(parent: Control) -> void:
 	color_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	color_row.add_theme_constant_override("separation", 8)
 	vb.add_child(color_row)
-	color_row.add_child(UITheme.make_label("战团旗帜色：", 14, UITheme.TEXT_MAIN))
+	color_row.add_child(UITheme.make_label("旗帜颜色：", 14, UITheme.TEXT_MAIN))
 	_color_buttons.clear()
 	for entry: Dictionary in BattleSetup.HERALDRY_PALETTE:
 		var hex_str: String = String(entry["hex"])
@@ -667,7 +667,7 @@ func _build_new_campaign_card(parent: Control) -> void:
 	opt_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_child(opt_row)
 	_chk_new_campaign_tutorial = CheckBox.new()
-	_chk_new_campaign_tutorial.text = "同时开启新手操作引导（战役沙盘 + 首次 3D 战场，可随时关闭）"
+	_chk_new_campaign_tutorial.text = "开启新手引导（可随时关闭）"
 	_chk_new_campaign_tutorial.button_pressed = true
 	_chk_new_campaign_tutorial.focus_mode = Control.FOCUS_NONE
 	_chk_new_campaign_tutorial.add_theme_font_size_override("font_size", 13)
@@ -678,7 +678,7 @@ func _build_new_campaign_card(parent: Control) -> void:
 	intro_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_child(intro_row)
 	_chk_new_campaign_intro = CheckBox.new()
-	_chk_new_campaign_intro.text = "启程前播放序章动画《空冕》（约 2 分钟，按住 Esc 可跳过）"
+	_chk_new_campaign_intro.text = "播放开场序章"
 	_chk_new_campaign_intro.button_pressed = true
 	_chk_new_campaign_intro.focus_mode = Control.FOCUS_NONE
 	_chk_new_campaign_intro.add_theme_font_size_override("font_size", 13)
@@ -698,7 +698,7 @@ func _build_new_campaign_card(parent: Control) -> void:
 	)
 	footer.add_child(btn_back)
 
-	var btn_launch: Button = UITheme.make_button("扬旗启程 · 进入六国沙盘！", Vector2(290.0, 46.0), 16)
+	var btn_launch: Button = UITheme.make_button("开始战役", Vector2(290.0, 46.0), 16)
 	btn_launch.add_theme_color_override("font_color", UITheme.GOLD)
 	UITheme.apply_button_plaque(btn_launch, Color(1.22, 1.02, 0.74, 1.0), UITheme.GOLD, 14.0, 6.0)
 	btn_launch.pressed.connect(_on_launch_new_campaign)
@@ -724,14 +724,14 @@ func _build_overwrite_confirm_card(parent: Control) -> void:
 	vb.add_theme_constant_override("separation", 14)
 	_overwrite_confirm_card.add_child(vb)
 
-	var title: Label = UITheme.make_label("覆盖自动 / 快速存档？", 22, UITheme.GOLD)
+	var title: Label = UITheme.make_label("覆盖自动存档？", 22, UITheme.GOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(title)
 
 	vb.add_child(UITheme.make_divider(420.0, 12.0))
 
 	var desc: Label = UITheme.make_label(
-		"检测到「自动 / 快速存档 (F5)」中已有战役进度。\n开启新战役将覆盖该自动存档槽（上一版会留存为 .bak 备份），手动存档槽 1~5 不会受影响。\n确定要开启新战役吗？",
+		"自动存档槽 (F5) 中已有进度。\n开启新战役将覆盖该槽位（旧档保留为 .bak 备份），手动存档槽 1~5 不受影响。\n是否继续？",
 		13, UITheme.TEXT_MAIN
 	)
 	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -751,7 +751,7 @@ func _build_overwrite_confirm_card(parent: Control) -> void:
 	)
 	row.add_child(btn_cancel)
 
-	var btn_confirm: Button = UITheme.make_button("确认覆盖并启程", Vector2(210.0, 42.0), 15)
+	var btn_confirm: Button = UITheme.make_button("覆盖并开始", Vector2(210.0, 42.0), 15)
 	btn_confirm.add_theme_color_override("font_color", UITheme.GOLD)
 	UITheme.apply_button_plaque(btn_confirm, Color(1.24, 0.96, 0.70, 1.0), UITheme.GOLD, 14.0, 6.0)
 	btn_confirm.pressed.connect(_on_confirm_overwrite_new_campaign)
@@ -769,12 +769,12 @@ func _build_tutorial_card(parent: Control) -> void:
 	vb.add_theme_constant_override("separation", 14)
 	_tutorial_card.add_child(vb)
 
-	var t: Label = UITheme.make_label("新手教程 · 快速上手《空冕》", 25, UITheme.GOLD)
+	var t: Label = UITheme.make_label("新手教程", 25, UITheme.GOLD)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(t)
 
 	var intro: Label = UITheme.make_label(
-		"通过手把手实操指引，3 分钟轻松掌握大世界佣兵经营与全战式 3D 战场指挥！",
+		"熟悉大地图行军、补给整编与战场指挥。",
 		14, UITheme.TEXT_MAIN
 	)
 	intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -792,22 +792,22 @@ func _build_tutorial_card(parent: Control) -> void:
 	f_vb.add_theme_constant_override("separation", 6)
 	full_panel.add_child(f_vb)
 
-	var full_done_tag: String = "  ✓已完成" if (GameSession.tutorial.campaign_tutorial_done and GameSession.tutorial.battle_tutorial_done) else ""
-	var btn_full: Button = UITheme.make_button("完整新手引导（推荐：大世界战役 → 3D 战场实战）%s" % full_done_tag, Vector2(0.0, 46.0), 16)
+	var full_done_tag: String = "（已完成）" if (GameSession.tutorial.campaign_tutorial_done and GameSession.tutorial.battle_tutorial_done) else ""
+	var btn_full: Button = UITheme.make_button("完整教程：大地图与战场实战%s" % full_done_tag, Vector2(0.0, 46.0), 16)
 	btn_full.add_theme_color_override("font_color", UITheme.GOLD)
 	UITheme.apply_button_plaque(btn_full, Color(1.22, 1.02, 0.74, 1.0), UITheme.GOLD, 14.0, 6.0)
 	btn_full.pressed.connect(_on_launch_full_tutorial)
 	f_vb.add_child(btn_full)
 
 	var f_desc: Label = UITheme.make_label(
-		"· 大世界沙盘（7步）：360°旋转与缩放、右键行军与骑砍时间流、进城买粮/招兵/接悬赏、战团进阶树、拦截新手盗匪与战前自由编组\n"
-		+ "· 随后无缝衔接到 3D 战场指挥教学（7步），战后返回大地图完成战利品结算闭环（默认隔离教程槽，绝不静默覆盖正式存档；按 F5 可存入独立教程槽）",
+		"· 大地图（7 步）：镜头操作、行军与时间控制、城镇补给招兵、部队进阶、拦截流寇与战前编组。\n"
+		+ "· 战场实战（7 步）：随后进入战场演练指挥，战后返回大地图结算。教程使用独立存档槽，不影响正式存档。",
 		12, UITheme.TEXT_DIM
 	)
 	f_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	f_vb.add_child(f_desc)
 
-	_btn_continue_tutorial = UITheme.make_button("继续上次教程进度（独立教程存档槽）", Vector2(0.0, 38.0), 14)
+	_btn_continue_tutorial = UITheme.make_button("继续上次教程进度", Vector2(0.0, 38.0), 14)
 	_btn_continue_tutorial.add_theme_color_override("font_color", Color(0.76, 0.94, 0.72))
 	_btn_continue_tutorial.visible = CampaignWorld.has_save_file(CampaignWorld.TUTORIAL_SAVE_PATH)
 	_btn_continue_tutorial.pressed.connect(_on_continue_tutorial_campaign)
@@ -822,14 +822,14 @@ func _build_tutorial_card(parent: Control) -> void:
 	b_vb.add_theme_constant_override("separation", 6)
 	bat_panel.add_child(b_vb)
 
-	var bat_done_tag: String = "  ✓已完成" if GameSession.tutorial.battle_tutorial_done else ""
-	var btn_bat: Button = UITheme.make_button("单独练习 3D 战场指挥（3 兵种混编演练）%s" % bat_done_tag, Vector2(0.0, 44.0), 15)
+	var bat_done_tag: String = "（已完成）" if GameSession.tutorial.battle_tutorial_done else ""
+	var btn_bat: Button = UITheme.make_button("战场指挥演练%s" % bat_done_tag, Vector2(0.0, 44.0), 15)
 	btn_bat.pressed.connect(_on_launch_battle_tutorial)
 	b_vb.add_child(btn_bat)
 
 	var b_desc: Label = UITheme.make_label(
-		"· 直接率领盾步兵 + 连射弩手 + 重装骑士进入平缓草原演练场（对手为新手级 AI）\n"
-		+ "· 实操学习：镜头与 Space 战术暂停、框选与 1-9 编组、右键拖拽拉战线、F1-F4 变阵、骑兵侧袭冲锋、小地图与 G 键 AI 托管",
+		"· 率领盾步兵、弩手与重骑兵进入演练场，练习基本指挥。\n"
+		+ "· 涵盖镜头与暂停、框选编队、右键拖拽布阵、变阵、侧翼冲锋、小地图与 AI 接管。",
 		12, UITheme.TEXT_DIM
 	)
 	b_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -937,7 +937,7 @@ func _on_load_slot_from_menu(slot_id: String) -> void:
 		get_tree().change_scene_to_file(CAMPAIGN_SCENE_PATH)
 		return
 	if _save_load_modal != null:
-		_save_load_modal.refresh_slots("⚠ %s 读取失败或存档已损坏。" % CampaignSaveStore.get_slot_title_zh(slot_id), true)
+		_save_load_modal.refresh_slots("%s 读取失败或已损坏。" % CampaignSaveStore.get_slot_title_zh(slot_id), true)
 
 
 func _on_delete_slot_from_menu(slot_id: String) -> void:
@@ -949,7 +949,7 @@ func _on_delete_slot_from_menu(slot_id: String) -> void:
 			_save_load_modal.refresh_slots("已删除 %s。" % title_zh)
 	else:
 		if _save_load_modal != null:
-			_save_load_modal.refresh_slots("未能删除 %s（存档可能已不存在）。" % title_zh, true)
+			_save_load_modal.refresh_slots("未能删除 %s，存档可能已不存在。" % title_zh, true)
 	_refresh_save_nav_buttons()
 
 
@@ -958,7 +958,7 @@ func _on_launch_full_tutorial() -> void:
 		return
 	var cw: CampaignWorld = CampaignWorld.new()
 	if not cw.start_tutorial_campaign(_registry):
-		_lbl_feedback.text = "新手战役初始化失败！"
+		_lbl_feedback.text = "教程战役初始化失败。"
 		_tutorial_card.visible = false
 		_menu_card.visible = true
 		_sync_modal_dim()
@@ -1080,7 +1080,7 @@ func _launch_new_campaign_async(save_path: String = CampaignWorld.DEFAULT_SAVE_P
 	_pending_new_campaign_ok = false
 	_pending_new_campaign_save_path = save_path
 	_pending_new_campaign_play_intro = play_intro
-	_begin_transition_curtain(target_scene, "序章启幕 · 《空冕》" if play_intro else "正在展开六国沙盘……")
+	_begin_transition_curtain(target_scene, "序章 · 《空冕》" if play_intro else "正在载入大地图……")
 	var worker: Thread = Thread.new()
 	var err: Error = worker.start(func() -> void:
 		_pending_new_campaign_ok = cw.start_new_campaign(fac_id, cname, seed_val, _registry, col_hex)
@@ -1100,11 +1100,11 @@ func _commit_launch_new_campaign(save_path: String = CampaignWorld.DEFAULT_SAVE_
 		cname = "穹下自由佣兵团"
 	var seed_val: int = int(Time.get_unix_time_from_system()) % 899999 + 100000
 	if not cw.start_new_campaign(_selected_faction, cname, seed_val, _registry, _selected_color_hex):
-		_show_new_campaign_error("战役初始化失败！")
+		_show_new_campaign_error("战役初始化失败。")
 		return false
 	if not cw.save_to_file(save_path):
 		var detail: String = ("（%s）" % cw.last_save_error) if not cw.last_save_error.is_empty() else ""
-		_show_new_campaign_error("⚠ 初始存档写入失败%s，请检查磁盘空间或权限。" % detail)
+		_show_new_campaign_error("初始存档写入失败%s，请检查磁盘空间或权限。" % detail)
 		return false
 	_launching = true
 	if _chk_new_campaign_tutorial != null and _chk_new_campaign_tutorial.button_pressed:
@@ -1134,7 +1134,7 @@ func _on_watch_intro() -> void:
 	_launching = true
 	GameSession.intro_replay = true
 	if _is_interactive_gui():
-		_begin_transition_curtain(INTRO_SCENE_PATH, "序章启幕 · 《空冕》")
+		_begin_transition_curtain(INTRO_SCENE_PATH, "序章 · 《空冕》")
 	else:
 		get_tree().change_scene_to_file(INTRO_SCENE_PATH)
 
@@ -1150,7 +1150,7 @@ func _on_continue_campaign() -> void:
 		if _is_interactive_gui():
 			_launching = true
 			_pending_continue_path = latest_path
-			_begin_transition_curtain(CAMPAIGN_SCENE_PATH, "正在重返六国沙盘……")
+			_begin_transition_curtain(CAMPAIGN_SCENE_PATH, "正在载入战役……")
 			return
 		var cw: CampaignWorld = CampaignWorld.new()
 		if cw.load_from_file(latest_path, _registry):
@@ -1162,7 +1162,7 @@ func _on_continue_campaign() -> void:
 		if _is_interactive_gui():
 			_launching = true
 			_pending_continue_path = CampaignWorld.DEFAULT_SAVE_PATH
-			_begin_transition_curtain(CAMPAIGN_SCENE_PATH, "正在重返六国沙盘……")
+			_begin_transition_curtain(CAMPAIGN_SCENE_PATH, "正在载入战役……")
 			return
 		var cw_def: CampaignWorld = CampaignWorld.new()
 		if cw_def.load_from_file(CampaignWorld.DEFAULT_SAVE_PATH, _registry):
@@ -1181,14 +1181,14 @@ func _on_continue_campaign() -> void:
 		_launching = true
 		GameSession.start_campaign_mode(mem_cw)
 		if _is_interactive_gui():
-			_begin_transition_curtain(CAMPAIGN_SCENE_PATH, "正在重返六国沙盘……")
+			_begin_transition_curtain(CAMPAIGN_SCENE_PATH, "正在载入战役……")
 		else:
 			get_tree().change_scene_to_file(CAMPAIGN_SCENE_PATH)
 		return
 	if has_disk_save:
 		GameSession.clear_active_campaign()
 		_refresh_save_nav_buttons()
-	_lbl_feedback.text = "正式战役存档及备份均已损坏，无法读取。" if has_disk_save else "未找到可用战役存档。"
+	_lbl_feedback.text = "战役存档及备份均已损坏，无法读取。" if has_disk_save else "未找到可用存档。"
 
 
 func _on_custom_skirmish() -> void:
@@ -1198,6 +1198,6 @@ func _on_custom_skirmish() -> void:
 	GameSession.tutorial.stop_tutorial(false)
 	GameSession.start_skirmish_mode()
 	if _is_interactive_gui():
-		_begin_transition_curtain(BATTLE_SCENE_PATH, "正在整备会战沙盘……")
+		_begin_transition_curtain(BATTLE_SCENE_PATH, "正在载入战场……")
 	else:
 		get_tree().change_scene_to_file(BATTLE_SCENE_PATH)

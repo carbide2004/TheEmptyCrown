@@ -121,7 +121,7 @@ func arm_force_main_menu(error_detail: String = "") -> void:
 	_main_menu_force_armed = true
 	_update_main_menu_button_label()
 	var suffix: String = ("（%s）" % error_detail) if not error_detail.is_empty() else ""
-	_set_status("⚠ 自动存档失败%s！为防进度丢失已中止退出；可先尝试手动存档，或再次点击下方按钮强行退出。" % suffix, true)
+	_set_status("自动存档失败%s，已取消退出。可先手动存档，或再次点击下方按钮强行退出。" % suffix, true)
 	visible = true
 
 
@@ -248,14 +248,14 @@ func _build_main_view(parent: VBoxContainer) -> void:
 	_main_box.add_theme_constant_override("separation", 8)
 	parent.add_child(_main_box)
 
-	var btn_resume: Button = UITheme.make_menu_nav_button("继续战役", "返回大地图并恢复当前沙盘 (Esc)", Vector2(376.0, 50.0))
+	var btn_resume: Button = UITheme.make_menu_nav_button("继续战役", "返回大地图 (Esc)", Vector2(376.0, 50.0))
 	var res_title: Label = btn_resume.get_meta("nav_title", null) as Label
 	if res_title != null:
 		res_title.add_theme_color_override("font_color", UITheme.GOLD.lightened(0.12))
 	btn_resume.pressed.connect(close_modal)
 	_main_box.add_child(btn_resume)
 
-	var btn_qsave: Button = UITheme.make_menu_nav_button("快速存档", "立即写入自动存档槽 (快捷键 F5)", Vector2(376.0, 50.0))
+	var btn_qsave: Button = UITheme.make_menu_nav_button("快速存档", "写入自动存档槽 (F5)", Vector2(376.0, 50.0))
 	btn_qsave.pressed.connect(func() -> void:
 		_main_menu_armed = false
 		_main_menu_force_armed = false
@@ -264,7 +264,7 @@ func _build_main_view(parent: VBoxContainer) -> void:
 	)
 	_main_box.add_child(btn_qsave)
 
-	var btn_saveload: Button = UITheme.make_menu_nav_button("存档 / 读档", "管理 6 个战役存档槽、备注与读档", Vector2(376.0, 50.0))
+	var btn_saveload: Button = UITheme.make_menu_nav_button("存档 / 读档", "管理 6 个存档槽与读档", Vector2(376.0, 50.0))
 	btn_saveload.pressed.connect(func() -> void:
 		_main_menu_armed = false
 		_main_menu_force_armed = false
@@ -273,25 +273,25 @@ func _build_main_view(parent: VBoxContainer) -> void:
 	)
 	_main_box.add_child(btn_saveload)
 
-	var btn_audio: Button = UITheme.make_menu_nav_button("音量设置", "主音量、背景音乐与战场/界面音效", Vector2(376.0, 50.0))
+	var btn_audio: Button = UITheme.make_menu_nav_button("音量设置", "主音量、背景音乐与音效", Vector2(376.0, 50.0))
 	btn_audio.pressed.connect(func() -> void: _switch_view(VIEW_AUDIO))
 	_main_box.add_child(btn_audio)
 
-	var btn_video: Button = UITheme.make_menu_nav_button("视频设置", "显示模式、分辨率、垂直同步、帧率与同屏规模", Vector2(376.0, 50.0))
+	var btn_video: Button = UITheme.make_menu_nav_button("视频设置", "窗口模式、分辨率、帧率与同屏人数", Vector2(376.0, 50.0))
 	btn_video.pressed.connect(func() -> void: _switch_view(VIEW_VIDEO))
 	_main_box.add_child(btn_video)
 
-	var btn_difficulty: Button = UITheme.make_menu_nav_button("游戏难度设置", "调整 NPC 战场战术 AI 难度（动态匹配或锁定 1–5 档）", Vector2(376.0, 50.0))
+	var btn_difficulty: Button = UITheme.make_menu_nav_button("游戏难度设置", "NPC 战场 AI 档位（动态匹配或固定 1–5 档）", Vector2(376.0, 50.0))
 	btn_difficulty.pressed.connect(func() -> void: _switch_view(VIEW_DIFFICULTY))
 	_main_box.add_child(btn_difficulty)
 
-	var btn_gameplay: Button = UITheme.make_menu_nav_button("游戏设置", "新手情境提示开关与已读提示记录管理", Vector2(376.0, 50.0))
+	var btn_gameplay: Button = UITheme.make_menu_nav_button("游戏设置", "新手提示开关与记录重置", Vector2(376.0, 50.0))
 	btn_gameplay.pressed.connect(func() -> void: _switch_view(VIEW_GAMEPLAY))
 	_main_box.add_child(btn_gameplay)
 
 	_main_box.add_child(UITheme.make_divider(340.0, 12.0))
 
-	_btn_main_menu = UITheme.make_menu_nav_button("返回主菜单", "自动保存正式战役进度并回到标题界面", Vector2(376.0, 50.0))
+	_btn_main_menu = UITheme.make_menu_nav_button("返回主菜单", "自动存档并返回标题界面", Vector2(376.0, 50.0))
 	_btn_main_menu.pressed.connect(_on_main_menu_pressed)
 	_main_box.add_child(_btn_main_menu)
 
@@ -306,7 +306,7 @@ func _on_main_menu_pressed() -> void:
 	if not _main_menu_armed:
 		_main_menu_armed = true
 		_update_main_menu_button_label()
-		_set_status("再次点击「确认返回主菜单」即可退出当前战役。")
+		_set_status("再次点击下方按钮返回主菜单。")
 		return
 	_main_menu_armed = false
 	_update_main_menu_button_label()
@@ -323,19 +323,19 @@ func _update_main_menu_button_label() -> void:
 			title_lbl.text = "自动存档失败，仍然退出至主菜单"
 			title_lbl.add_theme_color_override("font_color", Color(1.0, 0.44, 0.36))
 		if sub_lbl != null:
-			sub_lbl.text = "警告：未保存的战役进度将会丢失！点击确认强制退出"
+			sub_lbl.text = "未保存的进度将会丢失，点击确认强制退出"
 	elif _main_menu_armed:
 		if title_lbl != null:
 			title_lbl.text = "确认返回主菜单？"
 			title_lbl.add_theme_color_override("font_color", Color(1.0, 0.66, 0.50))
 		if sub_lbl != null:
-			sub_lbl.text = "点击确认：正式战役会自动存档后回到主菜单"
+			sub_lbl.text = "正式战役将自动存档后返回主菜单"
 	else:
 		if title_lbl != null:
 			title_lbl.text = "返回主菜单"
 			title_lbl.add_theme_color_override("font_color", UITheme.TEXT_MAIN)
 		if sub_lbl != null:
-			sub_lbl.text = "自动保存正式战役进度并回到标题界面"
+			sub_lbl.text = "自动存档并返回标题界面"
 
 
 func _build_audio_view(parent: VBoxContainer) -> void:
@@ -352,7 +352,7 @@ func _build_audio_view(parent: VBoxContainer) -> void:
 	cvb.add_theme_constant_override("separation", 12)
 	card.add_child(cvb)
 
-	var master_row: Dictionary = _add_slider_row(cvb, "主音量", "控制游戏全部声音输出总音量")
+	var master_row: Dictionary = _add_slider_row(cvb, "主音量", "全局输出音量")
 	_sl_master = master_row["slider"] as HSlider
 	_lbl_master_val = master_row["val"] as Label
 	_sl_master.value_changed.connect(func(v: float) -> void:
@@ -361,7 +361,7 @@ func _build_audio_view(parent: VBoxContainer) -> void:
 			GameSettings.set_master_volume(v / 100.0, get_tree())
 	)
 
-	var bgm_row: Dictionary = _add_slider_row(cvb, "背景音乐", "大地图、酒馆与战场的管弦背景配乐音量")
+	var bgm_row: Dictionary = _add_slider_row(cvb, "背景音乐", "大地图与战场配乐音量")
 	_sl_bgm = bgm_row["slider"] as HSlider
 	_lbl_bgm_val = bgm_row["val"] as Label
 	_sl_bgm.value_changed.connect(func(v: float) -> void:
@@ -371,7 +371,7 @@ func _build_audio_view(parent: VBoxContainer) -> void:
 	)
 
 	_chk_bgm_mute = CheckBox.new()
-	_chk_bgm_mute.text = "静音背景音乐（保留音效）"
+	_chk_bgm_mute.text = "静音背景音乐"
 	_chk_bgm_mute.focus_mode = Control.FOCUS_NONE
 	_chk_bgm_mute.toggled.connect(func(on: bool) -> void:
 		if not _syncing_controls:
@@ -379,7 +379,7 @@ func _build_audio_view(parent: VBoxContainer) -> void:
 	)
 	cvb.add_child(_chk_bgm_mute)
 
-	var sfx_row: Dictionary = _add_slider_row(cvb, "战场与界面音效", "兵刃碰撞、弓弩号角与按钮点击音效音量")
+	var sfx_row: Dictionary = _add_slider_row(cvb, "战场与界面音效", "战斗与界面音效音量")
 	_sl_sfx = sfx_row["slider"] as HSlider
 	_lbl_sfx_val = sfx_row["val"] as Label
 	_sl_sfx.value_changed.connect(func(v: float) -> void:
@@ -389,7 +389,7 @@ func _build_audio_view(parent: VBoxContainer) -> void:
 	)
 
 	_chk_sfx_mute = CheckBox.new()
-	_chk_sfx_mute.text = "静音战场与界面音效（保留背景音乐）"
+	_chk_sfx_mute.text = "静音音效"
 	_chk_sfx_mute.focus_mode = Control.FOCUS_NONE
 	_chk_sfx_mute.toggled.connect(func(on: bool) -> void:
 		if not _syncing_controls:
@@ -445,7 +445,7 @@ func _build_video_view(parent: VBoxContainer) -> void:
 	cvb.add_theme_constant_override("separation", 10)
 	card.add_child(cvb)
 
-	_opt_window_mode = _add_option_row(cvb, "显示模式", "切换窗口化、无边框全屏或独占全屏")
+	_opt_window_mode = _add_option_row(cvb, "显示模式", "窗口化、无边框全屏或独占全屏")
 	_opt_window_mode.add_item("窗口化")
 	_opt_window_mode.add_item("无边框全屏")
 	_opt_window_mode.add_item("独占全屏")
@@ -456,7 +456,7 @@ func _build_video_view(parent: VBoxContainer) -> void:
 			_set_status("显示模式已更新。")
 	)
 
-	_opt_resolution = _add_option_row(cvb, "窗口分辨率", "仅窗口化模式下生效，自动适配当前显示器")
+	_opt_resolution = _add_option_row(cvb, "窗口分辨率", "仅窗口化模式生效")
 	for res_s: String in GameSettings.RESOLUTIONS:
 		_opt_resolution.add_item(res_s.replace("x", " × "))
 	_opt_resolution.item_selected.connect(func(idx: int) -> void:
@@ -466,7 +466,7 @@ func _build_video_view(parent: VBoxContainer) -> void:
 	)
 
 	_chk_vsync = CheckBox.new()
-	_chk_vsync.text = "开启垂直同步 (V-Sync · 防止画面撕裂)"
+	_chk_vsync.text = "垂直同步 (V-Sync)"
 	_chk_vsync.focus_mode = Control.FOCUS_NONE
 	_chk_vsync.toggled.connect(func(on: bool) -> void:
 		if not _syncing_controls:
@@ -475,7 +475,7 @@ func _build_video_view(parent: VBoxContainer) -> void:
 	)
 	cvb.add_child(_chk_vsync)
 
-	_opt_fps = _add_option_row(cvb, "帧率上限", "限制最高渲染帧率以降低显卡负载与发热")
+	_opt_fps = _add_option_row(cvb, "帧率上限", "限制最高渲染帧率")
 	_opt_fps.add_item("无限制")
 	_opt_fps.add_item("60 FPS")
 	_opt_fps.add_item("120 FPS")
@@ -486,7 +486,7 @@ func _build_video_view(parent: VBoxContainer) -> void:
 			_set_status("帧率上限已更新。")
 	)
 
-	_opt_battle_size = _add_option_row(cvb, "战场同屏规模", "3D 战场最大同屏士兵数，超额兵力分批增援")
+	_opt_battle_size = _add_option_row(cvb, "战场同屏规模", "战场最大同屏人数，超出部分分波增援")
 	for preset: int in GameSession.BATTLE_SIZE_PRESETS:
 		_opt_battle_size.add_item("%d 人" % preset)
 	_opt_battle_size.item_selected.connect(func(idx: int) -> void:
@@ -610,7 +610,7 @@ func _build_difficulty_view(parent: VBoxContainer) -> void:
 	cvb.add_theme_constant_override("separation", 10)
 	card.add_child(cvb)
 
-	_opt_npc_ai_difficulty = _add_option_row(cvb, "NPC 战术 AI 难度", "调整敌方战场指挥官的战术智能档位（纯战术决策，无属性作弊）")
+	_opt_npc_ai_difficulty = _add_option_row(cvb, "NPC 战术 AI 难度", "敌方指挥官的战术档位，不改动兵种属性")
 	for opt_val: int in GameSession.NPC_AI_DIFFICULTY_OPTIONS:
 		_opt_npc_ai_difficulty.add_item(GameSettings.get_npc_ai_difficulty_label(opt_val), opt_val)
 	_opt_npc_ai_difficulty.item_selected.connect(func(idx: int) -> void:
@@ -635,7 +635,7 @@ func _build_difficulty_view(parent: VBoxContainer) -> void:
 	desc_vb.add_child(_lbl_ai_diff_desc)
 
 	var note_lbl: Label = UITheme.make_label(
-		"说明：仅影响敌军战场反应速度、阵型协同、绕侧包抄、骑兵拉冲与远程集火策略，绝不作弊修改士兵属性。教学战斗维持固定演练难度。",
+		"仅影响敌军阵型协同、绕侧包抄、骑兵拉冲与集火策略，不改动士兵属性。教学战斗使用固定难度。",
 		11, UITheme.TEXT_DIM
 	)
 	note_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -697,7 +697,7 @@ func _build_gameplay_view(parent: VBoxContainer) -> void:
 	_chk_hints_enabled.name = "HintsEnabledCheckBox"
 	_chk_hints_enabled.text = "新手提示"
 	_chk_hints_enabled.focus_mode = Control.FOCUS_NONE
-	_chk_hints_enabled.tooltip_text = "在大地图与城镇中首次遇到关键机制时弹出简短情境提示"
+	_chk_hints_enabled.tooltip_text = "首次遇到关键机制时在侧边显示简短提示"
 	_chk_hints_enabled.toggled.connect(func(on: bool) -> void:
 		if _syncing_controls or _campaign == null:
 			return
@@ -709,7 +709,7 @@ func _build_gameplay_view(parent: VBoxContainer) -> void:
 	cvb.add_child(_chk_hints_enabled)
 
 	var desc: Label = UITheme.make_label(
-		"首次遇到俘虏、超重、断粮、兵种进阶等机制时，右侧将弹出简短情境提示卡，可一键查阅对应百科或定位城镇。",
+		"首次遇到俘虏、超重、断粮、兵种进阶等情况时，在右侧显示简短提示卡，可直接打开对应百科或定位城镇。",
 		11, UITheme.TEXT_DIM
 	)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

@@ -228,16 +228,16 @@ func open_tutorial_save_confirm(has_formal_save: bool) -> void:
 		return
 	if has_formal_save:
 		_save_confirm_body.text = (
-			"当前处于【新手教程战役】，且检测到已存在正式战役存档。\n\n"
-			+ "· 推荐保存至「独立教程存档槽」，不会影响或覆盖你的正式战役档。\n"
-			+ "· 若选择「覆盖正式档并转为正式战役」，原正式档会自动留存一份 .bak 备份。"
+			"当前为新手教程战役，且已存在正式战役存档。\n\n"
+			+ "· 保存至独立教程存档槽：不影响现有正式存档。\n"
+			+ "· 覆盖正式档并转为正式战役：原正式档会留存 .bak 备份。"
 		)
 		_btn_save_formal.text = "覆盖正式档并转为正式战役"
 	else:
 		_save_confirm_body.text = (
-			"当前处于【新手教程战役】。\n\n"
-			+ "· 可保存至「独立教程存档槽」（在主菜单新手教程页继续）。\n"
-			+ "· 或直接「保存为正式战役存档」（后续自动存档也将写入正式档）。"
+			"当前为新手教程战役。\n\n"
+			+ "· 保存至独立教程存档槽：可在主菜单教程页继续。\n"
+			+ "· 保存为正式战役存档：后续自动存档将写入正式档。"
 		)
 		_btn_save_formal.text = "保存为正式战役存档"
 	_save_confirm_backdrop.visible = true
@@ -620,7 +620,7 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 
 	var siege: Dictionary = campaign.sieges.get_player_siege(campaign)
 	var food_days: float = p.get_food_days_remaining(campaign.rules, cat, mods, campaign.waiting_in_camp or not siege.is_empty())
-	_set_stat(_lbl_food, "%.0f天" % floor(food_days), "军粮余量：按当前人数还能吃 %.1f 天\n断粮会每天大幅降低士气并导致逃兵" % food_days)
+	_set_stat(_lbl_food, "%.0f天" % floor(food_days), "军粮余量：约 %.1f 天\n断粮将每日扣士气并出现逃兵" % food_days)
 	_lbl_food.add_theme_color_override("font_color", Color(0.98, 0.45, 0.35) if food_days < 2.5 else UITheme.TEXT_MAIN)
 
 	var used_w: float = p.get_inventory_weight(cat)
@@ -634,7 +634,7 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 	)
 	_lbl_weight.add_theme_color_override("font_color", Color(0.98, 0.45, 0.35) if over_w else (Color(0.98, 0.74, 0.36) if near_w else UITheme.TEXT_MAIN))
 
-	_set_stat(_lbl_morale, "%.0f" % p.morale, "战团士气：%.0f\n影响战斗中的坚守与溃逃；低于 30 会出现逃兵。吃得好、按时发饷、打胜仗都会提升" % p.morale)
+	_set_stat(_lbl_morale, "%.0f" % p.morale, "战团士气：%.0f\n低于 30 会出现逃兵。多种军粮、按时发饷与胜仗可提升士气" % p.morale)
 	_lbl_morale.add_theme_color_override("font_color", Color(0.98, 0.45, 0.35) if p.morale < 30.0 else (Color(0.98, 0.74, 0.36) if p.morale < 50.0 else UITheme.TEXT_MAIN))
 
 	var total_t: int = p.get_total_troops()
@@ -654,7 +654,7 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 	var garrison_wage: int = campaign.garrison.player_weekly_wage(campaign)
 	var wage: int = p.get_weekly_wage(campaign.registry, campaign.rules, mods) + garrison_wage
 	var pay_days: int = campaign.get_days_until_payroll()
-	var payroll_tip: String = "每 7 天自动支付全军周薪；金币不足将累计欠饷并持续损失士气与兵员"
+	var payroll_tip: String = "每 7 天发放全军周薪，不足则累计欠饷并扣士气、出逃兵"
 	if garrison_wage > 0:
 		payroll_tip += "\n其中驻军周薪 %d 第纳尔" % garrison_wage
 	if p.wage_arrears > 0:
@@ -759,7 +759,7 @@ func refresh_hud(campaign: CampaignWorld, cam_focus: Vector2) -> void:
 			String(ab.get("issuer_name_zh", "")),
 			String(ab.get("target_label_zh", "盗匪")),
 			prog, req,
-			"\n★ 已完成！回城领 %d 金！" % payout_g if done else " · 赏%d金" % payout_g,
+			"\n已完成，回城领 %d 金" % payout_g if done else " · 赏%d金" % payout_g,
 		]
 		_lbl_bounty.add_theme_color_override("font_color", Color(0.98, 0.88, 0.42) if done else UITheme.TEXT_MAIN)
 		if _btn_bounty_abandon != null:
@@ -851,7 +851,7 @@ func show_post_battle_debrief(debrief: Dictionary) -> void:
 		_debrief_title.text = ("攻陷 %s" if won else ("攻城僵局 · %s" if is_draw else ("撤回营地 · %s" if ret and retreat_to_camp else "总攻失利 · %s"))) % enemy_name.trim_suffix("守军")
 		_debrief_title.add_theme_color_override("font_color", UITheme.GOLD if won else (Color(0.88, 0.84, 0.72) if is_draw else UITheme.ACCENT_BAD))
 	elif won:
-		_debrief_title.text = "凯旋而归 — 击溃 %s！" % enemy_name
+		_debrief_title.text = "击败 %s" % enemy_name
 		_debrief_title.add_theme_color_override("font_color", UITheme.GOLD)
 	elif is_draw:
 		_debrief_title.text = "惨烈平局 — %s" % enemy_name
@@ -875,7 +875,7 @@ func show_post_battle_debrief(debrief: Dictionary) -> void:
 	]
 	if won:
 		var rescued_n: int = int(debrief.get("rescued_troops", 0))
-		var rescue_s: String = ("  ·  解救被俘士兵 +%d 人！" % rescued_n) if rescued_n > 0 else ""
+		var rescue_s: String = ("  ·  解救被俘士兵 +%d 人" % rescued_n) if rescued_n > 0 else ""
 		summary_lines += "\n直接缴获金币 +%d 第纳尔  ·  俘获 %d 人  ·  声望 +%d%s" % [
 			int(debrief.get("gold_loot", 0)),
 			int(debrief.get("prisoners_captured", 0)),
@@ -917,9 +917,9 @@ func show_post_battle_debrief(debrief: Dictionary) -> void:
 	if bool(debrief.get("regrouped", false)):
 		var rtown: String = String(debrief.get("regroup_town_zh", ""))
 		if not rtown.is_empty():
-			summary_lines += "\n战团溃败：主帅率英雄突围脱险，已在「%s」附近收拢 4 名残部重整旗鼓。" % rtown
+			summary_lines += "\n战团溃败：你率部突围，在「%s」附近收拢了 4 名残部。" % rtown
 		else:
-			summary_lines += "\n战团溃败：主帅率英雄突围脱险，已在附近城镇收拢 4 名残部重整旗鼓。"
+			summary_lines += "\n战团溃败：你率部突围，在附近城镇收拢了 4 名残部。"
 	_debrief_summary.text = summary_lines
 
 	for ch: Node in _debrief_rows.get_children():
@@ -932,10 +932,10 @@ func show_post_battle_debrief(debrief: Dictionary) -> void:
 		var hr: Dictionary = h_var as Dictionary
 		var out_str: String = String(hr.get("outcome", "survived"))
 		var status_s: String = "健康突围" if out_str == "survived" else (
-			"战死沙场！" if out_str == "killed" else ("重伤撤离（休%d天）" % maxi(1, int(ceil(float(hr.get("wounded_days", 5.0))))))
+			"阵亡" if out_str == "killed" else ("重伤撤离（休%d天）" % maxi(1, int(ceil(float(hr.get("wounded_days", 5.0))))))
 		)
 		var lv_g: int = int(hr.get("levels_gained", 0))
-		var lv_tag: String = ("  升至Lv.%d!" % int(hr.get("level", 1))) if lv_g > 0 else ""
+		var lv_tag: String = ("  升至 Lv.%d" % int(hr.get("level", 1))) if lv_g > 0 else ""
 		var h_col: Color = Color(0.98, 0.40, 0.36) if out_str == "killed" else (Color(0.98, 0.72, 0.36) if out_str != "survived" else UITheme.GOLD)
 		var h_lbl: Label = UITheme.make_label(
 			"★ 英雄 %s (Lv.%d)：击杀 %d · 经验 +%d XP · %s%s" % [
@@ -1357,18 +1357,18 @@ func _build_top_right_system_and_minimap() -> void:
 	sys_hb.add_child(btn_focus)
 
 	_btn_tutorial = UITheme.make_icon_button("tutorial", "教程", Vector2(56.0, 26.0), 11, 13.0, UITheme.GOLD)
-	_btn_tutorial.tooltip_text = "开启或关闭大世界战役新手实操指引"
+	_btn_tutorial.tooltip_text = "开启或关闭新手引导"
 	_btn_tutorial.pressed.connect(func() -> void: tutorial_toggle_requested.emit())
 	sys_hb.add_child(_btn_tutorial)
 
 	var btn_help: Button = UITheme.make_icon_button("help", "帮助 H", Vector2(68.0, 26.0), 11, 13.0, UITheme.GOLD)
-	btn_help.tooltip_text = "展开或隐藏操作快捷键速查卡 (H)"
+	btn_help.tooltip_text = "查看操作说明 (H)"
 	btn_help.pressed.connect(toggle_controls_hint)
 	sys_hb.add_child(btn_help)
 
 	var btn_menu: Button = UITheme.make_icon_button("menu", "菜单 Esc", Vector2(78.0, 26.0), 11, 13.0, UITheme.GOLD)
 	btn_menu.name = "PauseMenuButton"
-	btn_menu.tooltip_text = "打开战役菜单：存档/读档、音量设置、视频设置、返回主菜单 (Esc)"
+	btn_menu.tooltip_text = "战役菜单：存档、设置、返回主菜单 (Esc)"
 	btn_menu.pressed.connect(func() -> void: pause_menu_requested.emit())
 	sys_hb.add_child(btn_menu)
 
@@ -1396,13 +1396,13 @@ func _build_top_right_system_and_minimap() -> void:
 
 	head.add_child(UIIcon.create("map", 13.0, UITheme.GOLD))
 
-	var mlbl: Label = UITheme.make_label("六国战略沙盘", 11, UITheme.GOLD)
+	var mlbl: Label = UITheme.make_label("大陆地图", 11, UITheme.GOLD)
 	mlbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mlbl.tooltip_text = "点击沙盘快速跳转视角"
+	mlbl.tooltip_text = "点击地图跳转视角"
 	head.add_child(mlbl)
 
 	_btn_minimap_toggle = UITheme.make_button("−", Vector2(22.0, 20.0), 12)
-	_btn_minimap_toggle.tooltip_text = "折叠 / 展开战略沙盘小地图"
+	_btn_minimap_toggle.tooltip_text = "折叠 / 展开小地图"
 	_btn_minimap_toggle.pressed.connect(_toggle_minimap_collapse)
 	head.add_child(_btn_minimap_toggle)
 
@@ -1447,7 +1447,7 @@ func _build_controls_hint_card() -> void:
 
 	var head: HBoxContainer = HBoxContainer.new()
 	vb.add_child(head)
-	var title: Label = UITheme.make_label("大世界沙盘操作速查", 13, UITheme.GOLD)
+	var title: Label = UITheme.make_label("操作说明", 13, UITheme.GOLD)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	var btn_x: Button = UITheme.make_button("×", Vector2(22.0, 22.0), 12)
@@ -1457,11 +1457,11 @@ func _build_controls_hint_card() -> void:
 	vb.add_child(UITheme.make_divider(400.0, 10.0))
 
 	var body: Label = UITheme.make_label(
-		"· 右键：行军 / 进城 / 领主交谈 / 追击敌军 / 驰援助战\n"
+		"· 右键：行军 / 进城 / 与领主交谈 / 追击 / 助战\n"
 		+ "· 左键短按：停止行军   · 左键拖拽或 Q/E：360°旋转   · WASD / 滚轮：平移缩放\n"
 		+ "· Alt+左键：查阅百科   · Alt+右键：与领主交涉   · Ctrl+右键：强攻中立方\n"
 		+ "· Space（长按）：扎营休整   · C / P / K / J / N：角色 / 部队 / 王国 / 任务 / 百科\n"
-		+ "· F：视角回中   · F5：快速存档   · Esc：战役菜单 / 关闭界面   · H：收起本速查卡",
+		+ "· F：视角回中   · F5：快速存档   · Esc：战役菜单 / 关闭界面   · H：收起说明",
 		11, UITheme.TEXT_MAIN
 	)
 	body.add_theme_constant_override("line_spacing", 3)
@@ -1640,7 +1640,7 @@ func _build_bottom_center_time_dial() -> void:
 	rest_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(rest_wrap)
 
-	_btn_stop_rest = UITheme.make_button("结束城中休养 · 立即启程", Vector2(180.0, 28.0), 12)
+	_btn_stop_rest = UITheme.make_button("结束休养 · 离城", Vector2(180.0, 28.0), 12)
 	_btn_stop_rest.visible = false
 	_btn_stop_rest.add_theme_color_override("font_color", UITheme.GOLD)
 	UITheme.apply_button_plaque(_btn_stop_rest, Color(1.16, 0.98, 0.72, 0.98), UITheme.GOLD, 10.0, 4.0)
@@ -1898,7 +1898,7 @@ func _build_debrief_modal() -> void:
 	)
 	footer.add_child(_btn_debrief_character)
 
-	var btn_ok: Button = UITheme.make_button("继续征程", Vector2(160.0, 40.0), 14)
+	var btn_ok: Button = UITheme.make_button("继续", Vector2(160.0, 40.0), 14)
 	btn_ok.add_theme_color_override("font_color", UITheme.GOLD)
 	UITheme.apply_button_plaque(btn_ok, Color(1.18, 0.98, 0.72, 1.0), UITheme.GOLD, 14.0, 5.0)
 	btn_ok.pressed.connect(func() -> void:

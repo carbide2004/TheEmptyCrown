@@ -365,7 +365,7 @@ func _build_ui() -> void:
 	hero_vb.add_theme_constant_override("separation", 5)
 	hero_panel.add_child(hero_vb)
 
-	_lbl_heroes_header = UITheme.make_label("★ 演义英雄出战位（最多 %d 人 · 指定主帅）" % _max_heroes, 12, UITheme.GOLD)
+	_lbl_heroes_header = UITheme.make_label("将领出战位（最多 %d 人 · 指定主帅）" % _max_heroes, 12, UITheme.GOLD)
 	hero_vb.add_child(_lbl_heroes_header)
 
 	var heroes_scroll: ScrollContainer = ScrollContainer.new()
@@ -394,7 +394,7 @@ func _build_ui() -> void:
 	tool_hb.add_child(tool_hint)
 
 	var btn_role_mix: Button = UITheme.make_button("按兵种混编", Vector2(110.0, 30.0), 12)
-	btn_role_mix.tooltip_text = "按步兵 / 远程 / 骑兵 / 弓骑自动合并不同种类兵种为多兵种混编方阵"
+	btn_role_mix.tooltip_text = "按步兵 / 远程 / 骑兵 / 弓骑自动混编成队"
 	btn_role_mix.pressed.connect(func() -> void:
 		if _campaign != null and _campaign.player != null:
 			_groups = _campaign.player.build_role_mixed_battle_groups(_campaign.registry, _max_squads)
@@ -494,7 +494,7 @@ func _build_ui() -> void:
 	_battle_size_buttons.clear()
 	for preset: int in GameSession.BATTLE_SIZE_PRESETS:
 		var btn_p: Button = UITheme.make_button("%d" % preset, Vector2(46.0, 22.0), 11)
-		btn_p.tooltip_text = "设置 3D 战场最大同屏士兵数上限为 %d 人（超出部分按波次实时增援）" % preset
+		btn_p.tooltip_text = "战场最大同屏 %d 人，超出部分分波增援" % preset
 		btn_p.pressed.connect(func() -> void:
 			GameSettings.set_battle_size_limit(preset, get_tree())
 			if _campaign != null:
@@ -556,7 +556,7 @@ func _build_ui() -> void:
 	_btn_auto.set_meta("anchor_id", "encounter.auto_resolve")
 	footer.add_child(_btn_auto)
 
-	_btn_fight = UITheme.make_button("亲自指挥 · 进入 3D 战场！", Vector2(252.0, 44.0), 15)
+	_btn_fight = UITheme.make_button("亲自指挥", Vector2(252.0, 44.0), 15)
 	UITheme.apply_button_plaque(_btn_fight, Color(0.56, 0.36, 0.14, 1.0))
 	_btn_fight.add_theme_color_override("font_color", UITheme.GOLD)
 	_btn_fight.pressed.connect(func() -> void:
@@ -625,7 +625,7 @@ func _refresh() -> void:
 		_lbl_title.text = "加入会战 · %s" % _overworld_battle.label_zh
 		_btn_retreat.text = "放弃介入"
 		_btn_auto.text = "坐镇助战 · 自动结算"
-		_btn_fight.text = "亲自率军助战 · 进入 3D 战场！"
+		_btn_fight.text = "亲自助战"
 
 		var j_info: Dictionary = _campaign.get_join_side_info(_overworld_battle)
 		var my_side: String = String(j_info.get("side", ""))
@@ -712,7 +712,7 @@ func _refresh() -> void:
 		_btn_retreat.disabled = false
 		_btn_rearguard.visible = false
 		_btn_auto.text = "坐镇攻城 · 自动结算"
-		_btn_fight.text = "亲自率军 · 登城！"
+		_btn_fight.text = "亲自攻城"
 		var ally_label: String = " + 友军 %.0f" % ally_strength if ally_count > 0 else ""
 		_set_odds(deployed_str + ally_strength, float(preview.get("defender_strength", 0.0)), "我方出战 %.0f%s" % [deployed_str, ally_label], our_col, enemy_col)
 		_lbl_enemy_intel.text = String(preview.get("defender_intel_zh", ""))
@@ -733,7 +733,7 @@ func _refresh() -> void:
 			_lbl_ally_intel.visible = true
 			_lbl_ally_intel.text = "军团：%d 支领主部队在场协同作战，超额编组留作后备。" % escort.size()
 		_btn_auto.text = "坐镇指挥 · 自动结算"
-		_btn_fight.text = "亲自指挥 · 进入 3D 战场！"
+		_btn_fight.text = "亲自指挥"
 
 		var boss_list: Array[CampaignHero] = _bandit.get_living_heroes()
 		var enemy_total_n: int = _bandit.get_total_troops() + boss_list.size()
@@ -781,10 +781,10 @@ func _refresh() -> void:
 			var militia: CampaignParty = _campaign.build_village_militia(defense)
 			ally_total_count += militia.get_ready_troops()
 			var militia_strength: float = militia.get_combat_strength(reg, _campaign.hero_rules)
-			_lbl_ally_intel.text = "%d 名民兵并肩作战，守住村心。" % militia.get_ready_troops()
+			_lbl_ally_intel.text = "%d 名村中民兵共同守卫村心。" % militia.get_ready_troops()
 			_set_odds(deployed_str + militia_strength, e_str, "我方 %.0f + 民兵 %.0f" % [deployed_str, militia_strength], our_col, enemy_col)
 			_btn_auto.text = "坐镇守村 · 自动结算"
-			_btn_fight.text = "亲自驰援 · 守住村庄！"
+			_btn_fight.text = "亲自守村"
 			_lbl_retreat_info.visible = true
 			_lbl_retreat_info.text = "放弃驰援后，村民将独自抵挡。"
 			_btn_retreat.text = "放弃驰援"
@@ -804,7 +804,7 @@ func _refresh() -> void:
 	if _lbl_heroes_header != null:
 		var ai_info: Dictionary = _campaign.get_commander_ai_takeover_info(_commander_hero_id, true)
 		var ai_summary: String = String(ai_info.get("summary_zh", ""))
-		_lbl_heroes_header.text = "★ 演义英雄出战位（%d/%d 人 · [1]~[%d]）  |  %s" % [
+		_lbl_heroes_header.text = "将领出战位（%d/%d 人 · [1]~[%d]）  |  %s" % [
 			_deployed_hero_ids.size(), _max_heroes, maxi(1, _deployed_hero_ids.size()), ai_summary
 		]
 	if _heroes_hbox != null:
@@ -845,7 +845,7 @@ func _refresh() -> void:
 	var reserve_n: int = maxi(0, total_ready - deployed_total)
 	if deployed_total == 0 and _deployed_hero_ids.is_empty():
 		if not p.has_combat_capable_forces():
-			_lbl_deploy_summary.text = "⚠ 已无可战士兵且英雄均在重伤休养，无法开战 — 请先突围回城休整"
+			_lbl_deploy_summary.text = "⚠ 已无可战士兵且将领均在重伤休养，请先突围回城休整"
 		else:
 			_lbl_deploy_summary.text = "出战：英雄 0 名 · 0 队 0 人（请配置可战单位或撤退）"
 		_lbl_deploy_summary.add_theme_color_override("font_color", UITheme.ACCENT_BAD)
@@ -892,7 +892,7 @@ func _refresh() -> void:
 		_add_pool_row(uid, ready, free_n, int(st.get("wounded", 0)))
 
 	if not has_any_ready:
-		var no_troops_msg: String = "⚠ 战团已无可战士兵且英雄均在重伤休养，无法开战！请点击「丢弃辎重突围」后前往城镇休养。" if p.get_ready_heroes().is_empty() else "⚠ 战团目前没有健康可战的士兵！可先突围前往城镇休养，或由健康英雄孤身迎战。"
+		var no_troops_msg: String = "⚠ 已无可战士兵且将领均在重伤休养，无法开战。请先「丢弃辎重突围」回城休养。" if p.get_ready_heroes().is_empty() else "⚠ 当前没有可战士兵。可先突围回城休养，或由健康将领迎战。"
 		_pool_vbox.add_child(UITheme.make_label(no_troops_msg, 12, Color(0.98, 0.48, 0.36)))
 
 	# Populate Right Configured Squads
@@ -922,7 +922,7 @@ func _set_odds(ours: float, theirs: float, ours_label: String, our_col: Color = 
 	var verdict: String = "我方占优"
 	var col: Color = UITheme.ACCENT_GOOD
 	if ours < theirs * 0.85:
-		verdict = "敌军凶悍！"
+		verdict = "敌方占优"
 		col = UITheme.ACCENT_BAD
 	elif ours < theirs * 1.2:
 		verdict = "势均力敌"
@@ -1434,7 +1434,7 @@ func _add_hero_deploy_card(h: CampaignHero) -> void:
 	var status_col: Color = Color(0.58, 0.92, 0.58) if h.resilient else Color(0.98, 0.44, 0.36)
 	var status_txt: String = h.get_status_label_zh()
 	if not h.resilient and not h.is_player:
-		status_txt = "⚠无韧性(再倒有战死风险!)"
+		status_txt = "⚠ 带伤强行出战（再倒可能阵亡）"
 	vb.add_child(UITheme.make_label("%s · 战术 Lv.%d · %s" % ["骑乘" if h.mounted else "步战", h.get_skill("tactics"), status_txt], 10, status_col))
 
 	var btn_vb: VBoxContainer = VBoxContainer.new()

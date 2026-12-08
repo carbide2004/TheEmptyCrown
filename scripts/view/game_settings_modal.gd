@@ -139,7 +139,7 @@ func _build_ui() -> void:
 	title_vb.add_theme_constant_override("separation", 2)
 	hdr.add_child(title_vb)
 	title_vb.add_child(UITheme.make_label("游戏设置", 22, UITheme.GOLD))
-	title_vb.add_child(UITheme.make_label("音量、显示画面与游戏难度设置 · 自动保存", 12, UITheme.TEXT_DIM))
+	title_vb.add_child(UITheme.make_label("更改即时生效并自动保存", 12, UITheme.TEXT_DIM))
 
 	root_vb.add_child(UITheme.make_divider(460.0, 14.0))
 
@@ -159,7 +159,7 @@ func _build_ui() -> void:
 	tab_hb.add_child(_btn_tab_audio)
 
 	_btn_tab_video = Button.new()
-	_btn_tab_video.text = "视频与画质"
+	_btn_tab_video.text = "显示设置"
 	_btn_tab_video.custom_minimum_size = Vector2(154.0, 34.0)
 	_btn_tab_video.focus_mode = Control.FOCUS_NONE
 	_btn_tab_video.add_theme_font_override("font", UITheme.font_bold())
@@ -190,7 +190,7 @@ func _build_ui() -> void:
 	foot.add_theme_constant_override("separation", 10)
 	root_vb.add_child(foot)
 
-	var btn_reset: Button = UITheme.make_button("恢复当前页默认", Vector2(146.0, 36.0), 13)
+	var btn_reset: Button = UITheme.make_button("恢复默认", Vector2(146.0, 36.0), 13)
 	btn_reset.pressed.connect(_on_reset_current_tab)
 	foot.add_child(btn_reset)
 
@@ -210,17 +210,17 @@ func _on_reset_current_tab() -> void:
 		GameSettings.reset_audio_defaults(get_tree())
 		sfx_mute_changed.emit(GameSettings.sfx_muted)
 		_sync_audio_controls()
-		_set_status("已恢复默认音量设置。")
+		_set_status("已恢复默认音量。")
 	elif _active_tab == TAB_VIDEO:
 		GameSettings.reset_video_defaults(get_tree())
 		battle_size_changed.emit(GameSettings.battle_size_limit)
 		_sync_video_controls()
-		_set_status("已恢复默认视频设置。")
+		_set_status("已恢复默认显示设置。")
 	else:
 		GameSettings.reset_difficulty_defaults(get_tree())
 		npc_ai_difficulty_changed.emit(GameSettings.npc_ai_difficulty)
 		_sync_difficulty_controls()
-		_set_status("已恢复默认游戏难度设置。")
+		_set_status("已恢复默认难度。")
 
 
 func _build_audio_box(parent: VBoxContainer) -> void:
@@ -236,7 +236,7 @@ func _build_audio_box(parent: VBoxContainer) -> void:
 	cvb.add_theme_constant_override("separation", 12)
 	card.add_child(cvb)
 
-	var master_row: Dictionary = _add_slider_row(cvb, "主音量", "控制游戏全部声音输出总音量")
+	var master_row: Dictionary = _add_slider_row(cvb, "主音量", "全局总音量")
 	_sl_master = master_row["slider"] as HSlider
 	_lbl_master_val = master_row["val"] as Label
 	_sl_master.value_changed.connect(func(v: float) -> void:
@@ -245,7 +245,7 @@ func _build_audio_box(parent: VBoxContainer) -> void:
 			GameSettings.set_master_volume(v / 100.0, get_tree())
 	)
 
-	var bgm_row: Dictionary = _add_slider_row(cvb, "背景音乐", "主菜单、大地图、酒馆与战场的背景配乐音量")
+	var bgm_row: Dictionary = _add_slider_row(cvb, "背景音乐", "配乐音量")
 	_sl_bgm = bgm_row["slider"] as HSlider
 	_lbl_bgm_val = bgm_row["val"] as Label
 	_sl_bgm.value_changed.connect(func(v: float) -> void:
@@ -255,7 +255,7 @@ func _build_audio_box(parent: VBoxContainer) -> void:
 	)
 
 	_chk_bgm_mute = CheckBox.new()
-	_chk_bgm_mute.text = "静音背景音乐（保留音效）"
+	_chk_bgm_mute.text = "静音背景音乐"
 	_chk_bgm_mute.focus_mode = Control.FOCUS_NONE
 	_chk_bgm_mute.toggled.connect(func(on: bool) -> void:
 		if not _syncing:
@@ -263,7 +263,7 @@ func _build_audio_box(parent: VBoxContainer) -> void:
 	)
 	cvb.add_child(_chk_bgm_mute)
 
-	var sfx_row: Dictionary = _add_slider_row(cvb, "战场与界面音效", "兵刃碰撞、弓弩号角与按钮点击音效音量")
+	var sfx_row: Dictionary = _add_slider_row(cvb, "音效", "战场与界面音效音量")
 	_sl_sfx = sfx_row["slider"] as HSlider
 	_lbl_sfx_val = sfx_row["val"] as Label
 	_sl_sfx.value_changed.connect(func(v: float) -> void:
@@ -273,7 +273,7 @@ func _build_audio_box(parent: VBoxContainer) -> void:
 	)
 
 	_chk_sfx_mute = CheckBox.new()
-	_chk_sfx_mute.text = "静音战场与界面音效（保留背景音乐）"
+	_chk_sfx_mute.text = "静音音效"
 	_chk_sfx_mute.focus_mode = Control.FOCUS_NONE
 	_chk_sfx_mute.toggled.connect(func(on: bool) -> void:
 		if not _syncing:
@@ -285,7 +285,7 @@ func _build_audio_box(parent: VBoxContainer) -> void:
 	var test_hb: HBoxContainer = HBoxContainer.new()
 	test_hb.alignment = BoxContainer.ALIGNMENT_END
 	cvb.add_child(test_hb)
-	var btn_test: Button = UITheme.make_button("试听点击音效", Vector2(124.0, 28.0), 12)
+	var btn_test: Button = UITheme.make_button("试听音效", Vector2(124.0, 28.0), 12)
 	btn_test.pressed.connect(func() -> void:
 		var ua: Node = get_tree().root.get_node_or_null("UIAudio") if get_tree() != null else null
 		if ua != null and ua.has_method("play_click"):
@@ -308,7 +308,7 @@ func _build_video_box(parent: VBoxContainer) -> void:
 	cvb.add_theme_constant_override("separation", 10)
 	card.add_child(cvb)
 
-	_opt_window_mode = _add_option_row(cvb, "显示模式", "切换窗口化、无边框全屏或独占全屏")
+	_opt_window_mode = _add_option_row(cvb, "显示模式", "窗口化、无边框或全屏")
 	_opt_window_mode.add_item("窗口化")
 	_opt_window_mode.add_item("无边框全屏")
 	_opt_window_mode.add_item("独占全屏")
@@ -319,7 +319,7 @@ func _build_video_box(parent: VBoxContainer) -> void:
 			_set_status("显示模式已更新。")
 	)
 
-	_opt_resolution = _add_option_row(cvb, "窗口分辨率", "仅窗口化模式下生效，自动适配当前显示器")
+	_opt_resolution = _add_option_row(cvb, "窗口分辨率", "仅窗口化模式生效")
 	for res_s: String in GameSettings.RESOLUTIONS:
 		_opt_resolution.add_item(res_s.replace("x", " × "))
 	_opt_resolution.item_selected.connect(func(idx: int) -> void:
@@ -329,7 +329,7 @@ func _build_video_box(parent: VBoxContainer) -> void:
 	)
 
 	_chk_vsync = CheckBox.new()
-	_chk_vsync.text = "开启垂直同步 (V-Sync · 防止画面撕裂)"
+	_chk_vsync.text = "垂直同步 (V-Sync)"
 	_chk_vsync.focus_mode = Control.FOCUS_NONE
 	_chk_vsync.toggled.connect(func(on: bool) -> void:
 		if not _syncing:
@@ -338,7 +338,7 @@ func _build_video_box(parent: VBoxContainer) -> void:
 	)
 	cvb.add_child(_chk_vsync)
 
-	_opt_fps = _add_option_row(cvb, "帧率上限", "限制最高渲染帧率以降低显卡负载与发热")
+	_opt_fps = _add_option_row(cvb, "帧率上限", "限制最高渲染帧率")
 	_opt_fps.add_item("无限制")
 	_opt_fps.add_item("60 FPS")
 	_opt_fps.add_item("120 FPS")
@@ -349,7 +349,7 @@ func _build_video_box(parent: VBoxContainer) -> void:
 			_set_status("帧率上限已更新。")
 	)
 
-	_opt_battle_size = _add_option_row(cvb, "战场同屏规模", "3D 战场最大同屏士兵数，超额兵力分批增援")
+	_opt_battle_size = _add_option_row(cvb, "战场同屏规模", "同屏人数上限，超出部分分批增援")
 	for preset: int in GameSession.BATTLE_SIZE_PRESETS:
 		_opt_battle_size.add_item("%d 人" % preset)
 	_opt_battle_size.item_selected.connect(func(idx: int) -> void:
@@ -357,7 +357,7 @@ func _build_video_box(parent: VBoxContainer) -> void:
 			var lim: int = GameSession.BATTLE_SIZE_PRESETS[idx]
 			GameSettings.set_battle_size_limit(lim, get_tree())
 			battle_size_changed.emit(lim)
-			_set_status("战场同屏人数上限已设为 %d 人。" % lim)
+			_set_status("同屏人数上限已设为 %d 人。" % lim)
 	)
 
 
@@ -375,7 +375,7 @@ func _build_difficulty_box(parent: VBoxContainer) -> void:
 	cvb.add_theme_constant_override("separation", 10)
 	card.add_child(cvb)
 
-	_opt_npc_ai_difficulty = _add_option_row(cvb, "NPC 战术 AI 难度", "调整敌方战场指挥官的战术智能档位（纯战术决策，无属性作弊）")
+	_opt_npc_ai_difficulty = _add_option_row(cvb, "敌军战术 AI", "调整敌军指挥水平，不改变士兵属性")
 	for opt_val: int in GameSession.NPC_AI_DIFFICULTY_OPTIONS:
 		_opt_npc_ai_difficulty.add_item(GameSettings.get_npc_ai_difficulty_label(opt_val), opt_val)
 	_opt_npc_ai_difficulty.item_selected.connect(func(idx: int) -> void:
@@ -384,7 +384,7 @@ func _build_difficulty_box(parent: VBoxContainer) -> void:
 			GameSettings.set_npc_ai_difficulty(tier_val, get_tree())
 			npc_ai_difficulty_changed.emit(tier_val)
 			_sync_difficulty_desc()
-			_set_status("NPC 战术 AI 难度已设为：%s。" % GameSettings.get_npc_ai_difficulty_label(tier_val))
+			_set_status("敌军战术 AI 已设为：%s。" % GameSettings.get_npc_ai_difficulty_label(tier_val))
 	)
 
 	var desc_card: PanelContainer = PanelContainer.new()
@@ -400,7 +400,7 @@ func _build_difficulty_box(parent: VBoxContainer) -> void:
 	desc_vb.add_child(_lbl_ai_diff_desc)
 
 	var note_lbl: Label = UITheme.make_label(
-		"说明：仅影响敌军战场反应速度、阵型协同、绕侧包抄、骑兵拉冲与远程集火策略，绝不作弊修改士兵属性。教学战斗维持固定演练难度。",
+		"仅影响敌军反应速度、阵型协同、绕侧与集火策略，不改动士兵属性。教程战斗固定为演练难度。",
 		11, UITheme.TEXT_DIM
 	)
 	note_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

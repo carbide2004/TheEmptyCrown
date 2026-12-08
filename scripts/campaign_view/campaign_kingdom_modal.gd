@@ -236,7 +236,7 @@ func _build_realm() -> void:
 	if dip.player_status == "free":
 		var mc: Dictionary = dip.rank_cfg("mercenary")
 		var vc: Dictionary = dip.rank_cfg("vassal")
-		lines.append("晋升之路：声望 %d 起可在交战王国的城镇/城堡「王廷 · 委托」签订雇佣合同；声望 %d、关系 %d 以上可宣誓效忠成为封臣。当前声望 %d。" % [
+		lines.append("声望满 %d 可在交战王国的王廷签雇佣合同；声望满 %d 且关系满 %d 可宣誓成为封臣。当前声望 %d。" % [
 			int(mc.get("min_renown", 40)), int(vc.get("min_renown", 150)), int(vc.get("min_relation", 20)), cw.player.renown])
 	else:
 		var inc: Dictionary = cw.get_standing_weekly_income()
@@ -249,9 +249,9 @@ func _build_realm() -> void:
 			var grace_days: int = maxi(0, int(mc_cfg.get("contract_renewal_grace_days", 3)))
 			if day >= dip.contract_until_day:
 				var grace_left: int = maxi(1, dip.contract_until_day + grace_days - day)
-				lines.append("当前处于雇佣合同期满宽限期（剩余 %d 天，可在王廷无损解约；期满后将自动续约）。雇佣兵可参战、截击敌军与劫掠敌村以赚取酬金与声望，但无封地权（攻下的城池归王国议会分配）。" % grace_left)
+				lines.append("雇佣合同已满期，正处宽限期（剩 %d 天，可在王廷无损解约；期满自动续约）。雇佣兵可参战、截击敌军、劫掠敌村换取酬金，但无封地权。" % grace_left)
 			else:
-				lines.append("雇佣合同剩余 %d 天（期满后有 %d 天无损解约宽限期，之后自动续约）。雇佣兵可参战、截击敌军与劫掠敌村以赚取酬金与声望，但无封地权（攻下的城池归王国议会分配）。" % [maxi(0, dip.contract_until_day - day), grace_days])
+				lines.append("雇佣合同剩 %d 天（期满后有 %d 天无损解约宽限期，之后自动续约）。雇佣兵可参战、截击敌军、劫掠敌村换取酬金，但无封地权。" % [maxi(0, dip.contract_until_day - day), grace_days])
 		else:
 			var estates: PackedStringArray = PackedStringArray()
 			for sid in dip.fief_ids:
@@ -338,7 +338,7 @@ func _build_realm() -> void:
 	var lv: VBoxContainer = _card()
 	lv.add_child(UITheme.make_label("战争纪事", 15, UITheme.GOLD))
 	if dip.war_log.is_empty():
-		lv.add_child(UITheme.make_label("六国暂且相安无事……", 12, UITheme.TEXT_DIM))
+		lv.add_child(UITheme.make_label("各国暂无战事。", 12, UITheme.TEXT_DIM))
 	var shown: int = 0
 	for i in range(dip.war_log.size() - 1, -1, -1):
 		var e: Dictionary = dip.war_log[i]
@@ -475,7 +475,7 @@ func _build_journal() -> void:
 		var txt: String = "%s %s — %s" % ["✔" if done else "▶", String(stg.get("title_zh", "")), qs.stage_goal_zh(stg)]
 		mv.add_child(_wrap_ink_label(txt, 13, Color(0.45, 0.18, 0.08) if cur else UITheme.TEXT_INK_DIM))
 	if qs.is_main_done():
-		mv.add_child(_wrap_ink_label("★ 主线已完成：你是护冕公。沙盘仍在继续。", 13, Color(0.42, 0.20, 0.07)))
+		mv.add_child(_wrap_ink_label("主线已完成：你已受封护冕公，战役仍在继续。", 13, Color(0.42, 0.20, 0.07)))
 
 	# Active Tavern Mercenary Bounty Card
 	var b_done: bool = (not cw.active_bounty.is_empty()) and int(cw.active_bounty.get("progress", 0)) >= int(cw.active_bounty.get("required", 1))
@@ -493,7 +493,7 @@ func _build_journal() -> void:
 				String(ab.get("target_label_zh", "盗匪")),
 				prog, req,
 				int(ab.get("reward_gold", 0)), int(ab.get("reward_renown", 0)),
-				"\n★ 已达成！请返回发布城镇领取赏金！" if b_done else "",
+				"\n已完成，返回发布城镇领取赏金。" if b_done else "",
 			],
 			13, Color(0.98, 0.88, 0.42) if b_done else UITheme.TEXT_MAIN
 		))

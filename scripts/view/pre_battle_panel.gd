@@ -139,7 +139,7 @@ func _build_ui() -> void:
 	modal.add_child(main_vb)
 
 	# 1. Title & compact scene/mode strip
-	var title: Label = _make_label("空冕 · The Empty Crown — 战前整军与阵营配置", 22, COLOR_GOLD)
+	var title: Label = _make_label("自定义会战 · 阵营与配兵", 22, COLOR_GOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	main_vb.add_child(title)
 
@@ -152,9 +152,9 @@ func _build_ui() -> void:
 	cols.add_theme_constant_override("separation", 14)
 	main_vb.add_child(cols)
 
-	cols.add_child(_build_team_column(0, "我方阵营（玩家指挥）", Color(0.95, 0.80, 0.36)))
+	cols.add_child(_build_team_column(0, "我方阵营", Color(0.95, 0.80, 0.36)))
 	cols.add_child(VSeparator.new())
-	cols.add_child(_build_team_column(1, "敌方阵营（AI 统帅）", Color(0.68, 0.86, 0.72)))
+	cols.add_child(_build_team_column(1, "敌方阵营", Color(0.68, 0.86, 0.72)))
 
 	main_vb.add_child(HSeparator.new())
 
@@ -164,14 +164,14 @@ func _build_ui() -> void:
 	footer.add_theme_constant_override("separation", 16)
 	main_vb.add_child(footer)
 
-	_btn_cancel = _make_button("返回当前战场", Vector2(150.0, 42.0), 14)
+	_btn_cancel = _make_button("返回战场", Vector2(150.0, 42.0), 14)
 	_btn_cancel.pressed.connect(func() -> void:
 		close_panel()
 		cancelled.emit()
 	)
 	footer.add_child(_btn_cancel)
 
-	var btn_start: Button = _make_button("吹响号角 · 开始战斗！", Vector2(260.0, 44.0), 16)
+	var btn_start: Button = _make_button("开始战斗", Vector2(260.0, 44.0), 16)
 	btn_start.add_theme_color_override("font_color", COLOR_GOLD)
 	UITheme.apply_button_plaque(btn_start, Color(1.22, 1.02, 0.74, 1.0), COLOR_GOLD, 14.0, 6.0)
 	btn_start.pressed.connect(_on_start_pressed)
@@ -240,7 +240,7 @@ func _build_scene_strip() -> VBoxContainer:
 	hb2.add_theme_constant_override("separation", 12)
 	strip_vb.add_child(hb2)
 
-	hb2.add_child(_make_label("地势崎岖度：", 12, COLOR_DIM))
+	hb2.add_child(_make_label("地形起伏：", 12, COLOR_DIM))
 	_slider_rugged = HSlider.new()
 	_slider_rugged.custom_minimum_size = Vector2(150.0, 20.0)
 	_slider_rugged.min_value = 0.0
@@ -279,7 +279,7 @@ func _build_scene_strip() -> VBoxContainer:
 	_opt_battle_size.custom_minimum_size = Vector2(96.0, 26.0)
 	_opt_battle_size.focus_mode = Control.FOCUS_NONE
 	_opt_battle_size.add_theme_font_size_override("font_size", 12)
-	_opt_battle_size.tooltip_text = "同屏最大参战人数；超出规模的部队将作为援军分批增援入场"
+	_opt_battle_size.tooltip_text = "同屏参战人数上限，超出部分作为援军分批入场。"
 	for preset: int in GameSession.BATTLE_SIZE_PRESETS:
 		_opt_battle_size.add_item("%d 人" % preset, preset)
 	_opt_battle_size.item_selected.connect(func(idx: int) -> void:
@@ -441,7 +441,7 @@ func _sync_team_ai_ui(team: int) -> void:
 	if sel_idx >= 0 and opt_ai.selected != sel_idx:
 		opt_ai.select(sel_idx)
 	if desired_tier <= 0:
-		lbl_ai_desc.text = "手动实时指挥部队与阵型"
+		lbl_ai_desc.text = "玩家亲自指挥"
 		lbl_ai_desc.tooltip_text = lbl_ai_desc.text
 	else:
 		var prof: Dictionary = _registry.get_ai_profile_by_tier(desired_tier)
@@ -593,7 +593,7 @@ func _refresh_team_column(team: int) -> void:
 		rows_vb.add_child(_create_roster_row(team, idx, entry, udef))
 
 	if roster.is_empty():
-		var empty_lbl: Label = _make_label("尚未编入部队，请从下方选择兵种添加", 12, COLOR_DIM)
+		var empty_lbl: Label = _make_label("尚未编入部队，请在下方选择兵种添加。", 12, COLOR_DIM)
 		empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		rows_vb.add_child(empty_lbl)
 
@@ -668,7 +668,7 @@ func _create_roster_row(team: int, idx: int, entry: Dictionary, udef: Dictionary
 
 	if idx > 0:
 		var btn_merge_up: Button = _make_button("并↑", Vector2(34.0, 26.0), 11)
-		btn_merge_up.tooltip_text = "并入上一组组成多兵种混编方阵"
+		btn_merge_up.tooltip_text = "并入上一组，组成混编小队"
 		btn_merge_up.add_theme_color_override("font_color", Color(0.76, 0.92, 0.72))
 		btn_merge_up.pressed.connect(func() -> void: _merge_roster_into(team, idx - 1, idx))
 		hb.add_child(btn_merge_up)
