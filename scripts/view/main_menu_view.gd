@@ -668,6 +668,7 @@ func _build_new_campaign_card(parent: Control) -> void:
 	vb.add_child(opt_row)
 	_chk_new_campaign_tutorial = CheckBox.new()
 	_chk_new_campaign_tutorial.text = "同时开启新手操作引导（战役沙盘 + 首次 3D 战场，可随时关闭）"
+	_chk_new_campaign_tutorial.button_pressed = true
 	_chk_new_campaign_tutorial.focus_mode = Control.FOCUS_NONE
 	_chk_new_campaign_tutorial.add_theme_font_size_override("font_size", 13)
 	_chk_new_campaign_tutorial.add_theme_color_override("font_color", Color(0.78, 0.84, 0.66))

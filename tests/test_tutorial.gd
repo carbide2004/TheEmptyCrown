@@ -286,6 +286,7 @@ func _test_scene_integration() -> void:
 	var mm: MainMenuView = mm_packed.instantiate() as MainMenuView
 	root.add_child(mm)
 	_check("MainMenuView builds tutorial card & checkbox", mm._tutorial_card != null and mm._chk_new_campaign_tutorial != null)
+	_check("New-campaign tutorial checkbox defaults to checked", mm._chk_new_campaign_tutorial.button_pressed)
 	mm._open_tutorial_panel()
 	_check("MainMenuView switches to tutorial panel cleanly", mm._tutorial_card.visible and not mm._menu_card.visible)
 	var esc_ev: InputEventKey = InputEventKey.new()
