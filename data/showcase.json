@@ -1,6 +1,6 @@
 {
  "schema_version": 1,
- "_comment": "Automated gameplay showcase (docs/plans/gameplay_showcase_plan.md), played by scripts/showcase/showcase_director.gd and rendered by tools/export_showcase_mp4.py. SC1 = battle reel. Shot kinds: battle | title. Battle shots: fixture (fixtures.<id>), prewarm_seconds, actions (op=order; t<0 runs during pre-roll; squad refs 'teamN:squad:M' = M-th squad of team N), camera keys {t,dur,target,from,to,blend} with target contact|team0|team1|teamN:squad:M|point and from/to dist/yaw/pitch/lift/dx/dz/fov (yaw 0 = camera on +Z side), slowmo {on:first_impact, scale, hold, ease_out, fallback_t}, mood (moods.<id>), tag_zh/tag_at. Fixture squads: team, unit, count, x, z, fx, fz, cmd, formation; team0 spawns on +Z facing -Z. team0_ai/team1_ai 0 = scripted orders only.",
+ "_comment": "Automated gameplay showcase (docs/plans/gameplay_showcase_plan.md), played by scripts/showcase/showcase_director.gd and rendered by tools/export_showcase_mp4.py. SC1 = battle reel, SC2 = campaign map. Playlists (playlists.<name> = ordered shot ids; 'full' default, 'battle' = SC1 reel). Shot kinds: battle | campaign | title. Campaign shots (scripts/showcase/showcase_campaign_shot.gd): fixture (fixtures.<id> with kind campaign: seed, faction, setup ops from ShowcaseFixtures.VALID_OPS), hud, vision_radius, badge_speed, camera_start {target, dist, yaw, pitch, follow}, cursor_start [x,y] (1080p px), actions {t, op, wait_for} with ops camera/time_speed/camp/cursor/click/press/select_option/order/close_modal (targets: player | settlement:<id> | party:<id> | anchor:<anchor_id> | [x,z]); tag_pos left|left_high|right. Battle shots: fixture (fixtures.<id>), prewarm_seconds, actions (op=order; t<0 runs during pre-roll; squad refs 'teamN:squad:M' = M-th squad of team N), camera keys {t,dur,target,from,to,blend} with target contact|team0|team1|teamN:squad:M|point and from/to dist/yaw/pitch/lift/dx/dz/fov (yaw 0 = camera on +Z side), slowmo {on:first_impact, scale, hold, ease_out, fallback_t}, mood (moods.<id>), tag_zh/tag_at. Fixture squads: team, unit, count, x, z, fx, fz, cmd, formation; team0 spawns on +Z facing -Z. team0_ai/team1_ai 0 = scripted orders only.",
  "moods": {
   "dawn_gold": {
    "sun_color": "#FFD29A",
@@ -109,6 +109,49 @@
   }
  },
  "fixtures": {
+  "F1": {
+   "_comment": "Campaign opening, day 1: the warband stands between Aurelia's capital (Golden Lion) and Windmill village; roaming bandits around are cleared and one weak band is placed nearby for the chase.",
+   "kind": "campaign",
+   "seed": 20261208,
+   "faction": "aurelia",
+   "company": "穹下自由佣兵团",
+   "setup": [
+    {"op": "place_player", "between": ["aurelia_capital", "aurelia_vil_3"], "t": 0.3},
+    {"op": "clear_bandits_near_player", "radius": 75.0},
+    {"op": "spawn_bandit", "id": "showcase_bandit", "name_zh": "流寇劫匪", "offset": [-16.0, 12.0], "unaware_hours": 40.0, "troops": [{"unit_id": "outlaw_looter", "count": 5}]},
+    {"op": "set_hour", "hour": 9.5}
+   ]
+  },
+  "F2": {
+   "_comment": "Mid-game warband: ~70 mixed Aurelia troops (militia/footmen with upgrade XP), two companions (Tariq as quartermaster, Verena unassigned), a level-8 commander with unspent points and an unlocked Prowess perk, 3000 gold.",
+   "kind": "campaign",
+   "seed": 20261208,
+   "faction": "aurelia",
+   "company": "穹下自由佣兵团",
+   "setup": [
+    {"op": "place_player", "at": "aurelia_capital", "offset": [5.0, 7.0]},
+    {"op": "clear_bandits_near_player", "radius": 75.0},
+    {"op": "set_renown", "value": 160},
+    {"op": "set_troops", "troops": [
+     {"unit_id": "aurelia_militia", "count": 18, "xp": 1200},
+     {"unit_id": "aurelia_footman", "count": 12, "xp": 300},
+     {"unit_id": "aurelia_levy", "count": 12, "xp": 160},
+     {"unit_id": "aurelia_skirmisher", "count": 10, "xp": 120},
+     {"unit_id": "aurelia_crossbowman", "count": 6},
+     {"unit_id": "aurelia_man_at_arms", "count": 7, "xp": 200},
+     {"unit_id": "aurelia_infantry", "count": 5}
+    ]},
+    {"op": "hire_companion", "hero_id": "comp_tariq"},
+    {"op": "hire_companion", "hero_id": "comp_verena"},
+    {"op": "assign_role", "role": "quartermaster", "hero_id": "comp_tariq"},
+    {"op": "set_hero_skill", "hero": "player", "skill": "prowess", "level": 31},
+    {"op": "set_hero_skill", "hero": "player", "skill": "leadership", "level": 38},
+    {"op": "set_hero_skill", "hero": "player", "skill": "riding_combat", "level": 24},
+    {"op": "hero_xp", "hero": "player", "xp": 2100},
+    {"op": "set_gold", "value": 3000},
+    {"op": "set_hour", "hour": 10.0}
+   ]
+  },
   "B1": {
    "_comment": "Cold open: Solari heavy cavalry wedges vs an Aurelia infantry line on open temperate ground.",
    "kind": "battle",
@@ -263,6 +306,10 @@
    "kind": "battle"
   }
  },
+ "playlists": {
+  "battle": ["S01", "S02", "S10", "S11", "S12", "S13", "S14", "S15", "S19"],
+  "full": ["S01", "S02", "S03", "S04", "S05", "S06", "S07", "S10", "S11", "S12", "S13", "S14", "S15", "S19"]
+ },
  "shots": [
   {
    "id": "S01",
@@ -302,6 +349,111 @@
    "slowmo": {"on": "first_impact", "scale": 0.35, "hold": 1.2, "ease_out": 0.9, "fallback_t": 4.0}
   },
   {"id": "S02", "kind": "title", "duration": 4.0, "bgm": "battle_field", "transition": "fade", "card": {"title_zh": "空  冕", "title_en": "THE EMPTY CROWN", "subtitle": "实机演示"}},
+  {
+   "id": "S03",
+   "kind": "campaign",
+   "duration": 12.0,
+   "fixture": "F1",
+   "hud": false,
+   "vision_radius": 600.0,
+   "badge_speed": 2.5,
+   "bgm": "campaign_field",
+   "bgm_gain_db": 4.0,
+   "transition": "fade",
+   "camera_start": {"target": [-20.0, -10.0], "dist": 250.0, "yaw": -26.0, "pitch": 8.0},
+   "actions": [
+    {"t": 0.0, "op": "camp", "on": true},
+    {"t": 0.0, "op": "time_speed", "x": 2.5},
+    {"t": 0.0, "op": "camera", "target": [-78.0, 2.0], "dist": 100.0, "yaw": 10.0, "pitch": 0.0, "dur": 11.8}
+   ],
+   "tag_zh": "102 座据点 · 49 位领主",
+   "tag_sub_zh": "六国沙盘 · 领主与商队自主行动",
+   "tag_at": 1.0
+  },
+  {
+   "id": "S04",
+   "kind": "campaign",
+   "duration": 11.0,
+   "fixture": "F1",
+   "hud": true,
+   "bgm": "campaign_field",
+   "bgm_gain_db": 4.0,
+   "transition": "fade",
+   "camera_start": {"target": "player", "dist": 46.0, "yaw": -20.0, "pitch": 4.0, "follow": true},
+   "cursor_start": [1180, 760],
+   "actions": [
+    {"t": 0.6, "op": "click", "button": "right", "target": "settlement:aurelia_vil_3"},
+    {"t": 1.2, "op": "camera", "target": "settlement:aurelia_vil_3", "dist": 40.0, "yaw": -10.0, "dur": 3.0},
+    {"t": 3.0, "op": "press", "anchor": "settlement.recruit_all", "wait_for": "settlement_open"},
+    {"t": 5.6, "op": "press", "anchor": "settlement.leave"},
+    {"t": 6.8, "op": "cursor", "to": "anchor:troops_label", "wait_for": "no_modal"}
+   ],
+   "tag_zh": "村庄招募志愿兵",
+   "tag_pos": "left_high",
+   "tag_at": 1.0
+  },
+  {
+   "id": "S05",
+   "kind": "campaign",
+   "duration": 10.0,
+   "fixture": "F1",
+   "hud": true,
+   "bgm": "campaign_field",
+   "bgm_gain_db": 4.0,
+   "transition": "fade",
+   "camera_start": {"target": "player", "dist": 44.0, "yaw": 25.0, "pitch": 4.0, "follow": true},
+   "cursor_start": [1100, 700],
+   "actions": [
+    {"t": 0.5, "op": "click", "button": "right", "target": "party:showcase_bandit"},
+    {"t": 2.0, "op": "press", "anchor": "encounter.adjust_groups", "wait_for": "encounter_open"},
+    {"t": 3.0, "op": "cursor", "to": "anchor:encounter.fight", "wait_for": "encounter_open"}
+   ],
+   "tag_zh": "拦截追击 · 战前编组",
+   "tag_pos": "left_high",
+   "tag_at": 1.0
+  },
+  {
+   "id": "S06",
+   "kind": "campaign",
+   "duration": 10.0,
+   "fixture": "F2",
+   "hud": true,
+   "bgm": "campaign_field",
+   "bgm_gain_db": 4.0,
+   "transition": "fade",
+   "camera_start": {"target": "player", "dist": 40.0, "yaw": -15.0, "pitch": 4.0},
+   "cursor_start": [960, 640],
+   "actions": [
+    {"t": 0.4, "op": "press", "anchor": "btn_party"},
+    {"t": 1.6, "op": "press", "anchor": "party.upgrade:aurelia_militia:aurelia_footman", "repeat": 3, "interval": 0.3, "wait_for": "party_open"},
+    {"t": 4.4, "op": "cursor", "to": "anchor:party.upgrade:aurelia_militia:aurelia_skirmisher"},
+    {"t": 6.0, "op": "press", "anchor": "party.encyclopedia:aurelia_militia"}
+   ],
+   "tag_zh": "89 种兵种 · 分支进阶树",
+   "tag_at": 1.0
+  },
+  {
+   "id": "S07",
+   "kind": "campaign",
+   "duration": 9.0,
+   "fixture": "F2",
+   "hud": true,
+   "bgm": "campaign_field",
+   "bgm_gain_db": 4.0,
+   "transition": "fade",
+   "camera_start": {"target": "player", "dist": 40.0, "yaw": 30.0, "pitch": 4.0},
+   "cursor_start": [900, 640],
+   "actions": [
+    {"t": 0.4, "op": "press", "anchor": "btn_character"},
+    {"t": 1.5, "op": "press", "anchor": "character.attr_plus:vigor", "wait_for": "character_open"},
+    {"t": 2.6, "op": "press", "anchor": "character.skill:prowess"},
+    {"t": 3.7, "op": "press", "anchor": "character.perk_pick:prowess_25_b"},
+    {"t": 5.0, "op": "select_option", "anchor": "character.role:scout", "index": 2}
+   ],
+   "tag_zh": "练什么涨什么 · 同伴职务",
+   "tag_pos": "right",
+   "tag_at": 1.0
+  },
   {
    "id": "S10",
    "kind": "battle",

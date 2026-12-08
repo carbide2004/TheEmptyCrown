@@ -60,7 +60,7 @@ def write_override_cfg(
     path.write_text(content, encoding="utf-8")
 
 
-def add_common_args(parser: argparse.ArgumentParser, default_out: Path) -> None:
+def add_common_args(parser: argparse.ArgumentParser, default_out: Optional[Path]) -> None:
     parser.add_argument("--godot", type=Path, default=DEFAULT_GODOT, help="Path to Godot console binary")
     parser.add_argument("--out", type=Path, default=default_out, help="Output MP4 file path")
     parser.add_argument("--width", type=int, default=1920, help="Output width (default: 1920)")

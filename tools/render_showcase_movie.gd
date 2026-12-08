@@ -1,6 +1,7 @@
 extends SceneTree
 ## Renders the automated gameplay showcase (data/showcase.json) under Godot 4 Movie Maker:
-##   --write-movie <out.avi> --fixed-fps 60 -s res://tools/render_showcase_movie.gd [-- --shot=S11 --max-seconds=3]
+##   --write-movie <out.avi> --fixed-fps 60 -s res://tools/render_showcase_movie.gd
+##   [-- --playlist=full|battle --shot=S11 --max-seconds=3]   (--shot overrides --playlist)
 ## The ShowcaseDirector lives on root so it survives scene changes; quits after a 0.6s black tail.
 
 var _director: ShowcaseDirector
@@ -12,19 +13,23 @@ var _last_shot: String = ""
 
 func _initialize() -> void:
 	var shot: String = ""
+	var playlist: String = ShowcaseDirector.DEFAULT_PLAYLIST
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--max-seconds="):
 			_max_seconds = arg.trim_prefix("--max-seconds=").to_float()
 		elif arg.begins_with("--shot="):
 			shot = arg.trim_prefix("--shot=").strip_edges()
+		elif arg.begins_with("--playlist="):
+			playlist = arg.trim_prefix("--playlist=").strip_edges()
 
 	GameSession.showcase_mode = true
 	_director = ShowcaseDirector.new()
 	_director.name = "ShowcaseDirector"
 	_director.shot_filter = shot
+	_director.playlist = playlist
 	_director.finished.connect(_on_finished)
 	root.add_child(_director)
-	print("[RenderShowcase] Started | viewport=%s | shot=%s" % [str(root.size), shot if not shot.is_empty() else "<all>"])
+	print("[RenderShowcase] Started | viewport=%s | playlist=%s | shot=%s" % [str(root.size), playlist, shot if not shot.is_empty() else "<all>"])
 
 
 func _process(delta: float) -> bool:
@@ -48,5 +53,7 @@ func _process(delta: float) -> bool:
 
 
 func _on_finished() -> void:
+	if not _director.campaign_errors.is_empty():
+		printerr("[RenderShowcase] %d campaign shot error(s):\n  %s" % [_director.campaign_errors.size(), "\n  ".join(_director.campaign_errors)])
 	# Keep 0.6s of clean black at the end so video players don't clip the fade-out.
 	_tail_remaining = 0.6
