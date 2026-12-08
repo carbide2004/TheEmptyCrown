@@ -188,9 +188,187 @@ func nearby_lords(world: CampaignWorld, party: CampaignParty, origin: Vector2) -
 	return nearby
 
 
+func nearby_battle_allies(
+	world: CampaignWorld,
+	party: CampaignParty,
+	foe_parties: Array[CampaignParty],
+	origin: Vector2,
+	exclude_ids: Array[String] = []
+) -> Array[CampaignParty]:
+	## Returns nearby reinforcement parties for `party`'s side against `foe_parties`:
+	## 1) Formal army members within join radius (highest priority), followed by
+	## 2) Standalone same-faction or friendly-faction parties within join radius (sorted by distance).
+	var nearby: Array[CampaignParty] = []
+	if party == null or world == null:
+		return nearby
+	var seen: Dictionary = {}
+	seen[party.id] = true
+	for eid: String in exclude_ids:
+		seen[eid] = true
+	for fp: CampaignParty in foe_parties:
+		if fp != null:
+			seen[fp.id] = true
+
+	# 1. Formal army members first (preserves existing army reinforcement priority)
+	for lord: CampaignParty in nearby_lords(world, party, origin):
+		if not seen.has(lord.id):
+			seen[lord.id] = true
+			nearby.append(lord)
+
+	if world.is_tutorial_campaign or party.kind == "militia":
+		return nearby
+
+	# Require at least one combat-capable foe before pulling standalone nearby allies
+	var foe_has_forces: bool = false
+	for fp: CampaignParty in foe_parties:
+		if fp == null or (fp != world.player and not fp.is_active_on_map()):
+			continue
+		if fp.get_ready_troops() > 0:
+			foe_has_forces = true
+			break
+		for fh: CampaignHero in fp.heroes:
+			if fh.alive and fh.hp_ratio > 0.05:
+				foe_has_forces = true
+				break
+		if foe_has_forces:
+			break
+	if not foe_has_forces:
+		return nearby
+
+	var side_parties: Array[CampaignParty] = [party]
+	side_parties.append_array(nearby)
+	var join_r: float = float(world.rules.get("ai_battle_join_radius", 7.5))
+	var extras: Array[CampaignParty] = []
+
+	for cand: CampaignParty in world.lords:
+		if seen.has(cand.id):
+			continue
+		if not _is_standalone_ally_willing(world, cand, side_parties, foe_parties):
+			continue
+		if world._is_directly_reachable(cand.pos, origin, join_r):
+			seen[cand.id] = true
+			extras.append(cand)
+
+	extras.sort_custom(func(a: CampaignParty, b: CampaignParty) -> bool:
+		return a.pos.distance_squared_to(origin) < b.pos.distance_squared_to(origin)
+	)
+	nearby.append_array(extras)
+	return nearby
+
+
+func _is_standalone_ally_willing(
+	world: CampaignWorld,
+	cand: CampaignParty,
+	side_parties: Array[CampaignParty],
+	foe_parties: Array[CampaignParty]
+) -> bool:
+	if cand == null or not cand.is_active_on_map() or cand.is_in_overworld_battle():
+		return false
+	if cand.rest_timer_hours > 0.0 or cand.encounter_cooldown > 0.0 or cand.ai_state == "exile":
+		return false
+	if cand.get_ready_troops() <= 0:
+		return false
+	# Do not pull a lord away from another active army it is already marching with
+	var cand_army: Dictionary = army_for_party(cand.id)
+	if not cand_army.is_empty():
+		var same_army: bool = false
+		for sp: CampaignParty in side_parties:
+			if sp != null and army_for_party(sp.id) == cand_army:
+				same_army = true
+				break
+		if not same_army:
+			return false
+
+	if cand.kind == "bandit":
+		if cand.id == "tutorial_bandits" or cand.ai_state == "flee":
+			return false
+		var has_same_bandit: bool = false
+		for sp: CampaignParty in side_parties:
+			if sp != null and sp.kind == "bandit" and sp.faction_id == cand.faction_id:
+				has_same_bandit = true
+				break
+		if not has_same_bandit:
+			return false
+		for fp: CampaignParty in foe_parties:
+			if fp != null and fp.kind == "bandit":
+				return false
+		return true
+
+	# Kingdom lord: never side with bandits, never fight own faction, never side with a war enemy
+	var likes_side: bool = false
+	for sp: CampaignParty in side_parties:
+		if sp == null:
+			continue
+		if sp.kind == "bandit" or sp.kind == "militia":
+			return false
+		if sp == world.player:
+			if world.is_party_hostile_to_player(cand):
+				return false
+			if (not world.diplomacy.player_liege.is_empty() and cand.faction_id == world.diplomacy.player_liege) \
+				or world.get_faction_relation(cand.faction_id) >= 10:
+				likes_side = true
+		else:
+			if world.diplomacy.is_at_war(cand.faction_id, sp.faction_id):
+				return false
+			if sp.faction_id == cand.faction_id:
+				likes_side = true
+			elif not world.diplomacy.is_at_war(cand.faction_id, sp.faction_id):
+				likes_side = true
+	if not likes_side:
+		return false
+
+	var hates_foe: bool = false
+	for fp: CampaignParty in foe_parties:
+		if fp == null:
+			continue
+		if fp == world.player:
+			if not world.diplomacy.player_liege.is_empty() and cand.faction_id == world.diplomacy.player_liege:
+				return false
+			var defending_fellow: bool = false
+			for sp: CampaignParty in side_parties:
+				if sp != null and sp != world.player and sp.faction_id == cand.faction_id:
+					defending_fellow = true
+					break
+			if world.is_party_hostile_to_player(cand) or defending_fellow:
+				hates_foe = true
+		elif fp.kind == "bandit":
+			hates_foe = true
+		else:
+			if fp.faction_id == cand.faction_id:
+				return false
+			if world.diplomacy.is_at_war(cand.faction_id, fp.faction_id):
+				hates_foe = true
+	return hates_foe
+
+
 func add_nearby_support(world: CampaignWorld, battle: OverworldBattle, party: CampaignParty, side: String) -> void:
-	for lord in nearby_lords(world, party, battle.pos):
-		world._join_party_to_overworld_battle(battle, lord, side)
+	if battle == null or party == null:
+		return
+	var foe_ids: Array[String] = battle.side_b_ids if side == "a" else battle.side_a_ids
+	var foe_parties: Array[CampaignParty] = []
+	for fid: String in foe_ids:
+		var fp: CampaignParty = world.get_ai_party(fid)
+		if fp != null:
+			foe_parties.append(fp)
+	var exclude_ids: Array[String] = []
+	exclude_ids.append_array(battle.side_a_ids)
+	exclude_ids.append_array(battle.side_b_ids)
+	for ally: CampaignParty in nearby_battle_allies(world, party, foe_parties, battle.pos, exclude_ids):
+		world._join_party_to_overworld_battle(battle, ally, side)
+
+
+func pull_nearby_battle_reinforcements(world: CampaignWorld, battle: OverworldBattle) -> void:
+	## Automatically joins nearby same-faction or friendly parties into an ongoing OverworldBattle.
+	if battle == null or world == null or world.is_tutorial_campaign:
+		return
+	if battle.side_a_ids.is_empty() or battle.side_b_ids.is_empty():
+		return
+	var lead_a: CampaignParty = world.get_ai_party(battle.side_a_ids[0])
+	var lead_b: CampaignParty = world.get_ai_party(battle.side_b_ids[0])
+	if lead_a != null:
+		add_nearby_support(world, battle, lead_a, "a")
+	if lead_b != null:
+		add_nearby_support(world, battle, lead_b, "b")
 
 
 func daily_cost(world: CampaignWorld) -> int:
@@ -262,6 +440,11 @@ func build_entries(world: CampaignWorld, parties: Array[CampaignParty], slots: i
 			break
 		var group: Dictionary = _regular_group(world.registry, party, cap)
 		var hero: CampaignHero = party.get_primary_lord_hero()
+		if hero == null:
+			for h_cand: CampaignHero in party.heroes:
+				if h_cand.alive and h_cand.hp_ratio > 0.05:
+					hero = h_cand
+					break
 		if hero_slots > 0 and hero != null and hero.hp_ratio > 0.05:
 			var unit: Dictionary = hero.to_battle_unit_def(world.registry, world.hero_rules)
 			result.append({"unit_id": String(unit["id"]), "count": 1, "is_hero": true, "formation_id": "line",
@@ -286,9 +469,12 @@ func apply_field_allies(world: CampaignWorld, squads: Dictionary, won: bool) -> 
 	var participants: Dictionary = ally_losses.duplicate()
 	participants.merge(ally_heroes)
 	for id: String in participants:
-		var lord: CampaignParty = world.get_lord(id)
-		if lord != null and lord.get_ready_troops() <= 0:
-			world._defeat_lord(lord, _hero_fell(ally_heroes, id))
+		var ally_p: CampaignParty = world.get_ai_party(id)
+		if ally_p != null and ally_p.get_ready_troops() <= 0:
+			if ally_p.kind == "lord":
+				world._defeat_lord(ally_p, _hero_fell(ally_heroes, id))
+			else:
+				world.overworld_battle_sim._finish_npc_battle_defeat(world, ally_p, null, _hero_fell(ally_heroes, id))
 	return losses
 
 
@@ -297,7 +483,7 @@ func field_enemy_parties(world: CampaignWorld, squads: Dictionary) -> Array[Camp
 	participants.merge(squads["enemy_heroes_by_party"] as Dictionary)
 	var parties: Array[CampaignParty] = []
 	for id: String in participants:
-		var enemy: CampaignParty = world.get_lord(id)
+		var enemy: CampaignParty = world.get_ai_party(id)
 		if enemy != null:
 			parties.append(enemy)
 	return parties
@@ -309,7 +495,15 @@ func apply_field_enemies(world: CampaignWorld, squads: Dictionary) -> void:
 	_apply_heroes(world, heroes)
 	for enemy: CampaignParty in field_enemy_parties(world, squads):
 		if enemy.get_ready_troops() <= 0:
-			world._defeat_lord(enemy, _hero_fell(heroes, enemy.id))
+			if enemy.kind == "lord":
+				world._defeat_lord(enemy, _hero_fell(heroes, enemy.id))
+			elif enemy.kind == "bandit":
+				if enemy.get_living_heroes().is_empty():
+					world.quests.on_party_defeated(world, enemy.id, "bandit", enemy.faction_id, world.get_current_day())
+					world._check_bounty_progress(enemy.faction_id, enemy.template_id)
+					world.npc_sim._remove_bandit_by_id(world, enemy.id)
+			else:
+				world.overworld_battle_sim._finish_npc_battle_defeat(world, enemy, null, _hero_fell(heroes, enemy.id))
 
 
 func _hero_fell(heroes: Dictionary, id: String) -> bool:
@@ -461,28 +655,39 @@ func _regular_group(registry: DataRegistry, party: CampaignParty, cap: int) -> D
 func _apply_units(world: CampaignWorld, results: Dictionary, wound_ratio: float) -> int:
 	var losses: int = 0
 	for id: String in results:
-		var lord: CampaignParty = world.get_lord(id)
-		if lord == null:
+		var party: CampaignParty = world.get_ai_party(id)
+		if party == null:
 			continue
 		var units: Dictionary = results[id] as Dictionary
 		for uid: String in units:
 			var count: int = int(units[uid]["casualties"])
 			var wounds: int = roundi(float(count) * wound_ratio)
-			lord.remove_troops(uid, count - wounds, true)
-			lord.wound_troops(uid, wounds)
+			party.remove_troops(uid, count - wounds, true)
+			party.wound_troops(uid, wounds)
 			losses += count
 	return losses
 
 
 func _apply_heroes(world: CampaignWorld, results: Dictionary) -> void:
 	for id: String in results:
-		var lord: CampaignParty = world.get_lord(id)
-		if lord == null:
+		var party: CampaignParty = world.get_ai_party(id)
+		if party == null:
 			continue
 		for row: Dictionary in (results[id] as Array):
-			var hero: CampaignHero = lord.get_hero(String(row["hero_id"]))
-			if hero != null and int(row["casualties"]) > 0:
-				hero.apply_knockout(world.hero_rules, world.rng, 0.0)
+			if int(row["casualties"]) <= 0:
+				continue
+			var hid: String = String(row["hero_id"])
+			if party.kind == "bandit":
+				for hi: int in range(party.heroes.size() - 1, -1, -1):
+					if party.heroes[hi].id == hid:
+						party.heroes.remove_at(hi)
+				if party.heroes.is_empty():
+					party.name_zh = party.name_zh.replace("【匪首】", "")
+					party.loot_mult = maxf(1.0, party.loot_mult / 1.35)
+			else:
+				var hero: CampaignHero = party.get_hero(hid)
+				if hero != null:
+					hero.apply_knockout(world.hero_rules, world.rng, 0.0)
 
 
 func _get_party(world: CampaignWorld, id: String) -> CampaignParty:

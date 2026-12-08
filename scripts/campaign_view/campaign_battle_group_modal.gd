@@ -726,21 +726,35 @@ func _refresh() -> void:
 		_side_choice_box.visible = false
 		_side_choice_panel.visible = false
 		_lbl_ally_intel.visible = false
-		var escort: Array[CampaignParty] = _campaign.armies.nearby_lords(_campaign, p, p.pos)
+		var enemy_sup: Array[CampaignParty] = []
+		var b_army_m: Dictionary = _campaign.armies.army_for_party(_bandit.id)
+		var same_as_p_army_m: bool = (not b_army_m.is_empty()) and b_army_m == _campaign.armies.get_player_army(_campaign)
+		if _bandit.kind != "militia" and not same_as_p_army_m:
+			enemy_sup = _campaign.armies.nearby_battle_allies(_campaign, _bandit, [p], _bandit.pos)
+		var foes_for_escort: Array[CampaignParty] = [_bandit]
+		foes_for_escort.append_array(enemy_sup)
+		var escort: Array[CampaignParty] = _campaign.armies.nearby_battle_allies(_campaign, p, foes_for_escort, p.pos)
+		var ally_sup_str: float = 0.0
 		if not escort.is_empty():
+			var ally_names: PackedStringArray = PackedStringArray()
 			for el: CampaignParty in escort:
 				ally_total_count += el.get_ready_troops() + el.get_living_heroes().size()
+				ally_sup_str += el.get_combat_strength(reg, _campaign.hero_rules)
+				ally_names.append(el.name_zh)
 			_lbl_ally_intel.visible = true
-			_lbl_ally_intel.text = "军团：%d 支领主部队在场协同作战，超额编组留作后备。" % escort.size()
+			_lbl_ally_intel.text = "友军驰援：%s（+%d 人，超额编组留作后备）" % ["、".join(ally_names), ally_total_count]
 		_btn_auto.text = "坐镇指挥 · 自动结算"
 		_btn_fight.text = "亲自指挥"
 
 		var boss_list: Array[CampaignHero] = _bandit.get_living_heroes()
 		var enemy_total_n: int = _bandit.get_total_troops() + boss_list.size()
 		enemy_total_count = _bandit.get_ready_troops() + boss_list.size()
-		if _campaign.armies.army_for_party(_bandit.id) != _campaign.armies.get_player_army(_campaign):
-			for e_sup: CampaignParty in _campaign.armies.nearby_lords(_campaign, _bandit, _bandit.pos):
-				enemy_total_count += e_sup.get_ready_troops() + e_sup.get_living_heroes().size()
+		var e_sup_str: float = 0.0
+		var e_sup_names: PackedStringArray = PackedStringArray()
+		for e_sup: CampaignParty in enemy_sup:
+			enemy_total_count += e_sup.get_ready_troops() + e_sup.get_living_heroes().size()
+			e_sup_str += e_sup.get_combat_strength(reg, _campaign.hero_rules)
+			e_sup_names.append(e_sup.name_zh)
 		enemy_col = _faction_color(_bandit.faction_id, enemy_col)
 		_lbl_title.text = "遭遇敌军 · %s（%d 人）" % [_bandit.name_zh, enemy_total_n]
 		_lbl_enemy_name.text = "%s（%d 人）" % [_bandit.name_zh, enemy_total_n]
@@ -751,14 +765,16 @@ func _refresh() -> void:
 		for st: Dictionary in _bandit.troops:
 			var udef: Dictionary = reg.get_unit(String(st.get("unit_id", "")))
 			e_parts.append("%s ×%d" % [String(udef.get("name_zh", st["unit_id"])), int(st.get("count", 0))])
-		var e_str: float = _bandit.get_combat_strength(reg, _campaign.hero_rules)
-		_set_odds(deployed_str, e_str, "我方出战 %.0f" % deployed_str, our_col, enemy_col)
+		var e_str: float = _bandit.get_combat_strength(reg, _campaign.hero_rules) + e_sup_str
+		var our_odds_lbl: String = ("我方 %.0f + 友军 %.0f" % [deployed_str, ally_sup_str]) if ally_sup_str > 0.01 else ("我方出战 %.0f" % deployed_str)
+		_set_odds(deployed_str + ally_sup_str, e_str, our_odds_lbl, our_col, enemy_col)
 		_refresh_retreat_state()
 		var pris_n: int = _bandit.get_total_prisoners()
 		var pris_tag: String = ("  |  押俘 %d 人（战胜可解救）" % pris_n) if pris_n > 0 else ""
 		var cargo_preview: String = _campaign.format_party_inventory_preview(_bandit, 3)
 		var cargo_tag: String = ("  |  携带：%s" % cargo_preview) if not cargo_preview.is_empty() else ""
-		_lbl_enemy_intel.text = "构成：%s%s%s" % ["、".join(e_parts), pris_tag, cargo_tag]
+		var e_sup_tag: String = ("\n附近增援：%s" % "、".join(e_sup_names)) if not e_sup_names.is_empty() else ""
+		_lbl_enemy_intel.text = "构成：%s%s%s%s" % ["、".join(e_parts), pris_tag, cargo_tag, e_sup_tag]
 		if _bandit.kind == "lord" or _bandit.kind == "caravan":
 			var fdef_e: Dictionary = reg.get_faction(_bandit.faction_id)
 			var stance: String = "敌对" if _campaign.is_party_hostile_to_player(_bandit) else "中立"

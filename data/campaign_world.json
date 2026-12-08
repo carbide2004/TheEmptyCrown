@@ -218,7 +218,7 @@
     "caravan_starting_gold": 1200,
     "ai_battle_round_hours": 3.0,
     "ai_battle_max_rounds": 8,
-    "ai_battle_join_radius": 4.4,
+    "ai_battle_join_radius": 7.5,
     "ai_battle_spot_mult": 1.35,
     "player_vision_radius": 46.0
   },

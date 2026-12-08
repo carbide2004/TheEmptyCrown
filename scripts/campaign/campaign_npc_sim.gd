@@ -2,6 +2,83 @@ class_name CampaignNpcSim
 extends RefCounted
 ## Kingdom lords, caravans, roaming bandits, NPC resupply/respawn, and tavern companions.
 
+const FLEE_ESCAPE_ANGLES_DEG: Array[float] = [
+	0.0, 22.0, -22.0, 45.0, -45.0, 68.0, -68.0,
+	90.0, -90.0, 112.0, -112.0, 132.0, -132.0, 150.0, -150.0,
+]
+
+
+func compute_flee_target(world: CampaignWorld, party: CampaignParty, threat_pos: Vector2, step_dist: float = 18.0) -> Vector2:
+	## Computes a passable flee waypoint that steers cleanly around coastlines, mountains, rivers,
+	## and map corners — allowing lateral & obtuse-angle breakouts (>90 deg from pursuit vector)
+	## whenever running straight away is blocked, while maintaining heading continuity to avoid jitter.
+	var origin: Vector2 = party.pos
+	var rel: Vector2 = origin - threat_pos
+	var cur_threat_dist: float = rel.length()
+	var away: Vector2 = (rel / cur_threat_dist) if cur_threat_dist > 0.05 else Vector2(1.0, 0.0)
+
+	var prev_dir: Vector2 = Vector2.ZERO
+	if party.is_moving and party.target_pos.distance_squared_to(origin) > 0.36:
+		prev_dir = (party.target_pos - origin).normalized()
+	elif party.facing.length_squared() > 0.01:
+		prev_dir = party.facing.normalized()
+
+	var best_pos: Vector2 = Vector2.ZERO
+	var best_score: float = -INF
+	var ray_step: float = 2.0
+	var max_steps: int = maxi(2, int(ceil(step_dist / ray_step)))
+
+	for ang_deg: float in FLEE_ESCAPE_ANGLES_DEG:
+		var dir: Vector2 = away.rotated(deg_to_rad(ang_deg))
+		var clear_dist: float = 0.0
+		var last_clear: Vector2 = origin
+		for s_i: int in range(1, max_steps + 1):
+			var d_probe: float = minf(step_dist, float(s_i) * ray_step)
+			var probe: Vector2 = origin + dir * d_probe
+			if not world.terrain.is_passable(probe.x, probe.y):
+				break
+			clear_dist = d_probe
+			last_clear = probe
+		if clear_dist < 1.5:
+			continue
+
+		# Measure closest approach to the pursuer along this escape segment so we avoid
+		# cutting directly across the pursuer's face unless it is the only open way out.
+		var min_t_dist: float = last_clear.distance_to(threat_pos)
+		for frac: float in [0.35, 0.68]:
+			var mid_p: Vector2 = origin.lerp(last_clear, frac)
+			min_t_dist = minf(min_t_dist, mid_p.distance_to(threat_pos))
+
+		# Count open neighboring directions around destination so open terrain beats tight corners.
+		var open_n: int = 0
+		for off: Vector2 in [Vector2(3.5, 0.0), Vector2(-3.5, 0.0), Vector2(0.0, 3.5), Vector2(0.0, -3.5)]:
+			var np: Vector2 = last_clear + off
+			if world.terrain.is_passable(np.x, np.y):
+				open_n += 1
+
+		var forward_dot: float = dir.dot(away) # +1 = straight away, 0 = 90 deg, -0.7 = 135 deg obtuse breakout
+		var dist_gain: float = last_clear.distance_to(threat_pos) - cur_threat_dist
+		var score: float = clear_dist * 1.65 + dist_gain * 0.55 + forward_dot * 4.5 + float(open_n) * 1.15
+		if prev_dir != Vector2.ZERO:
+			score += prev_dir.dot(dir) * 2.6
+		var safe_floor: float = maxf(2.6, cur_threat_dist * 0.55)
+		if min_t_dist < safe_floor:
+			score -= (safe_floor - min_t_dist) * 3.8
+
+		if score > best_score:
+			best_score = score
+			best_pos = last_clear
+
+	if best_score > -INF:
+		return best_pos
+	return world.terrain.clamp_to_passable(origin + away * step_dist)
+
+
+func _apply_flee_target(world: CampaignWorld, party: CampaignParty, threat_pos: Vector2, step_dist: float) -> void:
+	party.target_pos = compute_flee_target(world, party, threat_pos, step_dist)
+	if not party.nav_path.is_empty() and world.terrain.is_segment_clear(party.pos, party.target_pos):
+		party.nav_path.clear()
+
 
 func _get_lord_daily_food_need(world: CampaignWorld, lord: CampaignParty) -> float:
 	if lord == null:
@@ -391,9 +468,7 @@ func _step_caravans(world: CampaignWorld, dh: float) -> void:
 					threat_ok = cur_threat.is_active_on_map() and not cur_threat.is_in_overworld_battle() \
 						and cur_threat.encounter_cooldown <= 0.0 and c.pos.distance_squared_to(cur_threat.pos) < vision_r2
 				if threat_ok:
-					var td_cur: float = c.pos.distance_to(cur_threat.pos)
-					var away_cur: Vector2 = (c.pos - cur_threat.pos).normalized() if td_cur > 0.05 else Vector2(1.0, 0.0)
-					c.target_pos = world.terrain.clamp_to_passable(c.pos + away_cur * 16.0)
+					_apply_flee_target(world, c, cur_threat.pos, 16.0)
 					handled_tracked_c = true
 				else:
 					c.target_party_id = ""
@@ -448,8 +523,7 @@ func _step_caravans(world: CampaignWorld, dh: float) -> void:
 			if threat_b != null:
 				c.ai_state = "flee"
 				c.target_party_id = threat_b.id
-				var away: Vector2 = (c.pos - threat_b.pos).normalized() if threat_d > 0.05 else Vector2(1.0, 0.0)
-				c.target_pos = world.terrain.clamp_to_passable(c.pos + away * 16.0)
+				_apply_flee_target(world, c, threat_b.pos, 16.0)
 			else:
 				c.ai_state = "trade"
 				c.target_party_id = ""
@@ -697,8 +771,7 @@ func _step_bandits(world: CampaignWorld, dh: float) -> void:
 			elif player_str >= b_str * 1.22:
 				b.ai_state = "flee"
 				b.target_party_id = "player"
-				var away: Vector2 = (b.pos - world.player.pos).normalized() if d_player > 0.01 else Vector2(1.0, 0.0)
-				b.target_pos = world.terrain.clamp_to_passable(b.pos + away * 18.0)
+				_apply_flee_target(world, b, world.player.pos, 18.0)
 				reacted_to_player = true
 			else:
 				if b.target_party_id == "player":
@@ -731,9 +804,7 @@ func _step_bandits(world: CampaignWorld, dh: float) -> void:
 						elif valid_bt and b.ai_state == "flee":
 							valid_bt = b.pos.distance_squared_to(cur_t.pos) <= vision_r * vision_r
 							if valid_bt:
-								var dl_cur: float = b.pos.distance_to(cur_t.pos)
-								var away_t: Vector2 = (b.pos - cur_t.pos).normalized() if dl_cur > 0.05 else Vector2(1.0, 0.0)
-								b.target_pos = world.terrain.clamp_to_passable(b.pos + away_t * 18.0)
+								_apply_flee_target(world, b, cur_t.pos, 18.0)
 								handled_tracked_b = true
 						if not valid_bt:
 							b.target_party_id = ""
@@ -765,8 +836,7 @@ func _step_bandits(world: CampaignWorld, dh: float) -> void:
 					if scary_lord != null:
 						b.ai_state = "flee"
 						b.target_party_id = scary_lord.id
-						var away_l: Vector2 = (b.pos - scary_lord.pos).normalized() if scary_d > 0.05 else Vector2(1.0, 0.0)
-						b.target_pos = world.terrain.clamp_to_passable(b.pos + away_l * 18.0)
+						_apply_flee_target(world, b, scary_lord.pos, 18.0)
 					else:
 						var prey_c: CampaignParty = null
 						var prey_d: float = vision_r * 0.78

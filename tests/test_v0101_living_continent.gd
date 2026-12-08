@@ -748,6 +748,10 @@ func _test_9_edge_case_hardening_and_reconciliation() -> void:
 	var car2: CampaignParty = cw2.get_caravan("caravan_solari")
 	car2.rest_timer_hours = 0.0
 	car2.troops = [{"unit_id": "solari_footman", "count": 1, "wounded": 0, "xp": 0}]
+	# Isolate caravan away from nearby Solari lords (which now auto-reinforce same-faction caravans)
+	for l_iso: CampaignParty in cw2.lords:
+		if l_iso.pos.distance_to(car2.pos) < 12.0:
+			l_iso.pos = cw2.get_kingdom_capital("valgard").pos
 	var b2: CampaignParty = cw2.bandits[0]
 	b2.troops = [{"unit_id": "solari_recruit", "count": 10, "wounded": 0, "xp": 0}]
 	b2.pos = cw2.terrain.clamp_to_passable(car2.pos + Vector2(1.0, 0.0))

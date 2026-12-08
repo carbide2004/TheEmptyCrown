@@ -40,6 +40,8 @@ func _initialize() -> void:
 	_test_joined_army(0)
 	_test_joined_army(1)
 	_test_leave_fealty()
+	_test_standalone_friendly_reinforcements()
+	_test_corner_escape_flee_steering()
 	print("Campaign army summary: %d failed" % _failed)
 	quit(0 if _failed == 0 else 1)
 
@@ -252,3 +254,141 @@ func _test_joined_army(winner: int) -> void:
 		var setup3: BattleSetup = w3.prepare_join_battle(b3.id, w3.get_initial_battle_groups_for_player())
 		_check(setup3 == null and w3.get_faction_relation("greystone") == rel_before and not b3.side_a_ids.has(sup3.id),
 			"prepare_join_battle against exhausted foes returns null without applying aggression or pulling army support")
+
+
+func _test_standalone_friendly_reinforcements() -> void:
+	# 1. Standalone same-faction lord (not in player's army) auto-joins player vs war enemy,
+	#    and standalone enemy same-faction lord auto-joins enemy side.
+	var world: CampaignWorld = CampaignWorld.new()
+	world.start_new_campaign("aurelia", "友军自动参战测试", 7788)
+	world.diplomacy.set_status("vassal", "aurelia", world.get_current_day())
+	world.diplomacy.declare_war("aurelia", "frostmarch", world.get_current_day())
+	var open_pt: Vector2 = world.get_kingdom_capital("aurelia").pos + Vector2(10.0, 0.0)
+	open_pt = world.terrain.clamp_to_passable(open_pt)
+	# Move all other lords far away so only our test actors are within join radius
+	for l_all: CampaignParty in world.lords:
+		l_all.pos = world.get_kingdom_capital("solari").pos
+	var ally_l: CampaignParty = world.get_lord("lord_aurelia_2")
+	var foe_main: CampaignParty = world.get_lord("lord_frostmarch_1")
+	var foe_ally: CampaignParty = world.get_lord("lord_frostmarch_2")
+	world.player.pos = open_pt
+	ally_l.pos = world.terrain.clamp_to_passable(open_pt + Vector2(-4.5, 0.0))
+	foe_main.pos = world.terrain.clamp_to_passable(open_pt + Vector2(2.0, 0.0))
+	foe_ally.pos = world.terrain.clamp_to_passable(open_pt + Vector2(6.0, 0.0))
+	var setup: BattleSetup = world.prepare_encounter_battle(foe_main.id, world.get_initial_battle_groups_for_player())
+	var ally_joined: bool = false
+	var foe_ally_joined: bool = false
+	if setup != null:
+		var all_entries: Array = setup.squads.duplicate()
+		for wv: Variant in setup.reinforcement_waves.values():
+			for wave: Variant in (wv as Array):
+				all_entries.append_array(wave as Array)
+		for entry: Dictionary in all_entries:
+			if int(entry["team"]) == 0 and String(entry.get("owner_party_id", "")) == ally_l.id:
+				ally_joined = true
+			if int(entry["team"]) == 1 and String(entry.get("owner_party_id", "")) == foe_ally.id:
+				foe_ally_joined = true
+	_check(setup != null and ally_joined and foe_ally_joined,
+		"Standalone nearby same-faction lords auto-join both player and enemy sides without formal army (ally=%s foe_ally=%s d_a=%.1f d_f=%.1f)" % [
+			str(ally_joined), str(foe_ally_joined), ally_l.pos.distance_to(world.player.pos), foe_ally.pos.distance_to(foe_main.pos)
+		])
+
+	# 2. Free company player fighting bandits gets automatic help from a nearby friendly (relation >= 10) kingdom lord.
+	var w2: CampaignWorld = CampaignWorld.new()
+	w2.start_new_campaign("aurelia", "自由佣兵友军驰援", 7789)
+	w2.faction_relations["aurelia"] = 15
+	for l_all: CampaignParty in w2.lords:
+		l_all.pos = w2.get_kingdom_capital("solari").pos
+	var friendly_l: CampaignParty = w2.get_lord("lord_aurelia_2")
+	var bandit: CampaignParty = w2.bandits[0]
+	w2.player.pos = open_pt
+	friendly_l.pos = w2.terrain.clamp_to_passable(open_pt + Vector2(-4.0, 0.0))
+	bandit.pos = w2.terrain.clamp_to_passable(open_pt + Vector2(2.0, 0.0))
+	var b_setup: BattleSetup = w2.prepare_encounter_battle(bandit.id, w2.get_initial_battle_groups_for_player())
+	var friendly_joined: bool = false
+	if b_setup != null:
+		for entry: Dictionary in b_setup.squads:
+			if int(entry["team"]) == 0 and String(entry.get("owner_party_id", "")) == friendly_l.id:
+				friendly_joined = true
+	_check(b_setup != null and friendly_joined,
+		"Nearby friendly kingdom lord automatically joins free-company player against bandits")
+
+	# 3. Ongoing OverworldBattle automatically pulls in a nearby same-faction lord on step.
+	var w3: CampaignWorld = CampaignWorld.new()
+	w3.start_new_campaign("aurelia", "大地图会战自动增援", 7790)
+	w3.diplomacy.declare_war("aurelia", "frostmarch", w3.get_current_day())
+	for l_all: CampaignParty in w3.lords:
+		l_all.pos = w3.get_kingdom_capital("solari").pos
+	var la: CampaignParty = w3.get_lord("lord_aurelia_2")
+	var lb: CampaignParty = w3.get_lord("lord_frostmarch_1")
+	var reinforce_a: CampaignParty = w3.get_lord("lord_aurelia_3")
+	la.pos = open_pt
+	lb.pos = world.terrain.clamp_to_passable(open_pt + Vector2(1.5, 0.0))
+	reinforce_a.pos = w3.get_kingdom_capital("solari").pos
+	var ob: OverworldBattle = w3.start_overworld_battle(la, lb)
+	_check(ob != null and not ob.side_a_ids.has(reinforce_a.id), "Distant lord is not in overworld battle yet")
+	reinforce_a.pos = w3.terrain.clamp_to_passable(ob.pos + Vector2(-5.0, 0.0))
+	w3.overworld_battle_sim._step_overworld_battles(w3, 0.1)
+	_check(ob != null and ob.side_a_ids.has(reinforce_a.id) and reinforce_a.active_battle_id == ob.id,
+		"Nearby same-faction lord automatically joins an ongoing OverworldBattle")
+
+
+func _test_corner_escape_flee_steering() -> void:
+	var world: CampaignWorld = CampaignWorld.new()
+	world.start_new_campaign("aurelia", "逃跑转向测试", 8899)
+	# Locate a genuine terrain corner (coast/border/mountain) where straight-away & +-45 deg are blocked
+	# but an obtuse-angle lateral escape (>90 deg from pursuit direction) is passable.
+	var corner_pos: Vector2 = Vector2.ZERO
+	var threat_pos: Vector2 = Vector2.ZERO
+	var found: bool = false
+	for gx: int in range(6, world.terrain.nav_w - 6, 3):
+		if found:
+			break
+		for gz: int in range(6, world.terrain.nav_h - 6, 3):
+			var p: Vector2 = world.terrain.cell_to_world(Vector2i(gx, gz))
+			if not world.terrain.is_passable(p.x, p.y):
+				continue
+			for base_deg: float in [0.0, 45.0, 90.0, 135.0, 180.0, -135.0, -90.0, -45.0]:
+				var away: Vector2 = Vector2.RIGHT.rotated(deg_to_rad(base_deg))
+				var t_cand: Vector2 = p - away * 5.0
+				if not world.terrain.is_passable(t_cand.x, t_cand.y):
+					continue
+				# Forward cone (-60..+60 deg around away) blocked within 3.0m
+				var fwd_blocked: bool = true
+				for f_deg: float in [-60.0, -30.0, 0.0, 30.0, 60.0]:
+					var fp: Vector2 = p + away.rotated(deg_to_rad(f_deg)) * 3.5
+					if world.terrain.is_passable(fp.x, fp.y):
+						fwd_blocked = false
+						break
+				if not fwd_blocked:
+					continue
+				# Check that an obtuse breakout angle (112 deg or -112 deg from away) has clear land
+				var has_obtuse_exit: bool = false
+				for o_deg: float in [112.0, -112.0, 132.0, -132.0]:
+					var op: Vector2 = p + away.rotated(deg_to_rad(o_deg)) * 8.0
+					if world.terrain.is_segment_clear(p, op):
+						has_obtuse_exit = true
+						break
+				if has_obtuse_exit:
+					corner_pos = p
+					threat_pos = t_cand
+					found = true
+					break
+			if found:
+				break
+	if not found:
+		_check(false, "Found a passable terrain corner for obtuse-angle flee test")
+		return
+	var runner: CampaignParty = world.bandits[0]
+	runner.pos = corner_pos
+	runner.is_moving = false
+	runner.facing = Vector2.ZERO
+	var flee_tgt: Vector2 = world.npc_sim.compute_flee_target(world, runner, threat_pos, 18.0)
+	var move_vec: Vector2 = flee_tgt - corner_pos
+	var away_dir: Vector2 = (corner_pos - threat_pos).normalized()
+	var move_dist: float = move_vec.length()
+	var obtuse_or_lateral: bool = move_dist >= 4.0 and move_vec.normalized().dot(away_dir) < 0.1
+	_check(world.terrain.is_passable(flee_tgt.x, flee_tgt.y) and obtuse_or_lateral,
+		"Cornered fleeing NPC picks an unobstructed obtuse-angle escape waypoint (dist=%.1f, dot=%.2f)" % [
+			move_dist, move_vec.normalized().dot(away_dir) if move_dist > 0.01 else 1.0
+		])

@@ -290,8 +290,10 @@ func prepare_encounter_battle(
 		e_entry["is_commander"] = false
 		team1_entries.append(e_entry)
 	var enemy_support: Array[CampaignParty] = []
-	if world.armies.army_for_party(b.id) != world.armies.get_player_army(world):
-		enemy_support = world.armies.nearby_lords(world, b, b.pos)
+	var b_army: Dictionary = world.armies.army_for_party(b.id)
+	var same_as_player_army: bool = (not b_army.is_empty()) and b_army == world.armies.get_player_army(world)
+	if b.kind != "militia" and not same_as_player_army:
+		enemy_support = world.armies.nearby_battle_allies(world, b, [world.player], b.pos)
 	if not enemy_support.is_empty():
 		enemy_support.push_front(b)
 		team1_entries = world.armies.build_entries(world, enemy_support, world.get_max_battle_squads(), false)
@@ -303,7 +305,12 @@ func prepare_encounter_battle(
 		if world.encounter_initiator != "ai":
 			world.kingdom_ops._on_player_attacked_party(world, b)
 
-	var ally_support: Array[CampaignParty] = world.armies.nearby_lords(world, world.player, world.player.pos)
+	var foe_for_allies: Array[CampaignParty] = []
+	if not enemy_support.is_empty():
+		foe_for_allies.append_array(enemy_support)
+	else:
+		foe_for_allies.append(b)
+	var ally_support: Array[CampaignParty] = world.armies.nearby_battle_allies(world, world.player, foe_for_allies, world.player.pos)
 	if not ally_support.is_empty():
 		world.armies.reserve_player_slots(world, team0_entries, ally_support.size())
 		team0_entries.append_array(world.armies.build_entries(world, ally_support, world.get_max_battle_squads() - world.armies.regular_squads(team0_entries), true))
@@ -515,6 +522,7 @@ func prepare_join_battle(
 		entry["is_allied_ai"] = false
 		entry["owner_party_id"] = "player"
 	world.armies.add_nearby_support(world, ob, world.player, my_side)
+	world.armies.pull_nearby_battle_reinforcements(world, ob)
 	var army_battle: bool = world.armies.contains_members(my_ids) or world.armies.contains_members(foe_ids)
 	var army_allies: Array[CampaignParty] = []
 	var army_enemies: Array[CampaignParty] = []
@@ -960,9 +968,12 @@ func _apply_allied_join_battle_aftermath(
 	elif player_retreated or is_draw:
 		# Player pulled out or mutual stalemate: keep OverworldBattle alive if both sides still stand, else finalize cleanly
 		for aid: String in ally_ids:
-			var ally: CampaignParty = world.get_lord(aid)
+			var ally: CampaignParty = world.get_ai_party(aid)
 			if ally != null and ally.get_ready_troops() <= 0:
-				world.overworld_battle_sim._defeat_lord(world, ally)
+				if ally.kind == "lord":
+					world.overworld_battle_sim._defeat_lord(world, ally)
+				else:
+					world.overworld_battle_sim._finish_npc_battle_defeat(world, ally, null, false)
 		var ob_still_open: bool = false
 		if ob != null:
 			world.overworld_battle_sim._prune_stale_battle_parties(world, ob)

@@ -74,6 +74,7 @@ func _step_overworld_battles(world: CampaignWorld, dh: float) -> void:
 		if ob.side_a_ids.is_empty() or ob.side_b_ids.is_empty():
 			_finalize_overworld_battle(world, ob)
 			continue
+		world.armies.pull_nearby_battle_reinforcements(world, ob)
 
 		# Check if player marched into this active battle (explicit target_battle_id ignores encounter_cooldown)
 		if not player_safe:
