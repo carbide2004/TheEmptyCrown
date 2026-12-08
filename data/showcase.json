@@ -301,7 +301,7 @@
    ],
    "slowmo": {"on": "first_impact", "scale": 0.35, "hold": 1.2, "ease_out": 0.9, "fallback_t": 4.0}
   },
-  {"id": "S02", "kind": "title", "duration": 4.0, "bgm": "", "transition": "fade", "card": {"title_zh": "空  冕", "title_en": "THE EMPTY CROWN", "subtitle": "实机演示"}},
+  {"id": "S02", "kind": "title", "duration": 4.0, "bgm": "battle_field", "transition": "fade", "card": {"title_zh": "空  冕", "title_en": "THE EMPTY CROWN", "subtitle": "实机演示"}},
   {
    "id": "S10",
    "kind": "battle",
@@ -501,6 +501,6 @@
    "tag_zh": "弓手集火 · 盾墙推进",
    "tag_at": 0.8
   },
-  {"id": "S19", "kind": "title", "duration": 8.0, "bgm": "main_menu", "transition": "fade", "card": {"title_zh": "空  冕", "title_en": "THE EMPTY CROWN", "subtitle": "v0.19.0 · 免费开源 · 简介下载"}}
+  {"id": "S19", "kind": "title", "duration": 8.0, "bgm": "crown_triumph", "bgm_fade_out": 3.5, "transition": "fade", "card": {"title_zh": "空  冕", "title_en": "THE EMPTY CROWN", "subtitle": "v0.19.0 · 免费开源 · 简介下载"}}
  ]
 }

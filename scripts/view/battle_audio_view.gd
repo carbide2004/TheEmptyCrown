@@ -46,10 +46,10 @@ const COOLDOWN_MS: Dictionary = {
 	"ranged_bow": 75,
 	"ranged_crossbow": 90,
 	"ranged_throw": 85,
-	"charge_impact": 150,
+	"charge_impact": 260,
 	"ladder_raise": 260,
-	"rout_drum": 600,
-	"horn_rally": 800,
+	"rout_drum": 1400,
+	"horn_rally": 2600,
 	"cmd_move": 70,
 	"cmd_attack": 90,
 	"cmd_formation": 90,
@@ -264,9 +264,9 @@ func consume_world_events(world: BattleWorld) -> void:
 		elif blocked:
 			play_3d("melee_shield", pos, -5.0 if heavy else -7.5, 0.10)
 		else:
-			play_3d("melee_steel", pos, -5.5 if heavy else -8.0, 0.10)
+			play_3d("melee_steel", pos, -8.5 if heavy else -10.5, 0.10)
 			if heavy and _rng.randf() < 0.35:
-				play_3d("voice_grunt", pos, -8.5, 0.08)
+				play_3d("voice_grunt", pos, -10.0, 0.08)
 
 	# 2. Ranged volleys (bows, crossbows, throwing axes & javelins)
 	for shot in world.recent_ranged_shots:
@@ -289,9 +289,9 @@ func consume_world_events(world: BattleWorld) -> void:
 			play_3d("melee_steel", cpos, -3.5, 0.08)
 			play_3d("melee_shield", cpos, -4.5, 0.08)
 		else:
-			var db: float = clampf(-5.5 + (shock - 18.0) * 0.12, -7.0, -1.5)
+			var db: float = clampf(-8.5 + (shock - 18.0) * 0.12, -10.0, -4.5)
 			play_3d("charge_impact", cpos, db, 0.08)
-			play_3d("voice_warcry", cpos, -4.5, 0.06)
+			play_3d("voice_warcry", cpos, -10.0, 0.06)
 
 	# 4. Siege ladder slam / push & storming war cry
 	for sev in world.recent_siege_events:
@@ -299,19 +299,19 @@ func consume_world_events(world: BattleWorld) -> void:
 		var spos_s: Vector3 = sev.get("pos", Vector3.ZERO) as Vector3
 		if etype == "ladder_raised":
 			play_3d("ladder_raise", spos_s, -3.5, 0.06)
-			play_3d("voice_warcry", spos_s, -4.0, 0.06)
+			play_3d("voice_warcry", spos_s, -9.0, 0.06)
 		elif etype == "ladder_pushed":
 			play_3d("ladder_raise", spos_s, -3.5, 0.06)
 
 	# 5. Squad routs & rallies
 	for rout in world.recent_rout_events:
 		var is_ally: bool = int(rout.get("team", 0)) == 0
-		play_2d("rout_drum", -7.5 if is_ally else -11.0, 0.05)
+		play_2d("rout_drum", -13.0 if is_ally else -17.0, 0.05)
 
 	for rev in world.recent_rally_events:
 		var is_ally: bool = int(rev.get("team", 0)) == 0
-		play_2d("horn_rally", -8.0 if is_ally else -12.0, 0.04)
-		play_3d("voice_warcry", rev.get("pos", Vector3.ZERO) as Vector3, -4.5 if is_ally else -7.5, 0.06)
+		play_2d("horn_rally", -24.0 if is_ally else -28.0, 0.04)
+		play_3d("voice_warcry", rev.get("pos", Vector3.ZERO) as Vector3, -9.0 if is_ally else -12.0, 0.06)
 
 
 func update_continuous(world: BattleWorld, cam_dist: float, paused: bool, dt: float) -> void:
@@ -368,7 +368,7 @@ func update_continuous(world: BattleWorld, cam_dist: float, paused: bool, dt: fl
 	if _hooves_player != null and _hooves_player.playing:
 		var target_lvl: float = clampf(float(gallopers) / 20.0, 0.0, 1.0) * zoom_atten
 		_hooves_level = lerpf(_hooves_level, target_lvl, minf(1.0, dt * 4.5))
-		var base_hooves: float = -48.0 if _hooves_level < 0.02 else lerpf(-26.0, -9.5, _hooves_level)
+		var base_hooves: float = -48.0 if _hooves_level < 0.02 else lerpf(-28.0, -13.0, _hooves_level)
 		_hooves_player.volume_db = maxf(-80.0, base_hooves + sfx_db)
 
 	if _melee_crowd_player != null and _melee_crowd_player.playing:

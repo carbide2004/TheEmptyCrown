@@ -15,6 +15,7 @@ const SILENT_DB: float = -80.0
 const FADE_IN_START_DB: float = -42.0
 const DEFAULT_FADE_SEC: float = 1.5
 const DEFAULT_VOLUME_LINEAR: float = 0.85
+const SHOWCASE_GAIN_DB: float = 6.0
 
 const CONTEXT_CHAINS: Dictionary = {
 	"main_menu": ["bgm_main_menu"],
@@ -359,21 +360,26 @@ func _apply_all_volumes() -> void:
 func _apply_player_volume(idx: int) -> void:
 	if idx < 0 or idx >= _players.size():
 		return
-	if _muted or _volume_linear <= 0.0001:
+	# Showcase renders ignore the player's mute/volume prefs and lift the music so it carries the trailer.
+	var showcase: bool = GameSession.showcase_mode
+	var vol_lin: float = DEFAULT_VOLUME_LINEAR if showcase else _volume_linear
+	if (_muted and not showcase) or vol_lin <= 0.0001:
 		_players[idx].volume_db = SILENT_DB
 		return
-	var target_lin: float = db_to_linear(BASE_VOLUME_DB) * _volume_linear
+	var gain_db: float = SHOWCASE_GAIN_DB if showcase else 0.0
+	var max_db: float = BASE_VOLUME_DB + gain_db
+	var target_lin: float = db_to_linear(max_db) * vol_lin
 	var w: float = clampf(_player_weight[idx], 0.0, 1.0)
 	if _fade_active[idx] and _fade_is_in[idx]:
 		var start_lin: float = minf(db_to_linear(FADE_IN_START_DB), target_lin)
 		var cur_lin: float = lerpf(start_lin, target_lin, w)
-		_players[idx].volume_db = clampf(linear_to_db(maxf(cur_lin, 0.00001)), SILENT_DB, BASE_VOLUME_DB)
+		_players[idx].volume_db = clampf(linear_to_db(maxf(cur_lin, 0.00001)), SILENT_DB, max_db)
 	else:
 		if w <= 0.0001:
 			_players[idx].volume_db = SILENT_DB
 		else:
 			var cur_lin: float = target_lin * w
-			_players[idx].volume_db = clampf(linear_to_db(maxf(cur_lin, 0.00001)), SILENT_DB, BASE_VOLUME_DB)
+			_players[idx].volume_db = clampf(linear_to_db(maxf(cur_lin, 0.00001)), SILENT_DB, max_db)
 
 
 func _load_prefs() -> void:

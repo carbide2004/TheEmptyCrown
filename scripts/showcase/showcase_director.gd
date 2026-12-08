@@ -177,6 +177,14 @@ func _process(delta: float) -> void:
 		return
 	_shot_time += delta
 	var dur: float = float(shots[_index].get("duration", 1.0))
+	# Optional music tail: fade the running track out over the last `bgm_fade_out` seconds of a shot
+	# (the outro keeps the battle theme instead of cutting to a new, quiet-intro track).
+	var bgm_tail: float = float(shots[_index].get("bgm_fade_out", 0.0))
+	if bgm_tail > 0.0 and not _bgm_context.is_empty() and _shot_time >= dur - bgm_tail:
+		_bgm_context = ""
+		var bgm: Node = get_tree().root.get_node_or_null("BgmManager")
+		if bgm != null:
+			bgm.call("stop_bgm", maxf(0.1, dur - _shot_time))
 	if _shot_time >= dur:
 		if _index + 1 >= shots.size():
 			_finish()
