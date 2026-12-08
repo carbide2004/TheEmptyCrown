@@ -27,11 +27,12 @@ Six original factions inspired by Mount & Blade 1 (Warband):
 5. `ashland` (**阿什兰汗国 / Ashland Khanate**): Nomadic horse archers & light lancers. Colors: Terracotta `#B55233` & Sand Gold `#D9B46A`.
 6. `solari` (**日轮苏丹国 / Solari Sultanate**): Armored heavy shock cavalry & javelin skirmishers. Colors: Ochre `#C97A2B` & Ivory `#EDE4D3`.
 
-## 4. Art Quality Gate (Non-Negotiable)
+## 4. Art & Audio Quality Gates (Non-Negotiable)
 - Visual style: **Gritty hand-painted medieval illustration** (inspired by *Battle Brothers* & *The Banner Saga*): bold clean dark-ink outlines, weathered painterly shading, desaturated earthy medieval palette, 3/4 side view facing right.
 - **NEVER** drop raw AI images directly into `assets/sprites/`.
 - Raw outputs go to `art_raw/`, must be processed by `tools/process_sprites.py` (border flood-fill cutout, anti-halo fringe cleanup, bottom-center foot pivot, consistent height scaling), and must pass visual QA inspection before moving to `assets/sprites/`.
 - When modifying art or adding units, follow the `art-pipeline` and `add-unit-type` skills in `.agents/skills/`.
+- **Audio Loudness & Spectral Gate**: **NEVER** ship newly generated SFX or BGM straight from AI APIs without auditing loudness (LUFS / RMS / True Peak against sibling assets), checking for harsh narrowband/synthetic whistle artifacts (e.g., excessive 0.7–3 kHz tonal spikes), listening-checking via `read_file`, and calibrating conservative default gain (`base_db`). Always use `ELEVENLABS_API_KEY_2` (key 1 is depleted) and follow the `audio-pipeline` skill in `.agents/skills/`.
 
 ## 5. Verification Discipline
 - After editing GDScript files, run the parallel headless test runner (`pwsh -File tools/run_tests.ps1 -Mode fast`; use `-Mode full -FuzzActions 100` before major releases).
@@ -40,4 +41,4 @@ Six original factions inspired by Mount & Blade 1 (Warband):
 ## 6. Collaboration, Git & Release Workflow
 - **Context & Subagent Delegation**: Implement large or multi-module features via a dedicated subagent (`invoke_subagent`) to avoid crowding the main conversation context; handle small fixes and minor features directly in the main session.
 - **Git Discipline**: Commit changes locally in clean, logical batches (including tracked `.gd.uid` files when adding scripts). **Never** run `git push` — the user pushes manually.
-- **Major Version Auto-Packaging**: On every major/milestone version, automatically bump the main menu version footer (`scripts/view/main_menu_view.gd`), update `export_presets.cfg`, create an annotated git tag (`vX.Y.Z`), and export `build/TheEmptyCrown_vX.Y.Z.exe` via Godot CLI. Do not re-package for isolated minor bug fixes unless requested.
+- **Major Version Auto-Packaging**: On every major/milestone version, automatically bump the main menu version footer (`scripts/view/main_menu_view.gd`), sync top-level `"version"` in `data/showcase.json`, update `export_presets.cfg`, create an annotated git tag (`vX.Y.Z`), and export `build/TheEmptyCrown_vX.Y.Z.exe` via Godot CLI. Do not re-package for isolated minor bug fixes unless requested.
