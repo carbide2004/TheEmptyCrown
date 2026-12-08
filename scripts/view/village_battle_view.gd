@@ -11,6 +11,8 @@ var _barricades: Array[Node3D] = []
 var _sprite_materials: Dictionary[Texture2D, ShaderMaterial] = {}
 var _goal_label: Label3D
 var _goal_mat: StandardMaterial3D
+## Cinematic battles hide the objective marker (floating progress label and capture ring).
+var labels_hidden: bool = false
 
 
 func build(terrain: TerrainHeightField) -> void:
@@ -124,6 +126,8 @@ func _build_goal() -> void:
 	_goal_label.modulate = Color("#ffe8aa")
 	_goal_label.position = Vector3(pos.x, gy + 5.0, pos.y)
 	add_child(_goal_label)
+	floor_ring.visible = not labels_hidden
+	_goal_label.visible = not labels_hidden
 	sync_objective()
 
 

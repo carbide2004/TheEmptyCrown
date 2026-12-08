@@ -161,7 +161,8 @@ func update_drag_preview(
 	start_ground: Vector2,
 	current_ground: Vector2,
 	shift_held: bool
-) -> void:
+) -> Array[Dictionary]:
+	## Paints the drag preview and returns the plan it shows (same as compute_drag_plan).
 	ensure_initialized()
 	var plan: Array[Dictionary] = compute_drag_plan(world, active_selected, start_ground, current_ground, shift_held)
 	var im: ImmediateMesh = _preview_mi.mesh as ImmediateMesh
@@ -195,6 +196,7 @@ func update_drag_preview(
 			hud.set_drag_elevation_pill(true, mouse_pos, mid_h, String(tag_info["text"]), tag_info["color"] as Color)
 		else:
 			hud.set_drag_elevation_pill(false)
+	return plan
 
 
 func format_drag_terrain_info(world: BattleWorld, pos_xz: Vector2, elev_m: float) -> Dictionary:

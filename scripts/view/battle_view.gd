@@ -179,6 +179,9 @@ var _next_shadow_idx: int = 0
 var _selection_rings: Dictionary = {} # squad_id -> MeshInstance3D (ImmediateMesh ring)
 var _sel_ring_state: Dictionary = {} # squad_id -> Vector3(cx, cz, radius) dirty cache
 var _sel_ring_mat: StandardMaterial3D = null
+## Showcase HUD view (GameSession.showcase_mode at _ready, non-cinematic): the director starts battles
+## with start_showcase_battle(), real mouse/keyboard input is ignored and the camera is scripted.
+var _showcase: bool = false
 
 
 func _ready() -> void:
@@ -186,7 +189,7 @@ func _ready() -> void:
 	_setup_shared_resources()
 	_setup_scene_roots()
 	GameSettings.ensure_loaded_and_applied(get_tree())
-	if not cinematic_mode:
+	if not cinematic_mode and not GameSession.showcase_mode:
 		if audio_view != null:
 			audio_view.set_muted(GameSettings.sfx_muted)
 		if hud != null:
@@ -205,6 +208,11 @@ func _ready() -> void:
 		rts_camera.set_process_unhandled_input(false)
 		return
 	hud.init_pre_battle(registry)
+	if GameSession.showcase_mode:
+		# Showcase director drives this view: no auto-started battle, setup modal, horn or BGM changes.
+		_showcase = true
+		rts_camera.input_enabled = false
+		return
 	if GameSession.is_campaign_battle():
 		_is_campaign_battle = true
 		_campaign_setup = GameSession.pending_battle_setup
@@ -534,6 +542,43 @@ func start_cinematic_battle(prepared_world: BattleWorld, terrain_bake: TerrainMe
 	paused = false
 
 
+## Showcase HUD view: installs a director-prepared battlefield with the full tactical HUD, banners and
+## gizmos (no start horn, callout or music change). Only valid when GameSession.showcase_mode was set.
+func start_showcase_battle(prepared_world: BattleWorld, terrain_bake: TerrainMeshView.TerrainBake) -> void:
+	if not _showcase:
+		push_error("BattleView.start_showcase_battle needs GameSession.showcase_mode at _ready.")
+		return
+	_suppress_start_horn = true
+	_start_battle_with_params(prepared_world.scene_params, prepared_world, terrain_bake)
+	_suppress_start_horn = false
+	paused = false
+
+
+## Showcase director input hooks (same code paths as the real mouse/keyboard handlers).
+func showcase_select(squad_ids: Array[int]) -> void:
+	selected_squad_ids = squad_ids.duplicate()
+	_hud_dirty = true
+
+
+func showcase_box_select(p0: Vector2, p1: Vector2, shift_held: bool = false) -> void:
+	if _showcase:
+		_finish_box_select(p0, p1, shift_held)
+
+
+func showcase_click(button: String, screen_pos: Vector2, shift_held: bool = false) -> void:
+	if not _showcase:
+		return
+	if button == "right":
+		_handle_right_click(screen_pos, shift_held)
+	else:
+		_handle_left_click(screen_pos, shift_held)
+
+
+func showcase_key(keycode: int, shift_held: bool = false) -> void:
+	if _showcase:
+		_handle_key_press(keycode, shift_held)
+
+
 func sync_cinematic_soldiers() -> void:
 	_snapshot_soldier_prev_state()
 	_sync_soldier_visuals(0.0)
@@ -671,6 +716,7 @@ func _start_battle_with_params(p_params: BattleSceneParams, prepared_world: Batt
 	if world.village_layout != null:
 		village_view = VillageBattleView.new()
 		village_view.name = "VillageBattleView"
+		village_view.labels_hidden = cinematic_mode
 		add_child(village_view)
 		village_view.build(world.terrain)
 
@@ -699,7 +745,7 @@ func _start_battle_with_params(p_params: BattleSceneParams, prepared_world: Batt
 		audio_view.start_battle(current_params.biome, not _suppress_start_horn)
 		if hud != null:
 			hud.set_muted(audio_view.muted)
-	if not cinematic_mode:
+	if not cinematic_mode and not _showcase:
 		var bgm_ctx: String = "battle_siege" if world.siege_layout != null else "battle_field"
 		var tree: SceneTree = get_tree()
 		var bgm: Node = tree.root.get_node_or_null("BgmManager") if (tree != null and tree.root != null) else null
@@ -711,6 +757,8 @@ func _start_battle_with_params(p_params: BattleSceneParams, prepared_world: Batt
 		if sq.team == 0 and not sq.is_allied_ai:
 			selected_squad_ids.append(sq.id)
 
+	if _showcase:
+		return
 	var f0_def: Dictionary = registry.get_faction(String(setup.team_factions.get(0, "aurelia")))
 	var f1_def: Dictionary = registry.get_faction(String(setup.team_factions.get(1, "greystone")))
 	var f0_name: String = String(f0_def.get("name_zh", "奥瑞恩王国"))
@@ -1122,7 +1170,7 @@ func _process(delta: float) -> void:
 	if world == null:
 		return
 
-	if rts_camera != null and hud != null and not cinematic_mode:
+	if rts_camera != null and hud != null and not cinematic_mode and not _showcase:
 		rts_camera.input_enabled = not (hud.is_pre_battle_open() or hud.is_result_modal_open())
 		if rts_camera.input_enabled:
 			_poll_tutorial_camera_action()
@@ -1158,15 +1206,8 @@ func _process(delta: float) -> void:
 		return
 
 	if _rmb_dragging:
-		gizmo_view.update_drag_preview(
-			world,
-			hud,
-			get_viewport().get_mouse_position(),
-			_get_active_selected_squads(),
-			_rmb_start_ground,
-			_rmb_current_ground,
-			Input.is_key_pressed(KEY_SHIFT)
-		)
+		preview_formation_drag(selected_squad_ids, _rmb_start_ground, _rmb_current_ground,
+			Input.is_key_pressed(KEY_SHIFT), get_viewport().get_mouse_position())
 	gizmo_view.sync_waypoint_paths(world, selected_squad_ids)
 	hud.refresh_minimap(world, rts_camera, selected_squad_ids)
 
@@ -1178,7 +1219,7 @@ func _process(delta: float) -> void:
 		if _is_campaign_battle and not world.battle_over:
 			hud.set_campaign_withdraw_block(world.get_withdraw_block_reason(0))
 
-	if world.battle_over and not _result_shown:
+	if world.battle_over and not _result_shown and not _showcase:
 		_result_shown = true
 		_cancel_mouse_drags()
 		var res: BattleResult = world.build_result()
@@ -1195,7 +1236,7 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if world == null or cinematic_mode:
+	if world == null or cinematic_mode or _showcase:
 		return
 	if not (_lmb_down or _rmb_down):
 		return
@@ -1259,7 +1300,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if world == null or cinematic_mode:
+	if world == null or cinematic_mode or _showcase:
 		return
 	if hud != null and hud.is_settings_open():
 		if event is InputEventKey:
@@ -1742,16 +1783,25 @@ func _pick_operational_siege_engine(screen_pos: Vector2, ground_xz: Vector2, has
 
 
 func _commit_formation_drag_order(shift_held: bool = false) -> void:
+	commit_formation_drag(selected_squad_ids, _rmb_start_ground, _rmb_current_ground, shift_held)
+
+
+## Right-drag formation line (Total War style) from ground point `from_xz` to `to_xz` for the given
+## player squads: paints the real ground gizmo (slot dabs + facing arrows) and the HUD terrain pill at
+## `pill_screen_pos`. Shared by the mouse path and the showcase director. Returns the per-squad plan.
+func preview_formation_drag(squad_ids: Array[int], from_xz: Vector2, to_xz: Vector2, shift_held: bool = false,
+		pill_screen_pos: Vector2 = Vector2.ZERO) -> Array[Dictionary]:
+	var squads: Array[SquadSim] = _active_player_squads(squad_ids)
+	return gizmo_view.update_drag_preview(world, hud, pill_screen_pos, squads, from_xz, to_xz, shift_held)
+
+
+## Commits a formation drag: every squad gets its slot centre, facing and frontage (queued with Shift).
+## Same orders as releasing the right mouse button after a drag. Returns the committed plan.
+func commit_formation_drag(squad_ids: Array[int], from_xz: Vector2, to_xz: Vector2, shift_held: bool = false) -> Array[Dictionary]:
 	if world != null and world.get_ai_difficulty(0) > 0:
 		hud.show_callout("当前为 AI 接管模式（按 G 或点顶部「取消接管」随时收回指挥）", Color(0.76, 0.86, 0.96), 2.0)
-		return
-	var plan: Array[Dictionary] = gizmo_view.compute_drag_plan(
-		world,
-		_get_active_selected_squads(),
-		_rmb_start_ground,
-		_rmb_current_ground,
-		shift_held
-	)
+		return []
+	var plan: Array[Dictionary] = gizmo_view.compute_drag_plan(world, _active_player_squads(squad_ids), from_xz, to_xz, shift_held)
 	for item in plan:
 		var sq: SquadSim = item["squad"] as SquadSim
 		if shift_held:
@@ -1760,14 +1810,25 @@ func _commit_formation_drag_order(shift_held: bool = false) -> void:
 			sq.issue_move(item["center"] as Vector2, item["facing"] as Vector2, int(item["columns"]))
 
 	if not plan.is_empty():
+		_hud_dirty = true
 		if audio_view != null:
 			audio_view.play_command("move")
 		_report_tutorial_action("battle_drag_formation")
+	return plan
+
+
+func clear_formation_drag_preview() -> void:
+	if gizmo_view != null:
+		gizmo_view.clear_preview(hud)
 
 
 func _get_active_selected_squads() -> Array[SquadSim]:
+	return _active_player_squads(selected_squad_ids)
+
+
+func _active_player_squads(squad_ids: Array[int]) -> Array[SquadSim]:
 	var out: Array[SquadSim] = []
-	for sq_id in selected_squad_ids:
+	for sq_id in squad_ids:
 		var sq: SquadSim = world.get_squad(sq_id)
 		if sq != null and sq.team == 0 and not sq.is_allied_ai and sq.get_fighting_count() > 0:
 			out.append(sq)
