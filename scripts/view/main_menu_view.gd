@@ -545,7 +545,7 @@ func _build_menu_ui() -> void:
 	_lbl_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_lbl_feedback)
 
-	var ver: Label = UITheme.make_label("v0.19.0 手绘2D动态序章动画《冬至颁历》· 全配音多轨声景与过场导出", 11, UITheme.TEXT_DIM)
+	var ver: Label = UITheme.make_label("v0.19.1 游戏难度设置（NPC 战术 AI 档位）· 战场音效平衡与手绘 2D 序章", 11, UITheme.TEXT_DIM)
 	vb.add_child(ver)
 
 	# Soft dimmed backdrop shown ONLY when a setup/tutorial/confirm modal card is open
