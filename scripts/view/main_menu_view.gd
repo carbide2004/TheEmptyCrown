@@ -8,7 +8,7 @@ extends Node3D
 
 const CAMPAIGN_SCENE_PATH: String = "res://scenes/campaign.tscn"
 const BATTLE_SCENE_PATH: String = "res://scenes/battle.tscn"
-const INTRO_SCENE_PATH: String = "res://scenes/campaign_intro.tscn"
+const INTRO_SCENE_PATH: String = "res://scenes/campaign_intro_2d.tscn"
 const MENU_BG_PATH: String = "res://assets/ui/main_menu_bg.jpg"
 const MENU_BG_CLEAN_PATH: String = "res://assets/ui/main_menu_bg_clean.jpg"
 const MENU_BG_CLOTH_PATH: String = "res://assets/ui/main_menu_bg_cloth_layer.png"
@@ -17,7 +17,7 @@ const MENU_BG_SHADER_PATH: String = "res://assets/shaders/main_menu_living_bg.gd
 const PRELOAD_PATHS: Array[String] = [
 	INTRO_SCENE_PATH,
 	CAMPAIGN_SCENE_PATH,
-	CampaignIntroView.GRADE_SHADER_PATH,
+	CampaignIntro2DView.PLATE_SHADER_PATH,
 ]
 const TRANSITION_FADE_SEC: float = 0.22
 
