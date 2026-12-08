@@ -244,9 +244,9 @@
   > Short triumphant medieval brass war horn blast followed by a brief gritty roar of victorious armored soldiers seizing a castle battlement outdoors, rugged historical Total War atmosphere, no music
 
 ### 43. `skill_battle_buff` — 将领战场主动战技号令
-- **建议时长**：`1.3s` | **循环**：关
+- **建议时长**：`1.35s` | **循环**：关
 - **Prompt**：
-  > Crisp commanding medieval bronze signal horn call paired with a brief resolute drum roll and clashing weapons raised in unison outdoors, tactical battlefield rallying skill foley, no music
+  > Deep warm medieval animal ox-horn blast blown low outdoors over a brief rolling wooden war drum and armored shields tapping together twice, rugged earthy historical Total War rallying order, low mellow tone, no high whistle, no synth, no music
 
 ---
 
@@ -275,14 +275,14 @@
   > Heavy parchment scroll unrolling crisply followed by a firm hot wax seal stamp pressing onto a wooden table, medieval contract and quest acceptance foley, dry intimate recording, no music
 
 ### 48. `sfx_quest_complete` — 交付委托 / 悬赏领赏
-- **建议时长**：`1.65s` | **循环**：关
+- **建议时长**：`1.3s` | **循环**：关
 - **Prompt**：
-  > Warm restrained medieval noble brass horn flourish paired with a brief rattle of reward gold coins, grounded historical quest completion stinger, authentic acoustic tone, no modern synth
+  > Crisp wooden medieval acoustic lute playing three warm gentle plucked notes followed by soft silver coins clinking into a leather pouch, subtle grounded historical RPG reward foley, intimate dry acoustic recording, no brass, no synth
 
 ### 49. `sfx_level_up` — 英雄加属性 / 专注 / 选定专精
-- **建议时长**：`1.5s` | **循环**：关
+- **建议时长**：`1.15s` | **循环**：关
 - **Prompt**：
-  > Noble resonant medieval harp chord strummed with a subtle metallic sword draw ring and warm low drum tap, grounded gritty RPG character level up cue, acoustic and restrained, no synth
+  > Warm acoustic medieval wooden harp gently strumming a single clean ascending chord with subtle crisp leather book snap, understated grounded historical RPG progression cue, pure acoustic strings, no brass, no horn, no synth
 
 ### 50. `sfx_camp_fire` — 野外扎营 / 旅店休养
 - **建议时长**：`1.4s` | **循环**：关
@@ -310,6 +310,6 @@
   > Soft firm thump of a carved wooden army token placed onto a thick parchment campaign map on an oak war table, subtle medieval strategy move order foley, dry crisp, no music
 
 ### 55. `sfx_town_enter` — 步入城镇 / 城堡 / 村落
-- **建议时长**：`1.35s` | **循环**：关
+- **建议时长**：`1.0s` | **循环**：关
 - **Prompt**：
-  > Heavy wooden medieval town gate creaking open briefly with faint distant cobblestone footsteps and muted daytime market bustle, grounded historical arrival foley, no clear speech, no music
+  > Soft gentle horse hooves slowing to a quiet stop on packed dirt and cobblestone with faint distant medieval village courtyard murmur, calm grounded arrival foley, soft natural fade out, no door slam, no metal clang, no music

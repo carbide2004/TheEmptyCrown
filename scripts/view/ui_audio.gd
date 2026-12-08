@@ -27,18 +27,18 @@ const SFX_CUES: Array[String] = [
 ]
 
 const SFX_BASE_DB: Dictionary = {
-	"sfx_coin_trade": -7.5,
-	"sfx_recruit_march": -7.5,
-	"sfx_upgrade_anvil": -7.0,
-	"sfx_quest_accept": -7.5,
-	"sfx_quest_complete": -6.5,
-	"sfx_level_up": -6.5,
-	"sfx_camp_fire": -8.0,
-	"sfx_war_horn_diplomacy": -6.0,
-	"sfx_page_turn": -9.5,
-	"sfx_save_quill": -8.5,
-	"sfx_map_march_order": -10.0,
-	"sfx_town_enter": -8.0,
+	"sfx_coin_trade": -8.5,
+	"sfx_recruit_march": -8.5,
+	"sfx_upgrade_anvil": -9.0,
+	"sfx_quest_accept": -8.5,
+	"sfx_quest_complete": -8.0,
+	"sfx_level_up": -8.5,
+	"sfx_camp_fire": -5.5,
+	"sfx_war_horn_diplomacy": -9.0,
+	"sfx_page_turn": -8.5,
+	"sfx_save_quill": -9.0,
+	"sfx_map_march_order": -9.0,
+	"sfx_town_enter": -9.5,
 }
 
 const SFX_COOLDOWN_MS: Dictionary = {

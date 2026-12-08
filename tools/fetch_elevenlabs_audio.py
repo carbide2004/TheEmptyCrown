@@ -325,10 +325,10 @@ SOUND_SPECS: list[tuple[str, float, bool, float, str]] = [
     ),
     (
         "skill_battle_buff",
-        1.30,
+        1.35,
         False,
         0.42,
-        "Crisp commanding medieval brass bugle call with a single firm war drum strike signaling a tactical battlefield maneuver, clear outdoor military brass signal, grounded historical tone, no music",
+        "Deep warm medieval animal ox-horn blast blown low outdoors over a brief rolling wooden war drum and armored shields tapping together twice, rugged earthy historical Total War rallying order, low mellow tone, no high whistle, no synth, no music",
     ),
     # --- Campaign Overworld, Settlement, Economy & UI Foley ---
     (
@@ -361,17 +361,17 @@ SOUND_SPECS: list[tuple[str, float, bool, float, str]] = [
     ),
     (
         "sfx_quest_complete",
-        1.65,
+        1.30,
         False,
-        0.42,
-        "Restrained dignified medieval court chime with a gentle warm harp fifth chord and faint bronze bell resonance, understated historical RPG objective completed cue, clean decay, no vocals",
+        0.45,
+        "Crisp wooden medieval acoustic lute playing three warm gentle plucked notes followed by soft silver coins clinking into a leather pouch, subtle grounded historical RPG reward foley, intimate dry acoustic recording, no brass, no synth",
     ),
     (
         "sfx_level_up",
-        1.50,
+        1.15,
         False,
-        0.42,
-        "Short noble medieval string and soft brass horn swell playing a subtle rising two-note interval, grounded historical RPG character advancement cue, warm dark acoustic tone, clean fade",
+        0.45,
+        "Warm acoustic medieval wooden harp gently strumming a single clean ascending chord with subtle crisp leather book snap, understated grounded historical RPG progression cue, pure acoustic strings, no brass, no horn, no synth",
     ),
     (
         "sfx_camp_fire",
@@ -410,10 +410,10 @@ SOUND_SPECS: list[tuple[str, float, bool, float, str]] = [
     ),
     (
         "sfx_town_enter",
-        1.35,
+        1.00,
         False,
         0.45,
-        "Heavy oak medieval town gate creaking open briefly with soft distant cobblestone footsteps and muffled market murmur, subtle entering settlement atmosphere cue, no music",
+        "Soft gentle horse hooves slowing to a quiet stop on packed dirt and cobblestone with faint distant medieval village courtyard murmur, calm grounded arrival foley, soft natural fade out, no door slam, no metal clang, no music",
     ),
 ]
 
