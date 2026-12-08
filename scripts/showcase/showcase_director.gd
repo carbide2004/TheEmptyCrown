@@ -21,6 +21,8 @@ const END_FADE: float = 1.0
 const BGM_LEAD_SECONDS: float = 3.0
 ## ... as an equal-power crossfade of this length, so the next segment's track is already up at the cut.
 const BGM_XFADE_SECONDS: float = 3.2
+## Title-card text placeholder replaced by showcase.json "version" (kept equal to the main-menu footer by tests).
+const VERSION_TOKEN: String = "{version}"
 
 ## Optional single-shot filter (e.g. "S11"); empty = whole playlist.
 var shot_filter: String = ""
@@ -53,6 +55,12 @@ var _prev_scale_size: Vector2i = Vector2i.ZERO
 var _bgm_gain_db: float = 0.0
 ## True once this shot's look-ahead (next shot's music / gain) has started.
 var _bgm_lead_started: bool = false
+## Reel clock (seconds since the first shot began) and the music dips registered on it: each shot's
+## "bgm_dips" [{t, db, in, out}] become absolute {at, db, in, out}, so a dip may run on across a cut.
+var _reel_time: float = 0.0
+var _bgm_dips: Array[Dictionary] = []
+## Music gain last sent to BgmManager (eased shot gain + dips).
+var _applied_bgm_db: float = 0.0
 ## Every ShowcaseCampaignShot error (unresolved anchors, failed fixture ops) for the render log.
 var campaign_errors: Array[String] = []
 
@@ -81,6 +89,32 @@ static func resolve_playlist(d: Dictionary, playlist_name: String) -> Array[Dict
 		if by_id.has(String(id_var)):
 			out.append(by_id[String(id_var)] as Dictionary)
 	return out
+
+
+## Title card with "{version}" placeholders filled from showcase.json "version".
+static func resolve_card(card: Dictionary, d: Dictionary) -> Dictionary:
+	var out: Dictionary = card.duplicate()
+	var version: String = String(d.get("version", ""))
+	for key: String in ["title_zh", "title_en", "subtitle", "footer"]:
+		if out.has(key):
+			out[key] = String(out[key]).replace(VERSION_TOKEN, version)
+	return out
+
+
+## Summed music dip (dB, <= 0) at reel time `t` for absolute dips {at, db, in, out}: smoothstep down over
+## `in` seconds to the peak at `at`, then back up over `out` seconds.
+static func bgm_dip_db(dips: Array, t: float) -> float:
+	var total: float = 0.0
+	for d_var in dips:
+		var d: Dictionary = d_var as Dictionary
+		var at: float = float(d.get("at", 0.0))
+		var t_in: float = maxf(0.01, float(d.get("in", 0.3)))
+		var t_out: float = maxf(0.01, float(d.get("out", 2.0)))
+		if t < at - t_in or t > at + t_out:
+			continue
+		var k: float = (t - (at - t_in)) / t_in if t <= at else 1.0 - (t - at) / t_out
+		total += float(d.get("db", 0.0)) * smoothstep(0.0, 1.0, k)
+	return total
 
 
 static func total_duration(shot_list: Array) -> float:
@@ -172,6 +206,7 @@ func _begin_shot(index: int) -> void:
 	_bgm_lead_started = false
 	var shot: Dictionary = shots[index]
 	var kind: String = String(shot.get("kind", "battle"))
+	_register_bgm_dips(shot)
 	overlay.hide_tag(true)
 	_end_campaign_shot()
 	_end_hud_battle()
@@ -198,7 +233,7 @@ func _begin_shot(index: int) -> void:
 	else:
 		_prep = null
 		view.set_cinematic_active(false)
-		overlay.show_title(shot.get("card", {}) as Dictionary)
+		overlay.show_title(resolve_card(shot.get("card", {}) as Dictionary, data))
 	if _fade_in_for(index) <= 0.0:
 		overlay.set_fade(0.0)
 	print("[Showcase] shot %s (%s) %.1fs" % [String(shot.get("id", "")), kind, float(shot.get("duration", 0.0))])
@@ -313,6 +348,7 @@ func _process(delta: float) -> void:
 	if _done or _index < 0:
 		return
 	_shot_time += delta
+	_reel_time += delta
 	var dur: float = float(shots[_index].get("duration", 1.0))
 	var bgm_lead: float = minf(BGM_LEAD_SECONDS, dur * 0.6)
 	var gain_target: float = float(shots[_index].get("bgm_gain_db", 0.0))
@@ -415,12 +451,26 @@ func _finish() -> void:
 
 
 func _update_bgm_gain(delta: float, target_db: float) -> void:
-	if is_equal_approx(_bgm_gain_db, target_db):
-		return
 	_bgm_gain_db = move_toward(_bgm_gain_db, target_db, delta * 2.0)
+	var total: float = _bgm_gain_db + bgm_dip_db(_bgm_dips, _reel_time)
+	if is_equal_approx(total, _applied_bgm_db):
+		return
+	_applied_bgm_db = total
 	var bgm: Node = get_tree().root.get_node_or_null("BgmManager")
 	if bgm != null:
-		bgm.call("set_showcase_extra_gain_db", _bgm_gain_db)
+		bgm.call("set_showcase_extra_gain_db", total)
+
+
+## Short music dips (e.g. softening a loud downbeat that lands right after a quiet bar).
+func _register_bgm_dips(shot: Dictionary) -> void:
+	for i in range(_bgm_dips.size() - 1, -1, -1):
+		var old: Dictionary = _bgm_dips[i]
+		if float(old.get("at", 0.0)) + float(old.get("out", 0.0)) < _reel_time:
+			_bgm_dips.remove_at(i)
+	for d_var in shot.get("bgm_dips", []) as Array:
+		var d: Dictionary = d_var as Dictionary
+		_bgm_dips.append({"at": _reel_time + float(d.get("t", 0.0)), "db": float(d.get("db", 0.0)),
+			"in": float(d.get("in", 0.3)), "out": float(d.get("out", 2.0))})
 
 
 func _set_bgm(context_id: String, fade_sec: float = 1.0, start_offset: float = 0.0) -> void:

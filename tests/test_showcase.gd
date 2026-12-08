@@ -4,7 +4,8 @@ extends SceneTree
 ## (casualties on both sides within 10s of shot time, incl. the B5 siege and B6 village set pieces),
 ## pre-roll determinism, AI-vs-AI shot trajectory determinism plus the tactical behaviour each AI shot is
 ## tagged with, HUD battle shots (ui ops; the director's formation-drag API issues the same orders as the
-## real right-drag input path), campaign fixtures F1-F4 (key state + determinism), every campaign shot
+## real right-drag input path), campaign fixtures F1-F4 + F3b (key state + determinism), music dips and the
+## outro version card (= main-menu footer), every campaign shot
 ## played headless through ShowcaseCampaignShot (anchors resolve, actions take effect), and the
 ## showcase_mode user:// write guards (settings, saves, autosave, hint & tutorial prefs).
 
@@ -211,13 +212,22 @@ func _test_schema(data: Dictionary) -> void:
 	_check("Battle reel length 95-115s", total >= 95.0 and total <= 115.0, "total=%.1f" % total)
 	var total_full: float = ShowcaseDirector.total_duration(ShowcaseDirector.resolve_playlist(data, "full"))
 	_check("Full reel length 210-240s", total_full >= 210.0 and total_full <= 240.0, "total=%.1f" % total_full)
-	# One music track per segment: battle reel = battle theme + outro; full = battle/map/battle/map/outro.
+	# One music track per segment: battle reel = battle theme + outro; full = battle / map / battle, with the
+	# siege & village set pieces on the siege theme (keeps the battle theme's quiet breakdown out of the reel) /
+	# map / outro.
 	for reel: String in ["battle", "full"]:
 		var switches: int = _bgm_switches(ShowcaseDirector.resolve_playlist(data, reel))
-		_check("Playlist '%s' keeps one music track per segment" % reel, switches <= (4 if reel == "full" else 1), "switches=%d" % switches)
+		_check("Playlist '%s' keeps one music track per segment" % reel, switches <= (6 if reel == "full" else 1), "switches=%d" % switches)
+	var by_id: Dictionary = {}
+	for s_var in shots:
+		by_id[String((s_var as Dictionary).get("id", ""))] = s_var
+	_check("Set pieces S16/S17 share the siege theme", String((by_id.get("S16", {}) as Dictionary).get("bgm", "")) == "battle_siege"
+		and String((by_id.get("S17", {}) as Dictionary).get("bgm", "")) == "battle_siege")
+	_test_music_dips(shots)
+	_test_version_card(data, by_id.get("S19", {}) as Dictionary)
 	for sid: String in ["S13", "S14", "S15"]:
 		_check("SC2 AI shot id %s kept" % sid, seen.has(sid))
-	for fid: String in ["B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9", "B10", "F1", "F2", "F3", "F4"]:
+	for fid: String in ["B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9", "B10", "F1", "F2", "F3", "F3b", "F4"]:
 		_check("Fixture %s defined" % fid, fixtures.has(fid))
 	for s_var in shots:
 		var shot: Dictionary = s_var as Dictionary
@@ -227,6 +237,39 @@ func _test_schema(data: Dictionary) -> void:
 		var fx: Dictionary = fixtures.get(String(shot.get("fixture", "")), {}) as Dictionary
 		_check("%s is AI vs AI (tier 5 both sides, no scripted actions)" % sid,
 			(shot.get("actions", []) as Array).is_empty() and int(fx.get("team0_ai", 0)) == 5 and int(fx.get("team1_ai", 0)) == 5)
+
+
+## "bgm_dips" are short, shallow dips inside their shot; the dip curve peaks at "db" and is 0 outside.
+func _test_music_dips(shots: Array) -> void:
+	var errors: Array[String] = []
+	for s_var in shots:
+		var shot: Dictionary = s_var as Dictionary
+		for d_var in shot.get("bgm_dips", []) as Array:
+			var d: Dictionary = d_var as Dictionary
+			var t: float = float(d.get("t", -1.0))
+			var depth: float = float(d.get("db", 0.0))
+			var ramps_ok: bool = float(d.get("in", 0.0)) > 0.0 and float(d.get("out", 0.0)) > 0.0
+			if t < 0.0 or t > float(shot.get("duration", 0.0)) or depth >= 0.0 or depth < -8.0 or not ramps_ok:
+				errors.append("%s bad bgm dip %s" % [String(shot.get("id", "")), str(d)])
+	_check("Music dips valid (in shot, -8..0 dB, ramps > 0)", errors.is_empty(), "; ".join(errors))
+	var dips: Array = [{"at": 10.0, "db": -4.0, "in": 0.5, "out": 2.0}]
+	_check("Music dip curve: 0 outside, peak at t, eased back",
+		is_zero_approx(ShowcaseDirector.bgm_dip_db(dips, 9.4)) and is_equal_approx(ShowcaseDirector.bgm_dip_db(dips, 10.0), -4.0)
+		and is_equal_approx(ShowcaseDirector.bgm_dip_db(dips, 11.0), -2.0) and is_zero_approx(ShowcaseDirector.bgm_dip_db(dips, 12.1)))
+
+
+## The outro card's version comes from showcase.json "version", which must match the main-menu footer.
+func _test_version_card(data: Dictionary, outro: Dictionary) -> void:
+	var src: String = FileAccess.get_file_as_string("res://scripts/view/main_menu_view.gd")
+	var re: RegEx = RegEx.create_from_string("make_label\\(\"(v\\d+\\.\\d+\\.\\d+)\"")
+	var m: RegExMatch = re.search(src)
+	var footer: String = m.get_string(1) if m != null else ""
+	var version: String = String(data.get("version", ""))
+	_check("showcase.json version matches the main-menu footer", not footer.is_empty() and version == footer,
+		"json=%s footer=%s" % [version, footer])
+	var card: Dictionary = ShowcaseDirector.resolve_card(outro.get("card", {}) as Dictionary, data)
+	var sub: String = String(card.get("subtitle", ""))
+	_check("Outro card shows the game version", sub.begins_with(version + " ") and not sub.contains("{"), sub)
 
 
 ## Number of music-track changes along a playlist (consecutive shots with a different "bgm").
@@ -640,6 +683,17 @@ func _test_campaign_fixtures(data: Dictionary) -> void:
 		_check("F3 Frostmarch army marches on Ashland town 3", attackers.size() >= 3 and leader != null
 			and leader.faction_id == "frostmarch" and leader.is_moving
 			and leader.pos.distance_to(f3.get_settlement("ashland_town_3").pos) > 20.0, str(siege))
+	var f3b: CampaignWorld = _build_fixture(data, "F3b")
+	if f3b != null:
+		var siege_b: Dictionary = f3b.sieges.get_for_settlement("ashland_town_3")
+		var ids_b: Array = siege_b.get("attacker_party_ids", []) as Array
+		var marshal: CampaignParty = f3b.get_lord(String(ids_b[0])) if not ids_b.is_empty() else null
+		_check("F3b Frostmarch army camped round Ashland town 3", String(siege_b.get("state", "")) == "camp"
+			and marshal != null and marshal.is_active_on_map(), str(siege_b))
+		var marshal_events: int = f3b.chronicle.get_events(f3b.chronicle_party_ref(marshal.id), -1).size() if marshal != null else 0
+		_check("F3b chronicle: marshal has several entries, the realm chronicle more",
+			marshal_events >= 2 and f3b.chronicle.get_events("", -1).size() >= 4,
+			"marshal=%d all=%d" % [marshal_events, f3b.chronicle.get_events("", -1).size()])
 	var f4: CampaignWorld = _build_fixture(data, "F4")
 	if f4 != null:
 		var fiefs: Array = f4.diplomacy.fief_ids
@@ -648,7 +702,7 @@ func _test_campaign_fixtures(data: Dictionary) -> void:
 		_check("F4 realm carries the custom name and colour", String(f4.crown.faction.get("name_zh", "")) == "苍鹰王国"
 			and String(f4.crown.faction.get("primary_color", "")).to_lower() == "2f7f86", str(f4.crown.faction))
 	# Determinism: same fixture twice -> same world, also after simulated time.
-	for fid: String in ["F1", "F2", "F3", "F4"]:
+	for fid: String in ["F1", "F2", "F3", "F3b", "F4"]:
 		var a: CampaignWorld = _build_fixture(data, fid)
 		var b2: CampaignWorld = _build_fixture(data, fid)
 		if a == null or b2 == null:
@@ -794,8 +848,10 @@ func _test_campaign_shots(data: Dictionary) -> void:
 				_check("S20 enemy army keeps marching at x2.5", lead != null and w.time_speed >= 2.5 and w.campaign_hours > hours0 + 15.0,
 					"%.1f -> %.1f h" % [hours0, w.campaign_hours])
 			"S21":
-				_check("S21 Alt+click opened the encyclopedia on the marching lord",
-					cs.hud.encyclopedia_modal.visible and cs.performed.any(func(p: String) -> bool: return p.contains("scroll")))
+				_check("S21 Alt+click opened the encyclopedia, scrolled to the related events, then the chronicle",
+					cs.hud.encyclopedia_modal.visible and cs.performed.any(func(p: String) -> bool: return p.contains("scroll"))
+					and cs.hud.encyclopedia_modal.current_entry_key() == CampaignEncyclopedia.CHRONICLE_KEY,
+					cs.hud.encyclopedia_modal.current_entry_key())
 			"S22":
 				_check("S22 player kingdom panel shown, realm intact", w.diplomacy.player_status == "king" and (cs.hud.kingdom_modal == null or not cs.hud.kingdom_modal.visible))
 		cs.end()

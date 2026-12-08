@@ -7,7 +7,7 @@ const FONT_BODY_PATH: String = "res://assets/fonts/NotoSerifSC-SemiBold.ttf"
 const GOLD: Color = Color(0.86, 0.70, 0.40)
 const TITLE_GOLD: Color = Color(0.93, 0.78, 0.46)
 const PARCHMENT: Color = Color(0.95, 0.91, 0.82)
-const TAG_FADE: float = 0.45
+const TAG_FADE: float = 0.55
 
 var _root: Control
 var _tag_box: HBoxContainer
@@ -325,8 +325,15 @@ func update_overlay(delta: float) -> void:
 	if not is_equal_approx(_tag_alpha, _tag_target):
 		var step_v: float = delta / TAG_FADE
 		_tag_alpha = move_toward(_tag_alpha, _tag_target, step_v)
-	_tag_box.modulate.a = _tag_alpha
-	var slide: float = 18.0 * (1.0 - _tag_alpha)
+	# Tag reveal (same for every shot): the gold bar grows up first, the text eases in from the side
+	# (ease-out slide), the optional sequence line settles a beat later; hiding runs it in reverse.
+	var a: float = _tag_alpha
+	_tag_box.modulate.a = smoothstep(0.0, 0.35, a)
+	_tag_bar.pivot_offset = Vector2(0.0, _tag_bar.size.y)
+	_tag_bar.scale = Vector2(1.0, smoothstep(0.0, 0.6, a))
+	_tag_label.modulate.a = smoothstep(0.2, 1.0, a)
+	_tag_sub.modulate.a = smoothstep(0.4, 1.0, a)
+	var slide: float = 24.0 * pow(1.0 - a, 3.0)
 	if _tag_side == "right":
 		_tag_box.position = Vector2(_root.size.x - _tag_box.size.x - 72.0 + slide, _root.size.y - 120.0 - _tag_box.size.y)
 	else:

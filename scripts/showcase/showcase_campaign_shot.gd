@@ -256,7 +256,8 @@ func _fly_to_action_target() -> void:
 		_log(String(_cur.get("op", "")), "UNRESOLVED %s" % str(_cur.get("anchor", _cur.get("target", _cur.get("to", "")))))
 		_cur = {}
 		return
-	var dur: float = float(_cur.get("dur", -1.0))
+	# A scroll's "dur" is the scroll itself: the cursor flies there at its natural speed.
+	var dur: float = -1.0 if String(_cur.get("op", "")) == "scroll" else float(_cur.get("dur", -1.0))
 	var fly: float = _cursor.fly_to(_to_overlay(p as Vector2), dur)
 	_cur["arrive_at"] = _t + fly
 	_cur["phase"] = "fly"

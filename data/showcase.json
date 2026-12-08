@@ -1,6 +1,7 @@
 {
  "schema_version": 1,
- "_comment": "Automated gameplay showcase (docs/plans/gameplay_showcase_plan.md), played by scripts/showcase/showcase_director.gd and rendered by tools/export_showcase_mp4.py. SC1 = battle reel, SC2 = campaign map. Playlists (playlists.<name> = ordered shot ids; 'full' default, 'battle' = SC1 reel). Shot kinds: battle | campaign | title. Campaign shots (scripts/showcase/showcase_campaign_shot.gd): fixture (fixtures.<id> with kind campaign: seed, faction, setup ops from ShowcaseFixtures.VALID_OPS), hud, vision_radius, badge_speed, camera_start {target, dist, yaw, pitch, follow}, cursor_start [x,y] (1080p px), actions {t, op, wait_for} with ops camera/time_speed/camp/cursor/click/press/select_option/order/close_modal (targets: player | settlement:<id> | party:<id> | anchor:<anchor_id> | [x,z]); tag_pos left|left_high|right. Battle shots: fixture (fixtures.<id>), prewarm_seconds, actions (op=order; t<0 runs during pre-roll; squad refs 'teamN:squad:M' = M-th squad of team N), camera keys {t,dur,target,from,to,blend} with target contact|team0|team1|teamN:squad:M|point and from/to dist/yaw/pitch/lift/dx/dz/fov (yaw 0 = camera on +Z side), slowmo {on:first_impact, scale, hold, ease_out, fallback_t}, mood (moods.<id>), tag_zh/tag_at. Fixture squads: team, unit, count, x, z, fx, fz, cmd, formation; team0 spawns on +Z facing -Z. team0_ai/team1_ai 0 = scripted orders only.",
+ "version": "v0.19.2",
+ "_comment": "Automated gameplay showcase (docs/plans/gameplay_showcase_plan.md), played by scripts/showcase/showcase_director.gd and rendered by tools/export_showcase_mp4.py. SC1 = battle reel, SC2 = campaign map. Playlists (playlists.<name> = ordered shot ids; 'full' default, 'battle' = SC1 reel). Shot kinds: battle | campaign | title. Campaign shots (scripts/showcase/showcase_campaign_shot.gd): fixture (fixtures.<id> with kind campaign: seed, faction, setup ops from ShowcaseFixtures.VALID_OPS), hud, vision_radius, badge_speed, camera_start {target, dist, yaw, pitch, follow}, cursor_start [x,y] (1080p px), actions {t, op, wait_for} with ops camera/time_speed/camp/cursor/click/press/select_option/order/close_modal (targets: player | settlement:<id> | party:<id> | anchor:<anchor_id> | [x,z]); tag_pos left|left_high|right. Battle shots: fixture (fixtures.<id>), prewarm_seconds, actions (op=order; t<0 runs during pre-roll; squad refs 'teamN:squad:M' = M-th squad of team N), camera keys {t,dur,target,from,to,blend} with target contact|team0|team1|teamN:squad:M|point and from/to dist/yaw/pitch/lift/dx/dz/fov (yaw 0 = camera on +Z side), slowmo {on:first_impact, scale, hold, ease_out, fallback_t}, mood (moods.<id>), tag_zh/tag_at. Fixture squads: team, unit, count, x, z, fx, fz, cmd, formation; team0 spawns on +Z facing -Z. team0_ai/team1_ai 0 = scripted orders only. Music: bgm (BgmManager context; a change crossfades in ahead of the cut), bgm_start_offset (s into the track when switched in), bgm_gain_db (eased per shot), bgm_dips [{t, db, in, out}] (short smoothstep dips that soften a loud downbeat), bgm_fade_out. Title cards: {version} = top-level version (kept equal to the main-menu footer by tests/test_showcase.gd).",
  "moods": {
   "dawn_gold": {
    "sun_color": "#FFD29A",
@@ -172,6 +173,29 @@
     {"op": "declare_war", "aggressor": "frostmarch", "defender": "ashland", "why_zh": "边境牧场之争"},
     {"op": "ai_siege_march", "faction": "frostmarch", "target": "ashland_town_3", "lords": 3, "from": [-46.0, -26.0]},
     {"op": "advance_hours", "hours": 3.0}
+   ]
+  },
+  "F3b": {
+   "_comment": "F3 one day later (encyclopedia shot): the Frostmarch army has camped round Thousand-Horse Market, so the marshal's page and the chronicle carry the war declarations, the army muster and the siege camp.",
+   "kind": "campaign",
+   "seed": 20261208,
+   "faction": "ashland",
+   "company": "穹下自由佣兵团",
+   "setup": [
+    {"op": "set_renown", "value": 260},
+    {"op": "faction_relation", "faction": "ashland", "value": 45},
+    {"op": "swear_vassal", "faction": "ashland"},
+    {"op": "place_player", "at": "ashland_town_3", "offset": [9.0, 5.0]},
+    {"op": "clear_bandits_near_player", "radius": 90.0},
+    {"op": "set_troops", "troops": [
+     {"unit_id": "ashland_horse_archer", "count": 30},
+     {"unit_id": "ashland_steppe_lancer", "count": 24},
+     {"unit_id": "ashland_horseman", "count": 30}
+    ]},
+    {"op": "declare_war", "aggressor": "frostmarch", "defender": "ashland", "why_zh": "边境牧场之争"},
+    {"op": "ai_siege_march", "faction": "frostmarch", "target": "ashland_town_3", "lords": 3, "from": [-46.0, -26.0]},
+    {"op": "advance_hours", "hours": 3.0},
+    {"op": "advance_hours", "hours": 24.0}
    ]
   },
   "F4": {
@@ -433,6 +457,7 @@
    "fixture": "B1",
    "hud": false,
    "bgm": "battle_field",
+   "bgm_dips": [{"t": 11.0, "db": -3.0, "in": 0.25, "out": 2.5}],
    "transition": "fade",
    "mood": "dawn_gold",
    "prewarm_seconds": 1.0,
@@ -494,6 +519,7 @@
    "hud": true,
    "bgm": "campaign_field",
    "bgm_gain_db": 4.0,
+   "bgm_dips": [{"t": 0.15, "db": -4.0, "in": 0.15, "out": 2.5}],
    "transition": "fade",
    "camera_start": {"target": "player", "dist": 46.0, "yaw": -20.0, "pitch": 4.0, "follow": true},
    "cursor_start": [1180, 760],
@@ -556,6 +582,7 @@
    "hud": true,
    "bgm": "campaign_field",
    "bgm_gain_db": 4.0,
+   "bgm_dips": [{"t": 5.15, "db": -4.0, "in": 0.3, "out": 2.5}],
    "transition": "fade",
    "camera_start": {"target": "player", "dist": 40.0, "yaw": 30.0, "pitch": 4.0},
    "cursor_start": [900, 640],
@@ -657,7 +684,7 @@
   {
    "id": "S11",
    "kind": "battle",
-   "duration": 15.0,
+   "duration": 12.5,
    "fixture": "B3",
    "hud": false,
    "bgm": "battle_field",
@@ -680,7 +707,7 @@
     },
     {
      "t": 5.0,
-     "dur": 10.0,
+     "dur": 7.5,
      "blend": 1.8,
      "target": "contact",
      "from": {"dist": 22.0, "yaw": 260.0, "pitch": 8.0, "lift": 1.0, "fov": 40.0},
@@ -694,7 +721,7 @@
   {
    "id": "S12",
    "kind": "battle",
-   "duration": 15.0,
+   "duration": 14.0,
    "fixture": "B4",
    "hud": false,
    "bgm": "battle_field",
@@ -715,7 +742,7 @@
      "from": {"dist": 24.0, "yaw": 120.0, "pitch": 8.0, "lift": 1.5, "dx": -6.0, "dz": 3.0, "fov": 42.0},
      "to": {"dist": 19.0, "yaw": 150.0, "pitch": 7.0, "lift": 1.5, "dx": -6.0, "dz": 3.0, "fov": 42.0}
     },
-    {"t": 6.0, "dur": 9.0, "blend": 2.0, "target": "team1", "from": {"dist": 30.0, "yaw": 160.0, "pitch": 14.0, "fov": 42.0}, "to": {"dist": 46.0, "yaw": 185.0, "pitch": 22.0, "fov": 44.0}}
+    {"t": 6.0, "dur": 8.0, "blend": 2.0, "target": "team1", "from": {"dist": 30.0, "yaw": 160.0, "pitch": 14.0, "fov": 42.0}, "to": {"dist": 46.0, "yaw": 185.0, "pitch": 22.0, "fov": 44.0}}
    ],
    "slowmo": {"on": "first_impact", "scale": 0.5, "hold": 0.8, "ease_out": 0.8},
    "tag_zh": "侧背夹击 · 士气连锁溃逃",
@@ -728,6 +755,7 @@
    "fixture": "B7",
    "hud": false,
    "bgm": "battle_field",
+   "bgm_start_offset": 110.0,
    "transition": "fade",
    "mood": "steppe_high",
    "prewarm_seconds": 4.0,
@@ -835,8 +863,8 @@
    "duration": 14.0,
    "fixture": "B5",
    "hud": false,
-   "bgm": "battle_field",
-   "bgm_gain_db": 5.0,
+   "bgm": "battle_siege",
+   "bgm_start_offset": 47.0,
    "transition": "fade",
    "mood": "highland_day",
    "prewarm_seconds": 13.0,
@@ -870,8 +898,7 @@
    "duration": 9.0,
    "fixture": "B6",
    "hud": false,
-   "bgm": "battle_field",
-   "bgm_gain_db": 5.0,
+   "bgm": "battle_siege",
    "transition": "fade",
    "mood": "dawn_gold",
    "prewarm_seconds": 4.5,
@@ -882,8 +909,8 @@
      "dur": 9.0,
      "target": "point",
      "point": [0.0, 1.0, 2.0],
-     "from": {"dist": 21.0, "yaw": 100.0, "pitch": 8.0, "fov": 46.0},
-     "to": {"dist": 18.0, "yaw": 80.0, "pitch": 10.0, "fov": 46.0}
+     "from": {"dist": 21.0, "yaw": 102.0, "pitch": 8.0, "fov": 46.0},
+     "to": {"dist": 17.5, "yaw": 95.0, "pitch": 11.0, "fov": 46.0}
     }
    ],
    "tag_zh": "劫掠与保卫村庄",
@@ -921,8 +948,8 @@
   {
    "id": "S21",
    "kind": "campaign",
-   "duration": 9.0,
-   "fixture": "F3",
+   "duration": 10.5,
+   "fixture": "F3b",
    "hud": true,
    "vision_radius": 600.0,
    "bgm": "campaign_field",
@@ -932,7 +959,8 @@
    "cursor_start": [1220, 700],
    "actions": [
     {"t": 0.5, "op": "click", "button": "alt_left", "target": "siege_leader:ashland_town_3"},
-    {"t": 2.6, "op": "scroll", "anchor": "encyclopedia.detail_scroll", "to": 1.0, "dur": 3.4, "wait_for": "encyclopedia_open"}
+    {"t": 2.0, "op": "scroll", "anchor": "encyclopedia.detail_scroll", "to": 1.0, "dur": 2.2, "wait_for": "encyclopedia_open"},
+    {"t": 5.2, "op": "press", "anchor": "encyclopedia.related_chronicle", "wait_for": "encyclopedia_open"}
    ],
    "tag_zh": "Alt+左键 · 百科与编年史",
    "tag_pos": "left_high",
@@ -946,7 +974,8 @@
    "hud": true,
    "vision_radius": 600.0,
    "bgm": "campaign_field",
-   "bgm_gain_db": 4.0,
+   "bgm_gain_db": 3.0,
+   "bgm_dips": [{"t": 1.05, "db": -4.0, "in": 0.3, "out": 2.5}, {"t": 6.0, "db": -3.0, "in": 2.0, "out": 3.0}],
    "transition": "fade",
    "camera_start": {"target": "settlement:greystone_keep_3", "dist": 56.0, "yaw": -20.0, "pitch": 5.0},
    "cursor_start": [1200, 640],
@@ -961,6 +990,6 @@
    "tag_pos": "right",
    "tag_at": 1.0
   },
-  {"id": "S19", "kind": "title", "duration": 8.0, "bgm": "crown_triumph", "bgm_fade_out": 3.5, "transition": "fade", "card": {"title_zh": "空  冕", "title_en": "THE EMPTY CROWN", "subtitle": "v0.19.0 · 免费开源 · 简介下载"}}
+  {"id": "S19", "kind": "title", "duration": 8.0, "bgm": "crown_triumph", "bgm_fade_out": 3.5, "transition": "fade", "card": {"title_zh": "空  冕", "title_en": "THE EMPTY CROWN", "subtitle": "{version} · 免费开源 · 简介下载"}}
  ]
 }
