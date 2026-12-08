@@ -50,15 +50,22 @@ func _check_coverage(model: CampaignEncyclopedia, registry: DataRegistry) -> voi
 		if not notable.is_empty() and not model.has_entry("hero:notable_" + id):
 			missing.append("hero:notable_" + id)
 	_check(missing.is_empty(), "All authored units, factions, settlements and people are indexed: %s" % str(missing))
-	var lore_count: int = 0
-	var mechanics_count: int = 0
-	for entry: Dictionary in model.get_entries("concept"):
-		if entry.get("group", "") == "lore":
-			lore_count += 1
-		elif entry.get("group", "") == "mechanic":
-			mechanics_count += 1
-	_check(lore_count >= 15 and lore_count <= 25 and mechanics_count == 25,
-		"History and exactly twenty-five mechanics are available offline")
+	var lore_entries: Array[Dictionary] = model.get_entries("lore")
+	var mech_entries: Array[Dictionary] = model.get_entries("mechanic")
+	var lore_pure: bool = true
+	for entry: Dictionary in lore_entries:
+		if entry.get("group", "") != "lore" or entry.get("category", "") != "lore":
+			lore_pure = false
+	var mech_pure: bool = true
+	for entry: Dictionary in mech_entries:
+		if entry.get("group", "") != "mechanic" or entry.get("category", "") != "mechanic":
+			mech_pure = false
+	var cat_ids: Array[String] = []
+	for cat: Dictionary in model.get_categories():
+		cat_ids.append(String(cat.get("id", "")))
+	_check(lore_pure and mech_pure and cat_ids.has("lore") and cat_ids.has("mechanic") and not cat_ids.has("concept")
+		and lore_entries.size() >= 15 and lore_entries.size() <= 25 and mech_entries.size() == 25,
+		"History (lore) and twenty-five game mechanics are split into separate categories offline")
 
 
 func _check_pages(model: CampaignEncyclopedia) -> void:

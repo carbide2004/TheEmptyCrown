@@ -36,8 +36,12 @@
       "name_zh": "兵种"
     },
     {
-      "id": "concept",
-      "name_zh": "概念与史料"
+      "id": "lore",
+      "name_zh": "史料"
+    },
+    {
+      "id": "mechanic",
+      "name_zh": "游戏机制"
     }
   ],
   "kingdom_lore": {

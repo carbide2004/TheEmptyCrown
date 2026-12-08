@@ -16,7 +16,7 @@ const ROLE_LABELS: Dictionary = {
 	"levy": "征召兵", "shield_infantry": "持盾步兵", "pikeman": "长枪兵", "crossbowman": "弩手",
 	"archer": "弓手", "heavy_cavalry": "重骑兵", "horse_archer": "骑射手",
 }
-const CONCEPT_LABELS: Dictionary = {"mechanic": "机制", "lore": "史料"}
+const CONCEPT_LABELS: Dictionary = {"mechanic": "游戏机制", "lore": "史料"}
 const STAT_LABELS: Dictionary = {
 	"hp": "生命", "armor": "护甲", "attack_damage": "攻击", "attack_range": "射程",
 	"move_speed": "速度", "morale_base": "士气", "anti_cavalry_mult": "反骑",
@@ -152,7 +152,8 @@ func configure(registry: DataRegistry) -> bool:
 	for concept: Dictionary in _data.get("concepts", []):
 		var id: String = String(concept.get("id", ""))
 		var group: String = String(concept.get("group", "lore"))
-		if _add_entry("concept", id, concept, "", group, "", "", "title_zh"):
+		var cat: String = "mechanic" if group == "mechanic" else "lore"
+		if _add_entry(cat, id, concept, "", group, "", "", "title_zh", "concept"):
 			_index["concept:" + id]["subtitle"] = String(CONCEPT_LABELS.get(group, ""))
 
 	_validate_keys("unit_notes", "unit")
@@ -220,7 +221,9 @@ func get_entries(
 	for key: String in keys:
 		var row: Dictionary = _index.get(key, {})
 		var realm: bool = key == _realm_key()
-		if not category.is_empty() and category != "bookmarks" and not realm and String(row.get("category", "")) != category:
+		var row_cat: String = String(row.get("category", ""))
+		var cat_match: bool = row_cat == category or (category == "concept" and (row_cat == "lore" or row_cat == "mechanic"))
+		if not category.is_empty() and category != "bookmarks" and not realm and not cat_match:
 			continue
 		var entry: Dictionary = _runtime_entry(world) if realm else row.duplicate()
 		if entry.is_empty():
@@ -564,9 +567,10 @@ func _index_clan(hero: Dictionary) -> void:
 
 func _add_entry(
 	category: String, id: String, row: Dictionary, faction_id: String, group: String, subtitle_field: String,
-	portrait_unit: String = "", title_field: String = "name_zh"
+	portrait_unit: String = "", title_field: String = "name_zh", key_prefix: String = ""
 ) -> bool:
-	var key: String = category + ":" + id
+	var prefix: String = category if key_prefix.is_empty() else key_prefix
+	var key: String = prefix + ":" + id
 	if id.is_empty() or id.contains(":") or _index.has(key):
 		_diagnostics.append("重复或无效的百科条目：%s" % key)
 		return false
@@ -588,8 +592,10 @@ func _add_entry(
 			searchable.append(String(SITE_LABELS.get(group, "")))
 		"unit":
 			searchable.append(_role_name(group))
-		"concept":
+		"lore", "mechanic", "concept":
 			searchable.append(String(CONCEPT_LABELS.get(group, "")))
+			if group == "mechanic":
+				searchable.append("机制")
 	var aliases: Dictionary = _data.get("aliases", {}) as Dictionary
 	for alias_source: Variant in [row.get("aliases", []), aliases.get(key, [])]:
 		if alias_source is String:
@@ -619,7 +625,7 @@ func _build_page(key: String) -> Dictionary:
 			page["stats"] = _unit_stats(row)
 		"clan":
 			_build_clan(sections, page)
-		"concept":
+		"lore", "mechanic", "concept":
 			_add_section(sections, key, String(page.get("subtitle", "")), [], String(row.get("body_zh", "")))
 	page["sections"] = sections
 	return page
