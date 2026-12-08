@@ -34,7 +34,7 @@ func _check(name: String, cond: bool, msg: String = "") -> void:
 
 func _test_data_and_assets() -> void:
 	var data: Dictionary = CampaignIntro2DView.load_intro_data()
-	_check("Intro 2D JSON loads (schema v2)", not data.is_empty() and int(data.get("schema_version", 0)) == 2, "version=%d" % int(data.get("schema_version", 0)))
+	_check("Intro 2D JSON loads (schema v3)", not data.is_empty() and int(data.get("schema_version", 0)) == 3, "version=%d" % int(data.get("schema_version", 0)))
 	var shots: Array = data.get("shots", []) as Array
 	_check("Intro 2D defines 10 shots", shots.size() == 10, "shots=%d" % shots.size())
 
@@ -70,13 +70,12 @@ func _test_data_and_assets() -> void:
 	_check("All 10 shot schemas (transitions, particles, anim, lines) valid", bad_schema.is_empty(), ", ".join(bad_schema))
 	_check("All 10 2D plates load cleanly (>=1280x720)", bad_plates.is_empty(), ", ".join(bad_plates))
 
-	# Verify all 6 transparent RGBA puppet/effect sprites load cleanly with real alpha.
+	# Verify all 5 transparent RGBA puppet sprites load cleanly with real alpha.
 	var expected_sprites: Array[String] = [
 		"01_stamp_arm.png",
 		"02_goblet.png",
-		"06_scroll.png",
-		"06_fire_plume.png",
 		"08_merc_hand.png",
+		"08_coins_cluster.png",
 		"00_sword.png",
 	]
 	var bad_sprites: Array[String] = []
@@ -89,7 +88,22 @@ func _test_data_and_assets() -> void:
 		var img: Image = sp_tex.get_image()
 		if img == null or img.detect_alpha() == Image.ALPHA_NONE:
 			bad_sprites.append("%s(no_alpha)" % sp_file)
-	_check("All 6 RGBA puppet & fire sprites load cleanly with alpha", bad_sprites.is_empty(), ", ".join(bad_sprites))
+	_check("All 5 RGBA puppet sprites load cleanly with alpha", bad_sprites.is_empty(), ", ".join(bad_sprites))
+
+	# Verify locked-background multi-frame burning sequence frames load cleanly.
+	var burn_frames: Array[String] = [
+		"06_south_brazier.jpg",
+		"06_south_brazier_f1.jpg",
+		"06_south_brazier_f2.jpg",
+		"06_south_brazier_f3.jpg",
+		"06_south_brazier_f4.jpg",
+	]
+	var bad_burn: Array[String] = []
+	for bf: String in burn_frames:
+		var btex: Texture2D = ViewAssetUtils.load_texture(image_dir + bf)
+		if btex == null or btex.get_width() < 1280 or btex.get_height() < 720:
+			bad_burn.append(bf)
+	_check("All 5 locked-background burning scroll frames load cleanly", bad_burn.is_empty(), ", ".join(bad_burn))
 
 	# Verify all unique BGM, ambience, SFX, and VO mp3 files exist and load with positive duration.
 	var audio_dir: String = String(data.get("audio_dir", "res://assets/audio/cinematic_2d/"))
@@ -162,9 +176,10 @@ func _test_shader_and_particles() -> void:
 	for atype: String in CampaignIntro2DView.Intro2DActionLayer.VALID_ANIM_TYPES:
 		action_layer.configure({"type": atype}, null)
 		action_layer.set_state(1.5)
-		if not action_layer.is_active() or action_layer.get_anim_type() != atype or not is_equal_approx(action_layer.get_cut_time(), 1.5):
+		var want_active: bool = (atype != "none")
+		if action_layer.is_active() != want_active or action_layer.get_anim_type() != atype or not is_equal_approx(action_layer.get_cut_time(), 1.5):
 			anim_ok = false
-	_check("All 10 Intro2DActionLayer animation types configure & update cleanly", anim_ok)
+	_check("All Intro2DActionLayer animation types configure & update cleanly", anim_ok)
 	action_layer.queue_free()
 
 
@@ -223,13 +238,13 @@ func _test_replay_seek_next_and_skip() -> void:
 	_check("Replay narration falls back to 城外", first_line.find("城外") != -1 and first_line.find("{town_or_gate}") == -1, first_line)
 	_check("Replay departure omits campaign sub", String(dep.get("sub", "")).is_empty(), "sub=%s" % String(dep.get("sub", "")))
 
-	# Test seek across key mid-animation timestamps & verify Intro2DActionLayer state + puppet sprites
+	# Test seek across key mid-animation timestamps & verify Intro2DActionLayer state
 	var seek_cases: Array = [
-		[0, 6.45, "wax_stamp", "wax_seal"],
-		[1, 1.2, "goblet_spill", "broken_feast"],
-		[5, 2.8, "brazier_burn", "south_brazier"],
-		[7, 0.6, "hand_coins_slam", "silver_blade"],
-		[8, 0.6, "sword_plunge", "title"],
+		[0, 6.45, "wax_stamp", "wax_seal", true],
+		[1, 1.2, "goblet_drop", "broken_feast", true],
+		[5, 5.2, "frame_sequence", "south_brazier", false],
+		[7, 0.6, "hand_coins_slam", "silver_blade", true],
+		[8, 0.6, "sword_plunge", "title", true],
 	]
 	var seek_bad: Array[String] = []
 	for sc_var: Variant in seek_cases:
@@ -238,6 +253,7 @@ func _test_replay_seek_next_and_skip() -> void:
 		var ts: float = float(sc[1])
 		var want_anim: String = String(sc[2])
 		var sid: String = String(sc[3])
+		var need_sprite: bool = bool(sc[4])
 		iv.seek(idx, ts)
 		var al: CampaignIntro2DView.Intro2DActionLayer = iv.get_active_action_layer()
 		if iv.current_cut_index() != idx:
@@ -246,10 +262,10 @@ func _test_replay_seek_next_and_skip() -> void:
 			seek_bad.append("%s(anim=%s)" % [sid, al.get_anim_type() if al != null else "null"])
 		elif not is_equal_approx(al.get_cut_time(), ts):
 			seek_bad.append("%s(time=%.2f)" % [sid, al.get_cut_time()])
-		elif al.get_sprite_texture() == null:
+		elif need_sprite and al.get_sprite_texture() == null:
 			seek_bad.append("%s(missing_sprite)" % sid)
 		iv.advance_time(0.1)
-	_check("Seek mid-animation activates Intro2DActionLayer cleanly on all 5 puppet shots", seek_bad.is_empty(), ", ".join(seek_bad))
+	_check("Seek mid-animation activates Intro2DActionLayer cleanly on puppet & sequence shots", seek_bad.is_empty(), ", ".join(seek_bad))
 
 	iv.seek(0, 1.0)
 	_check("seek returns to shot 0", iv.current_cut_index() == 0)

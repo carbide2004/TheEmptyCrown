@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c50vknrefqkab"
-path="res://.godot/imported/06_fire_plume.png-2906ccf4603a632a0491ae7fdbec982e.ctex"
+uid="uid://bg78gf5si103m"
+path="res://.godot/imported/06_south_brazier_f2.jpg-85785160e3d208f5ac583b034e3d72dc.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/cinematic_2d/sprites/06_fire_plume.png"
-dest_files=["res://.godot/imported/06_fire_plume.png-2906ccf4603a632a0491ae7fdbec982e.ctex"]
+source_file="res://assets/cinematic_2d/06_south_brazier_f2.jpg"
+dest_files=["res://.godot/imported/06_south_brazier_f2.jpg-85785160e3d208f5ac583b034e3d72dc.ctex"]
 
 [params]
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://3ioqt26rksja"
-path="res://.godot/imported/06_scroll.png-838549eca658849049fad4b6e5db1232.ctex"
+uid="uid://dyuuys8ksmdg7"
+path="res://.godot/imported/06_south_brazier_f1.jpg-d42a6a42700094c7b7bfb1fcb9340265.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/cinematic_2d/sprites/06_scroll.png"
-dest_files=["res://.godot/imported/06_scroll.png-838549eca658849049fad4b6e5db1232.ctex"]
+source_file="res://assets/cinematic_2d/06_south_brazier_f1.jpg"
+dest_files=["res://.godot/imported/06_south_brazier_f1.jpg-d42a6a42700094c7b7bfb1fcb9340265.ctex"]
 
 [params]
 

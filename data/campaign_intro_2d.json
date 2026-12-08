@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "title_zh": "序章 · 冬至颁历",
   "title_en": "Prologue — The Empty Crown",
   "chars_per_second": 8.5,
@@ -51,16 +51,10 @@
       "anim": {
         "type": "wax_stamp",
         "sprite": "01_stamp_arm.png",
-        "impact_at": 6.45,
         "press_start": 5.95,
+        "impact_at": 6.45,
         "lift_at": 8.8,
-        "wax_pos": [0.545, 0.618],
-        "candles": [
-          [0.146, 0.105],
-          [0.222, 0.275],
-          [0.570, 0.855],
-          [0.632, 0.775]
-        ]
+        "wax_pos": [0.545, 0.618]
       },
       "bgm": "bgm_intro_solemn",
       "ambience": "amb_study_night",
@@ -109,17 +103,11 @@
         "shake_strength": 7.0
       },
       "anim": {
-        "type": "goblet_spill",
+        "type": "goblet_drop",
         "sprite": "02_goblet.png",
         "impact_at": 0.42,
         "land_pos": [0.41, 0.73],
-        "rest_pos": [0.48, 0.745],
-        "wine_origin": [0.545, 0.765],
-        "smoke_points": [
-          [0.56, 0.46],
-          [0.65, 0.49],
-          [0.94, 0.44]
-        ]
+        "rest_pos": [0.48, 0.745]
       },
       "bgm": "bgm_intro_solemn",
       "ambience": "amb_hall_cold",
@@ -157,7 +145,7 @@
         "particles": "mist_grey",
         "candle_flicker": 0.0,
         "heat_shimmer": 0.0,
-        "wind_wave": 0.12,
+        "wind_wave": 0.10,
         "vignette": 0.50,
         "tint": "#DCE4E6",
         "tint_amount": 0.06,
@@ -165,9 +153,7 @@
         "contrast": 1.10
       },
       "anim": {
-        "type": "west_bolts",
-        "glint_at": 0.6,
-        "volley_at": 3.4
+        "type": "none"
       },
       "bgm": "bgm_intro_rising",
       "ambience": "amb_mountain_wind",
@@ -205,7 +191,7 @@
         "particles": "snow_wind",
         "candle_flicker": 0.0,
         "heat_shimmer": 0.0,
-        "wind_wave": 0.16,
+        "wind_wave": 0.14,
         "vignette": 0.52,
         "tint": "#C4DCFF",
         "tint_amount": 0.10,
@@ -215,9 +201,7 @@
         "shake_strength": 5.5
       },
       "anim": {
-        "type": "north_volley_surf",
-        "volley_at": 1.4,
-        "surf_at": 4.2
+        "type": "none"
       },
       "bgm": "bgm_intro_rising",
       "ambience": "amb_arctic_sea",
@@ -255,7 +239,7 @@
         "particles": "ash_drift",
         "candle_flicker": 0.06,
         "heat_shimmer": 0.18,
-        "wind_wave": 0.18,
+        "wind_wave": 0.16,
         "vignette": 0.50,
         "tint": "#FFCCA0",
         "tint_amount": 0.10,
@@ -263,12 +247,8 @@
         "contrast": 1.10
       },
       "anim": {
-        "type": "steppe_gallop",
-        "gallop_start": 0.3,
-        "smoke_points": [
-          [0.47, 0.44],
-          [0.79, 0.62]
-        ]
+        "type": "steppe_pulse",
+        "gallop_start": 0.3
       },
       "bgm": "bgm_intro_rising",
       "ambience": "amb_steppe_dusk",
@@ -295,32 +275,35 @@
         "And in the south, the Sultan drops the calendar straight into the brazier, seal unbroken. The sun, he says, keeps its own time."
       ],
       "cam": {
-        "zoom_from": 1.04,
-        "zoom_to": 1.16,
-        "pan_from": [0.03, -0.02],
-        "pan_to": [-0.04, 0.03],
-        "rot_from": 0.2,
-        "rot_to": -0.35
+        "zoom_from": 1.03,
+        "zoom_to": 1.13,
+        "pan_from": [0.02, -0.015],
+        "pan_to": [-0.03, 0.02],
+        "rot_from": 0.15,
+        "rot_to": -0.25
       },
       "fx": {
         "particles": "embers_rise",
-        "candle_flicker": 0.30,
-        "heat_shimmer": 0.24,
+        "candle_flicker": 0.26,
+        "heat_shimmer": 0.20,
         "wind_wave": 0.0,
         "vignette": 0.48,
         "tint": "#FFD494",
         "tint_amount": 0.10,
-        "saturation": 1.06,
+        "saturation": 1.05,
         "contrast": 1.12,
         "shake_at": 1.95,
-        "shake_strength": 4.8
+        "shake_strength": 4.5
       },
       "anim": {
-        "type": "brazier_burn",
-        "sprite": "06_scroll.png",
-        "drop_start": 1.45,
-        "ignite_at": 1.95,
-        "brazier_pos": [0.285, 0.625]
+        "type": "frame_sequence",
+        "frames": [
+          { "image": "06_south_brazier.jpg", "at": 0.0, "blend": 0.0 },
+          { "image": "06_south_brazier_f1.jpg", "at": 1.35, "blend": 0.35 },
+          { "image": "06_south_brazier_f2.jpg", "at": 1.95, "blend": 0.45 },
+          { "image": "06_south_brazier_f3.jpg", "at": 4.30, "blend": 1.10 },
+          { "image": "06_south_brazier_f4.jpg", "at": 7.60, "blend": 1.30 }
+        ]
       },
       "bgm": "bgm_intro_rising",
       "ambience": "amb_desert_fire",
@@ -365,10 +348,7 @@
         "contrast": 1.14
       },
       "anim": {
-        "type": "moonlight_crown",
-        "bell_at": 0.35,
-        "crown_pos": [0.505, 0.535],
-        "window_pos": [0.29, 0.08]
+        "type": "none"
       },
       "bgm": "bgm_intro_solemn",
       "ambience": "amb_hall_cold",
@@ -417,10 +397,9 @@
       "anim": {
         "type": "hand_coins_slam",
         "sprite": "08_merc_hand.png",
-        "impact_at": 0.28,
-        "lightning_at": 2.4,
-        "pouch_pos": [0.81, 0.66],
-        "candle_pos": [0.555, 0.12]
+        "coins_sprite": "08_coins_cluster.png",
+        "coins_rect": [0.666667, 0.601852, 0.265625, 0.231481],
+        "impact_at": 0.28
       },
       "bgm": "bgm_intro_rising",
       "ambience": "amb_tavern_rain",
@@ -521,14 +500,8 @@
         "contrast": 1.08
       },
       "anim": {
-        "type": "dawn_march",
-        "horn_at": 0.65,
-        "march_start": 1.8,
-        "sun_pos": [0.71, 0.18],
-        "chimneys": [
-          [0.745, 0.305],
-          [0.835, 0.305]
-        ]
+        "type": "dawn_stride",
+        "march_start": 1.8
       },
       "bgm": "bgm_intro_finale",
       "ambience": "amb_dawn_road",
