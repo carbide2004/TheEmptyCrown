@@ -133,10 +133,6 @@ SFX_SPECS: dict[str, tuple[str, float]] = {
         "Dramatic close-up fiery whoosh of flame suddenly igniting dry parchment on hot glowing charcoal, bright roaring fire burst settling into rich warm crackling embers, realistic cinema foley, no paper crumpling, no music",
         3.5,
     ),
-    "sfx_distant_bell": (
-        "Single somber heavy medieval cathedral bronze bell tolling once from far away across a silent cold stone city, deep resonant decay fading into silence, no music",
-        5.0,
-    ),
     "sfx_war_drum_slam": (
         "Single massive dry deep medieval leather war drum strike with punchy low bass hit and brief dark room decay, dramatic cinema smash-cut impact, no music",
         2.0,
@@ -157,10 +153,6 @@ SFX_SPECS: dict[str, tuple[str, float]] = {
         "Heavy medieval iron broadsword plunging forcefully blade-first into rocky earth and gravel, sharp metallic steel ring and heavy stone thud, gritty dramatic foley, no music",
         2.2,
     ),
-    "sfx_dawn_horn": (
-        "Single distant solitary low medieval bronze war horn sustaining one solemn deep note echoing gently across misty morning hills, weathered historical brass tone like Total War, no fanfare melody, no music",
-        4.5,
-    ),
     "sfx_mud_march": (
         "Small band of armored medieval mercenaries walking steadily along a wet muddy dirt road, rhythmic boots squelching softly in damp earth, leather gear and iron mail subtly shifting, grounded outdoor foley, no music",
         5.5,
@@ -169,18 +161,22 @@ SFX_SPECS: dict[str, tuple[str, float]] = {
 
 
 def load_api_key() -> str:
-    key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
-    if key:
-        return key
+    env_map: dict[str, str] = {}
     env_path = ROOT / ".env"
     if env_path.exists():
         for raw_line in env_path.read_text(encoding="utf-8-sig").splitlines():
             line = raw_line.strip()
-            if line.startswith("ELEVENLABS_API_KEY") and "=" in line:
-                val = line.split("=", 1)[1].strip().strip('"').strip("'")
-                if val:
-                    return val
-    raise SystemExit("ELEVENLABS_API_KEY missing from environment or .env")
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            val = v.strip().strip('"').strip("'")
+            if val:
+                env_map[k.strip()] = val
+    for name in ("ELEVENLABS_API_KEY_2", "ELEVENLABS_API_KEY"):
+        val = os.environ.get(name, "").strip() or env_map.get(name, "")
+        if val:
+            return val
+    raise SystemExit("ELEVENLABS_API_KEY_2 / ELEVENLABS_API_KEY missing from environment or .env")
 
 
 def post_with_retry(path: str, payload: dict, key: str, timeout: int = 180) -> requests.Response:

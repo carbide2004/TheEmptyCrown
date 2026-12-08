@@ -142,7 +142,7 @@ func _test_data_and_assets() -> void:
 			var st: AudioStream = load(found_path) as AudioStream
 			if st == null or st.get_length() <= 0.1:
 				missing_audio.append("%s(bad_stream)" % aid)
-	_check("All referenced BGM/Amb/SFX/VO audio files load cleanly (>=38)", checked_ids.size() >= 38 and missing_audio.is_empty(), "checked=%d missing=%s" % [checked_ids.size(), ", ".join(missing_audio)])
+	_check("All referenced BGM/Amb/SFX/VO audio files load cleanly (>=36)", checked_ids.size() >= 36 and missing_audio.is_empty(), "checked=%d missing=%s" % [checked_ids.size(), ", ".join(missing_audio)])
 
 
 func _test_shader_and_particles() -> void:

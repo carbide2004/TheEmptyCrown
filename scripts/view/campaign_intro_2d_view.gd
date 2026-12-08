@@ -1849,12 +1849,20 @@ func _layout_ui() -> void:
 	_chapter_box.position = Vector2(vp.x * 0.06, bar_h + vp.y * 0.042)
 	_chapter_box.size = Vector2(vp.x * 0.62, 0.0)
 
-	var sub_block_h: float = 62.0
-	var top_y: float = vp.y - bar_h + maxf(6.0, (bar_h - sub_block_h) * 0.5)
-	_sub_zh.position = Vector2(vp.x * 0.06, top_y)
-	_sub_zh.size = Vector2(vp.x * 0.88, 34.0)
-	_sub_en.position = Vector2(vp.x * 0.06, top_y + 34.0)
-	_sub_en.size = Vector2(vp.x * 0.88, 28.0)
+	var zh_sz: int = clampi(int(round(vp.y * 0.0255)), 16, 26)
+	var en_sz: int = clampi(int(round(vp.y * 0.0155)), 11, 16)
+	if _sub_zh.label_settings != null:
+		_sub_zh.label_settings.font_size = zh_sz
+	if _sub_en.label_settings != null:
+		_sub_en.label_settings.font_size = en_sz
+	var zh_h: float = float(zh_sz) * 1.45
+	var en_h: float = float(en_sz) * 1.55
+	var sub_block_h: float = zh_h + en_h + 4.0
+	var top_y: float = vp.y - bar_h + maxf(4.0, (bar_h - sub_block_h) * 0.5)
+	_sub_zh.position = Vector2(vp.x * 0.04, top_y)
+	_sub_zh.size = Vector2(vp.x * 0.92, zh_h)
+	_sub_en.position = Vector2(vp.x * 0.04, top_y + zh_h + 2.0)
+	_sub_en.size = Vector2(vp.x * 0.92, en_h * 1.4)
 
 	# Upper-middle dark breathing space above the crown-and-sword motif
 	_title_box.position = Vector2(0.0, vp.y * 0.145)

@@ -257,19 +257,20 @@ SOUND_SPECS: list[tuple[str, float, bool, float, str]] = [
 
 
 def load_api_key() -> str:
-    key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
-    if key:
-        return key
+    env_map: dict[str, str] = {}
     if ENV_PATH.exists():
         for raw_line in ENV_PATH.read_text(encoding="utf-8-sig").splitlines():
             line = raw_line.strip()
             if not line or line.startswith("#") or "=" not in line:
                 continue
             k, v = line.split("=", 1)
-            if k.strip() == "ELEVENLABS_API_KEY":
-                val = v.strip().strip('"').strip("'")
-                if val:
-                    return val
+            val = v.strip().strip('"').strip("'")
+            if val:
+                env_map[k.strip()] = val
+    for name in ("ELEVENLABS_API_KEY_2", "ELEVENLABS_API_KEY"):
+        val = os.environ.get(name, "").strip() or env_map.get(name, "")
+        if val:
+            return val
     return ""
 
 
