@@ -503,6 +503,7 @@ func _build_hero_selector(living: Array[CampaignHero], sel_hero: CampaignHero) -
 
 		var hid_cap: String = h.id
 		var btn_pick: Button = UITheme.make_button("当前" if is_sel else "查看", Vector2(46.0, 26.0), 11)
+		btn_pick.set_meta("anchor_id", "character.hero:%s" % h.id)
 		btn_pick.disabled = is_sel
 		btn_pick.pressed.connect(func() -> void:
 			_selected_hero_id = hid_cap
@@ -579,6 +580,7 @@ func _build_party_roles(p: CampaignParty, living: Array[CampaignHero]) -> void:
 					character_changed.emit()
 					_refresh()
 		)
+		opt.set_meta("anchor_id", "character.role:%s" % rid)
 		vb.add_child(opt)
 		if rid == "quartermaster":
 			var cur_lim: int = p.get_party_limit(_campaign.rules, _campaign.get_player_modifiers())
@@ -643,6 +645,7 @@ func _build_attribute_skill_matrix(h: CampaignHero) -> void:
 					character_changed.emit()
 					_refresh()
 			)
+			btn_a.set_meta("anchor_id", "character.attr_plus:%s" % aid)
 			ahb.add_child(btn_a)
 
 		# 2 Skills under this Attribute
@@ -688,6 +691,7 @@ func _add_skill_row(parent: VBoxContainer, h: CampaignHero, sid: String, aval: i
 		_selected_skill_id = sid_cap
 		_refresh()
 	)
+	btn_name.set_meta("anchor_id", "character.skill:%s" % sid)
 	hb.add_child(btn_name)
 
 	# Visual skill progress bar (0..100) + soft cap/rate readout
@@ -743,6 +747,7 @@ func _add_skill_row(parent: VBoxContainer, h: CampaignHero, sid: String, aval: i
 			character_changed.emit()
 			_refresh()
 	)
+	btn_foc.set_meta("anchor_id", "character.focus:%s" % sid)
 	hb.add_child(btn_foc)
 
 
@@ -865,4 +870,5 @@ func _build_skill_detail_and_perks(h: CampaignHero) -> void:
 						character_changed.emit()
 						_refresh()
 				)
+				btn_pick.set_meta("anchor_id", "character.perk_pick:%s" % pid)
 				pvb.add_child(btn_pick)

@@ -259,6 +259,7 @@ func _build_ui() -> void:
 
 	_btn_leave = UITheme.make_button("离开定居点 (Esc)", Vector2(138.0, 32.0), 12)
 	_btn_leave.pressed.connect(close_modal)
+	_btn_leave.set_meta("anchor_id", "settlement.leave")
 
 	# =========================================================================
 	# LAYER 1: Bannerlord Left-Docked Curtain + Top-Center Settlement Plaque
@@ -909,6 +910,7 @@ func _build_village_drawer_body(mods: Dictionary) -> void:
 		state_changed.emit()
 		_refresh()
 	)
+	btn_r1.set_meta("anchor_id", "settlement.recruit_one")
 	btn_hb.add_child(btn_r1)
 
 	var max_possible: int = mini(s.recruits_available, mini(maxi(0, cap - p.get_total_troops()), p.gold / maxi(1, eff_cost)))
@@ -924,6 +926,7 @@ func _build_village_drawer_body(mods: Dictionary) -> void:
 		state_changed.emit()
 		_refresh()
 	)
+	btn_all.set_meta("anchor_id", "settlement.recruit_all")
 	btn_hb.add_child(btn_all)
 
 	var tip: Label = UITheme.make_label(

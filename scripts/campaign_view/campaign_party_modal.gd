@@ -836,6 +836,7 @@ func _add_troop_row(st: Dictionary, mods: Dictionary) -> void:
 	if not udef.is_empty():
 		var encyclopedia: Button = UITheme.make_button("图鉴", Vector2(56.0, 24.0), 11)
 		encyclopedia.name = "TroopEncyclopedia_" + uid
+		encyclopedia.set_meta("anchor_id", "party.encyclopedia:%s" % uid)
 		encyclopedia.tooltip_text = "在百科中查看此兵种树与属性详情"
 		encyclopedia.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		encyclopedia.pressed.connect(func() -> void: encyclopedia_requested.emit("unit:" + uid))
@@ -902,6 +903,7 @@ func _add_troop_row(st: Dictionary, mods: Dictionary) -> void:
 				else:
 					_set_feedback(String(res.get("reason", "晋升失败")))
 			)
+			btn_up.set_meta("anchor_id", "party.upgrade:%s:%s" % [uid, target_id])
 			up_hb.add_child(btn_up)
 			if _first_any_upgrade_btn == null:
 				_first_any_upgrade_btn = btn_up

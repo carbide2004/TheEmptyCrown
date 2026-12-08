@@ -283,6 +283,10 @@ func register_anchor(anchor_id: String, ctrl: Control) -> void:
 		_anchors.erase(anchor_id)
 		return
 	_anchors[anchor_id] = ctrl
+	# Same id as a node meta so tooling (showcase director) can find anchors by a recursive tree search;
+	# a control's own, more specific anchor_id (e.g. party.upgrade:<from>:<to>) is kept.
+	if not ctrl.has_meta("anchor_id"):
+		ctrl.set_meta("anchor_id", anchor_id)
 
 
 func get_anchor(anchor_id: String) -> Control:
@@ -1815,6 +1819,7 @@ func _build_bottom_right_wing_and_drawer() -> void:
 
 	register_anchor("gold_label", _lbl_gold.get_parent() as Control)
 	register_anchor("food_label", _lbl_food.get_parent() as Control)
+	register_anchor("troops_label", _lbl_party.get_parent() as Control)
 	register_anchor("speed_label", _lbl_speed.get_parent() as Control)
 
 	_btn_drawer_toggle = UITheme.make_icon_button("chevron_up", "", Vector2(28.0, 32.0), 11, 13.0, UITheme.GOLD)

@@ -55,9 +55,18 @@ var _idle_hint_eval_done: bool = false
 var _hint_pause_active: bool = false
 var _hint_saved_paused: bool = false
 var _in_battle_transition: bool = false
+## Automated showcase render (GameSession.showcase_mode, captured at _ready): no welcome banner,
+## tutorial, contextual hints or autosave; real mouse & keyboard are ignored and the ShowcaseDirector
+## drives the map through get_campaign()/get_hud()/get_camera_rig() and showcase_pointer.
+var _showcase: bool = false
+## Virtual cursor position (screen px) used for settlement hover while _showcase; off-screen by default.
+var showcase_pointer: Vector2 = Vector2(-10000.0, -10000.0)
+## Showcase-only display override of the map token vision radius (e.g. a whole-continent panorama).
+var showcase_vision_radius: float = -1.0
 
 
 func _ready() -> void:
+	_showcase = GameSession.showcase_mode
 	GameSettings.ensure_loaded_and_applied(get_tree())
 	_setup_environment()
 	_setup_scene_nodes()
@@ -72,7 +81,14 @@ func _ready() -> void:
 		GameSession.start_campaign_mode(campaign)
 	campaign.set_battle_size_limit(GameSession.get_battle_size_limit())
 	_in_battle_transition = false
-	campaign.hints.apply_prefs(HintPrefsStore.load_prefs())
+	if _showcase:
+		# Never read the author's hint prefs; no contextual hints / welcome banner in showcase renders.
+		campaign.hints.apply_prefs(HintPrefsStore.default_prefs())
+		campaign.hints.enabled = false
+		campaign.welcome_shown = true
+		GameSession.tutorial.stop_tutorial(false)
+	else:
+		campaign.hints.apply_prefs(HintPrefsStore.load_prefs())
 	_sync_hints_with_tutorial(false)
 	hud.configure_hint_labels(campaign.hints.micro_hints)
 
@@ -312,7 +328,7 @@ func _process(delta: float) -> void:
 		return
 	var modal_open: bool = hud.is_any_modal_open()
 	var full_modal_open: bool = hud.is_full_screen_modal_open()
-	cam_rig.input_enabled = not modal_open
+	cam_rig.input_enabled = not modal_open and not _showcase
 	if _space_camp_held and not Input.is_physical_key_pressed(KEY_SPACE):
 		_space_camp_held = false
 		campaign.set_waiting_in_camp(false)
@@ -320,8 +336,9 @@ func _process(delta: float) -> void:
 	if not modal_open:
 		campaign.step(delta)
 		_check_pending_campaign_triggers()
-		_poll_tutorial_camera_action()
-		_update_idle_hint_tracker(delta)
+		if not _showcase:
+			_poll_tutorial_camera_action()
+			_update_idle_hint_tracker(delta)
 	elif hud.hint_card != null and hud.hint_card.is_expanded():
 		hud.hint_card.collapse_to_bookmark()
 
@@ -351,8 +368,13 @@ func _process(delta: float) -> void:
 
 func _update_settlement_hover() -> void:
 	var vp: Viewport = get_viewport()
-	var cursor: Vector2 = vp.get_mouse_position()
+	var cursor: Vector2 = showcase_pointer if _showcase else vp.get_mouse_position()
 	var hovered: CampaignSettlement = null
+	if _showcase:
+		if not hud.is_any_modal_open() and vp.get_visible_rect().has_point(cursor):
+			hovered = _pick_settlement_near_screen_scored(cursor, 28.0).get("target") as CampaignSettlement
+		hud.update_settlement_hover(campaign, hovered, cursor)
+		return
 	if not hud.is_any_modal_open() and vp.gui_get_hovered_control() == null and vp.get_visible_rect().has_point(cursor) \
 		and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
 		hovered = _pick_settlement_near_screen_scored(cursor, 28.0).get("target") as CampaignSettlement
@@ -362,6 +384,8 @@ func _update_settlement_hover() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _showcase:
+		return
 	if _encyclopedia_pointer_captured and event is InputEventMouseButton:
 		var mouse: InputEventMouseButton = event as InputEventMouseButton
 		if mouse.button_index == MOUSE_BUTTON_LEFT and not mouse.pressed:
@@ -410,7 +434,7 @@ func _is_debrief_only_blocking_modal() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if campaign == null or campaign.player == null:
+	if campaign == null or campaign.player == null or _showcase:
 		return
 
 	if event is InputEventKey:
@@ -1109,6 +1133,8 @@ func _sync_all_overworld_tokens(delta: float) -> void:
 	if refresh_meta:
 		_token_meta_timer = TOKEN_META_REFRESH_INTERVAL
 	var vision_r: float = campaign.get_player_vision_radius()
+	if _showcase and showcase_vision_radius >= 0.0:
+		vision_r = showcase_vision_radius
 	_sync_player_token(delta, refresh_meta)
 	_sync_bandit_tokens(delta, vision_r, refresh_meta)
 	_sync_lord_tokens(delta, vision_r, refresh_meta)
@@ -1458,8 +1484,41 @@ func _focus_on_player() -> void:
 		cam_rig.focus_on(campaign.player.pos)
 
 
+## --- Showcase director hooks -------------------------------------------------
+func get_campaign() -> CampaignWorld:
+	return campaign
+
+
+func get_hud() -> CampaignHUD:
+	return hud
+
+
+func get_camera_rig() -> CampaignCamera:
+	return cam_rig
+
+
+func is_showcase() -> bool:
+	return _showcase
+
+
+## Showcase only: replays a map click at a screen position through the same handlers as real input
+## (right = march / visit / intercept picking, alt_left = map encyclopedia, left = halt).
+func showcase_map_click(button: String, screen_pos: Vector2, force_attack: bool = false) -> void:
+	if not _showcase or campaign == null or hud.is_any_modal_open():
+		return
+	match button:
+		"right":
+			_handle_order_click(screen_pos, force_attack, false)
+		"alt_left":
+			_open_map_encyclopedia(screen_pos)
+		"left":
+			campaign.stop_player()
+			campaign.set_waiting_in_camp(false)
+			campaign.stop_resting()
+
+
 func _try_autosave() -> bool:
-	if campaign == null or campaign.is_tutorial_campaign:
+	if campaign == null or campaign.is_tutorial_campaign or _showcase:
 		return true
 	var save_path: String = _autosave_path_override if not _autosave_path_override.is_empty() else CampaignWorld.DEFAULT_SAVE_PATH
 	if campaign.save_to_file(save_path):
@@ -1965,7 +2024,7 @@ func _sync_hints_with_tutorial(save_if_changed: bool = true) -> void:
 		return
 	var before_n: int = campaign.hints.seen.size()
 	campaign.hints.sync_tutorial_steps(GameSession.tutorial.completed_steps)
-	if save_if_changed and campaign.hints.seen.size() != before_n:
+	if save_if_changed and not _showcase and campaign.hints.seen.size() != before_n:
 		HintPrefsStore.save_prefs(campaign.hints.export_prefs())
 
 
@@ -2006,7 +2065,7 @@ func _has_pending_campaign_triggers() -> bool:
 
 
 func _poll_contextual_hints(modal_open: bool) -> void:
-	if campaign == null or hud == null or _in_battle_transition:
+	if campaign == null or hud == null or _in_battle_transition or _showcase:
 		return
 	if not campaign.hints.enabled:
 		return
@@ -2064,6 +2123,8 @@ func _dismiss_hint_and_save(hint_id: String) -> void:
 	if campaign == null or hint_id.is_empty():
 		return
 	campaign.hints.dismiss(hint_id, campaign.get_current_day())
+	if _showcase:
+		return
 	HintPrefsStore.save_prefs(campaign.hints.export_prefs())
 
 

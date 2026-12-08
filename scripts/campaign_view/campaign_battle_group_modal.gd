@@ -401,6 +401,7 @@ func _build_ui() -> void:
 			_selected_group_idx = 0 if not _groups.is_empty() else -1
 			_refresh()
 	)
+	btn_role_mix.set_meta("anchor_id", "encounter.role_mix_groups")
 	tool_hb.add_child(btn_role_mix)
 
 	var btn_smart: Button = UITheme.make_button("智能自动编组", Vector2(118.0, 30.0), 12)
@@ -410,6 +411,7 @@ func _build_ui() -> void:
 			_selected_group_idx = 0 if not _groups.is_empty() else -1
 			_refresh()
 	)
+	btn_smart.set_meta("anchor_id", "encounter.smart_groups")
 	tool_hb.add_child(btn_smart)
 
 	var btn_clear: Button = UITheme.make_button("清空编组", Vector2(88.0, 30.0), 12)
@@ -538,6 +540,7 @@ func _build_ui() -> void:
 
 	_btn_toggle_detail = UITheme.make_button("调整编组…", Vector2(124.0, 42.0), 13)
 	_btn_toggle_detail.pressed.connect(func() -> void: _set_detail_open(not _detail_open))
+	_btn_toggle_detail.set_meta("anchor_id", "encounter.adjust_groups")
 	footer.add_child(_btn_toggle_detail)
 
 	_btn_auto = UITheme.make_button("坐镇指挥 · 自动结算", Vector2(188.0, 42.0), 13)
@@ -550,6 +553,7 @@ func _build_ui() -> void:
 			elif _bandit != null:
 				auto_resolve_requested.emit(_bandit.id, _groups.duplicate(true), _deployed_hero_ids.duplicate(), _commander_hero_id)
 	)
+	_btn_auto.set_meta("anchor_id", "encounter.auto_resolve")
 	footer.add_child(_btn_auto)
 
 	_btn_fight = UITheme.make_button("亲自指挥 · 进入 3D 战场！", Vector2(252.0, 44.0), 15)
@@ -564,6 +568,7 @@ func _build_ui() -> void:
 			elif _bandit != null:
 				fight_requested.emit(_bandit.id, _groups.duplicate(true), _deployed_hero_ids.duplicate(), _commander_hero_id)
 	)
+	_btn_fight.set_meta("anchor_id", "encounter.fight")
 	footer.add_child(_btn_fight)
 
 
