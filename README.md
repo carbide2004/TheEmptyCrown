@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/Engine-Godot%204.7.2-478cbf?logo=godotengine&logoColor=white" alt="Godot 4.7.2" />
   <img src="https://img.shields.io/badge/Language-GDScript-478cbf" alt="GDScript" />
   <img src="https://img.shields.io/badge/Platform-Windows%20x64-0078d6" alt="Windows x64" />
-  <img src="https://img.shields.io/badge/Version-v0.19.1-b8893a" alt="v0.19.1" />
+  <img src="https://img.shields.io/badge/Version-v0.19.2-b8893a" alt="v0.19.2" />
   <img src="https://img.shields.io/badge/License-GPL--3.0-blue" alt="GPL-3.0" />
 </p>
 
