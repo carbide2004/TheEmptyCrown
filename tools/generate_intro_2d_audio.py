@@ -50,12 +50,12 @@ BGM_SPECS: dict[str, tuple[str, float]] = {
         22.0,
     ),
     "bgm_intro_rising": (
-        "Tense medieval dark fantasy war score building momentum, deep resonant leather war drums and bowed cello ostinato with somber muted brass horns and gritty viola swells, historical grounded battle prelude like Total War and The Banner Saga, no modern synths, no vocals, driving cinematic tension",
-        22.0,
+        "Continuous unbroken steady dark medieval war drum rhythm and low cello ostinato playing without any pause or silence from start to finish, gritty historical Total War tension percussion with dark bowed strings, steady 85 BPM pulse, zero gaps, no vocals, seamless loop",
+        16.0,
     ),
     "bgm_intro_finale": (
-        "Stoic bittersweet medieval orchestral outro, deep brass horn chord fading into a steady low marching drum and a lonely weathered cello and Nordic nyckelharpa melody rising slowly into cold morning dawn, gritty grounded mercenary atmosphere, no vocals, no modern synths, cinematic finish",
-        22.0,
+        "Continuous unbroken somber noble medieval solo cello and low warm horn drone sustaining seamlessly from start to finish with steady soft marching bass drum pulse underneath, gritty hopeful dawn atmosphere, zero silence gaps, no vocals, seamless loop",
+        16.0,
     ),
 }
 
@@ -95,51 +95,75 @@ AMB_SPECS: dict[str, tuple[str, float]] = {
     ),
 }
 
-# Timestamped one-shot cinematic SFX (Loop: False)
+# Timestamped one-shot cinematic SFX (Loop: False) — single-purpose crisp foley
 SFX_SPECS: dict[str, tuple[str, float]] = {
     "sfx_wax_seal": (
-        "Heavy brass signet stamp pressing firmly into warm molten sealing wax on stiff parchment over an oak table, crisp solid wooden thud followed by subtle soft wax squish and parchment rustle, intimate close foley, no music",
-        2.6,
+        "Single heavy solid dull wooden thump of a brass seal stamp pressing firmly once into warm soft wax on a thick oak desk, clean brief weighted impact, no paper crumpling, no rustling, dry intimate foley",
+        1.4,
     ),
     "sfx_goblet_drop": (
         "A heavy medieval silver wine goblet tumbling onto cold stone flagstones, sharp metallic ring and clatter rolling to a stop with cavernous stone hall echo, liquid wine splashing softly, dramatic foley, no music",
         3.5,
     ),
     "sfx_horses_depart": (
-        "Several saddled medieval warhorses turning hastily and galloping away down a cobbled stone courtyard into the cold night, receding hoofbeats and jingling bridles, no voices, no music",
-        4.2,
+        "Group of saddled horses trotting and galloping away down a stone courtyard at night, rhythmic muffled hooves receding into distance, natural outdoor foley, no metallic rattle, no music",
+        4.0,
     ),
-    "sfx_steel_anvil_crossbow": (
-        "Sharp metallic sound of a medieval steel lance tip being oiled and sharpened followed by the crisp heavy ratcheting crank and mechanical latch click of a steel war crossbow locking ready, grounded gritty foley, no music",
-        3.5,
+    "sfx_lance_armor": (
+        "Heavy armored medieval knight warhorses shifting and snorting in cold mist, deep leather saddle creak and solid iron plate armor clink, grounded historical foley, no music",
+        2.6,
     ),
-    "sfx_bow_draw_waves": (
-        "Creaking heavy wooden yew longbow being drawn taut with a bowstring groan, layered with a wooden Viking longship hull grinding ashore onto icy shingle beach gravel, gritty historical foley, no music",
-        3.8,
+    "sfx_crossbow_volley": (
+        "Three heavy medieval steel crossbows firing thick war bolts in quick succession, crisp mechanical trigger snap and fierce whistling bolts cutting through mountain air, realistic foley, no music",
+        2.4,
+    ),
+    "sfx_yew_bow_volley": (
+        "Stout wooden medieval yew longbow creaking taut as string draws back, followed immediately by a sharp volley of feathered arrows whistling upward through cold winter wind, realistic outdoor foley, no music",
+        3.2,
+    ),
+    "sfx_longship_shore": (
+        "Heavy wooden medieval longship keel grinding firmly onto icy wet beach gravel accompanied by a cold crashing northern sea wave splash, gritty outdoor coastal foley, no music",
+        3.2,
     ),
     "sfx_steppe_hooves": (
-        "Small troop of steppe horse archers thundering past across hard dry earth, rhythmic fast hoofbeats, leather quiver rattle, and a brief distant horse whinny, gritty outdoor foley, no music",
-        4.2,
+        "Heavy rhythmic thunder of medieval steppe horses galloping fast across dry packed earth plains, muffled bass hoofbeats and rushing dust wind, realistic cinematic foley, no horse whinny or squeal, no music",
+        4.0,
     ),
     "sfx_parchment_burn": (
-        "A rolled dry parchment scroll dropped directly onto hot glowing charcoal embers in a bronze brazier, sharp whoosh of instant ignition, crackling burning paper and rising sparks, close crisp foley, no music",
-        4.0,
+        "Dramatic close-up fiery whoosh of flame suddenly igniting dry parchment on hot glowing charcoal, bright roaring fire burst settling into rich warm crackling embers, realistic cinema foley, no paper crumpling, no music",
+        3.5,
     ),
     "sfx_distant_bell": (
         "Single somber heavy medieval cathedral bronze bell tolling once from far away across a silent cold stone city, deep resonant decay fading into silence, no music",
         5.0,
     ),
-    "sfx_drum_coins": (
-        "Deep cinematic war drum impact hit immediately followed by a heavy leather purse and handful of metal silver coins slapping firmly onto a scarred oak tavern table alongside the metallic clink of an iron sword pommel, punchy foley, no music",
-        2.8,
+    "sfx_war_drum_slam": (
+        "Single massive dry deep medieval leather war drum strike with punchy low bass hit and brief dark room decay, dramatic cinema smash-cut impact, no music",
+        2.0,
+    ),
+    "sfx_silver_coins_slap": (
+        "Crisp realistic heavy handful of real metal silver coins slapping firmly onto a solid wooden oak table and scattering with bright authentic metallic clinks settling to rest, close studio foley, no static, no music",
+        2.2,
+    ),
+    "sfx_thunder_distant": (
+        "Low subtle distant midnight rain thunder rumbling softly outside a tavern window, moody atmospheric rumble, no crackle, no music",
+        3.8,
     ),
     "sfx_title_boom": (
         "Monumental dark historical trailer boom: single massive deep war drum strike layered with a mournful low bronze war horn resonance and long dark stone reverb tail, no melody, clean cinematic decay",
         5.5,
     ),
-    "sfx_dawn_horn_march": (
-        "Distant solitary medieval brass horn blowing a restrained low departure call across misty hills while a small band of armored footmen and one horse begin marching steadily along a muddy dirt road, leather creaking and boots squelching softly in mud, no music",
-        6.0,
+    "sfx_sword_slam": (
+        "Heavy medieval iron broadsword plunging forcefully blade-first into rocky earth and gravel, sharp metallic steel ring and heavy stone thud, gritty dramatic foley, no music",
+        2.2,
+    ),
+    "sfx_dawn_horn": (
+        "Single distant solitary low medieval bronze war horn sustaining one solemn deep note echoing gently across misty morning hills, weathered historical brass tone like Total War, no fanfare melody, no music",
+        4.5,
+    ),
+    "sfx_mud_march": (
+        "Small band of armored medieval mercenaries walking steadily along a wet muddy dirt road, rhythmic boots squelching softly in damp earth, leather gear and iron mail subtly shifting, grounded outdoor foley, no music",
+        5.5,
     ),
 }
 

@@ -1,10 +1,11 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "title_zh": "序章 · 冬至颁历",
   "title_en": "Prologue — The Empty Crown",
   "chars_per_second": 8.5,
   "line_gap": 0.55,
   "image_dir": "res://assets/cinematic_2d/",
+  "sprite_dir": "res://assets/cinematic_2d/sprites/",
   "audio_dir": "res://assets/audio/cinematic_2d/",
   "shots": [
     {
@@ -14,10 +15,10 @@
       "era": "帝历六一二年 · 冬至",
       "place": "塞莱斯 · 旧宫",
       "transition": "fade",
-      "transition_dur": 1.4,
+      "transition_dur": 1.3,
       "line_start": 0.9,
       "tail_pad": 1.1,
-      "min_duration": 9.5,
+      "min_duration": 10.5,
       "lines": [
         "每年冬至，塞莱斯还是会往天下送历书。",
         "十四岁的小皇帝亲自盖印——好像只要日历没断，这帝国就还活着。"
@@ -28,27 +29,43 @@
       ],
       "cam": {
         "zoom_from": 1.03,
-        "zoom_to": 1.15,
-        "pan_from": [-0.025, 0.01],
-        "pan_to": [0.035, 0.02],
-        "rot_from": -0.35,
-        "rot_to": 0.25
+        "zoom_to": 1.14,
+        "pan_from": [-0.02, 0.01],
+        "pan_to": [0.03, 0.015],
+        "rot_from": -0.3,
+        "rot_to": 0.2
       },
       "fx": {
         "particles": "dust_warm",
-        "candle_flicker": 0.22,
+        "candle_flicker": 0.24,
         "heat_shimmer": 0.0,
         "wind_wave": 0.0,
-        "vignette": 0.58,
+        "vignette": 0.56,
         "tint": "#FFE2B8",
         "tint_amount": 0.10,
-        "saturation": 0.96,
-        "contrast": 1.08
+        "saturation": 0.97,
+        "contrast": 1.08,
+        "shake_at": 6.45,
+        "shake_strength": 5.5
+      },
+      "anim": {
+        "type": "wax_stamp",
+        "sprite": "01_stamp_arm.png",
+        "impact_at": 6.45,
+        "press_start": 5.95,
+        "lift_at": 8.8,
+        "wax_pos": [0.545, 0.618],
+        "candles": [
+          [0.146, 0.105],
+          [0.222, 0.275],
+          [0.570, 0.855],
+          [0.632, 0.775]
+        ]
       },
       "bgm": "bgm_intro_solemn",
       "ambience": "amb_study_night",
       "sfx": [
-        { "id": "sfx_wax_seal", "at": 6.8, "db": -5.0 }
+        { "id": "sfx_wax_seal", "at": 6.42, "db": -3.5 }
       ]
     },
     {
@@ -58,10 +75,10 @@
       "era": "六年前",
       "place": "塞莱斯 · 碎盟之宴",
       "transition": "ink_wipe",
-      "transition_dur": 0.8,
+      "transition_dur": 0.75,
       "line_start": 0.75,
       "tail_pad": 1.1,
-      "min_duration": 10.0,
+      "min_duration": 10.5,
       "lines": [
         "可六年前那场会盟宴上，最后一任护冕公倒在了酒杯旁边。",
         "没人查得出毒是谁下的。天亮的时候，六国诸侯连马鞍都没拴稳，就各自策马回去了。"
@@ -71,31 +88,44 @@
         "Nobody ever proved who poured it. By dawn, the six lords had ridden home without a word of farewell."
       ],
       "cam": {
-        "zoom_from": 1.16,
+        "zoom_from": 1.14,
         "zoom_to": 1.04,
-        "pan_from": [-0.055, 0.045],
+        "pan_from": [-0.045, 0.04],
         "pan_to": [0.025, -0.02],
-        "rot_from": 0.45,
+        "rot_from": 0.4,
         "rot_to": -0.25
       },
       "fx": {
         "particles": "dust_moon",
-        "candle_flicker": 0.14,
+        "candle_flicker": 0.12,
         "heat_shimmer": 0.0,
         "wind_wave": 0.08,
-        "vignette": 0.64,
+        "vignette": 0.62,
         "tint": "#B8CCE8",
         "tint_amount": 0.12,
         "saturation": 0.90,
         "contrast": 1.12,
-        "shake_at": 0.45,
-        "shake_strength": 6.5
+        "shake_at": 0.42,
+        "shake_strength": 7.0
+      },
+      "anim": {
+        "type": "goblet_spill",
+        "sprite": "02_goblet.png",
+        "impact_at": 0.42,
+        "land_pos": [0.41, 0.73],
+        "rest_pos": [0.48, 0.745],
+        "wine_origin": [0.545, 0.765],
+        "smoke_points": [
+          [0.56, 0.46],
+          [0.65, 0.49],
+          [0.94, 0.44]
+        ]
       },
       "bgm": "bgm_intro_solemn",
       "ambience": "amb_hall_cold",
       "sfx": [
-        { "id": "sfx_goblet_drop", "at": 0.4, "db": -4.0 },
-        { "id": "sfx_horses_depart", "at": 8.2, "db": -9.0 }
+        { "id": "sfx_goblet_drop", "at": 0.38, "db": -3.5 },
+        { "id": "sfx_horses_depart", "at": 8.0, "db": -5.5 }
       ]
     },
     {
@@ -108,7 +138,7 @@
       "transition_dur": 0.6,
       "line_start": 0.55,
       "tail_pad": 0.9,
-      "min_duration": 6.8,
+      "min_duration": 7.2,
       "lines": [
         "历书送到西边，金狮的骑士正擦着长枪，山谷里的矿民把铁矿全打成了弩箭。"
       ],
@@ -116,7 +146,7 @@
         "In the west, Aurelian knights grease their lances while the mountain valleys forge every ounce of iron into bolts."
       ],
       "cam": {
-        "zoom_from": 1.13,
+        "zoom_from": 1.12,
         "zoom_to": 1.16,
         "pan_from": [-0.055, 0.008],
         "pan_to": [0.055, -0.008],
@@ -134,10 +164,16 @@
         "saturation": 0.96,
         "contrast": 1.10
       },
+      "anim": {
+        "type": "west_bolts",
+        "glint_at": 0.6,
+        "volley_at": 3.4
+      },
       "bgm": "bgm_intro_rising",
       "ambience": "amb_mountain_wind",
       "sfx": [
-        { "id": "sfx_steel_anvil_crossbow", "at": 0.4, "db": -6.0 }
+        { "id": "sfx_lance_armor", "at": 0.45, "db": -5.5 },
+        { "id": "sfx_crossbow_volley", "at": 3.35, "db": -4.0 }
       ]
     },
     {
@@ -150,7 +186,7 @@
       "transition_dur": 0.5,
       "line_start": 0.5,
       "tail_pad": 0.9,
-      "min_duration": 6.8,
+      "min_duration": 7.4,
       "lines": [
         "送到北边，霜原的农夫丢下犁头领了弓，北海的长船又翻出了旧帝国那本发霉的欠饷簿。"
       ],
@@ -169,17 +205,25 @@
         "particles": "snow_wind",
         "candle_flicker": 0.0,
         "heat_shimmer": 0.0,
-        "wind_wave": 0.14,
+        "wind_wave": 0.16,
         "vignette": 0.52,
         "tint": "#C4DCFF",
         "tint_amount": 0.10,
         "saturation": 0.88,
-        "contrast": 1.10
+        "contrast": 1.10,
+        "shake_at": 4.2,
+        "shake_strength": 5.5
+      },
+      "anim": {
+        "type": "north_volley_surf",
+        "volley_at": 1.4,
+        "surf_at": 4.2
       },
       "bgm": "bgm_intro_rising",
       "ambience": "amb_arctic_sea",
       "sfx": [
-        { "id": "sfx_bow_draw_waves", "at": 0.5, "db": -6.5 }
+        { "id": "sfx_yew_bow_volley", "at": 0.95, "db": -4.5 },
+        { "id": "sfx_longship_shore", "at": 4.1, "db": -4.0 }
       ]
     },
     {
@@ -192,7 +236,7 @@
       "transition_dur": 0.5,
       "line_start": 0.5,
       "tail_pad": 0.9,
-      "min_duration": 6.2,
+      "min_duration": 6.6,
       "lines": [
         "东方草原的大汗，在烧焦的东都旧墙上重新竖起了大帐。"
       ],
@@ -210,18 +254,27 @@
       "fx": {
         "particles": "ash_drift",
         "candle_flicker": 0.06,
-        "heat_shimmer": 0.16,
-        "wind_wave": 0.15,
+        "heat_shimmer": 0.18,
+        "wind_wave": 0.18,
         "vignette": 0.50,
         "tint": "#FFCCA0",
         "tint_amount": 0.10,
         "saturation": 1.04,
         "contrast": 1.10
       },
+      "anim": {
+        "type": "steppe_gallop",
+        "gallop_start": 0.3,
+        "smoke_points": [
+          [0.47, 0.44],
+          [0.79, 0.62]
+        ]
+      },
       "bgm": "bgm_intro_rising",
       "ambience": "amb_steppe_dusk",
       "sfx": [
-        { "id": "sfx_steppe_hooves", "at": 0.25, "db": -7.0 }
+        { "id": "sfx_steppe_hooves", "at": 0.25, "db": -5.0 },
+        { "id": "sfx_steppe_hooves", "at": 4.0, "db": -6.5 }
       ]
     },
     {
@@ -234,7 +287,7 @@
       "transition_dur": 0.45,
       "line_start": 0.55,
       "tail_pad": 1.0,
-      "min_duration": 7.6,
+      "min_duration": 8.0,
       "lines": [
         "至于南方——日轮苏丹连那卷历书拆都没拆，直接丢进了炭盆。他说，太阳自己会记日子。"
       ],
@@ -243,7 +296,7 @@
       ],
       "cam": {
         "zoom_from": 1.04,
-        "zoom_to": 1.17,
+        "zoom_to": 1.16,
         "pan_from": [0.03, -0.02],
         "pan_to": [-0.04, 0.03],
         "rot_from": 0.2,
@@ -251,19 +304,28 @@
       },
       "fx": {
         "particles": "embers_rise",
-        "candle_flicker": 0.28,
+        "candle_flicker": 0.30,
         "heat_shimmer": 0.24,
         "wind_wave": 0.0,
         "vignette": 0.48,
         "tint": "#FFD494",
         "tint_amount": 0.10,
         "saturation": 1.06,
-        "contrast": 1.12
+        "contrast": 1.12,
+        "shake_at": 1.95,
+        "shake_strength": 4.8
+      },
+      "anim": {
+        "type": "brazier_burn",
+        "sprite": "06_scroll.png",
+        "drop_start": 1.45,
+        "ignite_at": 1.95,
+        "brazier_pos": [0.285, 0.625]
       },
       "bgm": "bgm_intro_rising",
       "ambience": "amb_desert_fire",
       "sfx": [
-        { "id": "sfx_parchment_burn", "at": 0.45, "db": -4.5 }
+        { "id": "sfx_parchment_burn", "at": 1.90, "db": -3.0 }
       ]
     },
     {
@@ -276,7 +338,7 @@
       "transition_dur": 0.9,
       "line_start": 0.75,
       "tail_pad": 0.9,
-      "min_duration": 8.0,
+      "min_duration": 8.4,
       "lines": [
         "帝历六百一十二年，天下还没正式开打，可每个领主都在偷偷买马、囤粮、找愿意替自己卖命的人。"
       ],
@@ -285,7 +347,7 @@
       ],
       "cam": {
         "zoom_from": 1.02,
-        "zoom_to": 1.16,
+        "zoom_to": 1.15,
         "pan_from": [0.0, -0.012],
         "pan_to": [0.0, 0.012],
         "rot_from": 0.0,
@@ -302,10 +364,16 @@
         "saturation": 0.86,
         "contrast": 1.14
       },
+      "anim": {
+        "type": "moonlight_crown",
+        "bell_at": 0.35,
+        "crown_pos": [0.505, 0.535],
+        "window_pos": [0.29, 0.08]
+      },
       "bgm": "bgm_intro_solemn",
       "ambience": "amb_hall_cold",
       "sfx": [
-        { "id": "sfx_distant_bell", "at": 0.3, "db": -8.0 }
+        { "id": "sfx_distant_bell", "at": 0.32, "db": -5.5 }
       ]
     },
     {
@@ -316,9 +384,9 @@
       "place": "夜雨 · 驿道酒馆",
       "transition": "smash_cut",
       "transition_dur": 0.12,
-      "line_start": 0.45,
+      "line_start": 0.55,
       "tail_pad": 1.0,
-      "min_duration": 5.5,
+      "min_duration": 6.0,
       "lines": [
         "贵族的誓言贵得要死，反倒不如一袋银币好使。"
       ],
@@ -326,30 +394,40 @@
         "A nobleman's oath costs too much. A purse of silver is quicker."
       ],
       "cam": {
-        "zoom_from": 1.15,
+        "zoom_from": 1.13,
         "zoom_to": 1.05,
-        "pan_from": [0.03, 0.02],
+        "pan_from": [0.025, 0.015],
         "pan_to": [-0.01, 0.0],
-        "rot_from": -0.55,
-        "rot_to": 0.2
+        "rot_from": -0.5,
+        "rot_to": 0.15
       },
       "fx": {
         "particles": "rain_slant",
         "candle_flicker": 0.26,
         "heat_shimmer": 0.0,
         "wind_wave": 0.0,
-        "vignette": 0.56,
+        "vignette": 0.54,
         "tint": "#FFE0B8",
         "tint_amount": 0.10,
         "saturation": 0.98,
         "contrast": 1.14,
-        "shake_at": 0.06,
-        "shake_strength": 11.0
+        "shake_at": 0.28,
+        "shake_strength": 11.5
+      },
+      "anim": {
+        "type": "hand_coins_slam",
+        "sprite": "08_merc_hand.png",
+        "impact_at": 0.28,
+        "lightning_at": 2.4,
+        "pouch_pos": [0.81, 0.66],
+        "candle_pos": [0.555, 0.12]
       },
       "bgm": "bgm_intro_rising",
       "ambience": "amb_tavern_rain",
       "sfx": [
-        { "id": "sfx_drum_coins", "at": 0.04, "db": -3.5 }
+        { "id": "sfx_war_drum_slam", "at": 0.24, "db": -3.0 },
+        { "id": "sfx_silver_coins_slap", "at": 0.30, "db": -2.5 },
+        { "id": "sfx_thunder_distant", "at": 2.35, "db": -6.0 }
       ]
     },
     {
@@ -359,10 +437,10 @@
       "title_zh": "空   冕",
       "title_en": "THE EMPTY CROWN",
       "transition": "smash_cut",
-      "transition_dur": 0.25,
-      "line_start": 1.1,
+      "transition_dur": 0.22,
+      "line_start": 1.15,
       "tail_pad": 1.6,
-      "min_duration": 6.4,
+      "min_duration": 6.6,
       "lines": [
         "王座上的冠冕，没人敢去拿。"
       ],
@@ -371,9 +449,9 @@
       ],
       "cam": {
         "zoom_from": 1.03,
-        "zoom_to": 1.12,
-        "pan_from": [0.0, 0.012],
-        "pan_to": [0.0, -0.012],
+        "zoom_to": 1.11,
+        "pan_from": [0.0, 0.01],
+        "pan_to": [0.0, -0.01],
         "rot_from": 0.0,
         "rot_to": 0.0
       },
@@ -387,13 +465,21 @@
         "tint_amount": 0.08,
         "saturation": 0.94,
         "contrast": 1.16,
-        "shake_at": 0.18,
-        "shake_strength": 8.0
+        "shake_at": 0.30,
+        "shake_strength": 10.5
+      },
+      "anim": {
+        "type": "sword_plunge",
+        "sprite": "00_sword.png",
+        "plunge_start": 0.14,
+        "impact_at": 0.30,
+        "land_pos": [0.585, 0.725]
       },
       "bgm": "bgm_intro_finale",
       "ambience": "",
       "sfx": [
-        { "id": "sfx_title_boom", "at": 0.15, "db": -3.0 }
+        { "id": "sfx_title_boom", "at": 0.24, "db": -2.5 },
+        { "id": "sfx_sword_slam", "at": 0.28, "db": -3.0 }
       ]
     },
     {
@@ -406,7 +492,7 @@
       "transition_dur": 1.1,
       "line_start": 0.8,
       "tail_pad": 1.4,
-      "min_duration": 9.8,
+      "min_duration": 10.2,
       "lines": [
         "你没有爵位，没有封地，手里只有一队饿着肚子的刀剑，和{town_or_gate}外这条满是泥泞的路。",
         "至于那顶空冠冕——先活过这个春天再说吧。"
@@ -427,17 +513,29 @@
         "particles": "morning_mist",
         "candle_flicker": 0.0,
         "heat_shimmer": 0.0,
-        "wind_wave": 0.18,
+        "wind_wave": 0.20,
         "vignette": 0.44,
         "tint": "#FFE6C4",
         "tint_amount": 0.08,
         "saturation": 1.00,
         "contrast": 1.08
       },
+      "anim": {
+        "type": "dawn_march",
+        "horn_at": 0.65,
+        "march_start": 1.8,
+        "sun_pos": [0.71, 0.18],
+        "chimneys": [
+          [0.745, 0.305],
+          [0.835, 0.305]
+        ]
+      },
       "bgm": "bgm_intro_finale",
       "ambience": "amb_dawn_road",
       "sfx": [
-        { "id": "sfx_dawn_horn_march", "at": 0.8, "db": -7.5 }
+        { "id": "sfx_dawn_horn", "at": 0.65, "db": -5.5 },
+        { "id": "sfx_mud_march", "at": 1.85, "db": -6.5 },
+        { "id": "sfx_mud_march", "at": 7.2, "db": -7.5 }
       ]
     }
   ]

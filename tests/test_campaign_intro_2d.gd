@@ -34,11 +34,12 @@ func _check(name: String, cond: bool, msg: String = "") -> void:
 
 func _test_data_and_assets() -> void:
 	var data: Dictionary = CampaignIntro2DView.load_intro_data()
-	_check("Intro 2D JSON loads (schema v1)", not data.is_empty() and int(data.get("schema_version", 0)) == 1)
+	_check("Intro 2D JSON loads (schema v2)", not data.is_empty() and int(data.get("schema_version", 0)) == 2, "version=%d" % int(data.get("schema_version", 0)))
 	var shots: Array = data.get("shots", []) as Array
 	_check("Intro 2D defines 10 shots", shots.size() == 10, "shots=%d" % shots.size())
 
 	var image_dir: String = String(data.get("image_dir", "res://assets/cinematic_2d/"))
+	var sprite_dir: String = String(data.get("sprite_dir", "res://assets/cinematic_2d/sprites/"))
 	var bad_plates: Array[String] = []
 	var bad_schema: Array[String] = []
 	var valid_transitions: Array[String] = ["fade", "crossfade", "ink_wipe", "burn_flash", "smash_cut"]
@@ -55,6 +56,10 @@ func _test_data_and_assets() -> void:
 		var preset: String = String(fx.get("particles", ""))
 		if not CampaignIntro2DView.Intro2DParticles.VALID_PRESETS.has(preset):
 			bad_schema.append("%s invalid particle preset '%s'" % [sid, preset])
+		var anim: Dictionary = shot.get("anim", {}) as Dictionary
+		var anim_type: String = String(anim.get("type", ""))
+		if not CampaignIntro2DView.Intro2DActionLayer.VALID_ANIM_TYPES.has(anim_type):
+			bad_schema.append("%s invalid anim type '%s'" % [sid, anim_type])
 		var lines_zh: Array = shot.get("lines", []) as Array
 		var lines_en: Array = shot.get("lines_en", []) as Array
 		if lines_zh.is_empty() or lines_zh.size() != lines_en.size():
@@ -62,10 +67,31 @@ func _test_data_and_assets() -> void:
 		var tex: Texture2D = ViewAssetUtils.load_texture(image_dir + img_file)
 		if tex == null or tex.get_width() < 1280 or tex.get_height() < 720:
 			bad_plates.append("%s (%s)" % [sid, img_file])
-	_check("All 10 shot schemas (transitions, particles, lines) valid", bad_schema.is_empty(), ", ".join(bad_schema))
+	_check("All 10 shot schemas (transitions, particles, anim, lines) valid", bad_schema.is_empty(), ", ".join(bad_schema))
 	_check("All 10 2D plates load cleanly (>=1280x720)", bad_plates.is_empty(), ", ".join(bad_plates))
 
-	# Verify all BGM, ambience, SFX, and VO mp3 files exist and load with positive duration.
+	# Verify all 6 transparent RGBA puppet/effect sprites load cleanly with real alpha.
+	var expected_sprites: Array[String] = [
+		"01_stamp_arm.png",
+		"02_goblet.png",
+		"06_scroll.png",
+		"06_fire_plume.png",
+		"08_merc_hand.png",
+		"00_sword.png",
+	]
+	var bad_sprites: Array[String] = []
+	for sp_file: String in expected_sprites:
+		var sp_path: String = sprite_dir + sp_file
+		var sp_tex: Texture2D = ViewAssetUtils.load_texture(sp_path)
+		if sp_tex == null or sp_tex.get_width() < 100 or sp_tex.get_height() < 100:
+			bad_sprites.append("%s(load_failed)" % sp_file)
+			continue
+		var img: Image = sp_tex.get_image()
+		if img == null or img.detect_alpha() == Image.ALPHA_NONE:
+			bad_sprites.append("%s(no_alpha)" % sp_file)
+	_check("All 6 RGBA puppet & fire sprites load cleanly with alpha", bad_sprites.is_empty(), ", ".join(bad_sprites))
+
+	# Verify all unique BGM, ambience, SFX, and VO mp3 files exist and load with positive duration.
 	var audio_dir: String = String(data.get("audio_dir", "res://assets/audio/cinematic_2d/"))
 	var missing_audio: Array[String] = []
 	var checked_ids: Dictionary = {}
@@ -90,14 +116,19 @@ func _test_data_and_assets() -> void:
 			if checked_ids.has(aid):
 				continue
 			checked_ids[aid] = true
-			var apath: String = audio_dir + aid + ".mp3"
-			if not FileAccess.file_exists(apath):
+			var found_path: String = ""
+			for ext: String in [".wav", ".ogg", ".mp3"]:
+				var cand: String = audio_dir + aid + ext
+				if FileAccess.file_exists(cand):
+					found_path = cand
+					break
+			if found_path.is_empty():
 				missing_audio.append(aid)
 				continue
-			var st: AudioStream = load(apath) as AudioStream
+			var st: AudioStream = load(found_path) as AudioStream
 			if st == null or st.get_length() <= 0.1:
 				missing_audio.append("%s(bad_stream)" % aid)
-	_check("All 35 ElevenLabs BGM/Amb/SFX/VO audio files load cleanly", checked_ids.size() == 35 and missing_audio.is_empty(), "checked=%d missing=%s" % [checked_ids.size(), ", ".join(missing_audio)])
+	_check("All referenced BGM/Amb/SFX/VO audio files load cleanly (>=38)", checked_ids.size() >= 38 and missing_audio.is_empty(), "checked=%d missing=%s" % [checked_ids.size(), ", ".join(missing_audio)])
 
 
 func _test_shader_and_particles() -> void:
@@ -124,6 +155,17 @@ func _test_shader_and_particles() -> void:
 			particles.step(0.05)
 	_check("All 9 atmospheric particle presets step without error", all_ok)
 	particles.queue_free()
+
+	var action_layer: CampaignIntro2DView.Intro2DActionLayer = CampaignIntro2DView.Intro2DActionLayer.new()
+	root.add_child(action_layer)
+	var anim_ok: bool = true
+	for atype: String in CampaignIntro2DView.Intro2DActionLayer.VALID_ANIM_TYPES:
+		action_layer.configure({"type": atype}, null)
+		action_layer.set_state(1.5)
+		if not action_layer.is_active() or action_layer.get_anim_type() != atype or not is_equal_approx(action_layer.get_cut_time(), 1.5):
+			anim_ok = false
+	_check("All 10 Intro2DActionLayer animation types configure & update cleanly", anim_ok)
+	action_layer.queue_free()
 
 
 func _make_intro() -> CampaignIntro2DView:
@@ -181,12 +223,34 @@ func _test_replay_seek_next_and_skip() -> void:
 	_check("Replay narration falls back to 城外", first_line.find("城外") != -1 and first_line.find("{town_or_gate}") == -1, first_line)
 	_check("Replay departure omits campaign sub", String(dep.get("sub", "")).is_empty(), "sub=%s" % String(dep.get("sub", "")))
 
-	# Test seek across key shots (ink_wipe, burn_flash, smash_cut, title, departure)
-	iv.seek(5, 2.2)
-	_check("seek jumps directly to shot 5 (south_brazier)", iv.current_cut_index() == 5, "idx=%d" % iv.current_cut_index())
-	iv.advance_time(0.2)
-	iv.seek(8, 1.5)
-	_check("seek jumps directly to shot 8 (title)", iv.current_cut_index() == 8, "idx=%d" % iv.current_cut_index())
+	# Test seek across key mid-animation timestamps & verify Intro2DActionLayer state + puppet sprites
+	var seek_cases: Array = [
+		[0, 6.45, "wax_stamp", "wax_seal"],
+		[1, 1.2, "goblet_spill", "broken_feast"],
+		[5, 2.8, "brazier_burn", "south_brazier"],
+		[7, 0.6, "hand_coins_slam", "silver_blade"],
+		[8, 0.6, "sword_plunge", "title"],
+	]
+	var seek_bad: Array[String] = []
+	for sc_var: Variant in seek_cases:
+		var sc: Array = sc_var as Array
+		var idx: int = int(sc[0])
+		var ts: float = float(sc[1])
+		var want_anim: String = String(sc[2])
+		var sid: String = String(sc[3])
+		iv.seek(idx, ts)
+		var al: CampaignIntro2DView.Intro2DActionLayer = iv.get_active_action_layer()
+		if iv.current_cut_index() != idx:
+			seek_bad.append("%s(idx=%d)" % [sid, iv.current_cut_index()])
+		elif al == null or not al.is_active() or al.get_anim_type() != want_anim:
+			seek_bad.append("%s(anim=%s)" % [sid, al.get_anim_type() if al != null else "null"])
+		elif not is_equal_approx(al.get_cut_time(), ts):
+			seek_bad.append("%s(time=%.2f)" % [sid, al.get_cut_time()])
+		elif al.get_sprite_texture() == null:
+			seek_bad.append("%s(missing_sprite)" % sid)
+		iv.advance_time(0.1)
+	_check("Seek mid-animation activates Intro2DActionLayer cleanly on all 5 puppet shots", seek_bad.is_empty(), ", ".join(seek_bad))
+
 	iv.seek(0, 1.0)
 	_check("seek returns to shot 0", iv.current_cut_index() == 0)
 
