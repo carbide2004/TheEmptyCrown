@@ -5,7 +5,7 @@ extends SceneTree
 ## Use the same display settings for comparisons. This campaign never autosaves.
 
 const CAMPAIGN: String = "res://scenes/campaign.tscn"
-const INTRO: String = "res://scenes/campaign_intro.tscn"
+const INTRO: String = "res://scenes/campaign_intro_2d.tscn"
 
 
 func _initialize() -> void:
@@ -93,7 +93,7 @@ func _sample_intro(hold_seconds: float) -> void:
 		GameSession.intro_replay = true
 		change_scene_to_file(INTRO)
 	await scene_changed
-	var intro: CampaignIntroView = current_scene as CampaignIntroView
+	var intro: CampaignIntro2DView = current_scene as CampaignIntro2DView
 	intro.change_scene_on_finish = false
 	print("intro_initial_ms=%.2f" % _ms_since(start_us))
 	var frames: Array[float] = []

@@ -38,7 +38,6 @@ func _run() -> void:
 	_test_ai02_cavalry_flank_side_orientation()
 	_test_ai03_ai04_pike_threshold_and_axis_reanchor()
 	_test_ai05_siege_ai_anchors_keep_reserve_and_cav_hold()
-	_test_view01_throne_hall_great_window_unblocked()
 	_test_view03_pre_battle_siege_clears_river()
 
 	print("")
@@ -471,36 +470,6 @@ func _test_ai05_siege_ai_anchors_keep_reserve_and_cav_hold() -> void:
 		"AI-05: Siege defense AI avoids sealed gatehouse, keeps outer archers, reserves Keep guard, and holds courtyard cavalry",
 		gate_clear and outer_kept and keep_guarded and cav_held,
 		"a0=%s a1=%s keep_t=%s cav_order=%d" % [str(a0_anchor), str(a1_anchor), str(sw.squads[3].target_pos), cav_def.order]
-	)
-
-
-func _test_view01_throne_hall_great_window_unblocked() -> void:
-	var root: Node3D = CinematicSets.build_throne_hall(["aurelia", "greystone", "valgard", "frostmarch", "ashland", "solari"])
-	var back_z: float = -64.0 # -hall_l (70) + 6.0
-	var window_blocked: bool = false
-	for ch in root.get_children():
-		if not (ch is MeshInstance3D):
-			continue
-		var mi: MeshInstance3D = ch as MeshInstance3D
-		if not (mi.mesh is BoxMesh):
-			continue
-		var bm: BoxMesh = mi.mesh as BoxMesh
-		var p: Vector3 = mi.position
-		if absf(p.z - back_z) > 0.5 or bm.size.z < 1.0:
-			continue # skip mullions (0.3 thick) and non-back-wall meshes
-		var x_min: float = p.x - bm.size.x * 0.5
-		var x_max: float = p.x + bm.size.x * 0.5
-		var y_min: float = p.y - bm.size.y * 0.5
-		var y_max: float = p.y + bm.size.y * 0.5
-		# Great window opening is x in (-1.5, 1.5), y in (5.2, 14.6)
-		if x_min < 1.5 and x_max > -1.5 and y_min < 14.6 and y_max > 5.2:
-			window_blocked = true
-			break
-	root.free()
-	_check(
-		"VIEW-01: Throne Hall great window opening [-1.6, +1.6] x [5.0, 14.8] is unobstructed by back-wall slabs",
-		not window_blocked,
-		"window_blocked=%s" % str(window_blocked)
 	)
 
 

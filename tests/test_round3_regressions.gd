@@ -33,7 +33,6 @@ func _run_all() -> void:
 	_test_data01_data02_ashland_wage_and_lord_perks(reg)
 	_test_perf01_biome_and_speed_parity(reg)
 	_test_view06_camera_lmb_isolation()
-	_test_view04_intro_skip_and_cache_clear()
 
 	print("SUMMARY: %d / %d PASSED (%d FAILED)" % [_passed, _passed + _failed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -273,10 +272,3 @@ func _test_view06_camera_lmb_isolation() -> void:
 	_check(cam.consume_lmb_map_click(), "VIEW-06: Short LMB click on 3D map is consumed cleanly")
 	_check(not cam.consume_lmb_map_click(), "VIEW-06: Consumed LMB map click cannot fire twice")
 	cam.queue_free()
-
-
-func _test_view04_intro_skip_and_cache_clear() -> void:
-	var _m: StandardMaterial3D = CinematicSets.iron_mat()
-	_check(not CinematicSets._mats.is_empty(), "PERF-07: CinematicSets populates material cache")
-	CinematicSets.clear_cache()
-	_check(CinematicSets._mats.is_empty(), "PERF-07: CinematicSets.clear_cache() frees material cache")

@@ -69,7 +69,6 @@ if ($Mode -eq "full") {
 $standardSuites = @(
     "res://tests/test_v060_factions.gd",
     "res://tests/test_v0101_living_continent.gd",
-    "res://tests/test_campaign_intro.gd",
     "res://tests/test_campaign_intro_2d.gd",
     "res://tests/test_v011_world_expansion.gd",
     "res://tests/test_kingdom_wars.gd",
