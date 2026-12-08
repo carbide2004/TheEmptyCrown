@@ -1,8 +1,10 @@
 class_name ShowcaseDirector
 extends Node
 ## Automated gameplay showcase director (docs/plans/gameplay_showcase_plan.md).
-## Plays the shot list in data/showcase.json: battle shots run a real, pre-rolled BattleWorld in
-## BattleView cinematic mode with a scripted camera and impact slow motion; title shots show 2D cards.
+## Plays a playlist of data/showcase.json shots: battle shots run a real, pre-rolled BattleWorld in
+## BattleView cinematic mode with a scripted camera and impact slow motion; campaign shots host the real
+## campaign map (ShowcaseCampaignShot: fixture world, camera, orders, virtual cursor on HUD anchors);
+## title shots show 2D cards.
 ## Driven frame-by-frame by tools/render_showcase_movie.gd under Movie Maker (--write-movie --fixed-fps).
 
 signal finished
@@ -10,13 +12,16 @@ signal finished
 const DATA_PATH: String = "res://data/showcase.json"
 const GRADE_SHADER_PATH: String = "res://assets/shaders/cinematic_grade.gdshader"
 const GRAIN_TEX_PATH: String = "res://assets/ui/ui_grain.png"
-const VALID_KINDS: Array[String] = ["battle", "title"]
+const VALID_KINDS: Array[String] = ["battle", "campaign", "title"]
+const DEFAULT_PLAYLIST: String = "full"
 const VALID_TRANSITIONS: Array[String] = ["cut", "fade"]
 const FADE_SECONDS: float = 0.4
 const END_FADE: float = 1.0
 
-## Optional single-shot filter (e.g. "S11"); empty = whole reel.
+## Optional single-shot filter (e.g. "S11"); empty = whole playlist.
 var shot_filter: String = ""
+## Named playlist from showcase.json "playlists" (e.g. "full", "battle").
+var playlist: String = DEFAULT_PLAYLIST
 
 var data: Dictionary = {}
 var shots: Array[Dictionary] = []
@@ -34,6 +39,11 @@ var _prep: ShowcaseBattlePrep
 var _bgm_context: String = ""
 var _done: bool = false
 var _logged_slowmo: bool = false
+var _campaign_shot: ShowcaseCampaignShot
+## Per-shot extra music gain ("bgm_gain_db"), eased so cuts between shots never jump in level.
+var _bgm_gain_db: float = 0.0
+## Every ShowcaseCampaignShot error (unresolved anchors, failed fixture ops) for the render log.
+var campaign_errors: Array[String] = []
 
 
 static func load_showcase_data() -> Dictionary:
@@ -41,6 +51,25 @@ static func load_showcase_data() -> Dictionary:
 		return {}
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(DATA_PATH))
 	return parsed as Dictionary if parsed is Dictionary else {}
+
+
+## Shots of a named playlist in playlist order (all shots in file order when the file has no playlists).
+## Unknown ids are skipped; returns [] for an unknown playlist name.
+static func resolve_playlist(d: Dictionary, playlist_name: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var by_id: Dictionary = {}
+	for s_var in d.get("shots", []) as Array:
+		var s: Dictionary = s_var as Dictionary
+		by_id[String(s.get("id", ""))] = s
+	var lists: Dictionary = d.get("playlists", {}) as Dictionary
+	if lists.is_empty():
+		for s_var in d.get("shots", []) as Array:
+			out.append(s_var as Dictionary)
+		return out
+	for id_var in lists.get(playlist_name, []) as Array:
+		if by_id.has(String(id_var)):
+			out.append(by_id[String(id_var)] as Dictionary)
+	return out
 
 
 static func total_duration(shot_list: Array) -> float:
@@ -55,10 +84,13 @@ func _ready() -> void:
 	data = load_showcase_data()
 	_moods = data.get("moods", {}) as Dictionary
 	_fixtures = data.get("fixtures", {}) as Dictionary
-	for s_var in data.get("shots", []) as Array:
-		var s: Dictionary = s_var as Dictionary
-		if shot_filter.is_empty() or String(s.get("id", "")) == shot_filter:
-			shots.append(s)
+	if shot_filter.is_empty():
+		shots = resolve_playlist(data, playlist)
+	else:
+		for s_var in data.get("shots", []) as Array:
+			var s: Dictionary = s_var as Dictionary
+			if String(s.get("id", "")) == shot_filter:
+				shots.append(s)
 
 	view = BattleView.new()
 	view.name = "ShowcaseBattle"
@@ -81,11 +113,12 @@ func _ready() -> void:
 	overlay.set_fade(1.0)
 
 	if shots.is_empty():
-		push_error("ShowcaseDirector: no shots to play (filter='%s')." % shot_filter)
+		push_error("ShowcaseDirector: no shots to play (playlist='%s', filter='%s')." % [playlist, shot_filter])
 		_finish()
 		return
-	print("[Showcase] %d shot(s), %.1fs total" % [shots.size(), total_duration(shots)])
-	_begin_shot(0)
+	print("[Showcase] playlist '%s': %d shot(s), %.1fs total" % [playlist if shot_filter.is_empty() else shot_filter, shots.size(), total_duration(shots)])
+	# Deferred: campaign shots add their scene to the root, which is still busy adding the director.
+	_begin_shot.call_deferred(0)
 
 
 func _build_grade() -> void:
@@ -128,10 +161,23 @@ func _begin_shot(index: int) -> void:
 	var shot: Dictionary = shots[index]
 	var kind: String = String(shot.get("kind", "battle"))
 	overlay.hide_tag(true)
+	_end_campaign_shot()
 	_set_bgm(String(shot.get("bgm", "")))
 	if kind == "battle":
 		overlay.hide_title()
+		_attach_battle_view(true)
+		camera.make_current()
 		_start_battle(shot)
+	elif kind == "campaign":
+		overlay.hide_title()
+		_prep = null
+		view.set_cinematic_active(false)
+		# The battle view's WorldEnvironment/sun must not share the 3D world with the campaign map.
+		_attach_battle_view(false)
+		var fid: String = String(shot.get("fixture", ""))
+		_campaign_shot = ShowcaseCampaignShot.begin(get_tree(), shot, _fixtures.get(fid, {}) as Dictionary, view.registry, overlay)
+		if _campaign_shot == null:
+			push_error("ShowcaseDirector: campaign shot %s failed to start (fixture %s)." % [String(shot.get("id", "")), fid])
 	else:
 		_prep = null
 		view.set_cinematic_active(false)
@@ -140,6 +186,24 @@ func _begin_shot(index: int) -> void:
 		overlay.set_fade(0.0)
 	print("[Showcase] shot %s (%s) %.1fs" % [String(shot.get("id", "")), kind, float(shot.get("duration", 0.0))])
 	_apply_frame(0.0)
+
+
+func _attach_battle_view(attached: bool) -> void:
+	if attached and view.get_parent() == null:
+		add_child(view)
+		move_child(view, 0)
+	elif not attached and view.get_parent() == self:
+		remove_child(view)
+
+
+func _end_campaign_shot() -> void:
+	if _campaign_shot == null:
+		return
+	for e: String in _campaign_shot.errors:
+		push_warning("ShowcaseDirector: %s" % e)
+	campaign_errors.append_array(_campaign_shot.errors)
+	_campaign_shot.end()
+	_campaign_shot = null
 
 
 func _start_battle(shot: Dictionary) -> void:
@@ -177,6 +241,7 @@ func _process(delta: float) -> void:
 		return
 	_shot_time += delta
 	var dur: float = float(shots[_index].get("duration", 1.0))
+	_update_bgm_gain(delta, float(shots[_index].get("bgm_gain_db", 0.0)))
 	# Optional music tail: fade the running track out over the last `bgm_fade_out` seconds of a shot
 	# (the outro keeps the battle theme instead of cutting to a new, quiet-intro track).
 	var bgm_tail: float = float(shots[_index].get("bgm_fade_out", 0.0))
@@ -207,6 +272,11 @@ func _apply_frame(delta: float) -> void:
 		if cam_rig.slowmo_started_at >= 0.0 and not _logged_slowmo:
 			_logged_slowmo = true
 			print("[Showcase]   slow-mo at t=%.2fs" % cam_rig.slowmo_started_at)
+	elif String(shot.get("kind", "battle")) == "campaign":
+		if _campaign_shot != null:
+			_campaign_shot.update(t, delta)
+		var badge: float = float(shot.get("badge_speed", 1.0))
+		overlay.set_speed_badge(badge, "×%s" % String.num(badge, 1).trim_suffix(".0"))
 	else:
 		overlay.update_title(t)
 		overlay.set_speed_badge(1.0)
@@ -217,7 +287,7 @@ func _apply_frame(delta: float) -> void:
 		var tag_until: float = float(shot.get("tag_until", dur - 0.8))
 		if t >= tag_at and t < tag_until:
 			if overlay.get_tag_text() != tag:
-				overlay.show_tag(tag, String(shot.get("tag_sub_zh", "")))
+				overlay.show_tag(tag, String(shot.get("tag_sub_zh", "")), String(shot.get("tag_pos", "left")))
 		elif overlay.get_tag_text() != "":
 			overlay.hide_tag()
 
@@ -242,9 +312,20 @@ func _finish() -> void:
 	overlay.set_fade(1.0)
 	overlay.hide_tag(true)
 	overlay.set_speed_badge(1.0)
+	_end_campaign_shot()
+	_attach_battle_view(true)
 	view.set_cinematic_active(false)
 	_set_bgm("")
 	finished.emit()
+
+
+func _update_bgm_gain(delta: float, target_db: float) -> void:
+	if is_equal_approx(_bgm_gain_db, target_db):
+		return
+	_bgm_gain_db = move_toward(_bgm_gain_db, target_db, delta * 4.0)
+	var bgm: Node = get_tree().root.get_node_or_null("BgmManager")
+	if bgm != null:
+		bgm.call("set_showcase_extra_gain_db", _bgm_gain_db)
 
 
 func _set_bgm(context_id: String) -> void:

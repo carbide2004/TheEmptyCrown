@@ -48,6 +48,8 @@ var _fade_elapsed: Array[float] = [0.0, 0.0]
 var _fade_duration: Array[float] = [0.0, 0.0]
 var _fade_start_weight: Array[float] = [0.0, 0.0]
 var _player_weight: Array[float] = [0.0, 0.0]
+## Extra music gain (dB) a showcase render applies per shot on top of SHOWCASE_GAIN_DB (showcase only).
+var _showcase_extra_db: float = 0.0
 
 
 func _init() -> void:
@@ -239,6 +241,14 @@ func get_bgm_volume_linear() -> float:
 	return _volume_linear
 
 
+## Showcase renders only: per-shot music gain on top of SHOWCASE_GAIN_DB (e.g. music-only map shots).
+func set_showcase_extra_gain_db(db: float) -> void:
+	if is_equal_approx(db, _showcase_extra_db):
+		return
+	_showcase_extra_db = db
+	_apply_all_volumes()
+
+
 func get_current_track_id() -> String:
 	return _current_track_id
 
@@ -366,7 +376,7 @@ func _apply_player_volume(idx: int) -> void:
 	if (_muted and not showcase) or vol_lin <= 0.0001:
 		_players[idx].volume_db = SILENT_DB
 		return
-	var gain_db: float = SHOWCASE_GAIN_DB if showcase else 0.0
+	var gain_db: float = (SHOWCASE_GAIN_DB + _showcase_extra_db) if showcase else 0.0
 	var max_db: float = BASE_VOLUME_DB + gain_db
 	var target_lin: float = db_to_linear(max_db) * vol_lin
 	var w: float = clampf(_player_weight[idx], 0.0, 1.0)

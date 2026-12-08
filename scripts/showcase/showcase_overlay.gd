@@ -16,6 +16,9 @@ var _tag_label: Label
 var _tag_sub: Label
 var _tag_alpha: float = 0.0
 var _tag_target: float = 0.0
+## "left" (default, bottom-left), "left_high" (bottom-left, raised above the campaign HUD log/buttons)
+## or "right" (bottom-right, raised above the campaign HUD status bar).
+var _tag_side: String = "left"
 
 var _title_root: Control
 var _title_box: VBoxContainer
@@ -33,6 +36,12 @@ var _speed_alpha: float = 0.0
 var _speed_target: float = 0.0
 
 var _fade: ColorRect
+## Virtual mouse cursor (campaign shots); drawn above HUD and tags, below the fade curtain.
+var cursor: ShowcaseCursor
+## Root content-scale factor (window px per canvas unit). Campaign shots render the game UI on its
+## 1600x900 design canvas (1.2x at 1080p); the overlay root is counter-scaled so tags keep their
+## 1080p layout and size in every shot. Cursor coordinates are in overlay (video pixel) space.
+var canvas_factor: float = 1.0
 var _font_bold: Font
 var _font_body: Font
 
@@ -160,6 +169,11 @@ func _build() -> void:
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_fade)
 
+	cursor = ShowcaseCursor.new()
+	cursor.name = "ShowcaseCursor"
+	_root.add_child(cursor)
+	_root.move_child(cursor, _fade.get_index())
+
 
 func _make_rule() -> ColorRect:
 	var r: ColorRect = ColorRect.new()
@@ -204,6 +218,18 @@ static func _spaced(base: Font, spacing: int) -> FontVariation:
 # Public API
 # =========================================================================
 
+func set_canvas_factor(f: float) -> void:
+	canvas_factor = maxf(0.1, f)
+	if is_equal_approx(canvas_factor, 1.0):
+		_root.scale = Vector2.ONE
+		_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		return
+	_root.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_root.position = Vector2.ZERO
+	_root.size = Vector2(get_tree().root.size)
+	_root.scale = Vector2.ONE / canvas_factor
+
+
 func set_fade(alpha: float) -> void:
 	_fade.color.a = clampf(alpha, 0.0, 1.0)
 
@@ -212,7 +238,8 @@ func get_fade() -> float:
 	return _fade.color.a
 
 
-func show_tag(text: String, sub: String = "") -> void:
+func show_tag(text: String, sub: String = "", side: String = "left") -> void:
+	_tag_side = side
 	_tag_label.text = text
 	_tag_sub.text = sub
 	_tag_sub.visible = not sub.is_empty()
@@ -231,10 +258,10 @@ func get_tag_text() -> String:
 
 
 ## Fast-forward badge: shown while the shot's sim speed multiplier is clearly above 1x.
-func set_speed_badge(multiplier: float) -> void:
+func set_speed_badge(multiplier: float, label: String = "") -> void:
 	if multiplier >= 1.25:
 		_speed_target = 1.0
-		_speed_label.text = "×%d" % maxi(2, roundi(multiplier))
+		_speed_label.text = label if not label.is_empty() else "×%d" % maxi(2, roundi(multiplier))
 	else:
 		_speed_target = 0.0
 
@@ -281,10 +308,16 @@ func update_overlay(delta: float) -> void:
 		var step_v: float = delta / TAG_FADE
 		_tag_alpha = move_toward(_tag_alpha, _tag_target, step_v)
 	_tag_box.modulate.a = _tag_alpha
-	_tag_box.position.x = -18.0 * (1.0 - _tag_alpha) + 72.0
+	var slide: float = 18.0 * (1.0 - _tag_alpha)
+	if _tag_side == "right":
+		_tag_box.position = Vector2(_root.size.x - _tag_box.size.x - 72.0 + slide, _root.size.y - 120.0 - _tag_box.size.y)
+	else:
+		_tag_box.position.x = 72.0 - slide
+		_tag_box.position.y = _root.size.y - (150.0 if _tag_side == "left_high" else 78.0) - _tag_box.size.y
 	if not is_equal_approx(_speed_alpha, _speed_target):
 		_speed_alpha = move_toward(_speed_alpha, _speed_target, delta / 0.25)
 	_speed_box.modulate.a = _speed_alpha
+	cursor.update_cursor(delta)
 
 
 ## Two filled chevrons (fast-forward), drawn so the badge does not depend on font glyph coverage.
