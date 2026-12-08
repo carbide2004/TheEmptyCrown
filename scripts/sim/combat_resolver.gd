@@ -5,6 +5,8 @@ extends RefCounted
 ## projectile stepping, and armor/shield damage mitigation.
 
 const GRAVITY: float = 18.0
+const TERRAIN_ARC_CLEARANCE: float = 1.05
+const LOFT_EULER_VY_COMP: float = 0.45 # Compensates 0.5 * GRAVITY * 0.05s symplectic Euler sag on lofted arcs
 # Hard-counter pike brace threshold shared between CombatResolver and Tactical AI (AI-03)
 const PIKE_BRACE_ANTI_CAV_THRESHOLD: float = 1.95
 # Siege wall tuning (defender advantage; historically an assault needed several times the garrison)
@@ -280,6 +282,86 @@ static func _pick_unengaged_soldier(target_sq: SquadSim, rng: RandomNumberGenera
 	return chosen
 
 
+static func solve_clear_flight_time(
+	terrain: TerrainHeightField,
+	start_pos: Vector3,
+	end_2d: Vector2,
+	end_y: float,
+	base_flight_t: float,
+	proj_speed: float,
+	is_thrown: bool,
+	is_arrow: bool
+) -> float:
+	## Computes the minimum flight time T >= base_flight_t so the parabolic trajectory
+	## y(u) = lerp(y0, y1, u) + 0.5 * g * T^2 * u * (1 - u) clears intermediate hillsides/walls.
+	## Returns -1.0 when terrain blocks even the weapon's steepest physically valid arc.
+	var start_2d: Vector2 = Vector2(start_pos.x, start_pos.z)
+	var horiz_dist: float = start_2d.distance_to(end_2d)
+	if horiz_dist < 1.5:
+		return base_flight_t
+
+	var steps: int = clampi(int(ceil(horiz_dist / 4.5)), 4, 14)
+	var y0: float = start_pos.y
+	var max_t_sq: float = base_flight_t * base_flight_t
+
+	for i: int in range(1, steps):
+		var u: float = float(i) / float(steps)
+		var d_u: float = u * horiz_dist
+		if d_u < 1.2 or (horiz_dist - d_u) < 1.2:
+			continue
+		var px: float = lerpf(start_2d.x, end_2d.x, u)
+		var pz: float = lerpf(start_2d.y, end_2d.y, u)
+		var terrain_h: float = terrain.get_height(px, pz)
+		var chord_y: float = lerpf(y0, end_y, u)
+		var bulge: float = (terrain_h + TERRAIN_ARC_CLEARANCE) - chord_y
+		if bulge > 0.0:
+			var need_t_sq: float = (2.0 * bulge) / (GRAVITY * u * (1.0 - u))
+			if need_t_sq > max_t_sq:
+				max_t_sq = need_t_sq
+
+	if max_t_sq <= base_flight_t * base_flight_t + 0.0001:
+		return base_flight_t
+
+	var req_t: float = sqrt(max_t_sq)
+	var max_t: float = 2.2 if is_thrown else (3.2 if is_arrow else 2.4)
+	var max_tan_pitch: float = 1.25 if is_thrown else (1.95 if is_arrow else 0.95)
+	var max_speed_mult: float = 1.15 if is_thrown else (1.18 if is_arrow else 1.12)
+	if req_t > max_t:
+		return -1.0
+
+	var vh: float = horiz_dist / req_t
+	var vy: float = ((end_y - y0) + 0.5 * GRAVITY * req_t * req_t) / req_t
+	if vy > vh * max_tan_pitch:
+		return -1.0
+	var v_total_sq: float = vh * vh + vy * vy
+	var speed_cap: float = proj_speed * max_speed_mult
+	if v_total_sq > speed_cap * speed_cap:
+		return -1.0
+	return req_t
+
+
+static func has_clear_ballistic_arc(
+	terrain: TerrainHeightField,
+	shooter_2d: Vector2,
+	target_2d: Vector2,
+	proj_speed: float,
+	is_thrown: bool,
+	is_arrow: bool,
+	shooter_mounted: bool = false,
+	target_mounted: bool = false
+) -> bool:
+	var horiz_dist: float = shooter_2d.distance_to(target_2d)
+	if horiz_dist < 1.5:
+		return true
+	var shooter_y: float = terrain.get_height(shooter_2d.x, shooter_2d.y)
+	var target_y: float = terrain.get_height(target_2d.x, target_2d.y)
+	var launch_offset_y: float = 1.42 if is_thrown else (1.75 if shooter_mounted else 1.35)
+	var start_pos: Vector3 = Vector3(shooter_2d.x, shooter_y + launch_offset_y, shooter_2d.y)
+	var aim_y: float = target_y + (1.45 if target_mounted else 1.05)
+	var base_t: float = clampf(horiz_dist / maxf(1.0, proj_speed), 0.14 if is_thrown else 0.15, 2.2 if is_thrown else 2.8)
+	return solve_clear_flight_time(terrain, start_pos, target_2d, aim_y, base_t, proj_speed, is_thrown, is_arrow) > 0.0
+
+
 func try_launch_projectile(
 	world: Variant,
 	shooter: SoldierSim,
@@ -300,10 +382,17 @@ func try_launch_projectile(
 	var min_range: float = 4.2 if is_thrown else 0.0
 	var pref_slack: float = 3.5 if is_thrown else 5.0
 	var shooter_y: float = terrain.get_height(shooter.pos.x, shooter.pos.y)
+	var launch_offset_y: float = 1.42 if is_thrown else (1.75 if shooter.mounted else 1.35)
+	var start_pos: Vector3 = Vector3(shooter.pos.x, shooter_y + launch_offset_y, shooter.pos.y)
+	var proj_speed: float = shooter.cached_thrown_speed if is_thrown else shooter.cached_proj_speed
+	var is_arrow: bool = (not is_thrown) and shooter.cached_is_arrow
 
-	# Pick target squad + unengaged soldier (if preferred squad is fully locked in melee, fall back to other in-range squads)
+	# Pick target squad + unengaged soldier whose trajectory can clear intermediate hillsides/walls
 	var target_sq: SquadSim = null
 	var target: SoldierSim = null
+	var solved_flight_t: float = -1.0
+	var base_flight_t: float = 0.15
+
 	var pref_valid: bool = preferred_sq != null and preferred_sq.has_unengaged_targets() and (
 		preferred_sq.get_fighting_count() > 0
 		or (sq.pursue_routing and preferred_sq.get_alive_count() > 0)
@@ -316,14 +405,21 @@ func try_launch_projectile(
 		if d_pref >= min_range and d_pref <= eff_range + pref_slack:
 			var cand_pref: SoldierSim = _pick_unengaged_soldier(preferred_sq, rng)
 			if cand_pref != null:
-				target_sq = preferred_sq
-				target = cand_pref
+				var c_dist: float = shooter.pos.distance_to(cand_pref.pos)
+				var c_base_t: float = clampf(c_dist / proj_speed, 0.14 if is_thrown else 0.15, 2.2 if is_thrown else 2.8)
+				var c_aim_y: float = terrain.get_height(cand_pref.pos.x, cand_pref.pos.y) + (1.45 if cand_pref.mounted else 1.05)
+				var c_t: float = solve_clear_flight_time(terrain, start_pos, cand_pref.pos, c_aim_y, c_base_t, proj_speed, is_thrown, is_arrow)
+				if c_t > 0.0:
+					target_sq = preferred_sq
+					target = cand_pref
+					base_flight_t = c_base_t
+					solved_flight_t = c_t
 
 	if target == null:
 		var best_dist: float = INF
 		for other_var in world.squads:
 			var other: SquadSim = other_var as SquadSim
-			if other.team == sq.team or other.get_fighting_count() <= 0 or not other.has_unengaged_targets():
+			if other.team == sq.team or other == preferred_sq or other.get_fighting_count() <= 0 or not other.has_unengaged_targets():
 				continue
 			var c: Vector2 = other.get_centroid()
 			var dh: float = shooter_y - terrain.get_height(c.x, c.y)
@@ -332,11 +428,18 @@ func try_launch_projectile(
 			if d >= min_range and d <= eff_range and d < best_dist:
 				var cand: SoldierSim = _pick_unengaged_soldier(other, rng)
 				if cand != null:
-					best_dist = d
-					target_sq = other
-					target = cand
+					var c_dist2: float = shooter.pos.distance_to(cand.pos)
+					var c_base_t2: float = clampf(c_dist2 / proj_speed, 0.14 if is_thrown else 0.15, 2.2 if is_thrown else 2.8)
+					var c_aim_y2: float = terrain.get_height(cand.pos.x, cand.pos.y) + (1.45 if cand.mounted else 1.05)
+					var c_t2: float = solve_clear_flight_time(terrain, start_pos, cand.pos, c_aim_y2, c_base_t2, proj_speed, is_thrown, is_arrow)
+					if c_t2 > 0.0:
+						best_dist = d
+						target_sq = other
+						target = cand
+						base_flight_t = c_base_t2
+						solved_flight_t = c_t2
 
-	if target_sq == null or target == null:
+	if target_sq == null or target == null or solved_flight_t <= 0.0:
 		return false
 	var to_t: Vector2 = target.pos - shooter.pos
 	var horiz_dist: float = to_t.length()
@@ -357,8 +460,8 @@ func try_launch_projectile(
 	if not moving_shot:
 		shooter.facing = aim_dir
 
-	var proj_speed: float = shooter.cached_thrown_speed if is_thrown else shooter.cached_proj_speed
-	var flight_t: float = clampf(horiz_dist / proj_speed, 0.14 if is_thrown else 0.15, 2.2 if is_thrown else 2.8)
+	var flight_t: float = solved_flight_t
+	var loft_ratio: float = clampf((flight_t - base_flight_t) / maxf(0.25, base_flight_t), 0.0, 1.0)
 
 	var accuracy: float = shooter.cached_thrown_accuracy if is_thrown else shooter.cached_ranged_accuracy
 	var spread_rad: float = (1.0 - accuracy) * horiz_dist * (0.09 if is_thrown else 0.095)
@@ -366,6 +469,9 @@ func try_launch_projectile(
 		spread_rad *= (1.14 if is_thrown else 1.18)
 	if terrain.has_forest_flag and terrain.is_in_forest(shooter.pos.x, shooter.pos.y):
 		spread_rad *= (1.15 if is_thrown else 1.18)
+	if loft_ratio > 0.05:
+		# Indirect high-arc volley over a crest is slightly less precise than direct line-of-sight fire
+		spread_rad *= lerpf(1.0, 1.24, loft_ratio)
 	var lead_factor: float = 0.62 if is_thrown else 0.68
 	var aim_2d: Vector2 = target.pos + target.vel * (flight_t * lead_factor) + Vector2(
 		rng.randf_range(-spread_rad, spread_rad),
@@ -373,11 +479,15 @@ func try_launch_projectile(
 	)
 	var aim_y: float = terrain.get_height(aim_2d.x, aim_2d.y) + (1.45 if target.mounted else 1.05)
 
-	var launch_offset_y: float = 1.42 if is_thrown else (1.75 if shooter.mounted else 1.35)
-	var start_pos: Vector3 = Vector3(shooter.pos.x, shooter_y + launch_offset_y, shooter.pos.y)
+	# Re-verify terrain clearance after target lead + spread so the final parabola still clears crests
+	var final_t: float = solve_clear_flight_time(terrain, start_pos, aim_2d, aim_y, flight_t, proj_speed, is_thrown, is_arrow)
+	if final_t > 0.0:
+		flight_t = final_t
 	var vx: float = (aim_2d.x - start_pos.x) / flight_t
 	var vz: float = (aim_2d.y - start_pos.z) / flight_t
 	var vy: float = ((aim_y - start_pos.y) + 0.5 * GRAVITY * flight_t * flight_t) / flight_t
+	if flight_t > base_flight_t + 0.02:
+		vy += LOFT_EULER_VY_COMP
 
 	# High-ground ranged damage bonus
 	var dh_elev: float = shooter_y - target_y

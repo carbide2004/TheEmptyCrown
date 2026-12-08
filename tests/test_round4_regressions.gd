@@ -38,6 +38,7 @@ func _run() -> void:
 	_test_ai06_allied_ai_team_awareness_without_player_command()
 	_test_ai07_hold_infantry_ignores_ha_bait_and_pike_brace()
 	_test_sim18_hygiene_and_boundary_guards()
+	_test_ranged_hillside_arc_clearance()
 
 	print("")
 	print("SUMMARY: %d / %d PASSED (%d FAILED)" % [_passed, _passed + _failed, _failed])
@@ -367,3 +368,71 @@ func _test_sim18_hygiene_and_boundary_guards() -> void:
 	tbs.begin(null, {}, false)
 	tbs.step(0.5)
 	_check("SIM-18: TutorialBattleScenario.begin resets _order_timer & step handles null _world", is_equal_approx(tbs._order_timer, 0.0), "timer=%.2f" % tbs._order_timer)
+
+
+class _RidgeTerrain extends TerrainHeightField:
+	var ridge_z: float = 0.0
+	var ridge_height: float = 5.5
+	var ridge_sigma: float = 5.0
+
+	func _init(p_ridge_z: float = 0.0, p_ridge_h: float = 5.5, p_sigma: float = 5.0) -> void:
+		super._init(202699, BattleSceneParams.create_field_default(202699))
+		ridge_z = p_ridge_z
+		ridge_height = p_ridge_h
+		ridge_sigma = p_sigma
+
+	func get_height(_x: float, z: float) -> float:
+		var dz: float = (z - ridge_z) / maxf(0.5, ridge_sigma)
+		return ridge_height * exp(-0.5 * dz * dz)
+
+
+func _test_ranged_hillside_arc_clearance() -> void:
+	# 1. Archers automatically loft arrows over a 5.5m hillside ridge instead of burying them in the slope
+	var ridge: _RidgeTerrain = _RidgeTerrain.new(0.0, 5.5, 4.5)
+	var start_p: Vector3 = Vector3(0.0, ridge.get_height(0.0, 16.0) + 1.35, 16.0)
+	var end_2d: Vector2 = Vector2(0.0, -16.0)
+	var end_y: float = ridge.get_height(0.0, -16.0) + 1.05
+	var base_t: float = 32.0 / 38.0
+	var loft_t: float = CombatResolver.solve_clear_flight_time(ridge, start_p, end_2d, end_y, base_t, 38.0, false, true)
+	var mid_h: float = lerpf(start_p.y, end_y, 0.5) + 0.5 * CombatResolver.GRAVITY * loft_t * loft_t * 0.25
+	_check(
+		"Ballistics: archer lofts arrow over 5.5m hillside crest instead of flat shot into dirt",
+		loft_t > base_t + 0.35 and mid_h >= ridge.get_height(0.0, 0.0) + 0.55,
+		"base_t=%.2f loft_t=%.2f mid_h=%.2f ridge_h=%.2f" % [base_t, loft_t, mid_h, ridge.get_height(0.0, 0.0)]
+	)
+
+	# 2. Steep cliff right in front of crossbowman blocks fire (returns -1.0) so ammo is not wasted into dirt
+	var cliff: _RidgeTerrain = _RidgeTerrain.new(10.0, 14.0, 2.0)
+	var cb_start: Vector3 = Vector3(0.0, cliff.get_height(0.0, 15.0) + 1.35, 15.0)
+	var cb_end_2d: Vector2 = Vector2(0.0, -10.0)
+	var cb_end_y: float = cliff.get_height(0.0, -10.0) + 1.05
+	var cb_t: float = CombatResolver.solve_clear_flight_time(cliff, cb_start, cb_end_2d, cb_end_y, 25.0 / 38.0, 38.0, false, false)
+	_check(
+		"Ballistics: crossbowman detects steep blocking cliff and holds fire instead of shooting into hillside",
+		cb_t < 0.0,
+		"cb_t=%.2f" % cb_t
+	)
+
+	# 3. End-to-end BattleWorld volley over a 5.5m ridge: arrows clear the hill and actually hit enemies
+	var w: BattleWorld = _make_field_world([
+		{"team": 0, "unit_id": "frostmarch_longbowman", "count": 16, "start_pos": Vector2(0.0, 16.0), "facing": Vector2(0.0, -1.0)},
+		{"team": 1, "unit_id": "aurelia_levy", "count": 20, "start_pos": Vector2(0.0, -16.0), "facing": Vector2(0.0, 1.0)},
+	], 202699)
+	w.terrain = ridge
+	w.squads[0].issue_hold()
+	w.squads[1].issue_hold()
+	var init_hp_sum: float = 0.0
+	for s in w.squads[1].soldiers:
+		init_hp_sum += s.hp
+	for _i in range(140): # 7 seconds of firing over the ridge
+		w.step(0.05)
+	var end_hp_sum: float = 0.0
+	for s in w.squads[1].soldiers:
+		if s.alive:
+			end_hp_sum += s.hp
+	var dmg_dealt: float = init_hp_sum - end_hp_sum
+	_check(
+		"Ballistics: BattleWorld longbowmen deal real ranged damage over 5.5m hillside ridge",
+		dmg_dealt > 150.0,
+		"dmg_dealt=%.1f arrows_left=%d" % [dmg_dealt, w.squads[0].soldiers[0].ammo]
+	)

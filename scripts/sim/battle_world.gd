@@ -1204,6 +1204,16 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 	var ranged_pref_sq: SquadSim = target_enemy_sq
 	if ranged_pref_sq == null and sq.focus_target_squad_id > 0:
 		ranged_pref_sq = get_squad(sq.focus_target_squad_id)
+	var ranged_los_clear: bool = true
+	if is_ranged_unit and is_attack_or_charge and not is_charge_order and sq_fire_at_will and target_enemy_sq != null and sq.has_ammo():
+		var sq_c: Vector2 = sq.get_centroid()
+		var d_to_ec: float = sq_c.distance_to(enemy_center_cached)
+		if d_to_ec > 6.0 and d_to_ec <= atk_range * 0.95:
+			var sq_arrow: bool = String(sq.unit_def.get("role", "")) != "crossbowman"
+			var sq_spd: float = float(sq.unit_def.get("projectile_speed", 36.0))
+			ranged_los_clear = CombatResolver.has_clear_ballistic_arc(
+				terrain, sq_c, enemy_center_cached, sq_spd, false, sq_arrow, is_mounted_unit, target_enemy_sq.is_mounted()
+			)
 	var ha_orbit_sign: float = 1.0 if (sq.id % 2 == 0) else -1.0
 	var ha_team_sign: float = 1.0 if sq.team == 0 else -1.0
 	var ha_opt_r: float = clampf(atk_range * 0.62, 17.0, 26.0)
@@ -1366,7 +1376,7 @@ func _step_squad_movement_and_combat(sq: SquadSim, dt: float) -> void:
 					engaging_close = true
 			elif target_enemy_sq != null:
 				desired_facing = (enemy_center_cached - s.pos).normalized()
-				if s_ranged and s.ammo > 0 and not is_charge_order and sq_fire_at_will and s.pos.distance_to(enemy_center_cached) <= s_atk_range * 0.88:
+				if s_ranged and s.ammo > 0 and not is_charge_order and sq_fire_at_will and ranged_los_clear and s.pos.distance_to(enemy_center_cached) <= s_atk_range * 0.88:
 					desired_pos = s.pos
 				else:
 					desired_pos = enemy_center_cached + (s.target_slot - sq_target_pos) * 0.65
