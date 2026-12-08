@@ -468,7 +468,7 @@
       "transition": "crossfade",
       "transition_dur": 1.1,
       "line_start": 0.8,
-      "tail_pad": 1.4,
+      "tail_pad": 5.5,
       "min_duration": 10.2,
       "lines": [
         "你没有爵位，没有封地，手里只有几柄饥渴的铁剑，和{town_or_gate}外这条泥泞的道路。",

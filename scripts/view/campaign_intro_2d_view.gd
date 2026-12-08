@@ -23,6 +23,7 @@ const AUDIO_DIR: String = "res://assets/audio/"
 const BAR_RATIO: float = 0.115
 const SKIP_HOLD_SECONDS: float = 0.9
 const END_FADE: float = 1.1
+const NATURAL_END_FADE: float = 3.4
 const BGM_DB: float = -12.0
 const BGM_DUCK_DB: float = -4.5
 const AMB_DB: float = -14.0
@@ -52,6 +53,8 @@ var _clock: float = 0.0
 var _skip_hold: float = 0.0
 var _ending: bool = false
 var _end_time: float = 0.0
+var _end_fade_dur: float = END_FADE
+var _end_natural: bool = false
 var _done: bool = false
 var _has_active_cut: bool = false
 
@@ -1224,14 +1227,14 @@ func next_shot() -> void:
 	if cuts.is_empty() or _ending or _done:
 		return
 	if _cut_index >= cuts.size() - 1:
-		_start_ending()
+		_start_ending(true)
 		return
 	_begin_cut(_cut_index + 1, true, true)
 	_apply_frame(0.0)
 
 
 func skip_all() -> void:
-	_start_ending()
+	_start_ending(true)
 
 
 func seek(index: int, time: float) -> void:
@@ -1240,6 +1243,8 @@ func seek(index: int, time: float) -> void:
 	_ending = false
 	_done = false
 	_end_time = 0.0
+	_end_natural = false
+	_end_fade_dur = END_FADE
 	_begin_cut(clampi(index, 0, cuts.size() - 1), false)
 	_cut_time = maxf(0.0, time)
 	var sched: Array = cuts[_cut_index].get("schedule", []) as Array
@@ -1265,7 +1270,7 @@ func advance_time(delta: float, _keep_responsive: bool = false) -> void:
 		if _trans_active:
 			_prev_cut_time += delta
 		_apply_frame(delta)
-		if _end_time >= END_FADE:
+		if _end_time >= _end_fade_dur:
 			_finish_now()
 		return
 	_cut_time += delta
@@ -1274,7 +1279,7 @@ func advance_time(delta: float, _keep_responsive: bool = false) -> void:
 	var duration: float = float(cuts[_cut_index].get("duration", 1.0))
 	if _cut_time >= duration:
 		if _cut_index + 1 >= cuts.size():
-			_start_ending()
+			_start_ending(false)
 			_apply_frame(delta)
 			return
 		_begin_cut(_cut_index + 1, true, false)
@@ -1289,14 +1294,17 @@ func is_finished() -> bool:
 	return _done
 
 
-func _start_ending() -> void:
+func _start_ending(is_skip: bool = false) -> void:
 	if not _ending:
 		_ending = true
 		_end_time = 0.0
-		if _vo != null:
-			_vo.stop()
-		for p: AudioStreamPlayer in _sfx:
-			p.stop()
+		_end_natural = not is_skip
+		_end_fade_dur = END_FADE if is_skip else NATURAL_END_FADE
+		if is_skip:
+			if _vo != null:
+				_vo.stop()
+			for p: AudioStreamPlayer in _sfx:
+				p.stop()
 
 
 func _finish_now() -> void:
@@ -1544,7 +1552,7 @@ func _update_text(cut: Dictionary) -> void:
 	var head_a: float = smoothstep(hs, hs + 0.85, tt) * out_a
 	_era_label.modulate.a = head_a
 	_era_rule.modulate.a = head_a
-	_era_rule.custom_minimum_size.x = 240.0 * smoothstep(hs, hs + 1.35, tt)
+	_era_rule.custom_minimum_size.x = roundf(240.0 * smoothstep(hs, hs + 1.35, tt))
 	_place_label.modulate.a = smoothstep(hs + 0.25, hs + 1.1, tt) * out_a
 	_sub_label.modulate.a = smoothstep(hs + 0.55, hs + 1.4, tt) * out_a * 0.9
 
@@ -1573,15 +1581,13 @@ func _update_text(cut: Dictionary) -> void:
 		_title_zh.modulate.a = smoothstep(title_in, title_in + 1.15, tt) * fade_out
 		var ea: float = smoothstep(title_in + 0.55, title_in + 1.65, tt) * fade_out
 		_title_en.modulate.a = ea
-		var rw: float = 240.0 * smoothstep(title_in + 0.35, title_in + 1.95, tt)
-		_title_rule_l.custom_minimum_size.x = rw
-		_title_rule_r.custom_minimum_size.x = rw
+		var rw: float = roundf(240.0 * smoothstep(title_in + 0.35, title_in + 1.95, tt))
+		_title_rule_l.position = Vector2(240.0 - rw, 0.0)
+		_title_rule_l.size = Vector2(rw, 2.0)
+		_title_rule_r.position = Vector2.ZERO
+		_title_rule_r.size = Vector2(rw, 2.0)
 		_title_rule_l.modulate.a = ea
 		_title_rule_r.modulate.a = ea
-		# Subtle majestic slow presence scale
-		var sc: float = lerpf(0.985, 1.035, clampf(tt / dur, 0.0, 1.0))
-		_title_box.pivot_offset = _title_box.size * 0.5
-		_title_box.scale = Vector2(sc, sc)
 
 
 func _update_audio_cues(cut: Dictionary) -> void:
@@ -1624,7 +1630,8 @@ func _update_overlay(cut: Dictionary, vp: Vector2) -> void:
 	if _cut_index == 0 and _trans_type == "fade":
 		black = maxf(black, 1.0 - smoothstep(0.0, maxf(0.1, float(cut.get("transition_dur", 1.4))), _cut_time))
 	if _ending:
-		black = maxf(black, smoothstep(0.0, END_FADE, _end_time))
+		var vis_fade: float = maxf(0.2, _end_fade_dur - 0.6) if _end_natural else _end_fade_dur
+		black = maxf(black, smoothstep(0.0, vis_fade, _end_time))
 	_fade_rect.color = Color(0.012, 0.010, 0.008, black)
 
 	if show_skip_prompt:
@@ -1791,21 +1798,33 @@ func _build_ui() -> void:
 	en_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title_box.add_child(en_row)
 
+	var rule_l_slot: Control = Control.new()
+	rule_l_slot.custom_minimum_size = Vector2(240.0, 2.0)
+	rule_l_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rule_l_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	en_row.add_child(rule_l_slot)
+
 	_title_rule_l = ColorRect.new()
 	_title_rule_l.color = Color(gold.r, gold.g, gold.b, 0.82)
-	_title_rule_l.custom_minimum_size = Vector2(0.0, 1.5)
-	_title_rule_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_title_rule_l.position = Vector2(240.0, 0.0)
+	_title_rule_l.size = Vector2(0.0, 2.0)
 	_title_rule_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	en_row.add_child(_title_rule_l)
+	rule_l_slot.add_child(_title_rule_l)
 
 	_title_en = _label(_settings(_spaced(_font_body, 10), 20, Color(0.86, 0.80, 0.66), 4), en_row)
 
+	var rule_r_slot: Control = Control.new()
+	rule_r_slot.custom_minimum_size = Vector2(240.0, 2.0)
+	rule_r_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rule_r_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	en_row.add_child(rule_r_slot)
+
 	_title_rule_r = ColorRect.new()
 	_title_rule_r.color = _title_rule_l.color
-	_title_rule_r.custom_minimum_size = Vector2(0.0, 1.5)
-	_title_rule_r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_title_rule_r.position = Vector2.ZERO
+	_title_rule_r.size = Vector2(0.0, 2.0)
 	_title_rule_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	en_row.add_child(_title_rule_r)
+	rule_r_slot.add_child(_title_rule_r)
 
 	_fade_rect = ColorRect.new()
 	_fade_rect.name = "FadeCurtain"
@@ -1854,8 +1873,8 @@ func _layout_ui() -> void:
 		return
 	var vp: Vector2 = _get_vp_size()
 	var bar_h: float = vp.y * BAR_RATIO
-	_chapter_box.position = Vector2(vp.x * 0.06, bar_h + vp.y * 0.042)
-	_chapter_box.size = Vector2(vp.x * 0.62, 0.0)
+	_chapter_box.position = Vector2(roundf(vp.x * 0.06), roundf(bar_h + vp.y * 0.042))
+	_chapter_box.size = Vector2(roundf(vp.x * 0.62), 0.0)
 
 	var zh_sz: int = clampi(int(round(vp.y * 0.0255)), 16, 26)
 	var en_sz: int = clampi(int(round(vp.y * 0.0155)), 11, 16)
@@ -1872,9 +1891,10 @@ func _layout_ui() -> void:
 	_sub_en.position = Vector2(vp.x * 0.04, top_y + zh_h + 2.0)
 	_sub_en.size = Vector2(vp.x * 0.92, en_h * 1.4)
 
-	# Upper-middle dark breathing space above the crown-and-sword motif
-	_title_box.position = Vector2(0.0, vp.y * 0.145)
-	_title_box.size = Vector2(vp.x, vp.y * 0.25)
+	# Upper-middle dark breathing space above the crown-and-sword motif (integer-snapped, zero scale jitter)
+	_title_box.position = Vector2(0.0, roundf(vp.y * 0.145))
+	_title_box.size = Vector2(roundf(vp.x), roundf(vp.y * 0.25))
+	_title_box.scale = Vector2.ONE
 
 	_skip_label.reset_size()
 	var sk: Vector2 = _skip_label.get_minimum_size()
@@ -2037,7 +2057,11 @@ func _update_audio_mix(delta: float) -> void:
 
 	var master_env: float = 1.0
 	if _ending:
-		master_env = 1.0 - smoothstep(0.0, END_FADE, _end_time)
+		if _end_natural:
+			# Let the finale cue's own natural decay ring out first, then smoothly taper ambience & residual tail to silence.
+			master_env = 1.0 - smoothstep(1.2, _end_fade_dur, _end_time)
+		else:
+			master_env = 1.0 - smoothstep(0.0, _end_fade_dur, _end_time)
 
 	for i: int in range(2):
 		var bgm_rate: float = 0.55 if _bgm_target[i] > _bgm_weight[i] else 0.65
