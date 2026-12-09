@@ -119,3 +119,29 @@ Verified via:
   - Test 7 (Edge-Case Regressions): explicit `CHARGE` on ammo-bearing horse archers closes into melee (`ha_chg=true`), `solari_skirmisher` shared recovery prevents bow+javelin double-dip (`3s=32j+0b`, `12s=49b`), `0` duplicate siege defender spawns, `0` mid-ladder throws, 0-ammo mounted-only siege attackers withdraw cleanly (`15.5s`), player siege horse archers stay south of walls (`min_z=2.0m`, `95` shots)
 
 
+---
+
+## 2026-12-09 — Battle Rewards: Less Direct Gold, Battlefield Spoils
+
+Goal: battle gold income was too high; loot (items) should carry more of the reward. All numbers now live in `data/campaign_world.json` → `rules.battle_rewards` (applied by `scripts/campaign/campaign_battle_rewards.gd`). One aftermath (`_apply_enemy_battle_results`) serves every player victory: auto-resolve and tactical encounters, join battles, siege assaults, village defense, player village raids (militia) and army field battles.
+
+### Formulas
+
+- **Purse (direct gold)**: `max(10, ((30 + tier_sum * 4) * loot_mult + 130 if an enemy hero fought) * loot_share * victory_gold_mult)` (was `72 + tier_sum * 14.5`, boss `260`, min `25`).
+- **Join-battle aid gift**: caravan `90`, lord `70`, min `40` (was `180` / `140` / `80`).
+- **Battlefield spoils (new)**, on top of the unchanged carried-inventory loot: base-price budget `(15 + defeated_tier_sum * 5.5) * loot_mult * loot_share * victory_gold_mult`, filled only with existing items — regional trade goods 55%, food rations 30%, mounts ≤15% by value. Riding horses only if the defeated side had riders (`6%` per mounted soldier defeated, cap `85%` per mount roll); pack mules otherwise at `35%`. Expected value = budget; overshoot ≤ one item. `defeated_tier_sum` counts only casualties in army field battles (same as prisoner capture).
+- Renown, victory morale, prisoner capture and carried-item capture odds moved to the same block, values unchanged. `victory_gold_mult` perks (`tac_75_b`, `trd_75_b`) scale the spoils too.
+
+### Reference battles (`tests/test_battle_rewards.gd`, 200 rolls each)
+
+| Battle | Old gold | New purse | Spoils base | Spoils sold @0.86 | Spoils sold, avg town | New total | % of old | Carried loot (unchanged) |
+|---|---|---|---|---|---|---|---|---|
+| 10 T1 looters (loot 0.85) | 184 | 60 | 59 | 51 | 54 | 111 | 60% | 141 |
+| 25 T2 mountain bandits (1.15) | 917 | 265 | 334 | 287 | 283 | 552 | 60% | 253 |
+| 25 T2 steppe riders (1.32, mounted) | 1052 | 304 | 382 | 329 | 339 | 633 | 60% | 287 |
+| Boss band 14×T2 + 8×T3 (1.73) | 1687 | 541 | 521 | 448 | 449 | 989 | 59% | 319 |
+| 100-man T3 lord party (hero) | 4682 | 1360 | 1665 | 1432 | 1325 | 2792 | 60% | 756 |
+| Join 25×T2 at 50% share + caravan aid | 638 | 132 + 90 | 169 | 146 | 144 | 368 | 58% | 129 |
+
+"Carried loot" is the expected base value of what the beaten party actually carried and the player captures (same before and after); for small bandit fights it is as large as the new purse + spoils, so the effective cut there is milder than 40%.
+
