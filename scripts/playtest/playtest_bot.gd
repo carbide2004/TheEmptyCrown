@@ -1432,14 +1432,15 @@ func _payroll_triage() -> void:
 	var p: CampaignParty = world.player
 	if not persona.b("dismiss_when_broke", true) or p.wage_arrears <= 0 or _is_blacklisted("triage"):
 		return
-	var wage0: int = _weekly_wage()
-	if p.gold >= wage0 / 2:
+	if p.gold >= _weekly_wage() / 2:
 		return
+	# Only the field army's wage reacts to dismissals (garrison pay is separate), so aim at that.
+	var wage0: int = _party_wage()
 	var target_wage: int = int(float(wage0) * persona.f("triage_wage_keep", 0.7))
 	var floor_troops: int = persona.i("min_ready_troops_to_hunt", 8)
 	var dismissed: int = 0
 	var guard: int = 0
-	while _weekly_wage() > target_wage and p.get_total_troops() > floor_troops and guard < 200:
+	while _party_wage() > target_wage and p.get_total_troops() > floor_troops and guard < 200:
 		guard += 1
 		var best_uid: String = ""
 		var best_tier: int = 99
@@ -1464,7 +1465,7 @@ func _payroll_triage() -> void:
 	if dismissed > 0:
 		metrics.bump("dismissed", dismissed)
 		_log("action", "payroll triage: dismissed %d cheapest troops (gold %d, arrears %d, weekly wage %d -> %d)" % [
-			dismissed, p.gold, p.wage_arrears, wage0, _weekly_wage()])
+			dismissed, p.gold, p.wage_arrears, wage0, _party_wage()])
 
 
 func _spend_hero_points() -> void:
@@ -1820,6 +1821,10 @@ func _patrol_point() -> Vector2:
 		if cand.distance_to(world.player.pos) >= 10.0 and not _threatened_pos(cand):
 			return cand
 	return world.terrain.clamp_to_passable(anchor)
+
+
+func _party_wage() -> int:
+	return world.player.get_weekly_wage(world.registry, world.rules, world.get_player_modifiers())
 
 
 func _weekly_wage() -> int:
