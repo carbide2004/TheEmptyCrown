@@ -541,6 +541,14 @@ func update_settlement_hover(campaign: CampaignWorld, settlement: CampaignSettle
 	if not siege.is_empty() and _siege_markers.has(String(siege["id"])):
 		var attacker: String = String(siege["attacker_faction"])
 		info += "\n%s · %s" % [String(campaign.registry.get_faction(attacker).get("name_zh", attacker)), _siege_stage_zh(siege, campaign.sieges.progress_ratio(siege))]
+	if not campaign.is_faction_hostile_to_player(settlement.faction_id):
+		var notices: PackedStringArray = PackedStringArray()
+		if settlement.kind == "town" and campaign.active_bounty.is_empty() and not settlement.offered_bounty.is_empty():
+			notices.append("旅店有悬赏")
+		if campaign.quests != null and campaign.quests.offers.has(settlement.id):
+			notices.append("有委托可接")
+		if not notices.is_empty():
+			info += "\n" + " · ".join(notices)
 	_settlement_hover_info.text = info
 	var bounds: Vector2 = _root.size
 	var size: Vector2 = _settlement_hover.get_combined_minimum_size()
@@ -943,11 +951,16 @@ func show_post_battle_debrief(debrief: Dictionary) -> void:
 		]
 		var cap_items: Array = debrief.get("captured_items", []) as Array
 		if not cap_items.is_empty():
+			# Spoils can span many item kinds after big fights: list the first few, then summarise.
+			var max_kinds: int = 8
 			var item_parts: PackedStringArray = PackedStringArray()
-			for ci_var in cap_items:
-				var ci: Dictionary = ci_var as Dictionary
+			for ci_i in range(mini(max_kinds, cap_items.size())):
+				var ci: Dictionary = cap_items[ci_i] as Dictionary
 				item_parts.append("%s ×%d" % [String(ci.get("name_zh", ci.get("item_id", ""))), int(ci.get("count", 0))])
-			summary_lines += "\n缴获物资：%s" % " · ".join(item_parts)
+			var more_s: String = ("  等共 %d 种" % cap_items.size()) if cap_items.size() > max_kinds else ""
+			var cap_val: int = int(debrief.get("captured_items_value", 0))
+			var val_s: String = ("（约值 %d 第纳尔，可到城镇市场出售）" % cap_val) if cap_val > 0 else ""
+			summary_lines += "\n缴获物资%s：%s%s" % [val_s, " · ".join(item_parts), more_s]
 	var lost_items: Array = debrief.get("lost_items", []) as Array
 	if not won and not lost_items.is_empty():
 		var l_parts: PackedStringArray = PackedStringArray()

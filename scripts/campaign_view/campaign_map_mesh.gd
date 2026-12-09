@@ -177,6 +177,31 @@ func build_menu_diorama(registry: DataRegistry) -> void:
 func refresh_settlement_badges(campaign: CampaignWorld) -> void:
 	for fid in _realm_labels:
 		_realm_labels[fid].visible = not campaign.diplomacy.is_extinct(fid)
+	var quest_target_ids: Dictionary = {}
+	if campaign.quests != null:
+		for q in campaign.quests.active:
+			var t_sid: String = String(q.get("target_settlement_id", ""))
+			if not t_sid.is_empty():
+				quest_target_ids[t_sid] = true
+			var g_sid: String = String(q.get("giver_settlement_id", ""))
+			if not g_sid.is_empty() and int(q.get("progress", 0)) >= int(q.get("qty", 1)):
+				quest_target_ids[g_sid] = true
+
+	# Only mark the single nearest non-hostile town with an open bounty (within local range)
+	# so the overworld map isn't flooded with 20 "!" markers simultaneously.
+	var nearest_bounty_town_id: String = ""
+	if campaign.active_bounty.is_empty() and campaign.player != null:
+		var best_dist: float = 68.0
+		for ts in campaign.settlements:
+			if ts.kind != "town" or ts.offered_bounty.is_empty():
+				continue
+			if campaign.is_faction_hostile_to_player(ts.faction_id):
+				continue
+			var d: float = ts.pos.distance_to(campaign.player.pos)
+			if d < best_dist:
+				best_dist = d
+				nearest_bounty_town_id = ts.id
+
 	for s in campaign.settlements:
 		if not settlement_nodes.has(s.id):
 			continue
@@ -194,15 +219,25 @@ func refresh_settlement_badges(campaign: CampaignWorld) -> void:
 		if s.kind == "village":
 			var r_tag: String = " [招%d]" % s.recruits_available if s.recruits_available > 0 else ""
 			var raid_tag: String = " · 遭劫" if campaign.village_raids.is_under_raid(s.id) else (" · 已遭洗劫" if campaign.is_settlement_raided(s) else "")
-			lbl.text = "%s%s%s" % [s.name_zh, r_tag, raid_tag]
+			var q_tag_v: String = " ★任务" if quest_target_ids.has(s.id) else ""
+			lbl.text = "%s%s%s%s" % [s.name_zh, r_tag, raid_tag, q_tag_v]
 		elif s.kind == "town":
 			var has_turnin: bool = (
 				not campaign.active_bounty.is_empty()
 				and String(campaign.active_bounty.get("issuer_settlement_id", "")) == s.id
 				and int(campaign.active_bounty.get("progress", 0)) >= int(campaign.active_bounty.get("required", 1))
 			)
-			var b_tag: String = " ★领赏" if has_turnin else (" !" if (campaign.active_bounty.is_empty() and not s.offered_bounty.is_empty()) else "")
+			var b_tag: String = ""
+			if has_turnin:
+				b_tag = " ★领赏"
+			elif quest_target_ids.has(s.id):
+				b_tag = " ★任务"
+			elif s.id == nearest_bounty_town_id:
+				b_tag = " !"
 			lbl.text = "%s%s" % [s.name_zh, b_tag]
+		elif s.kind == "castle":
+			var q_tag_c: String = " ★任务" if quest_target_ids.has(s.id) else ""
+			lbl.text = "%s%s" % [s.name_zh, q_tag_c]
 
 
 func _init_shared_materials() -> void:

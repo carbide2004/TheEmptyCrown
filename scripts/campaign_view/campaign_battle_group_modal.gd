@@ -60,6 +60,7 @@ var _btn_side_a: Button
 var _btn_side_b: Button
 var _lbl_side_note: Label
 var _lbl_heroes_header: Label
+var _hero_panel: PanelContainer
 var _heroes_hbox: HBoxContainer
 var _lbl_deploy_summary: Label
 var _detail_box: VBoxContainer
@@ -69,6 +70,7 @@ var _groups_scroll: ScrollContainer
 var _pool_vbox: VBoxContainer
 var _groups_vbox: VBoxContainer
 var _lbl_retreat_info: Label
+var _bsize_bar: HBoxContainer
 var _battle_size_buttons: Dictionary = {} # int preset -> Button
 var _lbl_reinforcement_tag: Label
 var _btn_retreat: Button
@@ -135,6 +137,7 @@ func _set_detail_open(open: bool) -> void:
 		_btn_toggle_detail.text = "收起编组" if open else "调整编组…"
 	if _backdrop != null:
 		_backdrop.color = Color(0.03, 0.025, 0.02, 0.76) if open else Color(0.03, 0.025, 0.02, 0.64)
+	_sync_compact_section_visibility()
 	if _modal_panel != null:
 		var vp: Vector2 = get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280.0, 720.0)
 		if open:
@@ -143,8 +146,18 @@ func _set_detail_open(open: bool) -> void:
 				minf(780.0, maxf(580.0, vp.y - 36.0))
 			)
 		else:
-			_modal_panel.custom_minimum_size = Vector2(minf(980.0, maxf(820.0, vp.x - 48.0)), 0.0)
+			_modal_panel.custom_minimum_size = Vector2(minf(920.0, maxf(760.0, vp.x - 72.0)), 0.0)
 		_modal_panel.reset_size()
+
+
+func _sync_compact_section_visibility(over_bsize_cap: bool = false) -> void:
+	if _hero_panel != null:
+		var hero_count: int = _campaign.player.get_living_heroes().size() if (_campaign != null and _campaign.player != null) else 0
+		# Hide solo-hero roster strip on compact skirmishes; show once companions join, if no hero is deployed, or when expanded.
+		_hero_panel.visible = _detail_open or hero_count >= 2 or _deployed_hero_ids.is_empty()
+	if _bsize_bar != null:
+		# Only show battle-size presets when total forces exceed the current cap or when the workbench is expanded.
+		_bsize_bar.visible = _detail_open or over_bsize_cap
 
 
 func close_modal() -> void:
@@ -356,14 +369,14 @@ func _build_ui() -> void:
 	)
 	_side_choice_box.add_child(_btn_side_b)
 
-	# --- Hero Commander Roster Strip (visible in both compact & expanded modes) ---
-	var hero_panel: PanelContainer = PanelContainer.new()
-	hero_panel.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_PANEL, UITheme.GOLD.darkened(0.25), 2, 10.0, 7.0))
-	main_vb.add_child(hero_panel)
+	# --- Hero Commander Roster Strip (hidden in compact mode for solo protagonist; shown when companions join or expanded) ---
+	_hero_panel = PanelContainer.new()
+	_hero_panel.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_PANEL, UITheme.GOLD.darkened(0.25), 2, 10.0, 7.0))
+	main_vb.add_child(_hero_panel)
 
 	var hero_vb: VBoxContainer = VBoxContainer.new()
 	hero_vb.add_theme_constant_override("separation", 5)
-	hero_panel.add_child(hero_vb)
+	_hero_panel.add_child(hero_vb)
 
 	_lbl_heroes_header = UITheme.make_label("将领出战位（最多 %d 人 · 指定主帅）" % _max_heroes, 12, UITheme.GOLD)
 	hero_vb.add_child(_lbl_heroes_header)
@@ -479,14 +492,14 @@ func _build_ui() -> void:
 	foot_sep.color = Color(0.62, 0.50, 0.32, 0.35)
 	main_vb.add_child(foot_sep)
 
-	var bsize_bar: HBoxContainer = HBoxContainer.new()
-	bsize_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	bsize_bar.add_theme_constant_override("separation", 10)
-	main_vb.add_child(bsize_bar)
+	_bsize_bar = HBoxContainer.new()
+	_bsize_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	_bsize_bar.add_theme_constant_override("separation", 10)
+	main_vb.add_child(_bsize_bar)
 
 	var bsize_pill: PanelContainer = PanelContainer.new()
 	bsize_pill.add_theme_stylebox_override("panel", UITheme.make_pill_style(Color(0.10, 0.088, 0.072, 0.90), UITheme.BORDER_MUTED, 10.0, 3.0))
-	bsize_bar.add_child(bsize_pill)
+	_bsize_bar.add_child(bsize_pill)
 
 	var bsize_hb: HBoxContainer = HBoxContainer.new()
 	bsize_hb.add_theme_constant_override("separation", 5)
@@ -507,7 +520,7 @@ func _build_ui() -> void:
 
 	_lbl_reinforcement_tag = UITheme.make_label("超同屏上限 · 其余自动分波增援", 12, UITheme.GOLD)
 	_lbl_reinforcement_tag.visible = false
-	bsize_bar.add_child(_lbl_reinforcement_tag)
+	_bsize_bar.add_child(_lbl_reinforcement_tag)
 
 	_lbl_retreat_info = UITheme.make_label("", 12, UITheme.TEXT_DIM)
 	_lbl_retreat_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -518,7 +531,7 @@ func _build_ui() -> void:
 	footer.add_theme_constant_override("separation", 12)
 	main_vb.add_child(footer)
 
-	_btn_retreat = UITheme.make_button("尝试撤退脱离", Vector2(150.0, 42.0), 13)
+	_btn_retreat = UITheme.make_button("尝试撤退", Vector2(126.0, 38.0), 12)
 	_btn_retreat.pressed.connect(func() -> void:
 		if _overworld_battle != null:
 			visible = false
@@ -530,7 +543,7 @@ func _build_ui() -> void:
 	)
 	footer.add_child(_btn_retreat)
 
-	_btn_rearguard = UITheme.make_button("留下断后撤离", Vector2(174.0, 42.0), 13)
+	_btn_rearguard = UITheme.make_button("留下断后撤离", Vector2(154.0, 38.0), 12)
 	_btn_rearguard.add_theme_color_override("font_color", Color(0.98, 0.62, 0.48))
 	_btn_rearguard.visible = false
 	_btn_rearguard.pressed.connect(func() -> void:
@@ -539,12 +552,13 @@ func _build_ui() -> void:
 	)
 	footer.add_child(_btn_rearguard)
 
-	_btn_toggle_detail = UITheme.make_button("调整编组…", Vector2(124.0, 42.0), 13)
+	_btn_toggle_detail = UITheme.make_button("调整编组…", Vector2(114.0, 38.0), 12)
 	_btn_toggle_detail.pressed.connect(func() -> void: _set_detail_open(not _detail_open))
 	_btn_toggle_detail.set_meta("anchor_id", "encounter.adjust_groups")
 	footer.add_child(_btn_toggle_detail)
 
-	_btn_auto = UITheme.make_button("坐镇指挥 · 自动结算", Vector2(188.0, 42.0), 13)
+	_btn_auto = UITheme.make_button("自动结算", Vector2(138.0, 38.0), 12)
+	_btn_auto.tooltip_text = "坐镇指挥 · 立即自动结算本场战斗"
 	_btn_auto.pressed.connect(func() -> void:
 		if not _groups.is_empty() or not _deployed_hero_ids.is_empty():
 			if _overworld_battle != null:
@@ -557,7 +571,7 @@ func _build_ui() -> void:
 	_btn_auto.set_meta("anchor_id", "encounter.auto_resolve")
 	footer.add_child(_btn_auto)
 
-	_btn_fight = UITheme.make_button("亲自指挥", Vector2(252.0, 44.0), 15)
+	_btn_fight = UITheme.make_button("亲自指挥", Vector2(236.0, 44.0), 15)
 	UITheme.apply_button_plaque(_btn_fight, Color(0.56, 0.36, 0.14, 1.0))
 	_btn_fight.add_theme_color_override("font_color", UITheme.GOLD)
 	_btn_fight.pressed.connect(func() -> void:
@@ -878,12 +892,15 @@ func _refresh() -> void:
 		var preset_v: int = int(preset_k)
 		var btn_p: Button = _battle_size_buttons[preset_k] as Button
 		UITheme.apply_tab_style(btn_p, preset_v == cur_bsize, UITheme.GOLD, 6.0, 2.0)
+	var total_participating: int = deployed_total + _deployed_hero_ids.size() + ally_total_count + enemy_total_count
+	var over_cap: bool = total_participating > cur_bsize
 	if _lbl_reinforcement_tag != null:
-		var total_participating: int = deployed_total + _deployed_hero_ids.size() + ally_total_count + enemy_total_count
-		var over_cap: bool = total_participating > cur_bsize
 		_lbl_reinforcement_tag.visible = over_cap
 		if over_cap:
 			_lbl_reinforcement_tag.text = "★ 总参战 %d 人 · 超同屏上限，其余自动分波增援" % total_participating
+	_sync_compact_section_visibility(over_cap)
+	if not _detail_open and _modal_panel != null:
+		_modal_panel.reset_size()
 
 	var can_start: bool = (not _groups.is_empty() or not _deployed_hero_ids.is_empty()) and _join_blocked_reason.is_empty()
 	_btn_fight.disabled = not can_start

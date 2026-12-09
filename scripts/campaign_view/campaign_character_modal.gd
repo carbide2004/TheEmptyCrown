@@ -26,6 +26,8 @@ var _pill_perk: PanelContainer
 var _lbl_pill_perk: Label
 var _btn_undo: Button
 var _lbl_feedback: Label
+var _left_col: VBoxContainer
+var _left_sep: VSeparator
 var _hero_scroll: ScrollContainer
 var _roles_scroll: ScrollContainer
 var _skills_scroll: ScrollContainer
@@ -190,49 +192,44 @@ func _build_ui() -> void:
 	cols.add_theme_constant_override("separation", 12)
 	main_vb.add_child(cols)
 
-	# Left Column
-	var left_vb: VBoxContainer = VBoxContainer.new()
-	left_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_vb.size_flags_stretch_ratio = 0.90
-	left_vb.add_theme_constant_override("separation", 6)
-	cols.add_child(left_vb)
+	# Left Column (auto-hidden when protagonist is solo and not over troop cap)
+	_left_col = VBoxContainer.new()
+	_left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_left_col.size_flags_stretch_ratio = 0.85
+	_left_col.add_theme_constant_override("separation", 6)
+	cols.add_child(_left_col)
 
 	var lbl_roster: Label = UITheme.make_label("英雄名单", 14, UITheme.GOLD)
 	lbl_roster.tooltip_text = "选择主角或同伴查看属性、技能与专精"
-	left_vb.add_child(lbl_roster)
+	_left_col.add_child(lbl_roster)
 	var h_scroll: ScrollContainer = ScrollContainer.new()
 	h_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	h_scroll.size_flags_stretch_ratio = 1.08
+	h_scroll.size_flags_stretch_ratio = 1.05
 	h_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	left_vb.add_child(h_scroll)
+	_left_col.add_child(h_scroll)
 	_hero_scroll = h_scroll
 	_hero_list_vbox = VBoxContainer.new()
 	_hero_list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hero_list_vbox.add_theme_constant_override("separation", 5)
 	h_scroll.add_child(_hero_list_vbox)
 
-	left_vb.add_child(HSeparator.new())
+	_left_col.add_child(HSeparator.new())
 	var lbl_roles: Label = UITheme.make_label("战团职务", 14, UITheme.GOLD)
-	lbl_roles.tooltip_text = "任命同伴担任战团职务，以对应技能加成全军"
-	left_vb.add_child(lbl_roles)
-	var lbl_roles_note: Label = UITheme.make_label(
-		"四项职务需任命生效；其余军务技能取全队最高；战前主帅的战术决定战场 AI 接管档位。",
-		11, UITheme.TEXT_DIM
-	)
-	lbl_roles_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	left_vb.add_child(lbl_roles_note)
+	lbl_roles.tooltip_text = "四项职务需任命生效；其余军务技能取全队最高（多人不叠加）；战前主帅的战术决定战场 AI 接管档位。"
+	_left_col.add_child(lbl_roles)
 	var r_scroll: ScrollContainer = ScrollContainer.new()
 	r_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	r_scroll.size_flags_stretch_ratio = 0.95
+	r_scroll.size_flags_stretch_ratio = 0.90
 	r_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	left_vb.add_child(r_scroll)
+	_left_col.add_child(r_scroll)
 	_roles_scroll = r_scroll
 	_roles_vbox = VBoxContainer.new()
 	_roles_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_roles_vbox.add_theme_constant_override("separation", 5)
+	_roles_vbox.add_theme_constant_override("separation", 4)
 	r_scroll.add_child(_roles_vbox)
 
-	cols.add_child(VSeparator.new())
+	_left_sep = VSeparator.new()
+	cols.add_child(_left_sep)
 
 	# Center Column
 	var center_vb: VBoxContainer = VBoxContainer.new()
@@ -417,6 +414,13 @@ func _refresh() -> void:
 	_style_point_pill(_pill_perk, _lbl_pill_perk, unclaimed, "待选专精", Color(0.56, 0.96, 0.56))
 	_update_undo_button(sel_hero.id)
 
+	var cur_lim: int = p.get_party_limit(_campaign.rules, _campaign.get_player_modifiers())
+	var show_left_col: bool = (living.size() >= 2) or (p.get_total_troops() > cur_lim)
+	if _left_col != null:
+		_left_col.visible = show_left_col
+	if _left_sep != null:
+		_left_sep.visible = show_left_col
+
 	_build_hero_selector(living, sel_hero)
 	_build_party_roles(p, living)
 	_build_attribute_skill_matrix(sel_hero)
@@ -524,7 +528,8 @@ func _build_party_roles(p: CampaignParty, living: Array[CampaignHero]) -> void:
 		var holder_lv: int = holder.get_skill(sk_id) if holder != null else 0
 
 		var row: PanelContainer = PanelContainer.new()
-		row.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_ROW, UITheme.BORDER_MUTED, 1, 8.0, 5.0))
+		row.add_theme_stylebox_override("panel", UITheme.make_card_style(UITheme.BG_ROW, UITheme.BORDER_MUTED, 1, 7.0, 4.0))
+		row.tooltip_text = "%s（关联「%s」· 当前生效 %d 级）" % [rname, sk_name, holder_lv]
 		_roles_vbox.add_child(row)
 
 		var vb: VBoxContainer = VBoxContainer.new()
@@ -532,18 +537,21 @@ func _build_party_roles(p: CampaignParty, living: Array[CampaignHero]) -> void:
 		row.add_child(vb)
 
 		var top_hb: HBoxContainer = HBoxContainer.new()
+		top_hb.add_theme_constant_override("separation", 6)
 		vb.add_child(top_hb)
-		var lbl_r: Label = UITheme.make_label("%s（%s %d级）" % [rname, sk_name, holder_lv], 12, UITheme.GOLD)
-		lbl_r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var lbl_r: Label = UITheme.make_label("%s" % rname, 12, UITheme.GOLD)
+		lbl_r.custom_minimum_size = Vector2(46.0, 0.0)
 		top_hb.add_child(lbl_r)
 
 		var opt: OptionButton = OptionButton.new()
 		opt.focus_mode = Control.FOCUS_NONE
+		opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		opt.clip_text = true
 		opt.add_theme_font_size_override("font_size", 11)
 		var cur_troops: int = p.get_total_troops()
 		var ids: Array[String] = [""]
 		var ph_lv: int = ph.get_skill(sk_id) if ph != null else 0
-		var default_lbl: String = "默认：主角兼任 (%s%d)" % [sk_name, ph_lv]
+		var default_lbl: String = "主角兼任 (%s%d)" % [sk_name, ph_lv]
 		if rid == "quartermaster":
 			var lim_def: int = _campaign.preview_party_limit_after_role(rid, "")
 			if cur_troops > lim_def:
@@ -581,7 +589,7 @@ func _build_party_roles(p: CampaignParty, living: Array[CampaignHero]) -> void:
 					_refresh()
 		)
 		opt.set_meta("anchor_id", "character.role:%s" % rid)
-		vb.add_child(opt)
+		top_hb.add_child(opt)
 		if rid == "quartermaster":
 			var cur_lim: int = p.get_party_limit(_campaign.rules, _campaign.get_player_modifiers())
 			if cur_troops > cur_lim or any_option_over_cap:
@@ -617,11 +625,9 @@ func _build_attribute_skill_matrix(h: CampaignHero) -> void:
 		vb.add_child(ahb)
 
 		var albl: Label = UITheme.make_label("【%s】 %d / 10" % [aname, aval], 13, UITheme.GOLD)
+		albl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		albl.tooltip_text = String(adef.get("desc_zh", ""))
 		ahb.add_child(albl)
-		var adesc: Label = UITheme.make_label(String(adef.get("desc_zh", "")), 11, UITheme.TEXT_DIM)
-		adesc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		adesc.clip_text = true
-		ahb.add_child(adesc)
 
 		if h.attribute_points > 0 and aval < 10:
 			var aid_cap: String = aid
@@ -694,28 +700,24 @@ func _add_skill_row(parent: VBoxContainer, h: CampaignHero, sid: String, aval: i
 	btn_name.set_meta("anchor_id", "character.skill:%s" % sid)
 	hb.add_child(btn_name)
 
-	# Visual skill progress bar (0..100) + soft cap/rate readout
-	var bar_vb: VBoxContainer = VBoxContainer.new()
-	bar_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar_vb.add_theme_constant_override("separation", 2)
-	hb.add_child(bar_vb)
+	var rate_txt: String = "×%.1f" % lrate if lrate > 0.01 else "已达上限"
+	row.tooltip_text = "%s Lv.%d · 软上限 %.0f · 学习倍率 %s%s" % [
+		sname, slv, soft_cap, rate_txt, " · 有未选专精" if unclaimed_here else ""
+	]
 
+	# Compact single-line progress bar (details live in right panel & tooltip)
 	var pb: ProgressBar = ProgressBar.new()
 	pb.min_value = 0.0
 	pb.max_value = 100.0
 	pb.value = float(slv)
 	pb.show_percentage = false
+	pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pb.custom_minimum_size = Vector2(0.0, 10.0)
 	pb.add_theme_stylebox_override("background", UITheme.make_bar_bg())
 	var fill_col: Color = Color(0.52, 0.82, 0.44) if lrate >= 1.5 else (Color(0.84, 0.72, 0.36) if lrate > 0.05 else Color(0.60, 0.42, 0.36))
 	pb.add_theme_stylebox_override("fill", UITheme.make_bar_fill(fill_col))
-	bar_vb.add_child(pb)
-
-	var rate_txt: String = "×%.1f" % lrate if lrate > 0.01 else "已达上限"
-	bar_vb.add_child(UITheme.make_label(
-		"软上限 %.0f · 倍率 %s%s" % [soft_cap, rate_txt, " · 可选专精" if unclaimed_here else ""],
-		10, Color(0.58, 0.96, 0.56) if unclaimed_here else UITheme.TEXT_DIM
-	))
+	hb.add_child(pb)
 
 	# Focus pips (0..5)
 	var pips: String = ""
@@ -724,31 +726,31 @@ func _add_skill_row(parent: VBoxContainer, h: CampaignHero, sid: String, aval: i
 	var lbl_foc: Label = UITheme.make_label(pips, 12, UITheme.GOLD if foc > 0 else UITheme.TEXT_DIM)
 	lbl_foc.custom_minimum_size = Vector2(66.0, 0.0)
 	lbl_foc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_foc.tooltip_text = "专注点：%d / 5（软上限 %.0f · 倍率 %s）" % [foc, soft_cap, rate_txt]
 	hb.add_child(lbl_foc)
 
-	var hid_cap: String = h.id
-	var btn_foc: Button = UITheme.make_button("+专注", Vector2(54.0, 26.0), 11)
-	btn_foc.disabled = (h.focus_points <= 0 or foc >= 5)
-	if not btn_foc.disabled:
+	if h.focus_points > 0 and foc < 5:
+		var hid_cap: String = h.id
+		var btn_foc: Button = UITheme.make_button("+专注", Vector2(54.0, 26.0), 11)
 		btn_foc.add_theme_color_override("font_color", Color(0.58, 0.96, 0.56))
-	btn_foc.pressed.connect(func() -> void:
-		var res: Dictionary = _campaign.spend_hero_focus_point(hid_cap, sid_cap)
-		if bool(res.get("ok", false)):
-			var hname: String = String(res["hero_name_zh"])
-			var sname_res: String = String(res["skill_name_zh"])
-			_push_session_undo(hid_cap, {
-				"kind": "focus",
-				"hero_id": hid_cap,
-				"skill_id": sid_cap,
-				"hero_name_zh": hname,
-				"label_zh": "%s +1 专注" % sname_res,
-			})
-			_set_feedback("%s 在「%s」投入 1 点专注。" % [hname, sname_res])
-			character_changed.emit()
-			_refresh()
-	)
-	btn_foc.set_meta("anchor_id", "character.focus:%s" % sid)
-	hb.add_child(btn_foc)
+		btn_foc.pressed.connect(func() -> void:
+			var res: Dictionary = _campaign.spend_hero_focus_point(hid_cap, sid_cap)
+			if bool(res.get("ok", false)):
+				var hname: String = String(res["hero_name_zh"])
+				var sname_res: String = String(res["skill_name_zh"])
+				_push_session_undo(hid_cap, {
+					"kind": "focus",
+					"hero_id": hid_cap,
+					"skill_id": sid_cap,
+					"hero_name_zh": hname,
+					"label_zh": "%s +1 专注" % sname_res,
+				})
+				_set_feedback("%s 在「%s」投入 1 点专注。" % [hname, sname_res])
+				character_changed.emit()
+				_refresh()
+		)
+		btn_foc.set_meta("anchor_id", "character.focus:%s" % sid)
+		hb.add_child(btn_foc)
 
 
 func _build_skill_detail_and_perks(h: CampaignHero) -> void:
