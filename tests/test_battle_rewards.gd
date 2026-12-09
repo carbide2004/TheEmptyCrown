@@ -10,6 +10,7 @@ extends SceneTree
 ##  7. Purse + spoils sold at an average market ~= 60% of the legacy battle gold (+-15%) for
 ##     reference battles; prints the before/after table
 ##  8. End-to-end apply_battle_result: gold == purse, spoils land in the baggage and the debrief
+##  9. Post-battle debrief panel stays compact with many captured item kinds
 
 const SAMPLE_ROLLS: int = 200
 const TARGET_RATIO: float = 0.60
@@ -17,9 +18,19 @@ const TARGET_TOL: float = 0.15 # relative
 
 var _passed: int = 0
 var _failed: int = 0
+var _ran: bool = false
 
 
-func _init() -> void:
+func _process(_delta: float) -> bool:
+	# Run on the first frame so HUD nodes added to root get their _ready() (debrief panel check).
+	if _ran:
+		return false
+	_ran = true
+	_run_suite()
+	return false
+
+
+func _run_suite() -> void:
 	print("=== Calardia Battle Rewards Verification Suite ===")
 	var reg: DataRegistry = DataRegistry.new()
 	if not reg.load_all():
@@ -40,6 +51,7 @@ func _init() -> void:
 	_test_determinism(cw)
 	_test_reference_battles_table(cw)
 	_test_end_to_end_victory(reg)
+	_test_debrief_panel_many_items(cw)
 
 	print("=== SUMMARY: test_battle_rewards: %d passed, %d failed ===" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
@@ -390,3 +402,35 @@ func _test_end_to_end_victory(reg: DataRegistry) -> void:
 		if not inv_before.has(k):
 			cost_ok = cost_ok and is_equal_approx(cw.player.get_item_avg_cost(String(k), -1.0), base_p)
 	_check("E2E: spoils carry base-price cost basis (no Trade XP farming)", cost_ok)
+
+
+func _test_debrief_panel_many_items(cw: CampaignWorld) -> void:
+	var counts: Dictionary = {}
+	for cat: String in CampaignBattleRewards.SPOIL_CATEGORIES:
+		for spec: Dictionary in cw.item_catalog.get_items_by_category(cat):
+			if counts.size() < 12:
+				counts[String(spec["id"])] = 1 + counts.size() % 3
+	var items: Array[Dictionary] = cw.encounter_bridge._build_item_summary_array(cw, counts)
+	var hud: CampaignHUD = CampaignHUD.new()
+	root.add_child(hud)
+	hud.show_post_battle_debrief({
+		"victory": true, "retreated": false, "enemy_name_zh": "测试匪帮",
+		"player_killed": 0, "player_wounded": 1, "enemy_casualties": 30, "xp_total": 200,
+		"gold_loot": 265, "prisoners_captured": 6, "renown_gain": 7,
+		"captured_items": items,
+		"captured_items_value": CampaignBattleRewards.estimate_sale_value(cw.item_catalog, counts),
+		"per_unit": [], "hero_reports": [],
+	})
+	var text: String = hud._debrief_summary.text
+	var first_name: String = String(items[0]["name_zh"])
+	var ninth_name: String = String(items[8]["name_zh"])
+	var item_line: String = ""
+	for line: String in text.split("\n"):
+		if line.begins_with("缴获物资"):
+			item_line = line
+	_check("Debrief lists spoils with value and a kind cap",
+		hud.is_debrief_open() and item_line.contains(first_name) and not item_line.contains(ninth_name)
+		and item_line.contains("等共 12 种") and item_line.contains("约值"),
+		item_line)
+	hud.close_debrief()
+	hud.queue_free()
