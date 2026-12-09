@@ -320,6 +320,19 @@ func _test_campaign_party_mixed_lifecycle(reg: DataRegistry) -> void:
 		topped_total += int(tg["count"])
 	_assert(topped.size() <= 6 and topped_total == p_smart.get_ready_troops(), "top_up_battle_groups_with_unassigned deploys newly recruited troops (%d/%d)" % [topped_total, p_smart.get_ready_troops()])
 
+	# Troop list sorting by tier & by tactical role preserves counts and orders deterministically
+	p_smart.sort_troops(reg, "tier", true)
+	var first_t: int = int(reg.get_unit(String(p_smart.troops[0]["unit_id"])).get("tier", 0))
+	var last_t: int = int(reg.get_unit(String(p_smart.troops[p_smart.troops.size() - 1]["unit_id"])).get("tier", 0))
+	_assert(first_t >= last_t and first_t >= 4 and last_t <= 2, "sort_troops('tier', desc=true) puts highest tier first (%d -> %d)" % [first_t, last_t])
+	p_smart.sort_troops(reg, "tier", false)
+	var asc_first_t: int = int(reg.get_unit(String(p_smart.troops[0]["unit_id"])).get("tier", 0))
+	_assert(asc_first_t == last_t, "sort_troops('tier', desc=false) puts lowest tier first (%d)" % asc_first_t)
+	p_smart.sort_troops(reg, "role", true)
+	var role_first: String = CampaignParty.get_role_bucket(reg.get_unit(String(p_smart.troops[0]["unit_id"])))
+	var role_last: String = CampaignParty.get_role_bucket(reg.get_unit(String(p_smart.troops[p_smart.troops.size() - 1]["unit_id"])))
+	_assert(role_first == "infantry" and role_last == "horse_archer", "sort_troops('role', desc=true) orders infantry -> ranged -> cavalry -> horse_archer (%s .. %s)" % [role_first, role_last])
+
 
 func _test_auto_resolver_mixed_invariance(reg: DataRegistry) -> void:
 	print("-- 3. CampaignAutoResolver Pool Invariance (Split vs Mixed) --")

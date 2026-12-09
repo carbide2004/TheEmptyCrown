@@ -1477,6 +1477,41 @@ static func _split_working_group(grp: Dictionary, registry: DataRegistry) -> Arr
 	]
 
 
+func sort_troops(registry: DataRegistry, mode: String = "tier", descending: bool = true) -> void:
+	## Sorts `troops` in-place by "tier" (unit tier) or "role" (tactical arm/subrole),
+	## preserving all soldier counts, wounded counts, and XP.
+	if troops.size() <= 1 or registry == null:
+		return
+	troops.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var uid_a: String = String(a.get("unit_id", ""))
+		var uid_b: String = String(b.get("unit_id", ""))
+		var da: Dictionary = registry.get_unit(uid_a)
+		var db: Dictionary = registry.get_unit(uid_b)
+		var ta: int = int(da.get("tier", 1))
+		var tb: int = int(db.get("tier", 1))
+		var ra: int = _subrole_sort_order(get_tactical_subrole(da))
+		var rb: int = _subrole_sort_order(get_tactical_subrole(db))
+		var ca: int = int(a.get("count", 0))
+		var cb: int = int(b.get("count", 0))
+		if mode == "role":
+			if ra != rb:
+				return (ra < rb) if descending else (ra > rb)
+			if ta != tb:
+				return ta > tb
+			if ca != cb:
+				return ca > cb
+			return uid_a < uid_b
+		# Default: mode == "tier"
+		if ta != tb:
+			return (ta > tb) if descending else (ta < tb)
+		if ra != rb:
+			return ra < rb
+		if ca != cb:
+			return ca > cb
+		return uid_a < uid_b
+	)
+
+
 func build_default_battle_groups(registry: DataRegistry, max_squads: int = 6) -> Array[Dictionary]:
 	var cap: int = maxi(1, max_squads)
 	var working: Array[Dictionary] = []

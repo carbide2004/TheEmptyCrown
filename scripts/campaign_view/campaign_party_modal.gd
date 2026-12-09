@@ -16,6 +16,8 @@ var _first_any_upgrade_btn: Button = null
 var _unit_textures: Dictionary = {}
 var _inv_filter_cat: String = "all" # "all" | "food" | "trade" | "mount"
 var _right_tab: String = "inventory" # "inventory" | "prisoners"
+var _troop_sort_mode: String = "" # "" | "tier" | "role"
+var _troop_sort_desc: bool = true
 var _dismiss_armed_hero_id: String = ""
 
 var _modal_panel: PanelContainer
@@ -34,6 +36,8 @@ var _heroes_vbox: VBoxContainer
 var _troops_vbox: VBoxContainer
 var _btn_tab_inv: Button
 var _btn_tab_pris: Button
+var _btn_sort_tier: Button
+var _btn_sort_role: Button
 var _inv_pane: VBoxContainer
 var _pris_pane: VBoxContainer
 var _inv_tabs_hbox: HBoxContainer
@@ -161,12 +165,28 @@ func _build_ui() -> void:
 	_hero_scroll.add_child(_heroes_vbox)
 
 	var troop_hdr: HBoxContainer = HBoxContainer.new()
-	troop_hdr.add_theme_constant_override("separation", 8)
+	troop_hdr.add_theme_constant_override("separation", 6)
 	left_vb.add_child(troop_hdr)
 	var lbl_t_title: Label = UITheme.make_label("常规部曲与分支进阶", 14, UITheme.GOLD)
 	lbl_t_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl_t_title.tooltip_text = "进阶快捷键：左键 +1 · Shift +5 · Ctrl 全升"
 	troop_hdr.add_child(lbl_t_title)
-	troop_hdr.add_child(UITheme.make_label("点击 +1 · Shift +5 · Ctrl 全升", 11, UITheme.TEXT_DIM))
+
+	_btn_sort_tier = UITheme.make_button("按等级", Vector2(72.0, 24.0), 11)
+	_btn_sort_tier.tooltip_text = "按兵种阶位排序（再次点击切换高阶在前 / 低阶在前）"
+	_btn_sort_tier.pressed.connect(func() -> void:
+		_apply_troop_sort("tier")
+	)
+	troop_hdr.add_child(_btn_sort_tier)
+
+	_btn_sort_role = UITheme.make_button("按种类", Vector2(72.0, 24.0), 11)
+	_btn_sort_role.tooltip_text = "按兵种定位排序（盾步 / 长枪 / 突击 / 远程 / 重骑 / 弓骑，再次点击反转）"
+	_btn_sort_role.pressed.connect(func() -> void:
+		_apply_troop_sort("role")
+	)
+	troop_hdr.add_child(_btn_sort_role)
+
+	troop_hdr.add_child(UITheme.make_label("Shift+5 · Ctrl全升", 11, UITheme.TEXT_DIM))
 
 	var troop_scroll: ScrollContainer = ScrollContainer.new()
 	troop_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -471,6 +491,7 @@ func _refresh() -> void:
 	var can_up: bool = p.has_any_upgradable_troops(reg, rules, mods)
 	var has_h_pts: bool = p.has_any_hero_progression_pending(_campaign.skill_data)
 	set_nav_badges(can_up, has_h_pts)
+	_refresh_sort_buttons()
 
 	if _hero_scroll != null:
 		_hero_scroll.set_deferred("scroll_vertical", saved_hero_v)
@@ -480,6 +501,35 @@ func _refresh() -> void:
 		_sup_scroll.set_deferred("scroll_vertical", saved_sup_v)
 	if _pris_scroll != null:
 		_pris_scroll.set_deferred("scroll_vertical", saved_pris_v)
+
+
+func _apply_troop_sort(mode: String) -> void:
+	if _campaign == null or _campaign.player == null:
+		return
+	if _troop_sort_mode == mode:
+		_troop_sort_desc = not _troop_sort_desc
+	else:
+		_troop_sort_mode = mode
+		_troop_sort_desc = true
+	_campaign.player.sort_troops(_campaign.registry, _troop_sort_mode, _troop_sort_desc)
+	var dir_s: String = ("高阶优先" if _troop_sort_desc else "低阶优先") if mode == "tier" else ("步→远→骑" if _troop_sort_desc else "骑→远→步")
+	_set_feedback("已按%s整理部队（%s）。" % ["等级" if mode == "tier" else "种类", dir_s])
+	party_changed.emit()
+	_refresh()
+
+
+func _refresh_sort_buttons() -> void:
+	var has_multi: bool = _campaign != null and _campaign.player != null and _campaign.player.troops.size() > 1
+	if _btn_sort_tier != null:
+		_btn_sort_tier.disabled = not has_multi
+		var on_t: bool = (_troop_sort_mode == "tier")
+		_btn_sort_tier.text = ("按等级↓" if _troop_sort_desc else "按等级↑") if on_t else "按等级"
+		UITheme.apply_tab_style(_btn_sort_tier, on_t, UITheme.GOLD, 6.0, 2.0)
+	if _btn_sort_role != null:
+		_btn_sort_role.disabled = not has_multi
+		var on_r: bool = (_troop_sort_mode == "role")
+		_btn_sort_role.text = ("按种类↓" if _troop_sort_desc else "按种类↑") if on_r else "按种类"
+		UITheme.apply_tab_style(_btn_sort_role, on_r, UITheme.GOLD, 6.0, 2.0)
 
 
 func _populate_inventory_panel(
