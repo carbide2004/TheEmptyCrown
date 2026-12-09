@@ -1530,13 +1530,6 @@ func _compute_groups_strength(groups: Array[Dictionary], reg: DataRegistry) -> f
 	return total
 
 
-func _find_first_group_of_unit(uid: String) -> int:
-	for i: int in range(_groups.size()):
-		if String(_groups[i]["unit_id"]) == uid:
-			return i
-	return -1
-
-
 func _biome_label_zh(biome: String) -> String:
 	for spec: Array in UITheme.BIOME_SPECS:
 		if String(spec[0]) == biome:

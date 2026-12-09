@@ -22,13 +22,6 @@ func is_faction_hostile_to_player(world: CampaignWorld, fid: String) -> bool:
 	return not world.is_tutorial_campaign and world.diplomacy.is_faction_hostile_to_player(fid, world.get_faction_relation(fid), world.get_current_day())
 
 
-func _is_war_hostility_only(world: CampaignWorld, fid: String) -> bool:
-	## True when the faction is hostile purely because it is at war with the player's liege (no personal feud).
-	var hostile_rel: int = int(world.diplomacy.cfg("player_hostility").get("hostile_relation", -30))
-	return world.get_faction_relation(fid) > hostile_rel and not world.diplomacy.player_liege.is_empty() \
-		and world.diplomacy.is_at_war(world.diplomacy.player_liege, fid)
-
-
 func get_kingdom_capital(world: CampaignWorld, fid: String) -> CampaignSettlement:
 	if fid == CampaignCrown.REALM_ID:
 		return world.crown.capital(world)

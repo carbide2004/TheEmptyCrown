@@ -674,12 +674,19 @@ func load_from_dict(world: CampaignWorld, saved: Dictionary) -> void:
 		siege["prep_progress"] = clampf(float(siege.get("prep_progress", 0.0)), 0.0, float(siege["prep_hours_required"]))
 		if state == "assaulting":
 			siege["state"] = "assault_ready" # Tactical scenes are not serialized.
-		for field: String in ["relief_candidate_id", "defend_party_id", "relief_party_id"]:
-			var defender: CampaignParty = world.get_lord(String(siege.get(field, "")))
-			if defender == null or not defender.is_active_on_map() or defender.faction_id != String(siege["defender_faction"]) or defender.is_in_overworld_battle() or defender.get_ready_troops() <= 0:
-				siege[field] = ""
-		var relief_battle: OverworldBattle = world.get_overworld_battle(String(siege.get("relief_battle_id", "")))
-		if relief_battle == null or not relief_battle.side_a_ids.has(leader):
+		if _is_active(siege):
+			for field: String in ["relief_candidate_id", "defend_party_id", "relief_party_id"]:
+				var defender: CampaignParty = world.get_lord(String(siege.get(field, "")))
+				var invalid_battle: bool = (field == "relief_party_id" and defender != null and defender.is_in_overworld_battle())
+				if defender == null or not defender.is_active_on_map() or defender.faction_id != String(siege["defender_faction"]) or invalid_battle or defender.get_ready_troops() <= 0:
+					siege[field] = ""
+			var relief_battle: OverworldBattle = world.get_overworld_battle(String(siege.get("relief_battle_id", "")))
+			if relief_battle == null or not relief_battle.side_a_ids.has(leader):
+				siege["relief_battle_id"] = ""
+		else:
+			siege["relief_candidate_id"] = ""
+			siege["defend_party_id"] = ""
+			siege["relief_party_id"] = ""
 			siege["relief_battle_id"] = ""
 		_records[id] = siege
 
@@ -872,6 +879,10 @@ func _capture_fort(world: CampaignWorld, siege: Dictionary, fort: CampaignSettle
 	var owner: String = "" if player_led and not world.diplomacy.has_fief_rights() else leader
 	siege["state"] = "fallen"
 	siege["ended_hour"] = world.campaign_hours
+	siege["relief_battle_id"] = ""
+	siege["relief_party_id"] = ""
+	siege["relief_candidate_id"] = ""
+	siege["defend_party_id"] = ""
 	world.war_ai.release_operation(world, siege)
 	var capture: Dictionary = world.transfer_settlement(fort.id, String(siege["attacker_faction"]), owner, "player_siege" if player_led else "siege")
 	if bool(capture["ok"]):
@@ -929,6 +940,8 @@ func _end_siege(world: CampaignWorld, siege: Dictionary, message: String, silent
 		world.retreat_failed_bandit_id = ""
 		world.encounter_initiator = "player"
 	siege["relief_party_id"] = ""
+	siege["relief_candidate_id"] = ""
+	siege["defend_party_id"] = ""
 	world.war_ai.release_operation(world, siege)
 	if not silent and ((siege["attacker_party_ids"] as Array).has(world.player.id) or message.ends_with("围城军退去。")):
 		world._log_event(message, "warn")
@@ -973,6 +986,7 @@ func _create_record(world: CampaignWorld, fort: CampaignSettlement, attacker: St
 		"prep_hours_required": prep_hours(world, fort),
 		"prep_progress": 0.0, "camp_elapsed_hours": 0.0, "assault_ready_hours": 0.0,
 		"state": state, "relief_party_id": "", "relief_battle_id": "",
+		"relief_candidate_id": "", "defend_party_id": "",
 	}
 	_records[id] = siege
 	return siege

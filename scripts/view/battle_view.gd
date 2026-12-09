@@ -559,11 +559,6 @@ func start_showcase_battle(prepared_world: BattleWorld, terrain_bake: TerrainMes
 
 
 ## Showcase director input hooks (same code paths as the real mouse/keyboard handlers).
-func showcase_select(squad_ids: Array[int]) -> void:
-	selected_squad_ids = squad_ids.duplicate()
-	_hud_dirty = true
-
-
 func showcase_box_select(p0: Vector2, p1: Vector2, shift_held: bool = false) -> void:
 	if _showcase:
 		_finish_box_select(p0, p1, shift_held)

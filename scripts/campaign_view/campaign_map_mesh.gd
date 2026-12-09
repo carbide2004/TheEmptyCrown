@@ -39,8 +39,6 @@ var _mini_mat: ShaderMaterial
 var _field_plots: Array[Vector3] = [] # (x, z, radius) of farmland plots, to keep trees off the fields
 var _field_plot_cells: Dictionary = {} # Vector2i -> Array[Vector3]
 
-static var _menu_diorama_cache: Dictionary = {}
-
 
 func build_world_map(campaign: CampaignWorld) -> void:
 	for ch in get_children():
@@ -91,87 +89,6 @@ func build_world_map(campaign: CampaignWorld) -> void:
 	_build_outdoor_landmarks(campaign)
 	_build_kingdom_realm_labels(campaign)
 	refresh_settlement_badges(campaign)
-
-
-func build_menu_diorama(registry: DataRegistry) -> void:
-	## Lightweight, statically-cached 3D continent tabletop backdrop for Main Menu.
-	## Avoids instantiating a full CampaignWorld, A* navgrid, 48k trees, or 102 village details.
-	for ch in get_children():
-		remove_child(ch)
-		ch.queue_free()
-	settlement_nodes.clear()
-	landmark_nodes.clear()
-	_field_plots.clear()
-	_field_plot_cells.clear()
-
-	_init_shared_materials()
-
-	var terrain: CampaignTerrain
-	var terrain_mesh: ArrayMesh
-	if _menu_diorama_cache.is_empty():
-		terrain = CampaignTerrain.new()
-		terrain.configure_preview_only(5.0)
-		var baked_tex: Dictionary = _bake_map_texture_buffers(terrain, 241, 176, 161, 118)
-		var baked_mesh: Dictionary = _build_continent_mesh_arrays(terrain, 160, 120)
-		_menu_diorama_cache = {
-			"half_x": terrain.half_x,
-			"half_z": terrain.half_z,
-			"fw": baked_tex["fw"],
-			"fh": baked_tex["fh"],
-			"fbytes": baked_tex["fbytes"],
-			"bw": baked_tex["bw"],
-			"bh": baked_tex["bh"],
-			"bbytes": baked_tex["bbytes"],
-			"positions": baked_mesh["positions"],
-			"normals": baked_mesh["normals"],
-			"indices": baked_mesh["indices"],
-		}
-	else:
-		terrain = CampaignTerrain.new()
-		terrain.configure_preview_only(5.0)
-
-	var fimg_c: Image = Image.create_from_data(
-		int(_menu_diorama_cache["fw"]),
-		int(_menu_diorama_cache["fh"]),
-		false,
-		Image.FORMAT_RGBAF,
-		_menu_diorama_cache["fbytes"] as PackedByteArray
-	)
-	_field_tex = ImageTexture.create_from_image(fimg_c)
-	var bimg_c: Image = Image.create_from_data(
-		int(_menu_diorama_cache["bw"]),
-		int(_menu_diorama_cache["bh"]),
-		false,
-		Image.FORMAT_RGBA8,
-		_menu_diorama_cache["bbytes"] as PackedByteArray
-	)
-	_biome_tex = ImageTexture.create_from_image(bimg_c)
-	terrain_mesh = ArrayMesh.new()
-	var arrays: Array = []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = _menu_diorama_cache["positions"] as PackedVector3Array
-	arrays[Mesh.ARRAY_NORMAL] = _menu_diorama_cache["normals"] as PackedVector3Array
-	arrays[Mesh.ARRAY_INDEX] = _menu_diorama_cache["indices"] as PackedInt32Array
-	terrain_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-
-	var terrain_mi: MeshInstance3D = MeshInstance3D.new()
-	terrain_mi.name = "ContinentTerrainMesh"
-	terrain_mi.mesh = terrain_mesh
-	var t_mat: ShaderMaterial = ShaderMaterial.new()
-	t_mat.shader = load(TERRAIN_SHADER_PATH) as Shader
-	t_mat.set_shader_parameter("biome_tex", _biome_tex)
-	t_mat.set_shader_parameter("field_tex", _field_tex)
-	t_mat.set_shader_parameter("map_half", Vector2(terrain.half_x, terrain.half_z))
-	t_mat.set_shader_parameter("sea_y", SEA_Y)
-	terrain_mi.material_override = t_mat
-	terrain_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(terrain_mi)
-
-	_build_sea_plane(terrain)
-	_build_lakes(terrain)
-	_build_rivers(terrain)
-	_build_sandbox_table_frame(terrain)
-	_build_kingdom_realm_labels_from_terrain(terrain, registry)
 
 
 func refresh_settlement_badges(campaign: CampaignWorld) -> void:

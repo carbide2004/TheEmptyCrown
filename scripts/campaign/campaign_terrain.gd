@@ -13,7 +13,6 @@ const BLOCK_RIVER: int = 3
 const BLOCK_LAKE: int = 4
 
 static var _baked_cache: Dictionary = {} # cache_key -> Dictionary
-static var _preview_cache: Dictionary = {} # cell_size_key -> Dictionary
 
 var half_x: float = 240.0
 var half_z: float = 175.0
@@ -134,54 +133,6 @@ func configure(bounds_dict: Dictionary, settlement_positions: Array[Vector2]) ->
 		"passable_cells": _passable_cells,
 		"block_reason_cells": _block_reason_cells,
 		"astar": _astar,
-	}
-	_is_baked = true
-
-
-func configure_preview_only(preview_cell_size: float = 5.0) -> void:
-	## Lightweight read-only terrain bake for Main Menu 3D diorama backdrop:
-	## skips AStarGrid2D navigation & uses a coarser grid (cached statically).
-	if geo_data.is_empty():
-		load_geography_data()
-	else:
-		_refresh_geo_tables()
-
-	var geo_bounds: Dictionary = geo_data.get("map_bounds", {}) as Dictionary
-	half_x = float(geo_bounds.get("half_x", 240.0))
-	half_z = float(geo_bounds.get("half_z", 175.0))
-	continent_rx = float(geo_bounds.get("continent_rx", 202.0))
-	continent_rz = float(geo_bounds.get("continent_rz", 144.0))
-	sea_level = float(geo_bounds.get("sea_level", 0.0))
-	_settlement_pads.clear()
-
-	cell_size = maxf(2.5, preview_cell_size)
-	nav_w = maxi(16, int(round((half_x * 2.0) / cell_size)))
-	nav_h = maxi(16, int(round((half_z * 2.0) / cell_size)))
-	grid_w = nav_w + 1
-	grid_h = nav_h + 1
-
-	var pkey: String = "%s:%.2f" % [_geo_signature, cell_size]
-	if _preview_cache.has(pkey):
-		var cached: Dictionary = _preview_cache[pkey] as Dictionary
-		_heights = cached["heights"] as PackedFloat32Array
-		_coast = cached["coast"] as PackedFloat32Array
-		_river_dist = cached["river_dist"] as PackedFloat32Array
-		_major_river_dist = cached["major_river_dist"] as PackedFloat32Array
-		_forest_grid = cached["forest_grid"] as PackedFloat32Array
-		_road_dist = cached["road_dist"] as PackedFloat32Array
-		_mtn_env_grid = cached["mtn_env_grid"] as PackedFloat32Array
-		_is_baked = true
-		return
-
-	_bake_terrain_fields_only()
-	_preview_cache[pkey] = {
-		"heights": _heights,
-		"coast": _coast,
-		"river_dist": _river_dist,
-		"major_river_dist": _major_river_dist,
-		"forest_grid": _forest_grid,
-		"road_dist": _road_dist,
-		"mtn_env_grid": _mtn_env_grid,
 	}
 	_is_baked = true
 

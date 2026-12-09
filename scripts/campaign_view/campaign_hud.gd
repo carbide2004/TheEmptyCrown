@@ -178,12 +178,6 @@ func _connect_bgm_signal() -> void:
 		bgm.connect("bgm_mute_changed", _on_bgm_mute_changed)
 
 
-func _on_bgm_mute_pressed() -> void:
-	var bgm: Node = _get_bgm()
-	if bgm != null:
-		bgm.call("toggle_bgm_mute")
-
-
 func _on_bgm_mute_changed(_muted: bool) -> void:
 	_sync_bgm_mute_button()
 

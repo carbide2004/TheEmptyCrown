@@ -14,9 +14,8 @@ func restore_missions(world: CampaignWorld) -> void:
 	for siege in world.sieges.active_sieges():
 		var attackers: Array = siege["attacker_party_ids"] as Array
 		if not attackers.is_empty() and String(attackers[0]) == world.player.id:
-			# Player army movement is owned by CampaignArmies. Let the AI assign fresh defenders on its next tick.
-			siege["relief_candidate_id"] = ""
-			siege["defend_party_id"] = ""
+			# Player army movement is owned by CampaignArmies; still preserve assigned AI defenders across save/load.
+			_remember_defenders(siege)
 			continue
 		remember_operation(siege)
 	for lord in world.lords:
@@ -24,15 +23,20 @@ func restore_missions(world: CampaignWorld) -> void:
 			release_lord(world, lord.id)
 
 
+func _remember_defenders(siege: Dictionary) -> void:
+	var id: String = String(siege["id"])
+	for field: String in ["relief_candidate_id", "defend_party_id"]:
+		var pid: String = String(siege.get(field, ""))
+		if not pid.is_empty():
+			_mission_by_lord[pid] = id
+
+
 func remember_operation(siege: Dictionary) -> void:
 	var id: String = String(siege["id"])
 	for pid: String in (siege["attacker_party_ids"] as Array):
 		if pid != "player":
 			_mission_by_lord[pid] = id
-	for field: String in ["relief_candidate_id", "defend_party_id"]:
-		var pid: String = String(siege.get(field, ""))
-		if not pid.is_empty():
-			_mission_by_lord[pid] = id
+	_remember_defenders(siege)
 
 
 func release_operation(world: CampaignWorld, siege: Dictionary) -> void:
