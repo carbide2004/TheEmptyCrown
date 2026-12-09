@@ -42,6 +42,55 @@
       "loss_mult": 0.5,
       "morale_penalty": 4.0
     },
+    "battle_rewards": {
+      "_doc": "Player battle-victory rewards (scripts/campaign/campaign_battle_rewards.gd). tier_sum = sum(unit tier x enemy soldiers in the battle); the spoils use defeated_tier_sum, which counts only casualties in army field battles. loot_mult = enemy party loot multiplier; loot_share = player's share in join battles (1.0 otherwise); gold_mult = victory_gold_mult perks. Purse (direct gold) = max(min_gold, ((base + tier_sum * per_tier) * loot_mult + boss_bonus if an enemy hero fought) * loot_share * gold_mult). Spoils = extra battlefield goods (existing food/trade/mount items only) filling a base-price budget of (base + defeated_tier_sum * per_tier) * loot_mult * loot_share * gold_mult; category_weights are value shares; trade/food are picked from the enemy's home region; riding mounts only when the defeated side had riders (chance per mounted soldier, capped), otherwise pack mules at mule_chance. Aid = join-battle thank-you gift per aided caravan/lord. inventory_capture = chance per item carried by the defeated parties.",
+      "purse": {
+        "base": 30.0,
+        "per_tier": 4.0,
+        "boss_bonus": 130,
+        "min_gold": 10
+      },
+      "spoils": {
+        "base": 15.0,
+        "per_tier": 5.5,
+        "category_weights": {"trade": 0.55, "food": 0.30, "mount": 0.15},
+        "riding_mount_id": "riding_horse",
+        "pack_mount_id": "pack_mule",
+        "horse_chance_per_mounted": 0.06,
+        "horse_chance_max": 0.85,
+        "mule_chance": 0.35,
+        "pick_attempts": 3,
+        "max_items": 120
+      },
+      "aid_bonus": {
+        "caravan_gold": 90,
+        "lord_gold": 70,
+        "min_gold": 40,
+        "caravan_renown": 5.0,
+        "lord_renown": 7.0,
+        "min_renown": 3,
+        "morale": 4.0
+      },
+      "renown": {
+        "base": 3.0,
+        "per_strength_ratio": 5.0,
+        "boss_bonus": 8.0,
+        "min": 2,
+        "max": 28
+      },
+      "victory_morale": 6.5,
+      "prisoner_capture": {
+        "base_chance": 0.28,
+        "min_chance": 0.20,
+        "max_chance": 0.55
+      },
+      "inventory_capture": {
+        "per_loot_share": 0.75,
+        "base": 0.15,
+        "min": 0.40,
+        "max": 0.85
+      }
+    },
     "ai_lord_capture_prisoners": {
       "min": 3,
       "max": 7,

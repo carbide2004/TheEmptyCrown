@@ -804,6 +804,7 @@ func apply_battle_result(world: CampaignWorld, result: BattleResult, player_retr
 		"xp_total": int(heroes_res["xp"]) + int(losses["xp"]),
 		"gold_loot": int(aftermath["gold_loot"]) + int(ally_aftermath.get("aid_bonus_gold", 0)),
 		"captured_items": aftermath.get("captured_items", []),
+		"captured_items_value": int(aftermath.get("captured_items_value", 0)),
 		"lost_items": aftermath.get("lost_items", []),
 		"prisoners_captured": aftermath["prisoners_captured"],
 		"renown_gain": int(aftermath["renown_gain"]) + int(ally_aftermath.get("aid_bonus_renown", 0)),
@@ -923,10 +924,8 @@ func _apply_allied_join_battle_aftermath(
 
 		var has_car: bool = bool(ctx.get("has_caravan_ally", false))
 		var has_lord: bool = bool(ctx.get("has_lord_ally", false))
-		var raw_aid_g: float = (180.0 if has_car else 0.0) + (140.0 if has_lord else 0.0)
-		var raw_aid_r: float = (5.0 if has_car else 0.0) + (7.0 if has_lord else 0.0)
-		aid_bonus_gold = maxi(80, int(round(raw_aid_g * float(mods.get("victory_gold_mult", 1.0)))))
-		aid_bonus_renown = maxi(3, int(round(raw_aid_r * float(mods.get("renown_gain_mult", 1.0)))))
+		aid_bonus_gold = CampaignBattleRewards.aid_bonus_gold(world.rules, has_car, has_lord, float(mods.get("victory_gold_mult", 1.0)))
+		aid_bonus_renown = CampaignBattleRewards.aid_bonus_renown(world.rules, has_car, has_lord, float(mods.get("renown_gain_mult", 1.0)))
 
 		world.player.gold += aid_bonus_gold
 		world.player.renown += aid_bonus_renown
@@ -953,7 +952,7 @@ func _apply_allied_join_battle_aftermath(
 			var m_pts: int = int(world.diplomacy.cfg("merit").get("join_battle_won", 6))
 			world.kingdom_ops._add_merit(world, m_pts, "随%s军作战获胜" % String(world.registry.get_faction(world.diplomacy.player_liege).get("name_zh", "")))
 		var morale_cap: float = world.get_player_morale_cap(mods)
-		world.player.morale = clampf(world.player.morale + 4.0, 0.0, morale_cap)
+		world.player.morale = clampf(world.player.morale + CampaignBattleRewards.aid_morale(world.rules), 0.0, morale_cap)
 		world._grant_party_skill_xp("leadership", 10.0)
 		if has_car:
 			world._grant_party_skill_xp("trade", 8.0)
@@ -1410,13 +1409,18 @@ func _apply_enemy_battle_results(
 	var regrouped: bool = false
 	var regroup_town_zh: String = ""
 	var captured_items: Array[Dictionary] = []
+	var captured_items_value: int = 0
 	var lost_items: Array[Dictionary] = []
 
 	if player_won:
 		var l_mult: float = float(ctx.get("bandit_loot_mult", 1.0))
+		var gold_mult: float = float(mods.get("victory_gold_mult", 1.0))
+		var army_field: bool = bool(ctx.get("army_field_enemy", false))
 		var enemy_tier_sum: int = 0
+		var defeated_tier_sum: int = 0
+		var mounted_defeated: int = 0
 		var max_pris: int = world.player.get_prisoner_limit(world.rules, mods)
-		var cap_chance: float = clampf(0.28 + float(mods.get("prisoner_capture_bonus", 0.0)), 0.20, 0.55)
+		var cap_chance: float = CampaignBattleRewards.prisoner_capture_chance(world.rules, float(mods.get("prisoner_capture_bonus", 0.0)))
 
 		for e_uid_var in e_by_unit.keys():
 			var e_uid: String = String(e_uid_var)
@@ -1425,19 +1429,20 @@ func _apply_enemy_battle_results(
 			var e_udef: Dictionary = world.registry.get_unit(e_uid)
 			var e_tier: int = int(e_udef.get("tier", 1))
 			enemy_tier_sum += e_tier * e_init
+			# Army field battles only overrun the soldiers actually beaten; elsewhere the whole force falls.
+			var e_defeated: int = int(erec["casualties"]) if army_field else e_init
+			defeated_tier_sum += e_tier * e_defeated
+			if bool(e_udef.get("mounted", false)):
+				mounted_defeated += e_defeated
 
 			var cap_n: int = 0
-			for _m in range(int(erec["casualties"]) if bool(ctx.get("army_field_enemy", false)) else e_init):
+			for _m in range(e_defeated):
 				if world.rng.randf() < cap_chance:
 					cap_n += 1
 			if cap_n > 0:
 				captured_prisoners += world.player.add_prisoners(e_uid, cap_n, max_pris)
 
-		var boss_bonus_gold: int = 0
-		var boss_bonus_renown: int = 0
-		if not e_hero_res.is_empty():
-			boss_bonus_gold = 260
-			boss_bonus_renown = 8
+		var has_boss: bool = not e_hero_res.is_empty()
 
 		var defeated: Array[CampaignParty] = []
 		if bool(ctx.get("army_field_enemy", false)):
@@ -1488,30 +1493,37 @@ func _apply_enemy_battle_results(
 		if released_hostile_prisoners > 0:
 			world._log_event("俘虏押解上限已满，另有 %d 名敌方俘虏就地释放。" % released_hostile_prisoners, "info")
 
-		# v0.10.0+: Battle victory awards direct gold; in allied join battles share spoils fairly with allies
+		# Victory rewards (data: rules.battle_rewards): a modest purse of direct gold plus battlefield spoils
+		# (regional goods / rations / mounts) on top of whatever the defeated parties actually carried.
+		# In allied join battles the player only takes their fair share.
 		var p_str_ctx: float = maxf(40.0, float(ctx.get("player_strength", 100.0)))
 		var ally_str_ctx: float = maxf(0.0, float(ctx.get("ally_strength", 0.0))) if is_join_battle else 0.0
 		var combined_str: float = maxf(40.0, p_str_ctx + ally_str_ctx)
 		var loot_share: float = clampf(p_str_ctx / combined_str, 0.30, 1.0) if is_join_battle else 1.0
-		var raw_victory_gold: float = ((72.0 + float(enemy_tier_sum) * 14.5) * l_mult + float(boss_bonus_gold)) * loot_share
-		gold_loot = maxi(25, int(round(raw_victory_gold * float(mods.get("victory_gold_mult", 1.0)))))
+		gold_loot = CampaignBattleRewards.purse_gold(world.rules, enemy_tier_sum, l_mult, has_boss, loot_share, gold_mult)
 		world.player.gold += gold_loot
 
 		var ratio: float = float(ctx.get("bandit_strength", 100.0)) / combined_str
-		var raw_renown: float = (3.0 + ratio * 5.0 + float(boss_bonus_renown) * loot_share) * float(mods.get("renown_gain_mult", 1.0))
-		renown_gain = clampi(int(round(raw_renown)), 2, 28)
+		renown_gain = CampaignBattleRewards.victory_renown(world.rules, ratio, has_boss, loot_share, float(mods.get("renown_gain_mult", 1.0)))
 		world.player.renown += renown_gain
 		var morale_cap: float = world.get_player_morale_cap(mods)
-		world.player.morale = clampf(world.player.morale + 6.5, 0.0, morale_cap)
+		world.player.morale = clampf(world.player.morale + CampaignBattleRewards.victory_morale(world.rules), 0.0, morale_cap)
 
-		var item_capture_prob: float = clampf(0.75 * loot_share + 0.15, 0.40, 0.85)
+		var item_capture_prob: float = CampaignBattleRewards.inventory_capture_chance(world.rules, loot_share)
 		var captured_map: Dictionary = {} # item_id -> int
 		for ep in defeated:
 			var got_ep: Array[Dictionary] = _loot_party_inventory(world, world.player, ep, item_capture_prob)
 			for g_it in got_ep:
 				var gid: String = String(g_it.get("item_id", ""))
 				captured_map[gid] = int(captured_map.get(gid, 0)) + int(g_it.get("count", 0))
+		var spoils_budget: float = CampaignBattleRewards.spoils_budget(world.rules, defeated_tier_sum, l_mult, loot_share, gold_mult)
+		var spoils: Dictionary = CampaignBattleRewards.roll_spoils(world, spoils_budget, _spoils_region_faction(world, ctx, e_by_unit), mounted_defeated)
+		_grant_spoils_to_player(world, spoils)
+		for sid_var in spoils.keys():
+			var sid: String = String(sid_var)
+			captured_map[sid] = int(captured_map.get(sid, 0)) + int(spoils[sid_var])
 		captured_items = _build_item_summary_array(world, captured_map)
+		captured_items_value = CampaignBattleRewards.estimate_sale_value(world.item_catalog, captured_map)
 
 		for ep: CampaignParty in defeated:
 			var was_bandit: bool = ep.kind == "bandit"
@@ -1523,7 +1535,7 @@ func _apply_enemy_battle_results(
 
 		var rescue_tag: String = ("，解救被俘士兵 %d 人" % rescued_troops) if rescued_troops > 0 else ""
 		var items_s: String = _format_captured_items_zh(world, captured_items, 4)
-		var items_tag: String = ("，缴获物资 %s" % items_s) if not items_s.is_empty() else ""
+		var items_tag: String = ("，缴获物资 %s（约值 %d 第纳尔）" % [items_s, captured_items_value]) if not items_s.is_empty() else ""
 		world._log_event("击败 %s，缴获 %d 第纳尔%s，俘虏 %d 人%s，声望 +%d。" % [
 			bandit_name, gold_loot, items_tag, captured_prisoners, rescue_tag, renown_gain
 		], "gold")
@@ -1699,7 +1711,7 @@ func _apply_enemy_battle_results(
 		"gold_loot": gold_loot, "prisoners_captured": captured_prisoners,
 		"rescued_troops": rescued_troops, "renown_gain": renown_gain, "bounty_msg": bounty_msg,
 		"regrouped": regrouped, "regroup_town_zh": regroup_town_zh,
-		"captured_items": captured_items, "lost_items": lost_items,
+		"captured_items": captured_items, "captured_items_value": captured_items_value, "lost_items": lost_items,
 	}
 
 
@@ -1835,6 +1847,36 @@ func _execute_auto_resolve_setup(world: CampaignWorld, setup: BattleSetup, defen
 		defender_mult
 	)
 	return apply_battle_result(world, res, false)
+
+
+func _spoils_region_faction(world: CampaignWorld, ctx: Dictionary, e_by_unit: Dictionary) -> String:
+	## Spoils come from the defeated side's home region: a bandit's operating region or a lord/caravan's
+	## realm; sieges (no party context) fall back to the faction fielding most of the beaten soldiers.
+	var region: String = String(ctx.get("bandit_region_faction", ""))
+	if not region.is_empty():
+		return region
+	var by_faction: Dictionary = {}
+	var best: String = ""
+	for uid_var in e_by_unit.keys():
+		var fac: String = String(world.registry.get_unit(String(uid_var)).get("faction", ""))
+		if fac.is_empty() or fac == "outlaws":
+			continue
+		by_faction[fac] = int(by_faction.get(fac, 0)) + int((e_by_unit[uid_var] as Dictionary).get("initial", 0))
+		if best.is_empty() or int(by_faction[fac]) > int(by_faction[best]):
+			best = fac
+	return best
+
+
+func _grant_spoils_to_player(world: CampaignWorld, spoils: Dictionary) -> void:
+	## Spoils enter the baggage like looted cargo: cost basis = base price, so they never farm Trade XP.
+	for sid_var in spoils.keys():
+		var sid: String = String(sid_var)
+		var qty: int = int(spoils[sid_var])
+		if qty <= 0:
+			continue
+		var base_p: float = CampaignBattleRewards.item_price(world.item_catalog, sid)
+		world.player.record_item_purchase(sid, qty, int(round(base_p * float(qty))), base_p)
+		world.player.add_item(sid, qty)
 
 
 func _loot_party_inventory(
