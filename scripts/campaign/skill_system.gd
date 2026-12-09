@@ -655,3 +655,37 @@ static func _best_hero_for_skill(living: Array[CampaignHero], skill_id: String, 
 			best_val = v
 			best = h
 	return best
+
+
+static func get_active_skill_provider(party: Variant, skill_id: String) -> Dictionary:
+	## Describes how `skill_id` applies to the party and which living hero currently provides it.
+	## mode: "personal" | "role" | "highest"
+	if skill_id == "prowess":
+		return {"mode": "personal", "role_id": "", "role_name_zh": "", "hero": null}
+	const ROLE_BY_SKILL: Dictionary = {
+		"scouting": {"id": "scout", "name_zh": "斥候"},
+		"steward": {"id": "quartermaster", "name_zh": "军需官"},
+		"medicine": {"id": "surgeon", "name_zh": "军医"},
+		"engineering": {"id": "engineer", "name_zh": "工兵官"},
+	}
+	var leader: CampaignHero = party.get_player_hero() if party != null else null
+	var living: Array[CampaignHero] = party.get_living_heroes() if party != null else []
+	if leader == null and not living.is_empty():
+		leader = living[0]
+	if ROLE_BY_SKILL.has(skill_id):
+		var rinfo: Dictionary = ROLE_BY_SKILL[skill_id] as Dictionary
+		var rid: String = String(rinfo["id"])
+		var holder: CampaignHero = party.get_role_holder(rid) if party != null else leader
+		return {
+			"mode": "role",
+			"role_id": rid,
+			"role_name_zh": String(rinfo["name_zh"]),
+			"hero": holder,
+		}
+	var best_h: CampaignHero = _best_hero_for_skill(living, skill_id, leader)
+	return {
+		"mode": "highest",
+		"role_id": "",
+		"role_name_zh": "",
+		"hero": best_h,
+	}

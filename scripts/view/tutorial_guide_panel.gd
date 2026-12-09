@@ -9,6 +9,8 @@ signal helper_action_requested(action_id: String)
 signal tutorial_closed()
 signal tutorial_finished(track: String)
 signal tutorial_expanded()
+signal step_changed(step_id: String)
+signal return_to_map_requested()
 
 const AUTO_ADVANCE_DELAY: float = 1.15
 ## Card is a parchment "field order"; accents are inks, not neon UI colours.
@@ -19,6 +21,9 @@ var _state: TutorialState = null
 var _top_offset: float = 92.0
 var _compact_mode: bool = false
 var _modal_overlay_active: bool = false
+var _modal_close_hint: String = ""
+var _show_compact_return_map: bool = false
+var _compact_next_closes_modal: bool = false
 var _auto_advance_timer: float = -1.0
 var _last_card_layout_key: String = ""
 
@@ -43,6 +48,7 @@ var _collapsed_btn: Button
 var _compact_anchor: CenterContainer
 var _compact_panel: PanelContainer
 var _lbl_compact_text: Label
+var _btn_compact_return_map: Button
 var _btn_compact_next: Button
 
 # Cached styles
@@ -117,6 +123,15 @@ func set_modal_overlay_active(active: bool) -> void:
 	refresh()
 
 
+func set_modal_guidance(close_hint: String, show_return_btn: bool = false, next_closes_modal: bool = false) -> void:
+	if _modal_close_hint == close_hint and _show_compact_return_map == show_return_btn and _compact_next_closes_modal == next_closes_modal:
+		return
+	_modal_close_hint = close_hint
+	_show_compact_return_map = show_return_btn
+	_compact_next_closes_modal = next_closes_modal
+	refresh()
+
+
 func notify_action_result(result: Dictionary) -> void:
 	if _state == null:
 		return
@@ -155,10 +170,12 @@ func refresh() -> void:
 
 	if _compact_mode:
 		var compact_msg: String = ""
-		if not _state.current_sub_hint.is_empty() and not step_done:
+		if not _modal_close_hint.is_empty():
+			compact_msg = _modal_close_hint
+		elif not _state.current_sub_hint.is_empty() and not step_done:
 			compact_msg = _state.current_sub_hint
 		elif step_done and not is_last:
-			compact_msg = "✓ 已达成！浏览完毕后点击右侧「下一步 ▶」"
+			compact_msg = "✓ 已达成！浏览完毕后按 Esc 返回地图，或点右侧「下一步 ▶」"
 		else:
 			compact_msg = String(step.get("objective", ""))
 		_lbl_compact_text.text = "[%s %d/%d] %s — %s" % [
@@ -169,7 +186,16 @@ func refresh() -> void:
 			compact_msg,
 		]
 		_lbl_compact_text.add_theme_color_override("font_color", UITheme.ACCENT_GOOD if step_done else UITheme.GOLD)
-		_btn_compact_next.text = "完成教程" if is_last else ("下一步 ▶" if step_done else "跳过 ▶")
+		if _btn_compact_return_map != null:
+			_btn_compact_return_map.visible = _show_compact_return_map
+		if is_last:
+			_btn_compact_next.text = "完成教程"
+		elif step_done and _compact_next_closes_modal:
+			_btn_compact_next.text = "关闭并下一步 ▶"
+		elif step_done:
+			_btn_compact_next.text = "下一步 ▶"
+		else:
+			_btn_compact_next.text = "跳过 ▶"
 		_btn_compact_next.add_theme_color_override("font_color", UITheme.GOLD if step_done else UITheme.TEXT_MAIN)
 		if step_done and _style_next_ready != null:
 			_btn_compact_next.add_theme_stylebox_override("normal", _style_next_ready)
@@ -295,6 +321,8 @@ func _advance_now() -> void:
 	refresh()
 	if was_last:
 		tutorial_finished.emit(prev_track)
+	elif _state.active:
+		step_changed.emit(_state.get_current_step_id())
 
 
 func _build_ui() -> void:
@@ -406,6 +434,8 @@ func _build_ui() -> void:
 		if _state != null:
 			_state.prev_step()
 			refresh()
+			if _state.active:
+				step_changed.emit(_state.get_current_step_id())
 	)
 	foot.add_child(_btn_prev)
 
@@ -462,7 +492,15 @@ func _build_ui() -> void:
 	_lbl_compact_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	chb.add_child(_lbl_compact_text)
 
-	_btn_compact_next = UITheme.make_button("下一步", Vector2(78.0, 28.0), 12)
+	_btn_compact_return_map = UITheme.make_button("返回地图 (Esc)", Vector2(106.0, 28.0), 12)
+	_btn_compact_return_map.add_theme_color_override("font_color", UITheme.GOLD)
+	_btn_compact_return_map.visible = false
+	_btn_compact_return_map.pressed.connect(func() -> void:
+		return_to_map_requested.emit()
+	)
+	chb.add_child(_btn_compact_return_map)
+
+	_btn_compact_next = UITheme.make_button("下一步", Vector2(98.0, 28.0), 12)
 	_btn_compact_next.pressed.connect(func() -> void:
 		_auto_advance_timer = -1.0
 		_advance_now()

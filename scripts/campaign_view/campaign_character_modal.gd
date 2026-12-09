@@ -800,6 +800,35 @@ func _build_skill_detail_and_perks(h: CampaignHero) -> void:
 	train_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hvb.add_child(train_l)
 
+	var prov: Dictionary = SkillSystem.get_active_skill_provider(_campaign.player, sid)
+	var prov_mode: String = String(prov.get("mode", "highest"))
+	var prov_hero: CampaignHero = prov.get("hero", null) as CampaignHero
+	var prov_text: String = ""
+	var prov_col: Color = Color(0.68, 0.90, 0.66)
+	if prov_mode == "personal":
+		prov_text = "生效规则：仅影响当前角色个人战力，与队友互不叠加。"
+		prov_col = UITheme.TEXT_DIM
+	elif prov_mode == "role":
+		var rname: String = String(prov.get("role_name_zh", "职务"))
+		var hname_p: String = prov_hero.name_zh if prov_hero != null else "无"
+		var hlv_p: int = prov_hero.get_skill(sid) if prov_hero != null else 0
+		var is_cur_p: bool = (prov_hero != null and prov_hero.id == h.id)
+		prov_text = "战团生效：仅由「%s」任职者提供（当前：%s Lv.%d%s），多人同技能与专精不叠加。" % [
+			rname, hname_p, hlv_p, " · 本人" if is_cur_p else ""
+		]
+		prov_col = Color(0.66, 0.92, 0.66) if is_cur_p else Color(0.95, 0.78, 0.44)
+	else:
+		var hname_b: String = prov_hero.name_zh if prov_hero != null else "无"
+		var hlv_b: int = prov_hero.get_skill(sid) if prov_hero != null else 0
+		var is_cur_b: bool = (prov_hero != null and prov_hero.id == h.id)
+		prov_text = "战团生效：仅取队内最高者（当前：%s Lv.%d%s），多人同技能与专精不叠加。" % [
+			hname_b, hlv_b, " · 本人" if is_cur_b else ""
+		]
+		prov_col = Color(0.66, 0.92, 0.66) if is_cur_b else Color(0.95, 0.78, 0.44)
+	var prov_l: Label = UITheme.make_label(prov_text, 11, prov_col)
+	prov_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hvb.add_child(prov_l)
+
 	# 3 Milestone Perk Tiers (Lv.25 / Lv.50 / Lv.75, 2 choices each)
 	var perks_tbl: Dictionary = sdef.get("perks", {}) as Dictionary
 	for tier in SkillSystem.PERK_TIERS:

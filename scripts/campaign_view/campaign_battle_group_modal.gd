@@ -394,7 +394,7 @@ func _build_ui() -> void:
 	tool_hb.add_child(tool_hint)
 
 	var btn_role_mix: Button = UITheme.make_button("按兵种混编", Vector2(110.0, 30.0), 12)
-	btn_role_mix.tooltip_text = "按步兵 / 远程 / 骑兵 / 弓骑自动混编成队"
+	btn_role_mix.tooltip_text = "按步兵 / 远程 / 骑兵 / 弓骑 4 大兵种合并为精简混编队（全员参战）"
 	btn_role_mix.pressed.connect(func() -> void:
 		if _campaign != null and _campaign.player != null:
 			_groups = _campaign.player.build_role_mixed_battle_groups(_campaign.registry, _max_squads)
@@ -405,6 +405,7 @@ func _build_ui() -> void:
 	tool_hb.add_child(btn_role_mix)
 
 	var btn_smart: Button = UITheme.make_button("智能自动编组", Vector2(118.0, 30.0), 12)
+	btn_smart.tooltip_text = "按盾步 / 长枪 / 突击步兵 / 远程 / 重骑 / 弓骑智能分队并按战术位排序，超上限自动按定位混编（全员参战）"
 	btn_smart.pressed.connect(func() -> void:
 		if _campaign != null and _campaign.player != null:
 			_groups = _campaign.player.build_default_battle_groups(_campaign.registry, _max_squads)

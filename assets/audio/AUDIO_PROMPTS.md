@@ -248,6 +248,17 @@
 - **Prompt**：
   > Deep warm medieval animal ox-horn blast blown low outdoors over a brief rolling wooden war drum and armored shields tapping together twice, rugged earthy historical Total War rallying order, low mellow tone, no high whistle, no synth, no music
 
+### 43b. 战场指挥与战斗扩充变体（9 条，均已响度对齐与听检）
+- `cmd_formation_02`（`0.65s`）：长矛枪尾齐声顿地 + 链甲微响，变阵反馈变体 2
+- `cmd_formation_03`（`0.65s`）：橡木盾与圆盾齐声合拢 + 沉鼓单敲，变阵反馈变体 3
+- `voice_cmd_formation_02`（`2.3s`）：`"Close ranks! Lock shields!"`，变阵人声变体 2
+- `voice_cmd_formation_03`（`2.3s`）：`"Hold the line! Stand ready!"`，变阵人声变体 3
+- `cmd_move_02`（`0.6s`）：行军皮鼓轻快双敲 + 战靴起步，移动下令变体 2
+- `cmd_attack_02`（`0.8s`）：双刃出鞘清鸣 + 低沉战鼓，进攻下令变体 2
+- `ranged_throw_02`（`0.65s`）：重型标枪破空呼啸，投掷武器变体 2
+- `arrow_hit_shield_02`（`0.5s`）：重弩箭命中铁缘木盾闷击，箭中盾牌变体 2
+- `arrow_hit_flesh_02`（`0.5s`）：箭矢穿透熟皮与软甲沉闷声，箭中甲胄变体 2
+
 ---
 
 ## 六、低频写实界面与外交物理拟音（精简保留 · 3 条）

@@ -1336,8 +1336,148 @@ func heal_wounded(heal_budget: int) -> int:
 # Pre-Battle Grouping & Hero Deployment
 # =========================================================================
 
+static func get_tactical_subrole(udef: Dictionary) -> String:
+	var is_mnt: bool = bool(udef.get("mounted", false))
+	var is_rng: bool = int(udef.get("ammo", 0)) > 0
+	if is_mnt and is_rng:
+		return "horse_archer"
+	if is_mnt:
+		return "cavalry"
+	if is_rng:
+		return "ranged"
+	if float(udef.get("anti_cavalry", 1.0)) >= 1.35:
+		return "pike_infantry"
+	if float(udef.get("shield_block", 0.0)) >= 0.25:
+		return "shield_infantry"
+	return "shock_infantry"
+
+
+static func _subrole_sort_order(subrole: String) -> int:
+	match subrole:
+		"shield_infantry": return 0
+		"pike_infantry": return 1
+		"shock_infantry": return 2
+		"ranged": return 3
+		"cavalry": return 4
+		"horse_archer": return 5
+		_: return 6
+
+
+static func _unit_stack_power(udef: Dictionary, count: int) -> float:
+	return float(count) * (6.0 + float(udef.get("tier", 1)) * 5.0) * (1.25 if bool(udef.get("mounted", false)) else 1.0)
+
+
+static func _finalize_working_group(members: Array[Dictionary], registry: DataRegistry) -> Dictionary:
+	var merged: Dictionary = {}
+	for m in members:
+		var uid: String = String(m.get("unit_id", ""))
+		var cnt: int = int(m.get("count", 0))
+		if uid.is_empty() or cnt <= 0:
+			continue
+		merged[uid] = int(merged.get(uid, 0)) + cnt
+	var clean: Array[Dictionary] = []
+	var total_c: int = 0
+	var total_pow: float = 0.0
+	var dom_uid: String = ""
+	var dom_def: Dictionary = {}
+	var dom_cnt: int = -1
+	var dom_tier: int = -1
+	for uid_key in merged.keys():
+		var uid: String = String(uid_key)
+		var cnt: int = int(merged[uid_key])
+		var udef: Dictionary = registry.get_unit(uid)
+		if udef.is_empty() or cnt <= 0:
+			continue
+		clean.append({"unit_id": uid, "count": cnt})
+		total_c += cnt
+		total_pow += _unit_stack_power(udef, cnt)
+		var t: int = int(udef.get("tier", 1))
+		if cnt > dom_cnt or (cnt == dom_cnt and t > dom_tier):
+			dom_cnt = cnt
+			dom_tier = t
+			dom_uid = uid
+			dom_def = udef
+	clean.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ca: int = int(a["count"])
+		var cb: int = int(b["count"])
+		if ca != cb:
+			return ca > cb
+		var ta: int = int(registry.get_unit(String(a["unit_id"])).get("tier", 1))
+		var tb: int = int(registry.get_unit(String(b["unit_id"])).get("tier", 1))
+		return ta > tb
+	)
+	var subrole: String = get_tactical_subrole(dom_def) if not dom_def.is_empty() else "shield_infantry"
+	var arm: String = get_role_bucket(dom_def) if not dom_def.is_empty() else "infantry"
+	return {
+		"unit_id": dom_uid,
+		"count": total_c,
+		"power": total_pow,
+		"subrole": subrole,
+		"arm": arm,
+		"formation_id": DataRegistry.default_formation_for(dom_def) if not dom_def.is_empty() else "line",
+		"members": clean,
+	}
+
+
+static func _merge_affinity_rank(a: Dictionary, b: Dictionary) -> int:
+	## Lower rank = better tactical match for merging two squads.
+	var sa: String = String(a["subrole"])
+	var sb: String = String(b["subrole"])
+	if sa == sb:
+		return 0
+	var aa: String = String(a["arm"])
+	var ab: String = String(b["arm"])
+	if aa == ab:
+		return 1
+	if (aa == "cavalry" and ab == "horse_archer") or (aa == "horse_archer" and ab == "cavalry"):
+		return 2
+	if (aa == "infantry" and ab == "ranged") or (aa == "ranged" and ab == "infantry"):
+		return 3
+	return 4
+
+
+static func _split_threshold_for_arm(arm: String, squad_count: int) -> int:
+	var mono: bool = (squad_count <= 1)
+	match arm:
+		"cavalry", "horse_archer":
+			return 18 if mono else 24
+		"ranged":
+			return 24 if mono else 30
+		_:
+			return 28 if mono else 36
+
+
+static func _split_working_group(grp: Dictionary, registry: DataRegistry) -> Array[Dictionary]:
+	var members: Array[Dictionary] = grp["members"] as Array[Dictionary]
+	var half_a_members: Array[Dictionary] = []
+	var half_b_members: Array[Dictionary] = []
+	var flip_odd: bool = false
+	for m in members:
+		var uid: String = String(m["unit_id"])
+		var cnt: int = int(m["count"])
+		var a_cnt: int = cnt / 2
+		var b_cnt: int = cnt - a_cnt
+		if (cnt % 2) == 1:
+			if not flip_odd:
+				a_cnt = (cnt + 1) / 2
+				b_cnt = cnt - a_cnt
+			else:
+				b_cnt = (cnt + 1) / 2
+				a_cnt = cnt - b_cnt
+			flip_odd = not flip_odd
+		if a_cnt > 0:
+			half_a_members.append({"unit_id": uid, "count": a_cnt})
+		if b_cnt > 0:
+			half_b_members.append({"unit_id": uid, "count": b_cnt})
+	return [
+		_finalize_working_group(half_a_members, registry),
+		_finalize_working_group(half_b_members, registry),
+	]
+
+
 func build_default_battle_groups(registry: DataRegistry, max_squads: int = 6) -> Array[Dictionary]:
-	var candidates: Array[Dictionary] = []
+	var cap: int = maxi(1, max_squads)
+	var working: Array[Dictionary] = []
 	for st in troops:
 		var uid: String = String(st.get("unit_id", ""))
 		var ready: int = maxi(0, int(st.get("count", 0)) - int(st.get("wounded", 0)))
@@ -1346,53 +1486,218 @@ func build_default_battle_groups(registry: DataRegistry, max_squads: int = 6) ->
 		var udef: Dictionary = registry.get_unit(uid)
 		if udef.is_empty():
 			continue
-		var power: float = float(ready) * (6.0 + float(udef.get("tier", 1)) * 5.0) * (1.25 if bool(udef.get("mounted", false)) else 1.0)
-		candidates.append({
-			"unit_id": uid,
-			"count": ready,
-			"power": power,
-			"tier": int(udef.get("tier", 1)),
-			"udef": udef,
-		})
+		working.append(_finalize_working_group([{"unit_id": uid, "count": ready}], registry))
 
-	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return float(a["power"]) > float(b["power"])
-	)
+	if working.is_empty():
+		return []
 
-	var groups: Array[Dictionary] = []
-	for i in range(mini(candidates.size(), max_squads)):
-		var c: Dictionary = candidates[i]
-		groups.append({
-			"unit_id": String(c["unit_id"]),
-			"count": int(c["count"]),
-			"formation_id": DataRegistry.default_formation_for(c["udef"] as Dictionary),
-			"is_commander": (i == 0),
-		})
+	# 1. Absorb tiny straggler stacks (<= 3 men) into a matching same-subrole or same-arm squad
+	# so rescued stragglers don't waste a tactical hotkey slot.
+	var absorbed: bool = true
+	while absorbed and working.size() > 1:
+		absorbed = false
+		for i in range(working.size() - 1, -1, -1):
+			var gi: Dictionary = working[i]
+			if int(gi["count"]) > 3:
+				continue
+			var best_j: int = -1
+			var best_rank: int = 99
+			var best_cnt: int = -1
+			for j in range(working.size()):
+				if j == i:
+					continue
+				var gj: Dictionary = working[j]
+				if String(gj["arm"]) != String(gi["arm"]):
+					continue
+				var rank: int = 0 if String(gj["subrole"]) == String(gi["subrole"]) else 1
+				var cnt_j: int = int(gj["count"])
+				if rank < best_rank or (rank == best_rank and cnt_j > best_cnt):
+					best_rank = rank
+					best_cnt = cnt_j
+					best_j = j
+			if best_j >= 0:
+				var combined_m: Array[Dictionary] = []
+				combined_m.append_array(working[best_j]["members"] as Array[Dictionary])
+				combined_m.append_array(gi["members"] as Array[Dictionary])
+				working[best_j] = _finalize_working_group(combined_m, registry)
+				working.remove_at(i)
+				absorbed = true
+				break
 
-	while groups.size() < max_squads:
+	# 2. Zero-drop compression when unique stacks exceed max_squads:
+	# merge the smallest pair sharing the closest tactical affinity (same subrole -> same arm -> compatible).
+	while working.size() > cap:
+		var best_a: int = 0
+		var best_b: int = 1
+		var best_rank: int = 99
+		var best_sum: int = 999999
+		for i in range(working.size()):
+			for j in range(i + 1, working.size()):
+				var rank: int = _merge_affinity_rank(working[i], working[j])
+				var sum_c: int = int(working[i]["count"]) + int(working[j]["count"])
+				if rank < best_rank or (rank == best_rank and sum_c < best_sum):
+					best_rank = rank
+					best_sum = sum_c
+					best_a = i
+					best_b = j
+		var merged_m: Array[Dictionary] = []
+		merged_m.append_array(working[best_a]["members"] as Array[Dictionary])
+		merged_m.append_array(working[best_b]["members"] as Array[Dictionary])
+		working[best_a] = _finalize_working_group(merged_m, registry)
+		working.remove_at(best_b)
+
+	# 3. Split genuinely oversized squads into balanced wings when spare squad slots remain.
+	while working.size() < cap:
 		var split_idx: int = -1
-		var max_cnt: int = 19
-		for i in range(groups.size()):
-			var cnt: int = int(groups[i]["count"])
-			if cnt > max_cnt:
-				max_cnt = cnt
+		var best_excess: int = 0
+		for i in range(working.size()):
+			var cnt: int = int(working[i]["count"])
+			var thr: int = _split_threshold_for_arm(String(working[i]["arm"]), working.size())
+			var excess: int = cnt - thr
+			if excess >= 0 and (split_idx < 0 or excess > best_excess):
+				best_excess = excess
 				split_idx = i
 		if split_idx < 0:
 			break
-		var orig: Dictionary = groups[split_idx]
-		var total_c: int = int(orig["count"])
-		var half_a: int = (total_c + 1) / 2
-		var half_b: int = total_c - half_a
-		orig["count"] = half_a
-		groups[split_idx] = orig
-		groups.append({
-			"unit_id": String(orig["unit_id"]),
-			"count": half_b,
-			"formation_id": String(orig["formation_id"]),
-			"is_commander": false,
-		})
+		var halves: Array[Dictionary] = _split_working_group(working[split_idx], registry)
+		working[split_idx] = halves[0]
+		working.append(halves[1])
 
-	return groups
+	# 4. Sort in intuitive Mount & Blade / Total War tactical hotkey order:
+	# Shield Inf -> Pike Inf -> Shock Inf -> Ranged -> Heavy Cav -> Horse Archers (stronger first within role).
+	working.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var oa: int = _subrole_sort_order(String(a["subrole"]))
+		var ob: int = _subrole_sort_order(String(b["subrole"]))
+		if oa != ob:
+			return oa < ob
+		return float(a["power"]) > float(b["power"])
+	)
+
+	var raw_out: Array[Dictionary] = []
+	for i in range(working.size()):
+		var wg: Dictionary = working[i]
+		var entry: Dictionary = {
+			"unit_id": String(wg["unit_id"]),
+			"count": int(wg["count"]),
+			"formation_id": String(wg["formation_id"]),
+			"is_commander": (i == 0),
+		}
+		var mems: Array[Dictionary] = wg["members"] as Array[Dictionary]
+		if mems.size() >= 2:
+			entry["composition"] = mems
+		raw_out.append(entry)
+
+	return validate_battle_groups(raw_out, registry, cap)
+
+
+func top_up_battle_groups_with_unassigned(
+	existing_groups: Array[Dictionary],
+	registry: DataRegistry,
+	max_squads: int = 6
+) -> Array[Dictionary]:
+	## Preserves the player's validated battle groups while automatically adding any newly
+	## recruited, rescued, or freshly healed ready soldiers so they don't silently sit in reserve.
+	var cap: int = maxi(1, max_squads)
+	var sanitized: Array[Dictionary] = validate_battle_groups(existing_groups, registry, cap)
+	if sanitized.is_empty():
+		return build_default_battle_groups(registry, cap)
+
+	var assigned: Dictionary = {}
+	for g in sanitized:
+		for m in get_group_members(g):
+			var uid: String = String(m["unit_id"])
+			assigned[uid] = int(assigned.get(uid, 0)) + int(m["count"])
+
+	var unassigned: Array[Dictionary] = []
+	for st in troops:
+		var uid: String = String(st.get("unit_id", ""))
+		var ready: int = maxi(0, int(st.get("count", 0)) - int(st.get("wounded", 0)))
+		var extra: int = ready - int(assigned.get(uid, 0))
+		if extra > 0 and not registry.get_unit(uid).is_empty():
+			unassigned.append({"unit_id": uid, "count": extra})
+
+	if unassigned.is_empty():
+		return sanitized
+
+	var out: Array[Dictionary] = sanitized.duplicate(true)
+	for u in unassigned:
+		var uid: String = String(u["unit_id"])
+		var extra: int = int(u["count"])
+		var udef: Dictionary = registry.get_unit(uid)
+		var u_sub: String = get_tactical_subrole(udef)
+		var u_arm: String = get_role_bucket(udef)
+
+		# 1) Prefer an existing group that already contains this exact unit_id (smallest such group)
+		var exact_idx: int = -1
+		var exact_cnt: int = 999999
+		for i in range(out.size()):
+			var has_uid: bool = false
+			for m in get_group_members(out[i]):
+				if String(m["unit_id"]) == uid:
+					has_uid = true
+					break
+			if has_uid and int(out[i]["count"]) < exact_cnt:
+				exact_cnt = int(out[i]["count"])
+				exact_idx = i
+		if exact_idx >= 0:
+			var mems_e: Array[Dictionary] = get_group_members(out[exact_idx])
+			mems_e.append({"unit_id": uid, "count": extra})
+			var rebuilt_e: Dictionary = _finalize_working_group(mems_e, registry)
+			out[exact_idx]["unit_id"] = String(rebuilt_e["unit_id"])
+			out[exact_idx]["count"] = int(rebuilt_e["count"])
+			var cm_e: Array[Dictionary] = rebuilt_e["members"] as Array[Dictionary]
+			if cm_e.size() >= 2:
+				out[exact_idx]["composition"] = cm_e
+			else:
+				out[exact_idx].erase("composition")
+			continue
+
+		# 2) If it's a meaningful new stack (> 3) and a free squad slot exists, give it its own slot
+		if extra > 3 and out.size() < cap:
+			out.append({
+				"unit_id": uid,
+				"count": extra,
+				"formation_id": DataRegistry.default_formation_for(udef),
+				"is_commander": false,
+			})
+			continue
+
+		# 3) Otherwise merge into the closest tactical-affinity existing squad (same subrole -> same arm -> compatible)
+		var best_idx: int = -1
+		var best_rank: int = 99
+		var best_cnt: int = 999999
+		var dummy_u: Dictionary = {"subrole": u_sub, "arm": u_arm}
+		for i in range(out.size()):
+			var g_def: Dictionary = registry.get_unit(String(out[i].get("unit_id", "")))
+			if g_def.is_empty():
+				continue
+			var dummy_g: Dictionary = {"subrole": get_tactical_subrole(g_def), "arm": get_role_bucket(g_def)}
+			var rank: int = _merge_affinity_rank(dummy_u, dummy_g)
+			var g_cnt: int = int(out[i]["count"])
+			if rank < best_rank or (rank == best_rank and g_cnt < best_cnt):
+				best_rank = rank
+				best_cnt = g_cnt
+				best_idx = i
+		if best_idx >= 0:
+			var mems_m: Array[Dictionary] = get_group_members(out[best_idx])
+			mems_m.append({"unit_id": uid, "count": extra})
+			var rebuilt_m: Dictionary = _finalize_working_group(mems_m, registry)
+			out[best_idx]["unit_id"] = String(rebuilt_m["unit_id"])
+			out[best_idx]["count"] = int(rebuilt_m["count"])
+			var cm_m: Array[Dictionary] = rebuilt_m["members"] as Array[Dictionary]
+			if cm_m.size() >= 2:
+				out[best_idx]["composition"] = cm_m
+			else:
+				out[best_idx].erase("composition")
+		elif out.size() < cap:
+			out.append({
+				"unit_id": uid,
+				"count": extra,
+				"formation_id": DataRegistry.default_formation_for(udef),
+				"is_commander": false,
+			})
+
+	return validate_battle_groups(out, registry, cap)
 
 
 static func get_group_members(g: Dictionary) -> Array[Dictionary]:

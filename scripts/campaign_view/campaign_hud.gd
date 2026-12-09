@@ -814,6 +814,35 @@ func _refresh_event_log(campaign: CampaignWorld) -> void:
 		_event_vbox.add_child(more_hint)
 
 
+func _has_tutorial_blocking_modal(keep_battle_group: bool = false, keep_settlement: bool = false, keep_party: bool = false, keep_debrief: bool = false) -> bool:
+	return (
+		(encyclopedia_modal != null and encyclopedia_modal.visible)
+		or (settlement_modal != null and settlement_modal.visible and not keep_settlement)
+		or (party_modal != null and party_modal.visible and not keep_party)
+		or (character_modal != null and character_modal.visible)
+		or (kingdom_modal != null and kingdom_modal.visible)
+		or (battle_group_modal != null and battle_group_modal.visible and not keep_battle_group)
+		or (_debrief_backdrop != null and _debrief_backdrop.visible and not keep_debrief)
+	)
+
+
+func close_tutorial_blocking_modals(keep_battle_group: bool = false, keep_settlement: bool = false, keep_party: bool = false, keep_debrief: bool = false) -> void:
+	if encyclopedia_modal != null and encyclopedia_modal.visible:
+		encyclopedia_modal.close_modal()
+	if settlement_modal != null and settlement_modal.visible and not keep_settlement:
+		settlement_modal.close_modal()
+	if party_modal != null and party_modal.visible and not keep_party:
+		party_modal.close_modal()
+	if character_modal != null and character_modal.visible:
+		character_modal.close_modal()
+	if kingdom_modal != null and kingdom_modal.visible:
+		kingdom_modal.close_modal()
+	if battle_group_modal != null and battle_group_modal.visible and not keep_battle_group:
+		battle_group_modal.close_modal()
+	if _debrief_backdrop != null and _debrief_backdrop.visible and not keep_debrief:
+		close_debrief()
+
+
 func sync_tutorial_overlay() -> void:
 	var top_off: float = 90.0 if _minimap_collapsed else 254.0
 	if _minimap_panel != null and _minimap_panel.size.y > 10.0:
@@ -822,9 +851,39 @@ func sync_tutorial_overlay() -> void:
 		hint_card.set_top_offset(top_off)
 	if tutorial_panel != null:
 		var modal_open: bool = is_any_modal_open()
+		var close_hint: String = ""
+		var show_return_btn: bool = false
+		var next_closes_modal: bool = false
+		if modal_open and GameSession.tutorial.active and GameSession.tutorial.track == "campaign":
+			var step_id: String = GameSession.tutorial.get_current_step_id()
+			var step_done: bool = GameSession.tutorial.is_current_step_completed()
+			if step_id == "camp_settlement" and settlement_modal != null and settlement_modal.visible:
+				if step_done:
+					close_hint = "✓ 已进城！浏览完毕可按 Esc / 点「离开」返回地图，或点右侧「关闭并下一步 ▶」"
+					show_return_btn = true
+					next_closes_modal = true
+			elif step_id == "camp_party" and party_modal != null and party_modal.visible:
+				if step_done:
+					close_hint = "✓ 已打开部队界面！浏览完毕可按 Esc / 点「返回地图」，或点右侧「关闭并下一步 ▶」"
+					show_return_btn = true
+					next_closes_modal = true
+			elif step_id == "camp_prebattle_group" and battle_group_modal != null and battle_group_modal.visible and not _has_tutorial_blocking_modal(true):
+				close_hint = ""
+				show_return_btn = false
+				next_closes_modal = false
+			elif step_id == "camp_debrief" and _debrief_backdrop != null and _debrief_backdrop.visible:
+				close_hint = "✓ 首战完成！看完战报后关闭即可，或直接点右侧「完成教程」"
+				show_return_btn = true
+				next_closes_modal = false
+			elif _has_tutorial_blocking_modal(step_id == "camp_prebattle_group"):
+				var obj_txt: String = String(GameSession.tutorial.get_current_step().get("objective", ""))
+				close_hint = "请先按 Esc 或点右侧「返回地图」关闭当前界面，再继续：%s" % obj_txt
+				show_return_btn = true
+				next_closes_modal = true
 		tutorial_panel.set_top_offset(top_off)
 		tutorial_panel.set_modal_overlay_active(modal_open)
 		tutorial_panel.set_compact_mode(modal_open)
+		tutorial_panel.set_modal_guidance(close_hint, show_return_btn, next_closes_modal)
 		tutorial_panel.refresh()
 	if _btn_tutorial != null:
 		var tut_on: bool = GameSession.tutorial.active and GameSession.tutorial.track == "campaign"
@@ -1103,6 +1162,20 @@ func _build_ui() -> void:
 	tutorial_panel.name = "TutorialGuidePanel"
 	tutorial_panel.set_top_offset(254.0)
 	tutorial_panel.helper_action_requested.connect(func(aid: String) -> void: tutorial_helper_requested.emit(aid))
+	tutorial_panel.return_to_map_requested.connect(func() -> void:
+		close_tutorial_blocking_modals(false)
+		sync_tutorial_overlay()
+	)
+	tutorial_panel.step_changed.connect(func(new_step_id: String) -> void:
+		if GameSession.tutorial.active and GameSession.tutorial.track == "campaign":
+			close_tutorial_blocking_modals(
+				new_step_id == "camp_prebattle_group",
+				new_step_id == "camp_settlement",
+				new_step_id == "camp_party",
+				new_step_id == "camp_debrief"
+			)
+		sync_tutorial_overlay()
+	)
 	tutorial_panel.tutorial_closed.connect(func() -> void: sync_tutorial_overlay())
 	tutorial_panel.tutorial_finished.connect(func(tr: String) -> void:
 		sync_tutorial_overlay()

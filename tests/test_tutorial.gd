@@ -323,26 +323,58 @@ func _test_scene_integration() -> void:
 	cv._on_tutorial_helper("focus_nearest_settlement")
 	_check("CampaignView helper focuses nearest town", town != null and cv.cam_rig.target_focus_xz.distance_to(town.pos) < 1.0)
 
-	# Opening settlement modal triggers compact mode + completes camp_settlement
+	# Opening settlement modal triggers compact mode + completes camp_settlement + shows close guidance
 	cv.campaign.pending_settlement_id = town.id
 	cv._check_pending_campaign_triggers()
 	_check(
-		"Opening settlement modal completes camp_settlement & switches tutorial to compact mode",
-		GameSession.tutorial.is_current_step_completed() and cv.hud.tutorial_panel._compact_anchor.visible and not cv.hud.tutorial_panel._card.visible
+		"Opening settlement modal completes camp_settlement & switches tutorial to compact mode with close guidance",
+		GameSession.tutorial.is_current_step_completed()
+		and cv.hud.tutorial_panel._compact_anchor.visible
+		and not cv.hud.tutorial_panel._card.visible
+		and cv.hud.tutorial_panel._btn_compact_return_map.visible
+		and cv.hud.tutorial_panel._btn_compact_next.text == "关闭并下一步 ▶"
 	)
 	cv.hud.settlement_modal.close_modal()
 	cv.hud.sync_tutorial_overlay()
 	_check("Closing settlement modal restores expanded tutorial card", cv.hud.tutorial_panel._card.visible and not cv.hud.tutorial_panel._compact_anchor.visible)
 
-	# Party modal step
-	GameSession.tutorial.next_step()
+	# Clicking compact Next while settlement modal is open auto-closes it and advances cleanly to camp_party
+	cv.campaign.pending_settlement_id = town.id
+	cv._check_pending_campaign_triggers()
+	cv.hud.tutorial_panel._btn_compact_next.pressed.emit()
+	_check(
+		"Clicking compact Next on camp_settlement auto-closes settlement modal and lands on camp_party",
+		GameSession.tutorial.get_current_step_id() == "camp_party"
+		and not cv.hud.settlement_modal.visible
+		and cv.hud.tutorial_panel._card.visible
+	)
+
+	# Party modal step -> clicking compact Next auto-closes party modal and advances cleanly to camp_intercept
 	cv._open_party_modal()
-	_check("Opening party modal completes camp_party & uses compact mode", GameSession.tutorial.is_current_step_completed() and cv.hud.tutorial_panel._compact_anchor.visible)
-	cv.hud.party_modal.close_modal()
-	cv.hud.sync_tutorial_overlay()
+	_check(
+		"Opening party modal completes camp_party & shows compact close guidance",
+		GameSession.tutorial.is_current_step_completed()
+		and cv.hud.tutorial_panel._compact_anchor.visible
+		and cv.hud.tutorial_panel._btn_compact_return_map.visible
+	)
+	cv.hud.tutorial_panel._btn_compact_next.pressed.emit()
+	_check(
+		"Clicking compact Next on camp_party auto-closes party modal and lands on camp_intercept",
+		GameSession.tutorial.get_current_step_id() == "camp_intercept"
+		and not cv.hud.party_modal.visible
+		and cv.hud.tutorial_panel._card.visible
+	)
+
+	# Opening an unrelated modal during camp_intercept displays return-to-map button that closes it cleanly
+	cv._open_party_modal()
+	_check(
+		"Blocking modal during camp_intercept shows return-to-map button in compact bar",
+		cv.hud.party_modal.visible and cv.hud.tutorial_panel._btn_compact_return_map.visible
+	)
+	cv.hud.tutorial_panel._btn_compact_return_map.pressed.emit()
+	_check("Compact return-to-map button closes blocking modal and restores expanded card", (not cv.hud.party_modal.visible) and cv.hud.tutorial_panel._card.visible)
 
 	# Intercept tutorial bandit -> opens battle group modal & advances to Step 6
-	GameSession.tutorial.next_step()
 	cv._on_tutorial_helper("focus_nearest_bandit")
 	var tb: CampaignParty = cv.campaign.get_bandit("tutorial_bandits")
 	cv.campaign.pending_encounter_bandit_id = tb.id

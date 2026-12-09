@@ -17,9 +17,9 @@ func get_initial_battle_groups_for_player(world: CampaignWorld) -> Array[Diction
 		return []
 	var max_sq: int = world.get_max_battle_squads()
 	if not world.player.battle_groups_pref.is_empty():
-		var sanitized: Array[Dictionary] = world.player.validate_battle_groups(world.player.battle_groups_pref, world.registry, max_sq)
-		if not sanitized.is_empty():
-			return sanitized
+		var topped: Array[Dictionary] = world.player.top_up_battle_groups_with_unassigned(world.player.battle_groups_pref, world.registry, max_sq)
+		if not topped.is_empty():
+			return topped
 	return world.player.build_default_battle_groups(world.registry, max_sq)
 
 

@@ -2018,14 +2018,17 @@ func _on_tutorial_helper(action_id: String) -> void:
 		return
 	match action_id:
 		"focus_nearest_settlement":
+			hud.close_tutorial_blocking_modals(false)
 			var s: CampaignSettlement = campaign.find_nearest_settlement(campaign.player.pos, true)
 			if s != null:
 				cam_rig.focus_on(s.pos)
 				hud.show_callout("已定位城镇「%s」，右键点击即可进城。" % s.name_zh, UITheme.GOLD, 3.0)
 		"open_party_modal":
+			hud.close_tutorial_blocking_modals(false, false, true)
 			if not hud.is_any_modal_open():
 				_open_party_modal()
 		"focus_nearest_bandit":
+			hud.close_tutorial_blocking_modals(false)
 			var b: CampaignParty = campaign.find_nearest_weak_bandit(campaign.player.pos)
 			if b != null:
 				cam_rig.focus_on(b.pos)
@@ -2036,6 +2039,7 @@ func _on_tutorial_helper(action_id: String) -> void:
 			if hud.battle_group_modal != null and hud.battle_group_modal.visible:
 				hud.show_callout("已处于战前编组界面，点击「亲自指挥」即可开战。", UITheme.GOLD, 2.8)
 				return
+			hud.close_tutorial_blocking_modals(true)
 			if hud.is_any_modal_open():
 				return
 			var pending_b: CampaignParty = campaign.get_ai_party(campaign.pending_encounter_bandit_id) if not campaign.pending_encounter_bandit_id.is_empty() else null

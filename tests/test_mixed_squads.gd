@@ -288,6 +288,38 @@ func _test_campaign_party_mixed_lifecycle(reg: DataRegistry) -> void:
 			foot_cnt = int(m["count"])
 	_assert(mil_cnt == 2 and foot_cnt == 12 and int(post_inf["count"]) == 26, "Upgrade synced cleanly inside mixed squad (militia 6->2, footman 8->12, total 26)")
 
+	# Smart default grouping with 9 unit types (> 6 max_squads) + tiny straggler must deploy 100% ready troops in tactical order
+	var p_smart: CampaignParty = CampaignParty.new()
+	p_smart.id = "player_smart"
+	p_smart.faction_id = "aurelia"
+	p_smart.add_troops("aurelia_sergeant", 10)
+	p_smart.add_troops("aurelia_footman", 8)
+	p_smart.add_troops("aurelia_militia", 2) # straggler <= 3 -> absorbed into infantry
+	p_smart.add_troops("greystone_pikeman", 9)
+	p_smart.add_troops("valgard_huscarl", 6)
+	p_smart.add_troops("aurelia_crossbowman", 8)
+	p_smart.add_troops("frostmarch_longbowman", 7)
+	p_smart.add_troops("aurelia_knight", 6)
+	p_smart.add_troops("ashland_horse_archer", 5)
+	var smart_groups: Array[Dictionary] = p_smart.build_default_battle_groups(reg, 6)
+	var smart_total: int = 0
+	for sg in smart_groups:
+		smart_total += int(sg["count"])
+	_assert(smart_groups.size() <= 6 and smart_total == p_smart.get_ready_troops(), "Smart grouping deploys 100%% of 9 unit types (%d/%d) within 6 squads (got %d squads)" % [smart_total, p_smart.get_ready_troops(), smart_groups.size()])
+	var first_arm: String = CampaignParty.get_role_bucket(reg.get_unit(String(smart_groups[0]["unit_id"])))
+	var last_arm: String = CampaignParty.get_role_bucket(reg.get_unit(String(smart_groups[smart_groups.size() - 1]["unit_id"])))
+	_assert(first_arm == "infantry" and (last_arm == "horse_archer" or last_arm == "cavalry"), "Smart grouping orders squads tactically (infantry first -> cavalry/horse archer last, got %s..%s)" % [first_arm, last_arm])
+
+	# Newly recruited / healed troops are topped up cleanly instead of silently sitting in reserve
+	p_smart.battle_groups_pref = smart_groups.duplicate(true)
+	p_smart.add_troops("solari_mamluke", 5)
+	p_smart.add_troops("aurelia_sergeant", 4)
+	var topped: Array[Dictionary] = p_smart.top_up_battle_groups_with_unassigned(p_smart.battle_groups_pref, reg, 6)
+	var topped_total: int = 0
+	for tg in topped:
+		topped_total += int(tg["count"])
+	_assert(topped.size() <= 6 and topped_total == p_smart.get_ready_troops(), "top_up_battle_groups_with_unassigned deploys newly recruited troops (%d/%d)" % [topped_total, p_smart.get_ready_troops()])
+
 
 func _test_auto_resolver_mixed_invariance(reg: DataRegistry) -> void:
 	print("-- 3. CampaignAutoResolver Pool Invariance (Split vs Mixed) --")
