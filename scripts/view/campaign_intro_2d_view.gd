@@ -1605,8 +1605,10 @@ func _update_audio_cues(cut: Dictionary) -> void:
 				var st: AudioStream = _load_stream(vid, false)
 				if st != null:
 					_vo.stream = st
-					_vo.volume_db = VO_DB
-					_vo.play()
+					var sfx_off_vo: float = _effective_sfx_offset_db()
+					if sfx_off_vo > SILENT_DB + 1.0:
+						_vo.volume_db = VO_DB + sfx_off_vo
+						_vo.play()
 	var list: Array = cut.get("sfx", []) as Array
 	for i: int in range(list.size()):
 		if _sfx_fired.has(i):
@@ -2048,9 +2050,33 @@ func _set_ambience(id: String) -> void:
 	_amb_active = nxt_i
 
 
+func _is_capture_audio_override() -> bool:
+	return OS.has_feature("movie") or GameSession.showcase_mode
+
+
+func _effective_bgm_offset_db() -> float:
+	if _is_capture_audio_override():
+		return 0.0
+	if GameSettings.bgm_muted or GameSettings.bgm_volume <= 0.001:
+		return SILENT_DB
+	return linear_to_db(clampf(GameSettings.bgm_volume, 0.001, 1.0))
+
+
+func _effective_sfx_offset_db() -> float:
+	if _is_capture_audio_override():
+		return 0.0
+	if not GameSettings.is_sfx_audible():
+		return SILENT_DB
+	return GameSettings.get_sfx_volume_db_offset()
+
+
 func _update_audio_mix(delta: float) -> void:
 	var dt: float = maxf(0.0, delta)
-	var vo_active: bool = (_vo != null and _vo.playing)
+	var bgm_off: float = _effective_bgm_offset_db()
+	var sfx_off: float = _effective_sfx_offset_db()
+	if _vo != null and _vo.playing:
+		_vo.volume_db = SILENT_DB if sfx_off <= SILENT_DB + 1.0 else (VO_DB + sfx_off)
+	var vo_active: bool = (_vo != null and _vo.playing and sfx_off > SILENT_DB + 1.0)
 	var target_duck: float = BGM_DUCK_DB if vo_active else 0.0
 	var duck_rate: float = 9.0 if vo_active else 2.8
 	_bgm_duck_db = lerpf(_bgm_duck_db, target_duck, clampf(dt * duck_rate, 0.0, 1.0))
@@ -2068,34 +2094,37 @@ func _update_audio_mix(delta: float) -> void:
 		_bgm_weight[i] = move_toward(_bgm_weight[i], _bgm_target[i], dt * bgm_rate)
 		var eff_b: float = _bgm_weight[i] * master_env
 		var bp: AudioStreamPlayer = _bgm[i]
-		if eff_b <= 0.001:
+		if eff_b <= 0.001 or bgm_off <= SILENT_DB + 1.0:
 			bp.volume_db = SILENT_DB
 			if _bgm_target[i] <= 0.001 and bp.playing:
 				bp.stop()
 		else:
 			var ep_b: float = sin(clampf(eff_b, 0.0, 1.0) * PI * 0.5)
-			bp.volume_db = BGM_DB + _bgm_duck_db + linear_to_db(maxf(0.0001, ep_b))
+			bp.volume_db = BGM_DB + bgm_off + _bgm_duck_db + linear_to_db(maxf(0.0001, ep_b))
 
 		var amb_rate: float = 0.60 if _amb_target[i] > _amb_weight[i] else 0.72
 		_amb_weight[i] = move_toward(_amb_weight[i], _amb_target[i], dt * amb_rate)
 		var eff_a: float = _amb_weight[i] * master_env
 		var ap: AudioStreamPlayer = _amb[i]
-		if eff_a <= 0.001:
+		if eff_a <= 0.001 or sfx_off <= SILENT_DB + 1.0:
 			ap.volume_db = SILENT_DB
 			if _amb_target[i] <= 0.001 and ap.playing:
 				ap.stop()
 		else:
 			var ep_a: float = sin(clampf(eff_a, 0.0, 1.0) * PI * 0.5)
-			ap.volume_db = AMB_DB + linear_to_db(maxf(0.0001, ep_a))
+			ap.volume_db = AMB_DB + sfx_off + linear_to_db(maxf(0.0001, ep_a))
 
 
 func _play_sfx(id: String, db: float) -> void:
+	var sfx_off: float = _effective_sfx_offset_db()
+	if sfx_off <= SILENT_DB + 1.0:
+		return
 	var st: AudioStream = _load_stream(id, false)
 	if st == null:
 		return
 	for p: AudioStreamPlayer in _sfx:
 		if not p.playing:
 			p.stream = st
-			p.volume_db = db
+			p.volume_db = db + sfx_off
 			p.play()
 			return

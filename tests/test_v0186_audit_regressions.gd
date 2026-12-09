@@ -1613,6 +1613,58 @@ func _test_p1_10_rally_grace_window_and_horn(reg: DataRegistry) -> void:
 		]
 	)
 
+	# 5. P1-1: Town siege with wall_taken=true but capture_progress < 1.0 must NOT allow conclude_pursuit_victory()
+	var s_siege: BattleSetup = BattleSetup.new()
+	s_siege.terrain_seed = 18688
+	var sp_siege: BattleSceneParams = BattleSceneParams.create_siege_default(18688)
+	sp_siege.battle_template_id = "town_walled_plain"
+	s_siege.scene_params = sp_siege
+	s_siege.team_factions = {0: "aurelia", 1: "greystone"}
+	s_siege.add_squad(0, "aurelia_sergeant", 16, Vector2(0.0, 26.0), Vector2(0.0, -1.0), true)
+	s_siege.add_squad(1, "greystone_sergeant", 8, Vector2(0.0, -12.0), Vector2(0.0, 1.0), false)
+	var bw_siege: BattleWorld = BattleWorld.new()
+	bw_siege.initialize(s_siege, reg, false)
+	bw_siege.siege_layout.wall_taken = true
+	bw_siege.siege_layout.capture_progress = 0.25
+	var esq: SquadSim = bw_siege.squads[1]
+	esq.order = SquadSim.Order.ROUTING
+	esq.shattered = true
+	for s in esq.soldiers:
+		s.routing = true
+	esq.refresh_cache()
+	_check(
+		not bw_siege.can_conclude_pursuit_victory(),
+		"P1-1: Multi-stage town siege blocks conclude_pursuit_victory while capture_progress < 1.0 even after wall_taken"
+	)
+
+	# 6. P2-2: food_low contextual hint still triggers when rations hit 0.0 (true starvation)
+	var cw_starve: CampaignWorld = CampaignWorld.new()
+	cw_starve.start_new_campaign("aurelia", "断粮测试团", 18689, reg)
+	cw_starve.campaign_hours = 36.0
+	cw_starve.player.inventory.clear()
+	cw_starve.player.food_partial_rations.clear()
+	cw_starve.hints.evaluate_state(cw_starve)
+	_check(
+		cw_starve.hints.is_queued("food_low"),
+		"P2-2: food_low hint still triggers when food rations drop to 0 (starvation)"
+	)
+
+	# 7. P1-4: 2D intro view audio mix obeys GameSettings BGM & SFX mute
+	var prev_bgm_m: bool = GameSettings.bgm_muted
+	var prev_sfx_m: bool = GameSettings.sfx_muted
+	var intro_v: CampaignIntro2DView = CampaignIntro2DView.new()
+	GameSettings.bgm_muted = true
+	GameSettings.sfx_muted = true
+	var bgm_off_muted: float = intro_v._effective_bgm_offset_db()
+	var sfx_off_muted: float = intro_v._effective_sfx_offset_db()
+	GameSettings.bgm_muted = prev_bgm_m
+	GameSettings.sfx_muted = prev_sfx_m
+	intro_v.free()
+	_check(
+		bgm_off_muted <= -79.0 and sfx_off_muted <= -79.0,
+		"P1-4: CampaignIntro2DView respects GameSettings BGM and SFX mute (bgm=%.1f sfx=%.1f)" % [bgm_off_muted, sfx_off_muted]
+	)
+
 
 func _test_p1_11_draw_battle_campaign_settlement(reg: DataRegistry) -> void:
 	var cw: CampaignWorld = CampaignWorld.new()

@@ -489,6 +489,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if kev.pressed and not kev.echo:
 				_space_camp_held = true
 				campaign.set_waiting_in_camp(true)
+				_hint_pause_active = false
 				campaign.time_paused = false
 				hud.refresh_hud(campaign, cam_rig.focus_xz)
 			elif not kev.pressed and _space_camp_held:
@@ -1091,8 +1092,9 @@ func _sync_player_token(_delta: float, refresh_meta: bool = true) -> void:
 
 	if refresh_meta or lbl.text.is_empty():
 		var status_tag: String = " [休养]" if not campaign.resting_settlement_id.is_empty() else (" [扎营]" if campaign.waiting_in_camp else "")
-		var p_terr: float = campaign.terrain.get_move_speed_mult(p.pos.x, p.pos.y)
-		var p_spd: float = p.get_map_speed(campaign.registry, p_terr, campaign.item_catalog, campaign.get_player_modifiers(), {}, campaign.rules)
+		var p_feat: Dictionary = campaign.terrain.get_terrain_features(p.pos.x, p.pos.y)
+		var p_terr: float = float(p_feat.get("move_speed_mult", 1.0))
+		var p_spd: float = p.get_map_speed(campaign.registry, p_terr, campaign.item_catalog, campaign.get_player_modifiers(), p_feat, campaign.rules)
 		var next_p_txt: String = "★ %s (%d · 速%.1f)%s" % [p.name_zh, p.get_total_troops(), p_spd, status_tag]
 		if lbl.text != next_p_txt:
 			lbl.text = next_p_txt
@@ -1468,6 +1470,7 @@ func _on_camp_toggled() -> void:
 	var next_camp: bool = not campaign.waiting_in_camp
 	campaign.set_waiting_in_camp(next_camp)
 	if next_camp:
+		_hint_pause_active = false
 		campaign.time_paused = false
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
 
@@ -1740,6 +1743,7 @@ func _on_modal_state_changed() -> void:
 
 
 func _on_settlement_rest_started(_settlement_id: String) -> void:
+	_hint_pause_active = false
 	campaign.time_paused = false
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
 	hud.show_callout("正在城中旅店休养（点击底部「结束休养 · 离城」可随时出发）", UITheme.GOLD, 3.0)
@@ -2070,6 +2074,7 @@ func _on_tutorial_helper(action_id: String) -> void:
 				hud.show_callout("已打开「%s」战前编组，点击「亲自指挥」即可开战。" % target_b.name_zh, UITheme.GOLD, 3.0)
 			else:
 				campaign.order_intercept_bandit(target_b.id)
+				_hint_pause_active = false
 				campaign.time_paused = false
 				cam_rig.focus_on(target_b.pos)
 				hud.show_callout("已下令追击「%s」（%d 人），接触后即可排兵开战。" % [target_b.name_zh, target_b.get_total_troops()], UITheme.GOLD, 3.0)

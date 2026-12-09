@@ -268,6 +268,8 @@ func _is_standalone_ally_willing(
 		return false
 	if cand.get_ready_troops() <= 0:
 		return false
+	if world.village_raids.has_mission(cand.id) or world.war_ai.has_mission(cand.id):
+		return false
 	# Do not pull a lord away from another active army it is already marching with
 	var cand_army: Dictionary = army_for_party(cand.id)
 	if not cand_army.is_empty():
@@ -279,22 +281,8 @@ func _is_standalone_ally_willing(
 		if not same_army:
 			return false
 
-	if cand.kind == "bandit":
-		if cand.id == "tutorial_bandits" or cand.ai_state == "flee":
-			return false
-		var has_same_bandit: bool = false
-		for sp: CampaignParty in side_parties:
-			if sp != null and sp.kind == "bandit" and sp.faction_id == cand.faction_id:
-				has_same_bandit = true
-				break
-		if not has_same_bandit:
-			return false
-		for fp: CampaignParty in foe_parties:
-			if fp != null and fp.kind == "bandit":
-				return false
-		return true
-
-	# Kingdom lord: never side with bandits, never fight own faction, never side with a war enemy
+	# Kingdom lord: never side with bandits, never fight own faction, never side with a war enemy.
+	# Only reinforce own faction, or the player if player is a same-faction liege/vassal or has relation >= 10.
 	var likes_side: bool = false
 	for sp: CampaignParty in side_parties:
 		if sp == null:
@@ -311,8 +299,6 @@ func _is_standalone_ally_willing(
 			if world.diplomacy.is_at_war(cand.faction_id, sp.faction_id):
 				return false
 			if sp.faction_id == cand.faction_id:
-				likes_side = true
-			elif not world.diplomacy.is_at_war(cand.faction_id, sp.faction_id):
 				likes_side = true
 	if not likes_side:
 		return false

@@ -1877,7 +1877,7 @@ func buy_item_from_town(settlement_id: String, item_id: String, requested_count:
 	return {"ok": true, "bought": bought, "gold_spent": total_cost, "item_name_zh": iname}
 
 
-func sell_item_to_town(settlement_id: String, item_id: String, requested_count: int = 1) -> Dictionary:
+func sell_item_to_town(settlement_id: String, item_id: String, requested_count: int = 1, log_event: bool = true) -> Dictionary:
 	var s: CampaignSettlement = get_settlement(settlement_id)
 	if s == null or s.kind != "town":
 		return {"ok": false, "reason": "只能在城镇市场出售物资"}
@@ -1922,13 +1922,14 @@ func sell_item_to_town(settlement_id: String, item_id: String, requested_count: 
 		_grant_party_skill_xp("trade", profit_score * xp_mult)
 
 	var iname: String = String(spec.get("name_zh", item_id))
-	_log_event("在 %s 售出 %d 份 %s（+%d 第纳尔）。" % [s.name_zh, sold, iname, total_earned], "gold")
+	if log_event:
+		_log_event("在 %s 售出 %d 份 %s（+%d 第纳尔）。" % [s.name_zh, sold, iname, total_earned], "gold")
 	return {"ok": true, "sold": sold, "gold_earned": total_earned, "profit": int(round(total_profit)), "item_name_zh": iname}
 
 
 func preview_sell_unlocked_trade_goods(settlement_id: String) -> Dictionary:
 	var s: CampaignSettlement = get_settlement(settlement_id)
-	if s == null or s.kind != "town" or player == null or item_catalog == null:
+	if s == null or s.kind != "town" or player == null or item_catalog == null or is_faction_hostile_to_player(s.faction_id):
 		return {"ok": false, "total_gold": 0, "total_count": 0, "kind_count": 0, "locked_kinds": 0, "locked_count": 0}
 	var mods: Dictionary = get_player_modifiers()
 	var total_gold: int = 0
@@ -1979,7 +1980,7 @@ func sell_all_unlocked_trade_goods(settlement_id: String) -> Dictionary:
 		if player.is_item_locked(iid):
 			skipped_locked += 1
 			continue
-		var res: Dictionary = sell_item_to_town(settlement_id, iid, owned)
+		var res: Dictionary = sell_item_to_town(settlement_id, iid, owned, false)
 		if bool(res.get("ok", false)):
 			total_sold += int(res.get("sold", 0))
 			total_gold += int(res.get("gold_earned", 0))
@@ -1987,6 +1988,7 @@ func sell_all_unlocked_trade_goods(settlement_id: String) -> Dictionary:
 	if total_sold <= 0:
 		var why: String = "所有商货均已锁定，请先解锁再出售。" if skipped_locked > 0 else "行囊中暂无可出售的商货。"
 		return {"ok": false, "reason": why, "sold": 0, "gold_earned": 0, "kind_count": 0, "skipped_locked": skipped_locked}
+	_log_event("在 %s 一键售出 %d 种共 %d 份商货（+%d 第纳尔）。" % [s.name_zh, kind_count, total_sold, total_gold], "gold")
 	return {
 		"ok": true,
 		"sold": total_sold,

@@ -849,9 +849,6 @@ func _st_overweight(world: CampaignWorld, params: Dictionary) -> Dictionary:
 
 func _st_food_low(world: CampaignWorld, params: Dictionary) -> Dictionary:
 	var p: CampaignParty = world.player
-	var rations: float = p.get_total_food_rations(world.item_catalog)
-	if rations <= 0.01:
-		return {}
 	var mods: Dictionary = world.get_player_modifiers()
 	var camping: bool = world.waiting_in_camp or not world.sieges.get_player_siege(world).is_empty()
 	var days_left: float = p.get_food_days_remaining(world.rules, world.item_catalog, mods, camping)

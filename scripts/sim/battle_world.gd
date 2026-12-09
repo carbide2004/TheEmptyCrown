@@ -84,8 +84,6 @@ var _forest_max_z: float = -INF
 var hold_battle_end: bool = false
 ## Optional per-team campaign skill/perk tactical modifiers (empty in skirmish/balance tests).
 var team_modifiers: Dictionary = {}
-## Per-team grace timer while fighting count == 0 but rallyable routing squads remain (P1-10).
-var _rally_grace_timers: Dictionary = {0: 0.0, 1: 0.0}
 ## Empty-fort siege surrender timers when all defenders are eliminated in a wall-stage town (P1-12).
 var _empty_fort_idle_timer: float = 0.0
 var _empty_fort_total_timer: float = 0.0
@@ -166,7 +164,6 @@ func initialize(p_setup: BattleSetup, p_registry: DataRegistry = null, enable_ai
 	_next_soldier_id = 1
 	hold_battle_end = false
 	team_modifiers = setup.team_modifiers.duplicate(true) if setup != null else {}
-	_rally_grace_timers = {0: 0.0, 1: 0.0}
 	_empty_fort_idle_timer = 0.0
 	_empty_fort_total_timer = 0.0
 	_empty_fort_capture_pending = false
@@ -464,7 +461,6 @@ func trigger_commander_skill(team: int, skill_id: String) -> bool:
 		for sq in squads:
 			if sq.team == team and sq.is_commander_squad and sq.has_living_commander():
 				cmd_positions.append(sq.get_commander_position())
-		var boosted_router: bool = false
 		for sq in squads:
 			if sq.team != team:
 				continue
@@ -486,9 +482,6 @@ func trigger_commander_skill(team: int, skill_id: String) -> bool:
 				var rally_boost: float = 24.0 if near_cmd else 14.0
 				sq.hold_buff_timer = HOLD_SKILL_DURATION
 				sq.morale = minf(65.0, sq.morale + rally_boost)
-				boosted_router = true
-		if boosted_router:
-			_rally_grace_timers[team] = 0.0
 		push_event(recent_skill_events, {"team": team, "skill": "hold"})
 		return true
 	elif skill_id == "charge":
@@ -2221,21 +2214,6 @@ func has_rallyable_routing_squad(team: int) -> bool:
 	return false
 
 
-func has_rally_capability(team: int) -> bool:
-	## Player-controlled team 0 can always blow the Rally Horn during grace; AI/enemy teams
-	## only get the grace window when they have a commander setup and rally capability ready/active.
-	if team == 0 and not ai_controllers.has(0):
-		return true
-	if not bool(_team_has_commander_setup.get(team, false)):
-		return false
-	if get_skill_cooldown(team, "hold") <= 0.0 and ai_controllers.has(team):
-		return true
-	for sq in squads:
-		if sq.team == team and sq.can_rally() and sq.hold_buff_timer > 0.0:
-			return true
-	return false
-
-
 func is_empty_fort_capture_pending() -> bool:
 	return _empty_fort_capture_pending
 
@@ -2248,25 +2226,12 @@ func get_empty_fort_surrender_remaining() -> float:
 	return maxf(0.0, minf(idle_lim - _empty_fort_idle_timer, max_lim - _empty_fort_total_timer))
 
 
-func _update_rally_grace(team: int, fighting_count: int, dt: float) -> bool:
-	var grace_lim: float = registry.get_battle_rule_float("rally_grace_seconds", 5.0) if registry != null else 5.0
-	if fighting_count > 0:
-		_rally_grace_timers[team] = 0.0
-		return false
-	if not has_rallyable_routing_squad(team) or not has_rally_capability(team):
-		_rally_grace_timers[team] = grace_lim
-		return false
-	var next_t: float = float(_rally_grace_timers.get(team, 0.0)) + dt
-	_rally_grace_timers[team] = next_t
-	return next_t < grace_lim
-
-
 func can_conclude_pursuit_victory() -> bool:
 	## True only once EVERY remaining enemy on the field is permanently shattered (cannot rally),
-	## no enemy reinforcements remain, and the player still has fighting troops.
+	## no enemy reinforcements remain, no siege capture is still required, and the player still has fighting troops.
 	if battle_over or hold_battle_end:
 		return false
-	if siege_layout != null and siege_layout.has_wall_stage() and not siege_layout.wall_taken:
+	if siege_layout != null and siege_layout.has_wall_stage() and siege_layout.capture_progress < 1.0:
 		return false
 	if get_team_fighting_count(0) <= 0:
 		return false

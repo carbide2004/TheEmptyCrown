@@ -313,6 +313,40 @@ func _test_standalone_friendly_reinforcements() -> void:
 	_check(b_setup != null and friendly_joined,
 		"Nearby friendly kingdom lord automatically joins free-company player against bandits")
 
+	# 2b. P1-3: Field-reinforcing ally is recorded in active_battle_context & debrief and shares loot fairly
+	var ctx_ally: Dictionary = w2.active_battle_context
+	_check(
+		bool(ctx_ally.get("has_field_allies", false))
+		and float(ctx_ally.get("ally_strength", 0.0)) > 0.0
+		and String(ctx_ally.get("ally_name_zh", "")).contains(friendly_l.name_zh),
+		"Field-reinforcing ally records ally_strength & ally_name_zh in active_battle_context"
+	)
+
+	# 2c. P1-2: Neutral (relation=0) 3rd-party lord does NOT piggyback on player's army vs bandits,
+	#     and a lord busy with a village raid or war-AI siege is never pulled away.
+	var w2c: CampaignWorld = CampaignWorld.new()
+	w2c.start_new_campaign("aurelia", "中立与任务领主保护", 7791)
+	w2c.diplomacy.set_status("vassal", "aurelia", w2c.get_current_day())
+	w2c.faction_relations["valgard"] = 0
+	for l_all2: CampaignParty in w2c.lords:
+		l_all2.pos = w2c.get_kingdom_capital("solari").pos
+	var own_follower: CampaignParty = w2c.get_lord("lord_aurelia_2")
+	var neutral_l: CampaignParty = w2c.get_lord("lord_valgard_1")
+	var busy_ally: CampaignParty = w2c.get_lord("lord_aurelia_3")
+	var b_c: CampaignParty = w2c.bandits[0]
+	w2c.player.pos = open_pt
+	own_follower.pos = w2c.terrain.clamp_to_passable(open_pt + Vector2(-2.0, 0.0))
+	neutral_l.pos = w2c.terrain.clamp_to_passable(open_pt + Vector2(-3.0, 1.0))
+	busy_ally.pos = w2c.terrain.clamp_to_passable(open_pt + Vector2(-3.0, -1.0))
+	b_c.pos = w2c.terrain.clamp_to_passable(open_pt + Vector2(2.0, 0.0))
+	w2c.armies._create(w2c.player.id, "aurelia", [own_follower.id])
+	w2c.war_ai._mission_by_lord[busy_ally.id] = "frostmarch_capital"
+	var allies_c: Array[CampaignParty] = w2c.armies.nearby_battle_allies(w2c, w2c.player, [b_c], w2c.player.pos)
+	_check(
+		allies_c.has(own_follower) and (not allies_c.has(neutral_l)) and (not allies_c.has(busy_ally)),
+		"P1-2: Army follower joins, neutral 3rd-party lord (rel=0) & war-AI mission lord are excluded (got %d)" % allies_c.size()
+	)
+
 	# 3. Ongoing OverworldBattle automatically pulls in a nearby same-faction lord on step.
 	var w3: CampaignWorld = CampaignWorld.new()
 	w3.start_new_campaign("aurelia", "大地图会战自动增援", 7790)

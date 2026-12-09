@@ -350,17 +350,29 @@ func prepare_encounter_battle(
 	}
 	world._apply_battle_size_and_reinforcements(setup, false)
 
+	var total_enemy_str: float = 0.0
+	for ep_s: CampaignParty in foe_for_allies:
+		total_enemy_str += ep_s.get_combat_strength(world.registry, world.hero_rules)
+	var ally_support_str: float = 0.0
+	var ally_support_names: PackedStringArray = PackedStringArray()
+	for ap_s: CampaignParty in ally_support:
+		ally_support_str += ap_s.get_combat_strength(world.registry, world.hero_rules)
+		ally_support_names.append(ap_s.name_zh)
+
 	world.active_battle_context = {
 		"mode": "encounter",
 		"army_battle": not ally_support.is_empty() or not enemy_support.is_empty(),
 		"army_field_enemy": not enemy_support.is_empty(),
+		"has_field_allies": not ally_support.is_empty(),
+		"ally_strength": ally_support_str,
+		"ally_name_zh": "、".join(ally_support_names),
 		"bandit_id": b.id,
 		"village_defense": defense != null,
 		"bandit_name_zh": b.name_zh,
 		"bandit_template_id": b.template_id,
 		"bandit_region_faction": b.faction_id,
 		"bandit_loot_mult": b.loot_mult,
-		"bandit_strength": b.get_combat_strength(world.registry, world.hero_rules),
+		"bandit_strength": total_enemy_str,
 		"enemy_kind": b.kind,
 		"player_strength": world.player.get_combat_strength(world.registry, world.hero_rules),
 		"player_groups": valid_p_groups.duplicate(true),
@@ -758,6 +770,8 @@ func apply_battle_result(world: CampaignWorld, result: BattleResult, player_retr
 		ally_aftermath = _apply_allied_join_battle_aftermath(world, ctx, squads, player_won, effective_retreat, mods, is_draw)
 	elif army_battle and siege_id.is_empty():
 		ally_aftermath["ally_casualties"] = world.armies.apply_field_allies(world, squads, player_won)
+		if bool(ctx.get("has_field_allies", false)):
+			ally_aftermath["aid_msg_zh"] = "友军并肩参战，战利品与声望按参战比例分配。" if player_won else "友军同袍协同参战。"
 	world.lord_relations.note_battle(world, squads, player_won, effective_retreat or is_draw, not siege_id.is_empty())
 
 	# Learn-by-doing Army Command & Tactics skill XP from battle outcomes
@@ -813,7 +827,7 @@ func apply_battle_result(world: CampaignWorld, result: BattleResult, player_retr
 		"has_hero_points": world.player.has_any_hero_progression_pending(world.skill_data),
 		"hero_reports": heroes_res["reports"],
 		"per_unit": losses["per_unit"],
-		"is_allied_battle": is_join_battle,
+		"is_allied_battle": is_join_battle or bool(ctx.get("has_field_allies", false)),
 		"siege_id": siege_id,
 		"ally_name_zh": String(ctx.get("ally_name_zh", "")),
 		"ally_casualties": siege_ally_casualties + int(ally_aftermath.get("ally_casualties", 0)),
@@ -1495,11 +1509,12 @@ func _apply_enemy_battle_results(
 
 		# Victory rewards (data: rules.battle_rewards): a modest purse of direct gold plus battlefield spoils
 		# (regional goods / rations / mounts) on top of whatever the defeated parties actually carried.
-		# In allied join battles the player only takes their fair share.
+		# In allied join or field-reinforcement battles the player takes their fair strength share.
+		var has_allies: bool = is_join_battle or bool(ctx.get("has_field_allies", false))
 		var p_str_ctx: float = maxf(40.0, float(ctx.get("player_strength", 100.0)))
-		var ally_str_ctx: float = maxf(0.0, float(ctx.get("ally_strength", 0.0))) if is_join_battle else 0.0
+		var ally_str_ctx: float = maxf(0.0, float(ctx.get("ally_strength", 0.0))) if has_allies else 0.0
 		var combined_str: float = maxf(40.0, p_str_ctx + ally_str_ctx)
-		var loot_share: float = clampf(p_str_ctx / combined_str, 0.30, 1.0) if is_join_battle else 1.0
+		var loot_share: float = clampf(p_str_ctx / combined_str, 0.30, 1.0) if has_allies else 1.0
 		gold_loot = CampaignBattleRewards.purse_gold(world.rules, enemy_tier_sum, l_mult, has_boss, loot_share, gold_mult)
 		world.player.gold += gold_loot
 
@@ -1596,7 +1611,8 @@ func _apply_enemy_battle_results(
 			var surviving_lead: CampaignParty = null
 			for ep: CampaignParty in enemies:
 				if ep.is_active_on_map():
-					ep.encounter_cooldown = 5.0
+					if not player_retreated:
+						ep.encounter_cooldown = 5.0
 					if surviving_lead == null or ep == bandit_party:
 						surviving_lead = ep
 			bandit_party = surviving_lead

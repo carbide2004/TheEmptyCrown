@@ -299,7 +299,7 @@ func _test_v0185_settings_audio_multisave_and_battle_esc(reg: DataRegistry) -> v
 	_check(amb_silent_at_zero and hooves_silent_at_zero and amb_audible_restored and amb_silent_on_sfx_mute,
 		"v0.18.5: BattleAudioView continuous loops follow GameSettings.sfx_volume & sfx_muted",
 		"zero_amb=%s zero_hoof=%s restored=%s mute=%s" % [str(amb_silent_at_zero), str(hooves_silent_at_zero), str(amb_audible_restored), str(amb_silent_on_sfx_mute)])
-	bav.queue_free()
+	bav.free()
 	GameSettings.set_sfx_muted(prev_sfx_muted, self)
 	GameSettings.set_sfx_volume(prev_sfx_vol, self)
 
@@ -315,7 +315,7 @@ func _test_v0185_settings_audio_multisave_and_battle_esc(reg: DataRegistry) -> v
 	_check(GameSettings.battle_size_limit == 800 and cw_bsz.get_battle_size_limit() == 800,
 		"v0.18.5: CampaignPauseMenuModal preserves GameSettings battle_size_limit instead of reverting to stale campaign value",
 		"gs=%d cw=%d" % [GameSettings.battle_size_limit, cw_bsz.get_battle_size_limit()])
-	pm.queue_free()
+	pm.free()
 	GameSettings.set_battle_size_limit(prev_bsz, self)
 
 	# 3. Tutorial campaign can open CampaignSaveLoadModal directly from Save/Load menu
@@ -331,7 +331,7 @@ func _test_v0185_settings_audio_multisave_and_battle_esc(reg: DataRegistry) -> v
 	_check(modal_opened_in_tut and tut_notice_shown,
 		"v0.18.5: Tutorial campaign opens multi-slot Save/Load modal with tutorial notice",
 		"opened=%s notice=%s" % [str(modal_opened_in_tut), str(tut_notice_shown)])
-	cv.queue_free()
+	cv.free()
 
 	# 4. BattleView Esc opens BattleSettingsModal (pausing) and Esc closes (restoring pause state)
 	GameSession.start_skirmish_mode()
@@ -356,4 +356,4 @@ func _test_v0185_settings_audio_multisave_and_battle_esc(reg: DataRegistry) -> v
 	_check(settings_opened_and_paused and settings_closed_and_resumed,
 		"v0.18.5: BattleView Esc opens/closes unified Settings modal and pauses/resumes battle",
 		"open=%s close=%s" % [str(settings_opened_and_paused), str(settings_closed_and_resumed)])
-	bv.queue_free()
+	bv.free()
