@@ -73,6 +73,8 @@ var inventory: Dictionary = {}
 var inventory_avg_cost: Dictionary = {}
 ## Opened food pack fractional ration buffer: food_item_id -> float remaining rations in open pack
 var food_partial_rations: Dictionary = {}
+## Locked item IDs protected from bulk-sell & accidental selling: item_id -> true
+var locked_items: Dictionary = {}
 ## Saved pre-battle grouping preference: [{"unit_id": String, "count": int, "formation_id": String, "is_commander": bool}]
 var battle_groups_pref: Array[Dictionary] = []
 ## Saved pre-battle deployed hero IDs (max 3) & chosen battle commander hero ID
@@ -1912,6 +1914,25 @@ func validate_deployed_heroes(
 # Serialization (v2 + Legacy v1 Migration Support)
 # =========================================================================
 
+func is_item_locked(item_id: String) -> bool:
+	return bool(locked_items.get(item_id, false))
+
+
+func set_item_locked(item_id: String, locked: bool) -> void:
+	if item_id.is_empty():
+		return
+	if locked:
+		locked_items[item_id] = true
+	else:
+		locked_items.erase(item_id)
+
+
+func toggle_item_locked(item_id: String) -> bool:
+	var next_locked: bool = not is_item_locked(item_id)
+	set_item_locked(item_id, next_locked)
+	return next_locked
+
+
 func to_dict() -> Dictionary:
 	var h_arr: Array = []
 	for h in heroes:
@@ -1961,6 +1982,7 @@ func to_dict() -> Dictionary:
 		"inventory": inventory.duplicate(true),
 		"inventory_avg_cost": inventory_avg_cost.duplicate(true),
 		"food_partial_rations": food_partial_rations.duplicate(true),
+		"locked_items": locked_items.duplicate(true),
 		"battle_groups_pref": battle_groups_pref.duplicate(true),
 		"battle_heroes_pref": battle_heroes_pref.duplicate(),
 		"battle_commander_hero_id": battle_commander_hero_id,
@@ -2081,6 +2103,13 @@ static func from_dict(d: Dictionary) -> CampaignParty:
 			var fv: float = maxf(0.0, float(fp_d[k]))
 			if fv >= 0.05:
 				p.food_partial_rations[String(k)] = fv
+
+	p.locked_items.clear()
+	if d.has("locked_items") and d["locked_items"] is Dictionary:
+		var li_d: Dictionary = d["locked_items"] as Dictionary
+		for k in li_d.keys():
+			if bool(li_d[k]):
+				p.locked_items[String(k)] = true
 
 	# Capture legacy v0.9 food_inventory and loot_items for clean migration by CampaignWorld.load_from_dict
 	p._legacy_food_inventory.clear()

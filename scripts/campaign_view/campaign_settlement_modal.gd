@@ -1531,7 +1531,48 @@ func _build_town_market_tab(mods: Dictionary) -> void:
 	var sell_vb: VBoxContainer = VBoxContainer.new()
 	sell_vb.add_theme_constant_override("separation", 6)
 	sell_panel.add_child(sell_vb)
-	sell_vb.add_child(UITheme.make_label("战团行囊 · 卖出（卖得越多当地收价越跌）", 14, UITheme.GOLD))
+
+	var sell_hdr: HBoxContainer = HBoxContainer.new()
+	sell_hdr.add_theme_constant_override("separation", 8)
+	sell_vb.add_child(sell_hdr)
+	var sell_title: Label = UITheme.make_label("战团行囊 · 卖出", 14, UITheme.GOLD)
+	sell_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sell_title.tooltip_text = "卖得越多当地收价越跌；可锁定不想被一键卖出的商品"
+	sell_hdr.add_child(sell_title)
+
+	var bulk_prev: Dictionary = _campaign.preview_sell_unlocked_trade_goods(s.id)
+	var bulk_cnt: int = int(bulk_prev.get("total_count", 0))
+	var bulk_gold: int = int(bulk_prev.get("total_gold", 0))
+	var bulk_kinds: int = int(bulk_prev.get("kind_count", 0))
+	var bulk_locked_k: int = int(bulk_prev.get("locked_kinds", 0))
+	var btn_sell_all_trade: Button = UITheme.make_button(
+		("一键卖商货 (+%d金)" % bulk_gold) if bulk_cnt > 0 else "一键卖商货",
+		Vector2(158.0, 28.0), 11
+	)
+	btn_sell_all_trade.disabled = (bulk_cnt <= 0)
+	if bulk_cnt > 0:
+		btn_sell_all_trade.add_theme_color_override("font_color", UITheme.GOLD)
+		btn_sell_all_trade.tooltip_text = "一键出售全部未锁定商货（共 %d 种 %d 份，预计 +%d 第纳尔；自动保留军粮、坐骑与已锁定 %d 种商货）" % [
+			bulk_kinds, bulk_cnt, bulk_gold, bulk_locked_k
+		]
+	elif bulk_locked_k > 0:
+		btn_sell_all_trade.tooltip_text = "当前 %d 种商货均已锁定，请先点击行内「已锁」解锁后再出售" % bulk_locked_k
+	else:
+		btn_sell_all_trade.tooltip_text = "行囊中暂无可出售商货（仅一键出售商货类，不会误卖军粮和坐骑）"
+	btn_sell_all_trade.pressed.connect(func() -> void:
+		var res: Dictionary = _campaign.sell_all_unlocked_trade_goods(s.id)
+		if bool(res.get("ok", false)):
+			var skip_n: int = int(res.get("skipped_locked", 0))
+			var skip_s: String = ("（保留已锁 %d 种）" % skip_n) if skip_n > 0 else ""
+			_set_feedback("一键售出 %d 种共 %d 份商货（+%d 第纳尔）%s。" % [
+				int(res["kind_count"]), int(res["sold"]), int(res["gold_earned"]), skip_s
+			])
+		else:
+			_set_feedback(String(res.get("reason", "")))
+		state_changed.emit()
+		_refresh()
+	)
+	sell_hdr.add_child(btn_sell_all_trade)
 
 	var sell_scroll: ScrollContainer = ScrollContainer.new()
 	sell_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -1662,9 +1703,27 @@ func _add_market_sell_row(
 		p_col = Color(0.56, 0.95, 0.56) if tier == "good" else (Color(0.98, 0.46, 0.38) if tier == "bad" else UITheme.GOLD)
 		hint_txt = " " + String(hint.get("label_zh", ""))
 
-	var btn_sell: Button = UITheme.make_button("卖 +%d金%s" % [sell_p, hint_txt], Vector2(152.0, 28.0), 11)
-	btn_sell.add_theme_color_override("font_color", p_col)
-	btn_sell.tooltip_text = "左键：卖 1 · Shift+点击：卖 5 · Ctrl+点击：全部卖出"
+	var is_locked: bool = _campaign.player.is_item_locked(iid)
+	var btn_lock: Button = UITheme.make_button("已锁" if is_locked else "锁", Vector2(46.0, 28.0), 11)
+	if is_locked:
+		btn_lock.add_theme_color_override("font_color", UITheme.GOLD)
+		UITheme.apply_button_tint(btn_lock, Color(0.28, 0.21, 0.10, 0.96), UITheme.GOLD, 1, 6.0, 3.0)
+		btn_lock.tooltip_text = "已锁定：防止误卖或被「一键卖商货」售出（点击解锁）"
+	else:
+		btn_lock.add_theme_color_override("font_color", UITheme.TEXT_DIM)
+		btn_lock.tooltip_text = "锁定该物品：锁定后不会被「一键卖商货」或误点卖出"
+	btn_lock.pressed.connect(func() -> void:
+		var now_locked: bool = _campaign.player.toggle_item_locked(iid)
+		_set_feedback(("已锁定 %s。" if now_locked else "已解锁 %s。") % String(spec.get("name_zh", iid)))
+		state_changed.emit()
+		_refresh()
+	)
+	hb.add_child(btn_lock)
+
+	var btn_sell: Button = UITheme.make_button("卖 +%d金%s" % [sell_p, hint_txt], Vector2(142.0, 28.0), 11)
+	btn_sell.add_theme_color_override("font_color", UITheme.TEXT_DIM if is_locked else p_col)
+	btn_sell.disabled = is_locked
+	btn_sell.tooltip_text = "该物品已锁定，请先点击左侧「已锁」解锁后再出售" if is_locked else "左键：卖 1 · Shift+点击：卖 5 · Ctrl+点击：全部卖出"
 	btn_sell.pressed.connect(func() -> void:
 		var req_n: int = CampaignPartyModal.resolve_upgrade_batch_count(
 			owned,

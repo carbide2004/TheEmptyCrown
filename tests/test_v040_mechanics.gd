@@ -177,12 +177,14 @@ func _test_2_fatigue_combat_and_charge_penalties() -> void:
 	var exh_inf: SquadSim = w_duel.squads[1]
 	for s in exh_inf.soldiers:
 		s.stamina = 0.0
-	fresh_inf.issue_attack(exh_inf.id, false)
-	exh_inf.issue_attack(fresh_inf.id, false)
+	fresh_inf.issue_attack(exh_inf.id, false, true)
+	exh_inf.issue_attack(fresh_inf.id, false, true)
 
 	for _i in range(1800):
 		w_duel.step(DT)
 		w_duel.clear_visual_events()
+		if fresh_inf.order == SquadSim.Order.HOLD and exh_inf.get_alive_count() > 0:
+			fresh_inf.issue_attack(exh_inf.id, false, true)
 		if w_duel.battle_over:
 			break
 

@@ -2261,17 +2261,45 @@ func _update_rally_grace(team: int, fighting_count: int, dt: float) -> bool:
 	return next_t < grace_lim
 
 
+func can_conclude_pursuit_victory() -> bool:
+	## True only once EVERY remaining enemy on the field is permanently shattered (cannot rally),
+	## no enemy reinforcements remain, and the player still has fighting troops.
+	if battle_over or hold_battle_end:
+		return false
+	if siege_layout != null and siege_layout.has_wall_stage() and not siege_layout.wall_taken:
+		return false
+	if get_team_fighting_count(0) <= 0:
+		return false
+	if get_team_fighting_count(1) > 0 or has_pending_reinforcements(1):
+		return false
+	if has_rallyable_routing_squad(1):
+		return false
+	return get_team_alive_count(1) > 0
+
+
+func conclude_pursuit_victory() -> bool:
+	if not can_conclude_pursuit_victory():
+		return false
+	for sq in squads:
+		if sq.team != 1:
+			continue
+		for s in sq.soldiers:
+			if s.alive and not s.exited_map:
+				s.exited_map = true
+		sq.refresh_cache()
+	_check_battle_end(0.0)
+	return battle_over and winner_team == 0
+
+
 func _check_battle_end(dt: float = 0.0) -> void:
 	var size_limit: int = clampi(setup.battle_size_limit if setup != null else 600, 200, 1200)
 	if hold_battle_end:
-		# Staged tutorial holds victory open while enemy waves arrive, but still ends cleanly if Team 0 is wiped out (P2-12).
-		var t0_hold: int = get_team_fighting_count(0)
-		if t0_hold <= 0 and has_pending_reinforcements(0):
-			var r0_h: int = maxi(1, size_limit - (t0_hold + get_team_fighting_count(1)))
+		# Staged tutorial holds victory open while enemy waves arrive, but still ends cleanly once every Team 0 soldier dies or exits the map (P2-12).
+		var t0_hold_fight: int = get_team_fighting_count(0)
+		if t0_hold_fight <= 0 and has_pending_reinforcements(0):
+			var r0_h: int = maxi(1, size_limit - (t0_hold_fight + get_team_fighting_count(1)))
 			_spawn_next_reinforcement_wave(0, r0_h)
-			t0_hold = get_team_fighting_count(0)
-		var t0_hold_grace: bool = _update_rally_grace(0, t0_hold, dt)
-		if t0_hold <= 0 and not t0_hold_grace:
+		if get_team_alive_count(0) <= 0 and not has_pending_reinforcements(0):
 			battle_over = true
 			winner_team = 1
 		return
@@ -2294,17 +2322,17 @@ func _check_battle_end(dt: float = 0.0) -> void:
 		var r1: int = maxi(1, size_limit - (t0_fighting + t1_fighting))
 		_spawn_next_reinforcement_wave(1, r1)
 		t1_fighting = get_team_fighting_count(1)
-	var t0_grace: bool = _update_rally_grace(0, t0_fighting, dt)
-	var t1_grace: bool = _update_rally_grace(1, t1_fighting, dt)
-	if t0_fighting <= 0 and t1_fighting <= 0:
+	# Require every soldier on the losing side to be dead or off-map (exited_map) before settling,
+	# so routing squads always retain a genuine chance to rally and the winning side can pursue fleeing foes.
+	var t0_alive: int = get_team_alive_count(0)
+	var t1_alive: int = get_team_alive_count(1)
+	var t0_gone: bool = (t0_alive <= 0 and not has_pending_reinforcements(0))
+	var t1_gone: bool = (t1_alive <= 0 and not has_pending_reinforcements(1))
+	if t0_gone and t1_gone:
 		_empty_fort_capture_pending = false
-		if t0_grace or t1_grace:
-			return
 		battle_over = true
 		winner_team = -1
-	elif t1_fighting <= 0:
-		if t1_grace:
-			return
+	elif t1_gone:
 		# An empty town still requires capture when its objectives are reachable via a breach, raised ladder, or inside troops,
 		# with a data-driven auto-surrender timeout so idle or obstructed attackers never hang forever (P1-12).
 		if siege_layout != null and siege_layout.has_wall_stage():
@@ -2339,10 +2367,8 @@ func _check_battle_end(dt: float = 0.0) -> void:
 		_empty_fort_capture_pending = false
 		battle_over = true
 		winner_team = 0
-	elif t0_fighting <= 0:
+	elif t0_gone:
 		_empty_fort_capture_pending = false
-		if t0_grace:
-			return
 		battle_over = true
 		winner_team = 1
 	else:

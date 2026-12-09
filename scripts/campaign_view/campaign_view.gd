@@ -580,6 +580,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					elif not hud.is_any_modal_open():
 						hud.switch_management_screen(CampaignTopNav.TAB_ENCYCLOPEDIA)
 					get_viewport().set_input_as_handled()
+			KEY_3, KEY_KP_3:
+				if plain_key and not hud.is_any_modal_open():
+					_on_speed_toggled()
+					get_viewport().set_input_as_handled()
 			KEY_F:
 				if plain_key and not hud.is_any_modal_open():
 					_focus_on_player()

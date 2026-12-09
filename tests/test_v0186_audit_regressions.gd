@@ -1527,10 +1527,11 @@ func _test_p1_10_rally_grace_window_and_horn(reg: DataRegistry) -> void:
 		"P1-10: Momentary full-army rout stays open during grace window and Rally Horn ('hold') rallies the squad",
 		"held=%s horn=%s rallied=%s order=%d" % [str(held_open), str(horn_ok), str(rallied_ok), int(p_sq.order)])
 
-	# 2. If un-rallied past grace window (5.0s), defeat triggers cleanly
+	# 2. Battle must NOT end prematurely while routing soldiers are still alive on the map;
+	# defeat triggers only once every last soldier of Team 0 is killed or exits the map.
 	var setup2: BattleSetup = _make_flat_battle_setup(18685)
-	setup2.add_squad(0, "aurelia_sergeant", 16, Vector2(0.0, 2.0), Vector2(0.0, -1.0), true)
-	setup2.add_squad(1, "greystone_sergeant", 16, Vector2(0.0, -2.0), Vector2(0.0, 1.0), false)
+	setup2.add_squad(0, "aurelia_sergeant", 16, Vector2(0.0, 20.0), Vector2(0.0, -1.0), true)
+	setup2.add_squad(1, "aurelia_knight", 16, Vector2(0.0, 12.0), Vector2(0.0, 1.0), false)
 	var bw2: BattleWorld = BattleWorld.new()
 	bw2.initialize(setup2, reg, false)
 	var p2: SquadSim = bw2.squads[0]
@@ -1542,14 +1543,75 @@ func _test_p1_10_rally_grace_window_and_horn(reg: DataRegistry) -> void:
 	for s in p2.soldiers:
 		s.routing = true
 	p2.refresh_cache()
-	bw2.squads[1].issue_attack(p2.id, false, true) # pursue so p2 cannot self-rally
-	for _k in range(130):
-		bw2.step(0.05)
+	bw2.squads[1].issue_attack(p2.id, true, true) # cavalry pursuit keeps p2 from rallying
+	for _k in range(120):
+		bw2.step(0.05) # 6.0s -> routing soldiers still alive on field, battle must remain open!
+	var held_while_alive: bool = (not bw2.battle_over) and (bw2.get_team_alive_count(0) > 0)
+	for _m in range(1600):
+		bw2.step(0.05) # run until all routing soldiers are cut down or cross the map edge
+		if bw2.squads[1].order == SquadSim.Order.HOLD and p2.get_alive_count() > 0:
+			bw2.squads[1].issue_attack(p2.id, true, true)
 		if bw2.battle_over:
 			break
-	_check(bw2.battle_over and bw2.winner_team == 1 and bw2.elapsed_time >= 4.8 and bw2.elapsed_time <= 6.5,
-		"P1-10: Unrallied routing army ends cleanly in defeat once rally_grace_seconds expires",
-		"over=%s winner=%d t=%.2fs" % [str(bw2.battle_over), bw2.winner_team, bw2.elapsed_time])
+	_check(held_while_alive and bw2.battle_over and bw2.winner_team == 1 and bw2.get_team_alive_count(0) == 0,
+		"P1-10: Routing army keeps battle open while alive on field and ends cleanly once every last soldier dies or exits map",
+		"held=%s over=%s winner=%d t0_alive=%d t=%.2fs" % [str(held_while_alive), str(bw2.battle_over), bw2.winner_team, bw2.get_team_alive_count(0), bw2.elapsed_time])
+
+	# 3. Pursuit victory helper: blocked while enemies can still rally; allowed once all remaining enemies are shattered
+	var setup3: BattleSetup = _make_flat_battle_setup(18686)
+	setup3.add_squad(0, "aurelia_sergeant", 16, Vector2(0.0, 18.0), Vector2(0.0, -1.0), true)
+	setup3.add_squad(1, "greystone_sergeant", 10, Vector2(0.0, -18.0), Vector2(0.0, 1.0), false)
+	var bw3: BattleWorld = BattleWorld.new()
+	bw3.initialize(setup3, reg, false)
+	var e3: SquadSim = bw3.squads[1]
+	e3.order = SquadSim.Order.ROUTING
+	e3.rout_triggered = true
+	e3.rout_count = 1
+	e3.shattered = false
+	for s in e3.soldiers:
+		s.routing = true
+	e3.refresh_cache()
+	var blocked_while_rallyable: bool = not bw3.can_conclude_pursuit_victory()
+	e3.shattered = true
+	e3.refresh_cache()
+	var allowed_when_shattered: bool = bw3.can_conclude_pursuit_victory()
+	var concluded_ok: bool = bw3.conclude_pursuit_victory()
+	_check(blocked_while_rallyable and allowed_when_shattered and concluded_ok and bw3.battle_over and bw3.winner_team == 0,
+		"P1-10: Pursuit victory conclusion blocked while enemies can rally, allowed & resolves victory once all shattered",
+		"blk=%s allow=%s ok=%s over=%s win=%d" % [str(blocked_while_rallyable), str(allowed_when_shattered), str(concluded_ok), str(bw3.battle_over), bw3.winner_team])
+
+	# 4. Market item lock + one-click sell unlocked trade goods + save/load persistence
+	var cw_mkt: CampaignWorld = CampaignWorld.new()
+	cw_mkt.start_new_campaign("aurelia", "锁货商队", 18687, reg)
+	cw_mkt.player.inventory.clear()
+	cw_mkt.player.add_item("aurelia_wine", 4)
+	cw_mkt.player.add_item("valgard_furs", 3)
+	cw_mkt.player.add_item("bread", 5)
+	cw_mkt.player.add_item("pack_mule", 2)
+	cw_mkt.player.set_item_locked("aurelia_wine", true)
+	var deny_locked: Dictionary = cw_mkt.sell_item_to_town("aurelia_capital", "aurelia_wine", 1)
+	var prev_bulk: Dictionary = cw_mkt.preview_sell_unlocked_trade_goods("aurelia_capital")
+	var gold_pre: int = cw_mkt.player.gold
+	var bulk_res: Dictionary = cw_mkt.sell_all_unlocked_trade_goods("aurelia_capital")
+	var saved_p: CampaignParty = CampaignParty.from_dict(cw_mkt.player.to_dict())
+	_check(
+		(not bool(deny_locked.get("ok", true)))
+		and bool(bulk_res.get("ok", false))
+		and int(bulk_res.get("gold_earned", -1)) == int(prev_bulk.get("total_gold", -2))
+		and (cw_mkt.player.gold - gold_pre) == int(bulk_res.get("gold_earned", 0))
+		and cw_mkt.player.get_item_count("aurelia_wine") == 4
+		and cw_mkt.player.get_item_count("valgard_furs") == 0
+		and cw_mkt.player.get_item_count("bread") == 5
+		and cw_mkt.player.get_item_count("pack_mule") == 2
+		and saved_p.is_item_locked("aurelia_wine"),
+		"Market item lock protects locked goods & food/mounts while one-click sells unlocked trade goods and persists in save",
+		"deny=%s prev=%s res=%s wine=%d furs=%d bread=%d mule=%d lock_saved=%s" % [
+			str(deny_locked.get("ok", true)), str(prev_bulk), str(bulk_res),
+			cw_mkt.player.get_item_count("aurelia_wine"), cw_mkt.player.get_item_count("valgard_furs"),
+			cw_mkt.player.get_item_count("bread"), cw_mkt.player.get_item_count("pack_mule"),
+			str(saved_p.is_item_locked("aurelia_wine"))
+		]
+	)
 
 
 func _test_p1_11_draw_battle_campaign_settlement(reg: DataRegistry) -> void:

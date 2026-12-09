@@ -398,6 +398,10 @@ func _setup_scene_roots() -> void:
 	hud.formation_requested.connect(_apply_formation_to_selected)
 	hud.pause_toggled.connect(_toggle_pause)
 	hud.speed_toggled.connect(_toggle_speed)
+	hud.conclude_pursuit_requested.connect(func() -> void:
+		if world != null and world.conclude_pursuit_victory():
+			_hud_dirty = true
+	)
 	hud.mute_toggled.connect(_toggle_mute)
 	hud.restart_requested.connect(_start_new_battle)
 	hud.setup_requested.connect(func() -> void: _open_pre_battle_setup(true))
@@ -1398,6 +1402,20 @@ func _resolve_squad_texture(sq: SquadSim) -> Texture2D:
 
 func _handle_key_press(keycode: int, shift_held: bool) -> void:
 	match keycode:
+		KEY_0, KEY_KP_0:
+			var all_player: Array[SquadSim] = _get_player_squads()
+			var picked: Array[int] = []
+			for sq in all_player:
+				if sq.get_alive_count() > 0 and sq.order != SquadSim.Order.ROUTING:
+					picked.append(sq.id)
+			if picked.is_empty():
+				for sq in all_player:
+					if sq.get_alive_count() > 0:
+						picked.append(sq.id)
+			if not picked.is_empty():
+				selected_squad_ids = picked
+				_hud_dirty = true
+				_report_tutorial_action("battle_select")
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 			var idx: int = keycode - KEY_1
 			var player_squads: Array[SquadSim] = _get_player_squads()

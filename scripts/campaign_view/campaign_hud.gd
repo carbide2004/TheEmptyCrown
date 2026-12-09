@@ -1783,7 +1783,7 @@ func _build_bottom_center_time_dial() -> void:
 	ctrl_hb.add_child(_btn_pause)
 
 	_btn_speed = UITheme.make_icon_button("fast", "1x", Vector2(54.0, 24.0), 11, 12.0, UITheme.TEXT_DIM)
-	_btn_speed.tooltip_text = "切换大地图时间流速 (1x / 2.5x)"
+	_btn_speed.tooltip_text = "切换大地图时间流速 (1x / 2.5x · 快捷键 3)"
 	_btn_speed.pressed.connect(func() -> void: speed_toggled.emit())
 	ctrl_hb.add_child(_btn_speed)
 

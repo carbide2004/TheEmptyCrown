@@ -1891,6 +1891,8 @@ func sell_item_to_town(settlement_id: String, item_id: String, requested_count: 
 	var owned: int = player.get_item_count(item_id)
 	if owned <= 0:
 		return {"ok": false, "reason": "行囊中没有该物品"}
+	if player.is_item_locked(item_id):
+		return {"ok": false, "reason": "该物品已锁定，请先解锁再出售"}
 
 	var mods: Dictionary = get_player_modifiers()
 	var stock: int = s.get_market_stock(item_id)
@@ -1922,6 +1924,76 @@ func sell_item_to_town(settlement_id: String, item_id: String, requested_count: 
 	var iname: String = String(spec.get("name_zh", item_id))
 	_log_event("在 %s 售出 %d 份 %s（+%d 第纳尔）。" % [s.name_zh, sold, iname, total_earned], "gold")
 	return {"ok": true, "sold": sold, "gold_earned": total_earned, "profit": int(round(total_profit)), "item_name_zh": iname}
+
+
+func preview_sell_unlocked_trade_goods(settlement_id: String) -> Dictionary:
+	var s: CampaignSettlement = get_settlement(settlement_id)
+	if s == null or s.kind != "town" or player == null or item_catalog == null:
+		return {"ok": false, "total_gold": 0, "total_count": 0, "kind_count": 0, "locked_kinds": 0, "locked_count": 0}
+	var mods: Dictionary = get_player_modifiers()
+	var total_gold: int = 0
+	var total_count: int = 0
+	var kind_count: int = 0
+	var locked_kinds: int = 0
+	var locked_count: int = 0
+	for spec: Dictionary in item_catalog.get_items_by_category("trade"):
+		var iid: String = String(spec.get("id", ""))
+		var owned: int = player.get_item_count(iid)
+		if owned <= 0:
+			continue
+		if player.is_item_locked(iid):
+			locked_kinds += 1
+			locked_count += owned
+			continue
+		kind_count += 1
+		total_count += owned
+		var sim_stock: int = s.get_market_stock(iid)
+		for _i in range(owned):
+			total_gold += s.get_item_sell_price(spec, item_catalog, mods, sim_stock)
+			sim_stock += 1
+	return {
+		"ok": true,
+		"total_gold": total_gold,
+		"total_count": total_count,
+		"kind_count": kind_count,
+		"locked_kinds": locked_kinds,
+		"locked_count": locked_count,
+	}
+
+
+func sell_all_unlocked_trade_goods(settlement_id: String) -> Dictionary:
+	var s: CampaignSettlement = get_settlement(settlement_id)
+	if s == null or s.kind != "town":
+		return {"ok": false, "reason": "只能在城镇市场出售商货"}
+	if is_faction_hostile_to_player(s.faction_id):
+		return {"ok": false, "reason": "敌对城镇禁止你的战团进入市场交易"}
+	var total_sold: int = 0
+	var total_gold: int = 0
+	var kind_count: int = 0
+	var skipped_locked: int = 0
+	for spec: Dictionary in item_catalog.get_items_by_category("trade"):
+		var iid: String = String(spec.get("id", ""))
+		var owned: int = player.get_item_count(iid)
+		if owned <= 0:
+			continue
+		if player.is_item_locked(iid):
+			skipped_locked += 1
+			continue
+		var res: Dictionary = sell_item_to_town(settlement_id, iid, owned)
+		if bool(res.get("ok", false)):
+			total_sold += int(res.get("sold", 0))
+			total_gold += int(res.get("gold_earned", 0))
+			kind_count += 1
+	if total_sold <= 0:
+		var why: String = "所有商货均已锁定，请先解锁再出售。" if skipped_locked > 0 else "行囊中暂无可出售的商货。"
+		return {"ok": false, "reason": why, "sold": 0, "gold_earned": 0, "kind_count": 0, "skipped_locked": skipped_locked}
+	return {
+		"ok": true,
+		"sold": total_sold,
+		"gold_earned": total_gold,
+		"kind_count": kind_count,
+		"skipped_locked": skipped_locked,
+	}
 
 
 func buy_food_from_town(settlement_id: String, food_id: String, packs: int = 1) -> Dictionary:

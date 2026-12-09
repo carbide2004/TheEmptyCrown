@@ -158,7 +158,7 @@ func _run_scenario_2_cavalry_rear_charge_vs_shield_infantry() -> void:
 	var cav_sq: SquadSim = world.squads[0]
 	var inf_sq: SquadSim = world.squads[1]
 	inf_sq.issue_hold()
-	cav_sq.issue_attack(inf_sq.id, true)
+	cav_sq.issue_attack(inf_sq.id, true, true)
 
 	var inf_initial_hp: float = _sum_squad_hp(inf_sq)
 	var inf_initial_morale: float = inf_sq.morale
@@ -190,6 +190,9 @@ func _run_scenario_2_cavalry_rear_charge_vs_shield_infantry() -> void:
 		if first_impact_time > 0.0 and morale_after_4s < 0.0 and world.elapsed_time >= first_impact_time + 4.0:
 			morale_after_4s = inf_sq.morale
 			hp_after_4s = _sum_squad_hp(inf_sq)
+
+		if cav_sq.order == SquadSim.Order.HOLD and inf_sq.get_alive_count() > 0:
+			cav_sq.issue_attack(inf_sq.id, true, true)
 
 		if world.battle_over:
 			break

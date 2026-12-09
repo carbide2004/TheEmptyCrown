@@ -8,6 +8,7 @@ signal squad_card_clicked(squad_id: int, shift_held: bool, double_click: bool)
 signal formation_requested(formation_id: String)
 signal pause_toggled()
 signal speed_toggled()
+signal conclude_pursuit_requested()
 signal mute_toggled()
 signal restart_requested()
 signal setup_requested()
@@ -72,6 +73,7 @@ var _lbl_timer: Label
 var _lbl_fps: Label
 var _btn_pause: Button
 var _btn_speed: Button
+var _btn_end_pursuit: Button
 var _btn_ai_takeover: Button
 var _btn_restart: Button
 var _btn_setup: Button
@@ -522,6 +524,11 @@ func _refresh_top_bar(world: BattleWorld, paused: bool, time_scale: float) -> vo
 	_lbl_fps.text = "%d FPS" % Engine.get_frames_per_second()
 	_btn_pause.text = "▶ 继续" if paused else "暂停"
 	_btn_speed.text = "2x 速度" if time_scale > 1.5 else "1x 速度"
+	if _btn_end_pursuit != null:
+		var can_end_pursuit: bool = world.can_conclude_pursuit_victory()
+		_btn_end_pursuit.visible = can_end_pursuit
+		if can_end_pursuit:
+			_btn_end_pursuit.text = "结束追击 (%d逃)" % world.get_team_alive_count(1)
 
 	var t0_ai_tier: int = world.get_ai_difficulty(0)
 	if t0_ai_tier != _last_ai_takeover_tier:
@@ -988,6 +995,13 @@ func _build_top_bar() -> void:
 	_btn_ai_takeover.pressed.connect(func() -> void: ai_takeover_toggled.emit())
 	ctrl_row.add_child(_btn_ai_takeover)
 
+	_btn_end_pursuit = _make_button("结束追击", Vector2(126.0, 28.0), 13)
+	_btn_end_pursuit.visible = false
+	_btn_end_pursuit.add_theme_color_override("font_color", COLOR_BORDER_GOLD)
+	_btn_end_pursuit.tooltip_text = "敌军已全线彻底溃散（无法再重整），可继续追击或点击立即结算胜利"
+	_btn_end_pursuit.pressed.connect(func() -> void: conclude_pursuit_requested.emit())
+	ctrl_row.add_child(_btn_end_pursuit)
+
 	_btn_restart = _make_button("重开", Vector2(50.0, 26.0), 13)
 	_btn_restart.pressed.connect(func() -> void: restart_requested.emit())
 	sys_row.add_child(_btn_restart)
@@ -1121,9 +1135,9 @@ func _rebuild_help_lines() -> void:
 	lines.append("• WASD/方向键 平移 | 滚轮 缩放 | Q/E 或中键 旋转 | F 聚焦选中部队")
 	lines.append("• 小地图：左键移镜 | 右键下令 | N 折叠")
 	if _is_campaign_mode:
-		lines.append("• Space 暂停 | Tab 1x/2x 加速 | X 原地坚守 | M 音效开关 | Esc 设置/取消选中")
+		lines.append("• 0 全选我军 | 1-9 单选队伍 | Space 暂停 | Tab 1x/2x 加速 | X 原地坚守 | M 音效 | Esc 设置/取消选中")
 	else:
-		lines.append("• Space 暂停 | Tab 1x/2x 加速 | X 原地坚守 | M 音效开关 | R 重开 | Esc 设置/取消选中")
+		lines.append("• 0 全选我军 | 1-9 单选队伍 | Space 暂停 | Tab 1x/2x 加速 | X 原地坚守 | M 音效 | R 重开 | Esc 设置/取消选中")
 	lines.append("• 地形：密林遮挡箭矢并阻碍骑兵；雪地与浅滩降速且消耗体力。")
 	for line in lines:
 		var lbl: Label = _make_label(line, 12, COLOR_TEXT_MAIN)
