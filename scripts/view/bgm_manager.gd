@@ -8,12 +8,14 @@ signal bgm_mute_changed(muted: bool)
 
 const BGM_DIR: String = "res://assets/audio/bgm/"
 const AUDIO_EXTENSIONS: Array[String] = [".ogg", ".mp3", ".wav"]
+const VARIANT_SUFFIXES: Array[String] = ["", "_01", "_02", "_03", "_04", "_05", "_06", "_07", "_08", "_09", "_10"]
 const PREFS_PATH: String = "user://empty_crown_audio_prefs.json"
 
 const BASE_VOLUME_DB: float = -10.5
 const SILENT_DB: float = -80.0
 const FADE_IN_START_DB: float = -42.0
 const DEFAULT_FADE_SEC: float = 1.5
+const PLAYLIST_CROSSFADE_SEC: float = 2.4
 const DEFAULT_VOLUME_LINEAR: float = 0.85
 const SHOWCASE_GAIN_DB: float = 6.0
 
@@ -21,15 +23,8 @@ const CONTEXT_CHAINS: Dictionary = {
 	"main_menu": ["bgm_main_menu"],
 	"campaign_field": ["bgm_campaign_field"],
 	"campaign_war": ["bgm_campaign_war", "bgm_campaign_field"],
-	"campaign_night": ["bgm_campaign_night", "bgm_campaign_field"],
-	"town_tavern": ["bgm_town_tavern", "bgm_campaign_field"],
-	"village_peace": ["bgm_village_peace", "bgm_town_tavern", "bgm_campaign_field"],
-	"court_diplomacy": ["bgm_court_diplomacy", "bgm_campaign_field"],
 	"battle_field": ["bgm_battle_field"],
-	"battle_skirmish": ["bgm_battle_skirmish", "bgm_battle_field"],
 	"battle_siege": ["bgm_battle_siege", "bgm_battle_field"],
-	"battle_victory": ["bgm_battle_victory", "bgm_crown_triumph", "bgm_main_menu"],
-	"battle_defeat": ["bgm_battle_defeat", "bgm_campaign_field"],
 	"crown_triumph": ["bgm_crown_triumph", "bgm_main_menu"],
 }
 
@@ -39,12 +34,16 @@ var _active_idx: int = 0
 
 var _current_context: String = ""
 var _current_track_id: String = ""
+var _current_playlist: Array[String] = []
+var _last_track_by_context: Dictionary = {} # context_id: String -> track_id: String
 var _is_stopping: bool = false
 var _muted: bool = false
 var _volume_linear: float = DEFAULT_VOLUME_LINEAR
+var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 var _stream_cache: Dictionary = {} # track_id: String -> AudioStream
 var _path_cache: Dictionary = {} # track_id: String -> res_path: String
+var _variants_cache: Dictionary = {} # base_track_id: String -> Array[String]
 
 # Per-player equal-power fade state (indices 0 and 1)
 var _fade_active: Array[bool] = [false, false]
@@ -63,6 +62,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_rng.randomize()
 	_is_headless = (DisplayServer.get_name() == "headless")
 	if not _is_headless:
 		_load_prefs()
@@ -76,6 +76,9 @@ func _exit_tree() -> void:
 	_players.clear()
 	_stream_cache.clear()
 	_path_cache.clear()
+	_variants_cache.clear()
+	_current_playlist.clear()
+	_last_track_by_context.clear()
 
 
 func _process(delta: float) -> void:
@@ -107,35 +110,84 @@ func _process(delta: float) -> void:
 				if i == _active_idx and _is_stopping:
 					_is_stopping = false
 
+	# Multi-track context playlist rotation: crossfade cleanly into another variant near track end.
+	if not _is_stopping and not GameSession.showcase_mode and _current_playlist.size() > 1 and not _fade_active[_active_idx]:
+		var act_p: AudioStreamPlayer = _players[_active_idx]
+		if act_p.playing:
+			var st: AudioStream = act_p.stream
+			var length: float = st.get_length() if st != null else 0.0
+			if length > PLAYLIST_CROSSFADE_SEC + 3.0 and act_p.get_playback_position() >= length - PLAYLIST_CROSSFADE_SEC:
+				_advance_playlist_track(PLAYLIST_CROSSFADE_SEC)
+		elif not _current_track_id.is_empty():
+			_advance_playlist_track(0.8)
+
 
 ## `start_offset` (seconds) starts a newly switched-in track part-way through (showcase renders skip
 ## quiet intros); the game itself always starts tracks from the top.
 func play_context(context_id: String, fade_sec: float = DEFAULT_FADE_SEC, start_offset: float = 0.0) -> String:
-	var resolved_track_id: String = resolve_track_id(context_id)
-	if resolved_track_id.is_empty():
+	var variants: Array[String] = resolve_track_variants(context_id)
+	if variants.is_empty():
 		return ""
 
-	if resolved_track_id == _current_track_id and not _is_stopping:
+	var already_in_pool: bool = (not _current_track_id.is_empty()) and variants.has(_current_track_id) and not _is_stopping
+	if already_in_pool and start_offset <= 0.0:
 		if _is_headless:
 			_current_context = context_id
+			_current_playlist = variants
 			return _current_track_id
 		if _players.size() >= 2 and _players[_active_idx].playing and (not _fade_active[_active_idx] or _fade_is_in[_active_idx]):
 			_current_context = context_id
+			_current_playlist = variants
 			return _current_track_id
 
+	var resolved_track_id: String = _pick_variant_for_context(context_id, variants, start_offset > 0.0)
 	_current_context = context_id
+	_current_playlist = variants
 	_current_track_id = resolved_track_id
+	_last_track_by_context[context_id] = resolved_track_id
 	_is_stopping = false
 
 	if _is_headless:
 		return _current_track_id
 
+	var loop_single: bool = (variants.size() <= 1) or GameSession.showcase_mode
+	return _start_track(resolved_track_id, fade_sec, start_offset, loop_single)
+
+
+func _advance_playlist_track(fade_sec: float) -> void:
+	if _current_playlist.size() <= 1:
+		return
+	var next_track: String = _pick_variant_for_context(_current_context, _current_playlist, false, _current_track_id)
+	if next_track.is_empty():
+		return
+	_current_track_id = next_track
+	_last_track_by_context[_current_context] = next_track
+	_start_track(next_track, fade_sec, 0.0, false)
+
+
+func _pick_variant_for_context(context_id: String, variants: Array[String], deterministic: bool, exclude_track: String = "") -> String:
+	if variants.is_empty():
+		return ""
+	if deterministic or GameSession.showcase_mode or variants.size() == 1:
+		return variants[0]
+	var avoid: String = exclude_track if not exclude_track.is_empty() else String(_last_track_by_context.get(context_id, ""))
+	var pool: Array[String] = []
+	for tid: String in variants:
+		if tid != avoid:
+			pool.append(tid)
+	if pool.is_empty():
+		pool = variants
+	return pool[_rng.randi_range(0, pool.size() - 1)]
+
+
+func _start_track(resolved_track_id: String, fade_sec: float, start_offset: float, loop_enabled: bool) -> String:
 	if _players.size() < 2:
 		_build_players()
 
 	var stream: AudioStream = _load_track_stream(resolved_track_id)
 	if stream == null:
 		return ""
+	_set_stream_loop(stream, loop_enabled)
 
 	var old_idx: int = _active_idx
 	var new_idx: int = 1 - _active_idx
@@ -194,6 +246,7 @@ static func _clamped_offset(stream: AudioStream, start_offset: float) -> float:
 func stop_bgm(fade_sec: float = 0.8) -> void:
 	_current_context = ""
 	_current_track_id = ""
+	_current_playlist.clear()
 	if _is_headless:
 		_is_stopping = false
 		return
@@ -271,19 +324,43 @@ func get_current_context() -> String:
 	return _current_context
 
 
-func resolve_track_id(context_id: String) -> String:
+func resolve_track_variants(context_id: String) -> Array[String]:
+	## Returns all available drop-in track variants (e.g., `bgm_campaign_field`, `bgm_campaign_field_02`, ...)
+	## for the highest-priority existing base track in `context_id`'s fallback chain.
 	var candidates: Array[String] = _get_candidate_track_ids(context_id)
-	for track_id: String in candidates:
-		if not _resolve_track_path(track_id).is_empty():
-			return track_id
-	return ""
+	for base_id: String in candidates:
+		var found: Array[String] = _discover_variants(base_id)
+		if not found.is_empty():
+			return found
+	return []
+
+
+func resolve_track_id(context_id: String) -> String:
+	var variants: Array[String] = resolve_track_variants(context_id)
+	return variants[0] if not variants.is_empty() else ""
 
 
 func has_dedicated_track(context_id: String) -> bool:
 	var candidates: Array[String] = _get_candidate_track_ids(context_id)
 	if candidates.is_empty():
 		return false
-	return not _resolve_track_path(candidates[0]).is_empty()
+	return not _discover_variants(candidates[0]).is_empty()
+
+
+func _discover_variants(base_id: String) -> Array[String]:
+	if _variants_cache.has(base_id):
+		var cached: Array = _variants_cache[base_id] as Array
+		var copy: Array[String] = []
+		for item: Variant in cached:
+			copy.append(String(item))
+		return copy
+	var out: Array[String] = []
+	for suffix: String in VARIANT_SUFFIXES:
+		var tid: String = base_id + suffix
+		if not _resolve_track_path(tid).is_empty():
+			out.append(tid)
+	_variants_cache[base_id] = out.duplicate()
+	return out
 
 
 func _get_candidate_track_ids(context_id: String) -> Array[String]:
@@ -340,25 +417,28 @@ func _load_track_stream(track_id: String) -> AudioStream:
 			elif res_path.ends_with(".mp3"):
 				st = AudioStreamMP3.load_from_file(abs_path)
 	if st != null:
-		_ensure_stream_loop(st)
+		_set_stream_loop(st, true)
 		_stream_cache[track_id] = st
 	return st
 
 
-func _ensure_stream_loop(st: AudioStream) -> void:
+func _set_stream_loop(st: AudioStream, enabled: bool) -> void:
 	if st is AudioStreamWAV:
 		var wav: AudioStreamWAV = st as AudioStreamWAV
-		if wav.loop_mode != AudioStreamWAV.LOOP_FORWARD:
-			wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		if wav.loop_end <= 0 and wav.mix_rate > 0:
-			var length_sec: float = wav.get_length()
-			if length_sec > 0.0:
-				wav.loop_begin = 0
-				wav.loop_end = int(round(length_sec * float(wav.mix_rate)))
+		if enabled:
+			if wav.loop_mode != AudioStreamWAV.LOOP_FORWARD:
+				wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			if wav.loop_end <= 0 and wav.mix_rate > 0:
+				var length_sec: float = wav.get_length()
+				if length_sec > 0.0:
+					wav.loop_begin = 0
+					wav.loop_end = int(round(length_sec * float(wav.mix_rate)))
+		else:
+			wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
 	elif st is AudioStreamOggVorbis:
-		(st as AudioStreamOggVorbis).loop = true
+		(st as AudioStreamOggVorbis).loop = enabled
 	elif st is AudioStreamMP3:
-		(st as AudioStreamMP3).loop = true
+		(st as AudioStreamMP3).loop = enabled
 
 
 func _build_players() -> void:

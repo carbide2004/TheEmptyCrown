@@ -280,7 +280,7 @@ func _build_realm() -> void:
 			UITheme.apply_button_plaque(b_r, Color(1.06, 0.96, 0.78, 0.98), UITheme.GOLD, 10.0, 4.0)
 			b_r.add_theme_color_override("font_color", UITheme.GOLD)
 			b_r.tooltip_text = "家族付钱赎人；关系 -%d" % int(dip.cfg("player_hostility").get("ransom_lord_relation_penalty", 4))
-			b_r.pressed.connect(func() -> void: _after(cw.ransom_captive_lord(idx), "赎金已入账。", "sfx_coin_trade"))
+			b_r.pressed.connect(func() -> void: _after(cw.ransom_captive_lord(idx), "赎金已入账。"))
 			row.add_child(b_r)
 			var b_f: Button = UITheme.make_button("以礼释放", Vector2(106.0, 29.0), 12)
 			b_f.tooltip_text = "关系 +%d、声望 +3" % int(dip.cfg("player_hostility").get("release_lord_relation_gain", 12))

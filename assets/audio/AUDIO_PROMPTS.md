@@ -1,8 +1,8 @@
 # 《空冕 / The Empty Crown》音效 ElevenLabs Sound Effects 生成清单
 
-本清单对应 `scripts/view/battle_audio_view.gd` 与 `scripts/view/ui_audio.gd` 中的全部 **55 个写实音效槽位**（32 条基础战场音效 + 11 条扩展战场音效 + 12 条大地图/城邦/界面交互音效），专为 [ElevenLabs Sound Effects](https://elevenlabs.io/app/sound-effects) 编写，由 `tools/fetch_elevenlabs_audio.py`（使用 `ELEVENLABS_API_KEY_2`）自动批量拉取。
+本清单对应 `scripts/view/battle_audio_view.gd` 与 `scripts/view/ui_audio.gd` 中的全部 **46 个写实音效槽位**（32 条基础战场音效 + 11 条扩展战场音效 + 3 条克制低频界面/外交物理拟音；所有常规按钮统一使用干燥克制的木/皮质 `ui_click_01/02`），专为 [ElevenLabs Sound Effects](https://elevenlabs.io/app/sound-effects) 编写，由 `tools/fetch_elevenlabs_audio.py`（仅使用 `ELEVENLABS_API_KEY_2`）自动批量拉取，并须遵守 `.agents/skills/audio-pipeline/SKILL.md` 的响度归一化、频谱检测与逐条试听质检流程。
 
-> **BGM 生成提示词指南**：背景音乐（城镇酒馆、战时大地图、小规模遭遇战、王廷外交、六国大地图区域主题曲等 14 首扩展曲目）的即放即用 AI 生成提示词，详见同目录下的 [`BGM_PROMPTS.md`](./BGM_PROMPTS.md)。
+> **BGM 生成提示词指南**：大地图多曲轮播、野战多曲轮播与攻城战 BGM 的即放即用 AI 生成提示词，详见同目录下的 [`BGM_PROMPTS.md`](./BGM_PROMPTS.md)。
 
 ## 替换说明（零代码生效）
 1. 在 ElevenLabs 生成并下载音频（直接用默认 **`.mp3`** 或 `.wav` / `.ogg` 均可，无需转码）。
@@ -250,66 +250,21 @@
 
 ---
 
-## 六、大地图、城邦与界面交互写实音效（扩展 · 12 条）
+## 六、低频写实界面与外交物理拟音（精简保留 · 3 条）
 
-由全局单例 [`UIAudio`](../../scripts/view/ui_audio.gd) 自动加载并通过 `play_sfx(cue_id)` 驱动。
+由全局单例 [`UIAudio`](../../scripts/view/ui_audio.gd) 加载并克制触发（常规买卖、征兵、加点、进出城邦均仅保留干脆统一的 `ui_click_01/02`，避免高频杂音或违和和弦）：
 
-### 44. `sfx_coin_trade` — 市集买卖 / 赎卖俘虏
-- **建议时长**：`0.85s` | **循环**：关
-- **Prompt**：
-  > Crisp realistic medieval silver and gold coins clinking together into a heavy leather merchant pouch on a wooden counter, grounded tactile trade foley, dry indoor acoustic, no music
-
-### 45. `sfx_recruit_march` — 村庄征兵 / 酒馆雇佣 / 招降俘虏
-- **建议时长**：`0.9s` | **循环**：关
-- **Prompt**：
-  > Short disciplined stomp of armored boots stepping into formation with subtle rattling chainmail and spear butts striking earth outdoors, medieval troop recruitment foley, no music
-
-### 46. `sfx_upgrade_anvil` — 兵种树晋升进阶
-- **建议时长**：`0.95s` | **循环**：关
-- **Prompt**：
-  > Single ringing blacksmith hammer strike on glowing steel on an iron anvil followed by crisp armor plate buckling, medieval troop upgrade promotion foley, realistic gritty craft sound, no music
-
-### 47. `sfx_quest_accept` — 接取悬赏或城邦委托
-- **建议时长**：`0.95s` | **循环**：关
-- **Prompt**：
-  > Heavy parchment scroll unrolling crisply followed by a firm hot wax seal stamp pressing onto a wooden table, medieval contract and quest acceptance foley, dry intimate recording, no music
-
-### 48. `sfx_quest_complete` — 交付委托 / 悬赏领赏
-- **建议时长**：`1.3s` | **循环**：关
-- **Prompt**：
-  > Crisp wooden medieval acoustic lute playing three warm gentle plucked notes followed by soft silver coins clinking into a leather pouch, subtle grounded historical RPG reward foley, intimate dry acoustic recording, no brass, no synth
-
-### 49. `sfx_level_up` — 英雄加属性 / 专注 / 选定专精
-- **建议时长**：`1.15s` | **循环**：关
-- **Prompt**：
-  > Warm acoustic medieval wooden harp gently strumming a single clean ascending chord with subtle crisp leather book snap, understated grounded historical RPG progression cue, pure acoustic strings, no brass, no horn, no synth
-
-### 50. `sfx_camp_fire` — 野外扎营 / 旅店休养
-- **建议时长**：`1.4s` | **循环**：关
-- **Prompt**：
-  > Warm crackling medieval wooden campfire igniting softly with rustling canvas tent cloth and quiet night air outdoors, grounded army encampment foley, no voices, no music
-
-### 51. `sfx_war_horn_diplomacy` — 效忠宣誓 / 雇佣契约 / 王冠大事
+### 44. `sfx_war_horn_diplomacy` — 效忠宣誓 / 雇佣契约 / 王冠大事
 - **建议时长**：`2.3s` | **循环**：关
 - **Prompt**：
-  > Deep resonant medieval war horn echoing slowly across distant stone castle walls with a low muffled kettle drum roll, solemn feudal diplomacy and declaration of war cue, authentic historical tone, no music
+  > Deep ominous distant medieval war horn echoing across misty valleys over a single muffled low kettledrum strike, solemn declaration of war cue, gritty historical atmosphere, no music
 
-### 52. `sfx_page_turn` — 翻阅大陆百科图鉴
+### 45. `sfx_page_turn` — 翻阅大陆百科图鉴
 - **建议时长**：`0.55s` | **循环**：关
 - **Prompt**：
-  > Crisp tactile sound of a thick weathered medieval vellum parchment book page turning cleanly in a quiet library study, dry intimate acoustic foley, no music
+  > Single crisp thick medieval parchment book page turning smoothly in a quiet study, dry tactile paper rustle foley, clean short sound, no voices, no music
 
-### 53. `sfx_save_quill` — 手动保存 / 槽位存档
+### 46. `sfx_save_quill` — 手动保存 / 槽位存档
 - **建议时长**：`0.75s` | **循环**：关
 - **Prompt**：
-  > Brief dry scratch of a goose feather quill pen writing quickly on heavy parchment followed by a soft wooden desk tap, medieval chronicle save game foley, intimate acoustic, no music
-
-### 54. `sfx_map_march_order` — 大地图右键下达行军/追击令
-- **建议时长**：`0.55s` | **循环**：关
-- **Prompt**：
-  > Soft firm thump of a carved wooden army token placed onto a thick parchment campaign map on an oak war table, subtle medieval strategy move order foley, dry crisp, no music
-
-### 55. `sfx_town_enter` — 步入城镇 / 城堡 / 村落
-- **建议时长**：`1.0s` | **循环**：关
-- **Prompt**：
-  > Soft gentle horse hooves slowing to a quiet stop on packed dirt and cobblestone with faint distant medieval village courtyard murmur, calm grounded arrival foley, soft natural fade out, no door slam, no metal clang, no music
+  > Quick scratch of a feather quill pen writing a brief signature on coarse parchment followed by a soft wooden desk tap, restrained medieval chronicle save cue, no voices, no music

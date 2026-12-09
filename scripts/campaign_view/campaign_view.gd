@@ -56,7 +56,6 @@ var _hint_pause_active: bool = false
 var _hint_saved_paused: bool = false
 var _in_battle_transition: bool = false
 var _bgm_refresh_timer: float = 0.0
-var _active_settlement_kind: String = ""
 ## Automated showcase render (GameSession.showcase_mode, captured at _ready): no welcome banner,
 ## tutorial, contextual hints or autosave; real mouse & keyboard are ignored and the ShowcaseDirector
 ## drives the map through get_campaign()/get_hud()/get_camera_rig() and showcase_pointer.
@@ -333,16 +332,6 @@ func _play_ui_sfx(cue_id: String, gain_db: float = 0.0) -> void:
 func _resolve_campaign_bgm_context(bgm: Node) -> String:
 	if hud != null and hud.ending_modal != null and hud.ending_modal.visible:
 		return "crown_triumph"
-	if hud != null and hud.lord_dialogue_modal != null and hud.lord_dialogue_modal.visible:
-		return "court_diplomacy"
-	if hud != null and hud.settlement_modal != null and hud.settlement_modal.visible:
-		if _active_settlement_kind == "town":
-			return "town_tavern"
-		if _active_settlement_kind == "village":
-			return "village_peace"
-		if _active_settlement_kind == "castle":
-			return "court_diplomacy"
-		return "town_tavern"
 	if campaign == null or campaign.player == null:
 		return "campaign_field"
 	var at_war_or_siege: bool = false
@@ -352,13 +341,6 @@ func _resolve_campaign_bgm_context(bgm: Node) -> String:
 		at_war_or_siege = not campaign.diplomacy.get_enemies(campaign.diplomacy.player_liege).is_empty()
 	if at_war_or_siege and bgm != null and bool(bgm.call("has_dedicated_track", "campaign_war")):
 		return "campaign_war"
-	var hr: float = fposmod(campaign.campaign_hours, 24.0)
-	if (hr < 5.5 or hr >= 20.5) and bgm != null and bool(bgm.call("has_dedicated_track", "campaign_night")):
-		return "campaign_night"
-	if campaign.terrain != null:
-		var region_fid: String = campaign.terrain.get_region_faction(campaign.player.pos.x, campaign.player.pos.y)
-		if not region_fid.is_empty():
-			return "region_" + region_fid
 	return "campaign_field"
 
 
@@ -671,7 +653,6 @@ func _handle_order_click(screen_pos: Vector2, force_attack: bool = false, parley
 	if best_kind == "battle":
 		var picked_battle: OverworldBattle = battle_hit["target"] as OverworldBattle
 		campaign.order_join_overworld_battle(picked_battle.id)
-		_play_ui_sfx("sfx_map_march_order")
 		_report_tutorial_action("camp_march")
 		hud.show_callout("赶往助战：%s" % picked_battle.label_zh, Color(1.0, 0.78, 0.34), 2.4)
 		_check_pending_campaign_triggers()
@@ -684,14 +665,12 @@ func _handle_order_click(screen_pos: Vector2, force_attack: bool = false, parley
 				hud.show_callout("战团无可战兵力且将领均在重伤休养，请先回城休整。", UITheme.ACCENT_BAD, 3.0)
 				return
 			campaign.order_join_overworld_battle(picked_bandit.active_battle_id)
-			_play_ui_sfx("sfx_map_march_order")
 			hud.show_callout("赶往拦截交战中的 %s" % picked_bandit.name_zh, Color(1.0, 0.78, 0.34), 2.2)
 		else:
 			var ir_b: Dictionary = campaign.order_intercept_party(picked_bandit.id, true)
 			if not bool(ir_b.get("ok", false)):
 				hud.show_callout(String(ir_b.get("reason", "当前无法出击，请先前往城镇休整")), UITheme.ACCENT_BAD, 3.0)
 				return
-			_play_ui_sfx("sfx_map_march_order")
 			hud.show_callout("追击拦截：%s（%d 人）" % [picked_bandit.name_zh, picked_bandit.get_total_troops()], Color(0.98, 0.72, 0.36), 2.0)
 		_check_pending_campaign_triggers()
 		_report_tutorial_action("camp_march")
@@ -758,7 +737,6 @@ func _handle_order_click(screen_pos: Vector2, force_attack: bool = false, parley
 	if best_kind == "settlement":
 		var picked_settlement: CampaignSettlement = settle_hit["target"] as CampaignSettlement
 		campaign.order_interact_settlement(picked_settlement.id)
-		_play_ui_sfx("sfx_map_march_order")
 		_report_tutorial_action("camp_march")
 		_check_pending_campaign_triggers()
 		return
@@ -772,7 +750,6 @@ func _handle_order_click(screen_pos: Vector2, force_attack: bool = false, parley
 		var lm_pos: Vector2 = lm_hit.get("pos", Vector2.ZERO)
 		hud.show_callout("★ %s [%s] — %s" % [lm_name, lm_year, lm_desc], Color(0.96, 0.86, 0.56), 4.2)
 		campaign.order_move_to(lm_pos)
-		_play_ui_sfx("sfx_map_march_order")
 		_report_tutorial_action("camp_march")
 		return
 
@@ -784,7 +761,6 @@ func _handle_order_click(screen_pos: Vector2, force_attack: bool = false, parley
 		var foot_s: CampaignSettlement = _find_settlement_at_footprint(target_xz)
 		if foot_s != null:
 			campaign.order_interact_settlement(foot_s.id)
-			_play_ui_sfx("sfx_map_march_order")
 			_report_tutorial_action("camp_march")
 			_check_pending_campaign_triggers()
 			return
@@ -799,7 +775,6 @@ func _handle_order_click(screen_pos: Vector2, force_attack: bool = false, parley
 		elif blk == CampaignTerrain.BLOCK_LAKE:
 			hud.show_callout("湖泊阻挡，已规划绕行路线。", Color(0.66, 0.86, 0.96), 2.0)
 		campaign.order_move_to(target_xz)
-		_play_ui_sfx("sfx_map_march_order")
 		_report_tutorial_action("camp_march")
 
 
@@ -851,16 +826,13 @@ func _check_pending_campaign_triggers() -> void:
 		if lord != null and lord.is_active_on_map():
 			hud.dismiss_callout()
 			hud.lord_dialogue_modal.open_for_lord(campaign, lord, _unit_textures)
-			_refresh_campaign_bgm(1.4)
 			return
 	if not campaign.pending_settlement_id.is_empty():
 		var s: CampaignSettlement = campaign.get_settlement(campaign.pending_settlement_id)
 		campaign.pending_settlement_id = ""
 		if s != null:
-			_active_settlement_kind = s.kind
 			campaign.notify_settlement_entered(s.id)
 			hud.settlement_modal.open_for_settlement(campaign, s, _unit_textures)
-			_refresh_campaign_bgm(1.4)
 			_report_tutorial_action("camp_settlement")
 			hud.sync_tutorial_overlay()
 
@@ -1493,7 +1465,6 @@ func _on_camp_toggled() -> void:
 	campaign.set_waiting_in_camp(next_camp)
 	if next_camp:
 		campaign.time_paused = false
-		_play_ui_sfx("sfx_camp_fire")
 	hud.refresh_hud(campaign, cam_rig.focus_xz)
 
 
@@ -1756,10 +1727,6 @@ func _on_main_menu_requested(force_without_save: bool = false) -> void:
 
 
 func _on_modal_state_changed() -> void:
-	if hud.settlement_modal == null or not hud.settlement_modal.visible:
-		_active_settlement_kind = ""
-	if not _showcase:
-		_refresh_campaign_bgm(1.5)
 	if hud.is_full_screen_modal_open():
 		hud.refresh_nav_badges_only(campaign)
 		hud.sync_tutorial_overlay()

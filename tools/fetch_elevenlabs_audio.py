@@ -330,56 +330,7 @@ SOUND_SPECS: list[tuple[str, float, bool, float, str]] = [
         0.42,
         "Deep warm medieval animal ox-horn blast blown low outdoors over a brief rolling wooden war drum and armored shields tapping together twice, rugged earthy historical Total War rallying order, low mellow tone, no high whistle, no synth, no music",
     ),
-    # --- Campaign Overworld, Settlement, Economy & UI Foley ---
-    (
-        "sfx_coin_trade",
-        0.85,
-        False,
-        0.45,
-        "Handful of heavy medieval silver coins clinking crisply together and dropping into a thick leather pouch on a wooden merchant table, warm dry realistic foley, no voices, no music",
-    ),
-    (
-        "sfx_recruit_march",
-        0.90,
-        False,
-        0.45,
-        "Small group of medieval foot soldiers stepping sharply to attention in leather boots with subtle chainmail rustle and spear butts tapping packed earth, grounded military foley, no voices, no music",
-    ),
-    (
-        "sfx_upgrade_anvil",
-        0.95,
-        False,
-        0.45,
-        "Two crisp medieval blacksmith hammer strikes ringing cleanly on a steel blade over an anvil followed by a tight leather strap buckle, satisfying medieval gear upgrade foley, no voices, no music",
-    ),
-    (
-        "sfx_quest_accept",
-        0.95,
-        False,
-        0.45,
-        "Heavy parchment scroll unrolling crisply on an oak desk followed by a firm wax seal stamp press, dry medieval court document foley, no voices, no music",
-    ),
-    (
-        "sfx_quest_complete",
-        1.30,
-        False,
-        0.45,
-        "Crisp wooden medieval acoustic lute playing three warm gentle plucked notes followed by soft silver coins clinking into a leather pouch, subtle grounded historical RPG reward foley, intimate dry acoustic recording, no brass, no synth",
-    ),
-    (
-        "sfx_level_up",
-        1.15,
-        False,
-        0.45,
-        "Warm acoustic medieval wooden harp gently strumming a single clean ascending chord with subtle crisp leather book snap, understated grounded historical RPG progression cue, pure acoustic strings, no brass, no horn, no synth",
-    ),
-    (
-        "sfx_camp_fire",
-        1.40,
-        False,
-        0.45,
-        "Soft crackling medieval campfire wood embers with gentle tent canvas rustle and a dull wooden tent stake tap into soil, quiet dusk camp setup foley, no voices, no music",
-    ),
+    # --- Restrained Campaign & UI Physical Foley (low-frequency, non-intrusive) ---
     (
         "sfx_war_horn_diplomacy",
         2.30,
@@ -400,20 +351,6 @@ SOUND_SPECS: list[tuple[str, float, bool, float, str]] = [
         False,
         0.45,
         "Quick scratch of a feather quill pen writing a brief signature on coarse parchment followed by a soft wooden desk tap, restrained medieval chronicle save cue, no voices, no music",
-    ),
-    (
-        "sfx_map_march_order",
-        0.55,
-        False,
-        0.45,
-        "Subtle muted wooden chess piece or leather map marker placed firmly on a parchment war map with faint distant horse step, crisp understated strategy map move cue, no voices, no music",
-    ),
-    (
-        "sfx_town_enter",
-        1.00,
-        False,
-        0.45,
-        "Soft gentle horse hooves slowing to a quiet stop on packed dirt and cobblestone with faint distant medieval village courtyard murmur, calm grounded arrival foley, soft natural fade out, no door slam, no metal clang, no music",
     ),
 ]
 

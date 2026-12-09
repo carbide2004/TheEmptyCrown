@@ -91,8 +91,6 @@ func open_for_settlement(campaign: CampaignWorld, settlement: CampaignSettlement
 	_saved_sell_scroll_v = 0
 	_refresh()
 	visible = true
-	if _settlement != null:
-		_play_ui_sfx("sfx_town_enter", -2.0 if _settlement.kind == "village" else 0.0)
 	if _campaign != null and _settlement != null and _settlement.kind == "village" and not _campaign.is_faction_hostile_to_player(_settlement.faction_id):
 		_campaign.hints.notify_ui("settlement_village", {
 			"n": str(_settlement.recruits_available),
@@ -915,8 +913,6 @@ func _build_village_drawer_body(mods: Dictionary) -> void:
 		btn_r1.tooltip_text = "村庄遭劫或敌对，无人应募"
 	btn_r1.pressed.connect(func() -> void:
 		var res: Dictionary = _campaign.recruit_from_village(s.id, 1)
-		if bool(res.get("ok", false)):
-			_play_ui_sfx("sfx_recruit_march")
 		_set_feedback(("招募了 %d 名 %s。" % [int(res["recruited"]), String(res["unit_name_zh"])]) if bool(res.get("ok", false)) else String(res.get("reason", "")))
 		state_changed.emit()
 		_refresh()
@@ -933,8 +929,6 @@ func _build_village_drawer_body(mods: Dictionary) -> void:
 		btn_all.add_theme_color_override("font_color", UITheme.GOLD)
 	btn_all.pressed.connect(func() -> void:
 		var res: Dictionary = _campaign.recruit_from_village(s.id, s.recruits_available)
-		if bool(res.get("ok", false)):
-			_play_ui_sfx("sfx_recruit_march")
 		_set_feedback(("招募了 %d 名 %s。" % [int(res["recruited"]), String(res["unit_name_zh"])]) if bool(res.get("ok", false)) else String(res.get("reason", "")))
 		state_changed.emit()
 		_refresh()
@@ -1620,8 +1614,6 @@ func _add_market_buy_row(
 			Input.is_key_pressed(KEY_SHIFT)
 		)
 		var res: Dictionary = _campaign.buy_item_from_town(s.id, iid, req_n)
-		if bool(res.get("ok", false)):
-			_play_ui_sfx("sfx_coin_trade")
 		_set_feedback(("购入 %d 份 %s（-%d 第纳尔）。" % [int(res["bought"]), String(res["item_name_zh"]), int(res["gold_spent"])]) if bool(res.get("ok", false)) else String(res.get("reason", "")))
 		state_changed.emit()
 		_refresh()
@@ -1680,8 +1672,6 @@ func _add_market_sell_row(
 			Input.is_key_pressed(KEY_SHIFT)
 		)
 		var res: Dictionary = _campaign.sell_item_to_town(s.id, iid, req_n)
-		if bool(res.get("ok", false)):
-			_play_ui_sfx("sfx_coin_trade")
 		_set_feedback(("售出 %d 份 %s（+%d 第纳尔）。" % [int(res["sold"]), String(res["item_name_zh"]), int(res["gold_earned"])]) if bool(res.get("ok", false)) else String(res.get("reason", "")))
 		state_changed.emit()
 		_refresh()
@@ -1720,8 +1710,6 @@ func _build_town_tavern_tab(mods: Dictionary) -> void:
 		btn_ransom.add_theme_color_override("font_color", UITheme.GOLD)
 	btn_ransom.pressed.connect(func() -> void:
 		var res: Dictionary = _campaign.ransom_all_prisoners_at_town(s.id)
-		if bool(res.get("ok", false)):
-			_play_ui_sfx("sfx_coin_trade")
 		_set_feedback(("赎卖 %d 名俘虏，得 %d 第纳尔。" % [int(res["prisoners_sold"]), int(res["gold_earned"])]) if bool(res.get("ok", false)) else String(res.get("reason", "")))
 		state_changed.emit()
 		_refresh()
@@ -1746,7 +1734,6 @@ func _build_town_tavern_tab(mods: Dictionary) -> void:
 	btn_rest.pressed.connect(func() -> void:
 		var res: Dictionary = _campaign.start_resting_in_town(s.id)
 		if bool(res.get("ok", false)):
-			_play_ui_sfx("sfx_camp_fire")
 			visible = false
 			rest_started.emit(s.id)
 		else:
@@ -1792,8 +1779,6 @@ func _build_town_tavern_tab(mods: Dictionary) -> void:
 			btn_h1.disabled = (p.gold < cost_u or p.get_total_troops() >= cap)
 			btn_h1.pressed.connect(func() -> void:
 				var res: Dictionary = _campaign.hire_tavern_mercenary(s.id, idx_cap, 1)
-				if bool(res.get("ok", false)):
-					_play_ui_sfx("sfx_recruit_march")
 				_set_feedback(("雇佣了 %d 名 %s。" % [int(res["hired"]), String(res["unit_name_zh"])]) if bool(res.get("ok", false)) else String(res.get("reason", "")))
 				state_changed.emit()
 				_refresh()
@@ -1857,8 +1842,6 @@ func _build_town_tavern_tab(mods: Dictionary) -> void:
 				btn_hire_h.add_theme_color_override("font_color", Color(0.62, 0.96, 0.62))
 			btn_hire_h.pressed.connect(func() -> void:
 				var res: Dictionary = _campaign.hire_tavern_companion(s.id, hid_c)
-				if bool(res.get("ok", false)):
-					_play_ui_sfx("sfx_recruit_march")
 				_set_feedback(("同伴 %s 已入队，按 C 可任命职务。" % String(res["hero_name_zh"])) if bool(res.get("ok", false)) else String(res.get("reason", "")))
 				state_changed.emit()
 				_refresh()
@@ -1898,8 +1881,6 @@ func _build_town_bounty_tab(_mods: Dictionary) -> void:
 			btn_claim.add_theme_color_override("font_color", UITheme.GOLD)
 			btn_claim.pressed.connect(func() -> void:
 				var res: Dictionary = _campaign.turn_in_bounty(s.id)
-				if bool(res.get("ok", false)):
-					_play_ui_sfx("sfx_quest_complete")
 				_set_feedback(("已交付悬赏，得 %d 第纳尔、%d 声望。" % [int(res["gold_earned"]), int(res["renown_earned"])]) if bool(res.get("ok", false)) else String(res.get("reason", "")))
 				state_changed.emit()
 				_refresh()
@@ -1927,8 +1908,6 @@ func _build_town_bounty_tab(_mods: Dictionary) -> void:
 		btn_accept.add_theme_color_override("font_color", UITheme.GOLD)
 		btn_accept.pressed.connect(func() -> void:
 			var res: Dictionary = _campaign.accept_town_bounty(s.id)
-			if bool(res.get("ok", false)):
-				_play_ui_sfx("sfx_quest_accept")
 			_set_feedback("已接取 %s 的清剿悬赏。" % s.name_zh if bool(res.get("ok", false)) else String(res.get("reason", "")))
 			state_changed.emit()
 			_refresh()
@@ -2098,7 +2077,7 @@ func _build_affairs_section(parent: VBoxContainer = null) -> void:
 			_add_affair_button(row, "呈交黑羽密函（主线）", true, "密函的去向将影响奥瑞恩与霜原的战局",
 				func() -> void:
 					var r: Dictionary = cw.quests.present_letter(cw, s, cw.get_current_day())
-					_after_affair(r, String(r.get("text_zh", "密函已呈交。")), "sfx_quest_complete"), true)
+					_after_affair(r, String(r.get("text_zh", "密函已呈交。"))), true)
 		var owner: String = cw.get_settlement_owner_name(s)
 		if s.owner_lord_id == cw.player.id:
 			owner += "（你）"
@@ -2155,7 +2134,7 @@ func _build_affairs_section(parent: VBoxContainer = null) -> void:
 		qrow.add_child(ql)
 		var qid: String = String(q["id"])
 		_add_affair_button(qrow, "交付（+%d 金）" % int(q.get("reward_gold", 0)), bool(chk.get("ok", false)), String(chk.get("reason", "")),
-			func() -> void: _after_affair(cw.quests.turn_in(cw, qid, s.id, cw.get_current_day()), "已交付委托。", "sfx_quest_complete"), true)
+			func() -> void: _after_affair(cw.quests.turn_in(cw, qid, s.id, cw.get_current_day()), "已交付委托。"), true)
 	var offer: Dictionary = cw.quests.get_offer(s.id)
 	if cw.is_faction_hostile_to_player(s.faction_id):
 		offer = {}
@@ -2172,7 +2151,7 @@ func _build_affairs_section(parent: VBoxContainer = null) -> void:
 		orow.add_child(ol)
 		var full: bool = cw.quests.active.size() >= int(cw.quests.rules().get("max_active", 3))
 		_add_affair_button(orow, "接取委托", not full, "同时最多 %d 个委托" % int(cw.quests.rules().get("max_active", 3)) if full else "",
-			func() -> void: _after_affair(cw.quests.accept(cw, s.id, cw.get_current_day()), "已接取委托（任务日志 J）", "sfx_quest_accept"), true)
+			func() -> void: _after_affair(cw.quests.accept(cw, s.id, cw.get_current_day()), "已接取委托（任务日志 J）"), true)
 	elif due_here == 0 and vb.get_child_count() == 0:
 		vb.add_child(UITheme.make_label("此地暂无委托（每 %d 天刷新）。" % int(cw.quests.rules().get("offer_refresh_days", 5)), 12, UITheme.TEXT_DIM))
 	if vb.get_child_count() == 0:

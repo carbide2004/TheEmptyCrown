@@ -12,48 +12,21 @@ const BASE_VOLUME_DB: float = -11.5
 const PITCH_JITTER: float = 0.035
 
 const SFX_CUES: Array[String] = [
-	"sfx_coin_trade",
-	"sfx_recruit_march",
-	"sfx_upgrade_anvil",
-	"sfx_quest_accept",
-	"sfx_quest_complete",
-	"sfx_level_up",
-	"sfx_camp_fire",
 	"sfx_war_horn_diplomacy",
 	"sfx_page_turn",
 	"sfx_save_quill",
-	"sfx_map_march_order",
-	"sfx_town_enter",
 ]
 
 const SFX_BASE_DB: Dictionary = {
-	"sfx_coin_trade": -8.5,
-	"sfx_recruit_march": -8.5,
-	"sfx_upgrade_anvil": -9.0,
-	"sfx_quest_accept": -8.5,
-	"sfx_quest_complete": -8.0,
-	"sfx_level_up": -8.5,
-	"sfx_camp_fire": -5.5,
-	"sfx_war_horn_diplomacy": -9.0,
-	"sfx_page_turn": -8.5,
-	"sfx_save_quill": -9.0,
-	"sfx_map_march_order": -9.0,
-	"sfx_town_enter": -9.5,
+	"sfx_war_horn_diplomacy": -9.5,
+	"sfx_page_turn": -9.5,
+	"sfx_save_quill": -9.5,
 }
 
 const SFX_COOLDOWN_MS: Dictionary = {
-	"sfx_coin_trade": 110,
-	"sfx_recruit_march": 150,
-	"sfx_upgrade_anvil": 140,
-	"sfx_quest_accept": 300,
-	"sfx_quest_complete": 400,
-	"sfx_level_up": 300,
-	"sfx_camp_fire": 350,
 	"sfx_war_horn_diplomacy": 650,
 	"sfx_page_turn": 140,
 	"sfx_save_quill": 350,
-	"sfx_map_march_order": 160,
-	"sfx_town_enter": 450,
 }
 
 var _streams: Array[AudioStream] = []

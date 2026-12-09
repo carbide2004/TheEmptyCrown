@@ -466,32 +466,33 @@ func _test_scene_load_and_lifecycle() -> void:
 		click_ok = (after_click != next_before) and (after_silent == after_click)
 	_check("UIAudio autoload loads click SFX, hooks buttons & obeys silent opt-out", click_ok, "ui_audio=%s streams=%d" % [str(ui_audio), ui_streams.size()])
 
-	# 7. UIAudio loads all 12 campaign/UI foley SFX cues & BgmManager resolves expanded fallback chains
+	# 7. UIAudio loads the 3 restrained UI/diplomacy foley cues & BgmManager supports multi-track playlists
 	var sfx_cues_loaded: Array = ui_audio.call("get_loaded_sfx_cues") as Array if ui_audio != null else []
 	var sfx_play_ok: bool = false
-	if ui_audio != null and sfx_cues_loaded.size() == 12:
+	if ui_audio != null and sfx_cues_loaded.size() == 3:
 		var sfx_before: int = int(ui_audio.get("_next_sfx_player"))
-		var fired: bool = bool(ui_audio.call("play_sfx", "sfx_coin_trade"))
+		var fired: bool = bool(ui_audio.call("play_sfx", "sfx_save_quill"))
 		var sfx_after: int = int(ui_audio.get("_next_sfx_player"))
 		sfx_play_ok = fired and (sfx_after != sfx_before)
-	_check("UIAudio loads all 12 campaign/UI foley cues and plays via SFX pool", sfx_play_ok, "loaded=%d" % sfx_cues_loaded.size())
+	_check("UIAudio loads the 3 restrained UI foley cues and plays via SFX pool", sfx_play_ok, "loaded=%d" % sfx_cues_loaded.size())
 
 	var bgm_mgr: Node = root.get_node_or_null("BgmManager")
 	var bgm_chains_ok: bool = false
 	if bgm_mgr != null:
-		var r_tavern: String = String(bgm_mgr.call("resolve_track_id", "town_tavern"))
-		var r_village: String = String(bgm_mgr.call("resolve_track_id", "village_peace"))
-		var r_court: String = String(bgm_mgr.call("resolve_track_id", "court_diplomacy"))
-		var r_night: String = String(bgm_mgr.call("resolve_track_id", "campaign_night"))
-		var r_skirmish: String = String(bgm_mgr.call("resolve_track_id", "battle_skirmish"))
-		var r_region: String = String(bgm_mgr.call("resolve_track_id", "region_aurelia"))
-		var r_vic: String = String(bgm_mgr.call("resolve_track_id", "battle_victory"))
-		var r_def: String = String(bgm_mgr.call("resolve_track_id", "battle_defeat"))
+		var v_menu: Array = bgm_mgr.call("resolve_track_variants", "main_menu") as Array
+		var v_camp: Array = bgm_mgr.call("resolve_track_variants", "campaign_field") as Array
+		var v_war: Array = bgm_mgr.call("resolve_track_variants", "campaign_war") as Array
+		var v_bat: Array = bgm_mgr.call("resolve_track_variants", "battle_field") as Array
+		var v_siege: Array = bgm_mgr.call("resolve_track_variants", "battle_siege") as Array
+		var v_crown: Array = bgm_mgr.call("resolve_track_variants", "crown_triumph") as Array
 		var has_main: bool = bool(bgm_mgr.call("has_dedicated_track", "main_menu"))
-		bgm_chains_ok = (not r_tavern.is_empty() and not r_village.is_empty() and not r_court.is_empty()
-			and not r_night.is_empty() and not r_skirmish.is_empty() and not r_region.is_empty()
-			and not r_vic.is_empty() and not r_def.is_empty() and has_main)
-	_check("BgmManager resolves expanded context fallback chains and dedicated track check", bgm_chains_ok)
+		# Verify multi-track variant picker avoids repeating the currently playing track
+		var fake_pool: Array[String] = ["bgm_campaign_field", "bgm_campaign_field_02", "bgm_campaign_field_03"]
+		var next_pick: String = String(bgm_mgr.call("_pick_variant_for_context", "campaign_field", fake_pool, false, "bgm_campaign_field"))
+		bgm_chains_ok = (not v_menu.is_empty() and not v_camp.is_empty() and not v_war.is_empty()
+			and not v_bat.is_empty() and not v_siege.is_empty() and not v_crown.is_empty()
+			and has_main and next_pick != "bgm_campaign_field" and fake_pool.has(next_pick))
+	_check("BgmManager resolves core contexts and rotates multi-track playlists without repeat", bgm_chains_ok)
 	GameSession.clear_all()
 
 func _test_encyclopedia_modal(view: CampaignView) -> void:
