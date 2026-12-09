@@ -473,8 +473,10 @@ func _test_5_player_intervention_live_battleworld() -> void:
 	var rel_pre: int = cw.get_faction_relation("aurelia")
 	var debrief: Dictionary = cw.apply_battle_result(bw.build_result(), false)
 	ok = _assert_true(bool(debrief.get("victory", false)) and bool(debrief.get("is_allied_battle", false)), "Debrief missing allied battle victory flags") and ok
-	ok = _assert_true(int(debrief.get("aid_bonus_gold", 0)) >= 80 and int(debrief.get("aid_bonus_renown", 0)) >= 3, "Missing aid bonus gold/renown") and ok
-	ok = _assert_true(cw.player.gold > gold_pre + 150 and cw.player.renown > renown_pre + 5, "Player did not receive battle loot + aid bonus") and ok
+	var aid_min_g: int = int(CampaignBattleRewards.cfg(cw.rules, "aid_bonus").get("min_gold", 40))
+	var purse_min_g: int = int(CampaignBattleRewards.cfg(cw.rules, "purse").get("min_gold", 10))
+	ok = _assert_true(int(debrief.get("aid_bonus_gold", 0)) >= aid_min_g and int(debrief.get("aid_bonus_renown", 0)) >= 3, "Missing aid bonus gold/renown") and ok
+	ok = _assert_true(cw.player.gold >= gold_pre + int(debrief.get("aid_bonus_gold", 0)) + purse_min_g and cw.player.renown > renown_pre + 5, "Player did not receive battle loot + aid bonus") and ok
 	ok = _assert_true(cw.get_faction_relation("aurelia") > rel_pre, "Aiding Aurelia Lord did not increase faction relation") and ok
 	ok = _assert_true(cw.get_overworld_battle(ob.id) == null and cw.get_bandit(enemy_b.id) == null, "OverworldBattle or enemy bandit still lingering after victory") and ok
 	ok = _assert_true(not ally_lord.is_in_overworld_battle(), "Allied Lord still stuck in active_battle_id after victory") and ok

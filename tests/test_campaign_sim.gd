@@ -397,7 +397,8 @@ func _test_7_end_to_end_tactical_battle_bridge() -> void:
 	ok = _assert_true(cw.player.get_ready_count_for("aurelia_knight") == 4, "Reserve knights must be 100%% untouched!") and ok
 	ok = _assert_true(cw.bandits.size() == bandits_before - 1, "Defeated bandit was not removed") and ok
 	ok = _assert_true(cw.player.gold > gold_before, "Victory did not grant direct gold") and ok
-	ok = _assert_true(cw.player.gold - gold_before == int(debrief.get("gold_loot", 0)) and int(debrief.get("gold_loot", 0)) >= 70, "Victory direct gold reward mismatch") and ok
+	# 8 T1 levies -> purse (30 + 8*4) * loot_mult (>= 0.85) ~ 53+ (rules.battle_rewards.purse); spoils go to the baggage
+	ok = _assert_true(cw.player.gold - gold_before == int(debrief.get("gold_loot", 0)) and int(debrief.get("gold_loot", 0)) >= 40, "Victory direct gold reward mismatch") and ok
 	ok = _assert_true(cw.player.renown > renown_before, "Victory did not grant renown") and ok
 	ok = _assert_true(int(debrief.get("xp_total", 0)) > 0, "No XP awarded") and ok
 	_record("Test 7 (End-to-End Overworld <-> BattleWorld)", ok, "time=%.1fs, direct_gold=+%d, xp=+%d, reserve=4/4" % [
